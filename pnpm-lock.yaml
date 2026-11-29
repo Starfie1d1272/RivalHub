@@ -176,6 +176,15 @@ importers:
 
   .:
     dependencies:
+      '@cs2-toolkit/assets':
+        specifier: file:./vendor/cs2-toolkit-assets-0.1.0.tgz
+        version: file:vendor/cs2-toolkit-assets-0.1.0.tgz
+      '@cs2-toolkit/game-data':
+        specifier: 0.1.1
+        version: 0.1.1
+      '@cs2-toolkit/radar':
+        specifier: file:./vendor/cs2-toolkit-radar-0.1.0.tgz
+        version: file:vendor/cs2-toolkit-radar-0.1.0.tgz(react@19.3.1)
       '@cs2dak/tournament':
         specifier: 1.1.1
         version: 1.1.1(patch_hash=db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c)
@@ -185,9 +194,6 @@ importers:
       '@hookform/resolvers':
         specifier: ^7.0.8
         version: 7.0.8(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.3.1))(zod@4.6.7)
-      '@mizar-hud/radar-view':
-        specifier: 0.1.0
-        version: 0.1.0(react@19.3.1)
       '@radix-ui/react-alert-dialog':
         specifier: ^1.2.1
         version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -548,6 +554,26 @@ packages:
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
+
+  '@cs2-toolkit/assets@file:vendor/cs2-toolkit-assets-0.1.0.tgz':
+    resolution: {integrity: sha512-pzJCShtsEINND1NkdZ6L4Z1x8qch2KxrQr7J2CMIxNwXAwImYsfASlVKeV8+kX5l1TF00w+5R5CVcZzC20aMOg==, tarball: file:vendor/cs2-toolkit-assets-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=24.0.0'}
+    hasBin: true
+
+  '@cs2-toolkit/game-data@0.1.1':
+    resolution: {integrity: sha512-zlTfpA3VWMLpkM+J3hG7EQAqBllkS3RC54VCkP4lGmg2jP/K7MqPKIsMfAeJv9wa1WpezOoAXMRNn8wrXezOhw==}
+    engines: {node: '>=24.0.0'}
+
+  '@cs2-toolkit/radar@file:vendor/cs2-toolkit-radar-0.1.0.tgz':
+    resolution: {integrity: sha512-yEL1xkcefLNPIcQ2CSEk7SzT2flfMewE9p8j5ojt+Fkjkpl+1F7Y2EzhH5tBcfJ9ust1d2fo5wJbBGVLKyJ35Q==, tarball: file:vendor/cs2-toolkit-radar-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=24.0.0'}
+    peerDependencies:
+      react: '>=18.0.0'
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@cs2dak/tournament@1.1.1':
     resolution: {integrity: sha512-ZYzT7+xkqEPoeCkX93NeeT+xZLlnumAVLcXqs7wyBQaIcnKwVRqcjinpxOs04Ty8bj2+Mw+3lGG7PxfDS78Vng==}
@@ -1274,11 +1300,6 @@ packages:
   '@manypkg/tools@2.1.2':
     resolution: {integrity: sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ==}
     engines: {node: '>=20.0.0'}
-
-  '@mizar-hud/radar-view@0.1.0':
-    resolution: {integrity: sha512-P7NFFYMfSQB8DRPqX4gFF+y5WoCdz1iUfwgAnQqDzknzAoKQyb1FIGwfMKm6I9eAtqNJ8OvUQNDdn3hJF4MipQ==}
-    peerDependencies:
-      react: ^19.0.0
 
   '@napi-rs/wasm-runtime@1.2.5':
     resolution: {integrity: sha512-HshSvXzmBxNzqejd3k/KemgQ3hdREUYFRRrgxOZ+gPljDIsO2SDZrVZMd4Z/HsxudQbE62OVyVFE8z9BCurfjA==}
@@ -5348,6 +5369,18 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20260730.1':
     optional: true
 
+  '@cs2-toolkit/assets@file:vendor/cs2-toolkit-assets-0.1.0.tgz':
+    dependencies:
+      '@cs2-toolkit/game-data': 0.1.1
+
+  '@cs2-toolkit/game-data@0.1.1': {}
+
+  '@cs2-toolkit/radar@file:vendor/cs2-toolkit-radar-0.1.0.tgz(react@19.3.1)':
+    dependencies:
+      '@cs2-toolkit/game-data': 0.1.1
+    optionalDependencies:
+      react: 19.3.1
+
   '@cs2dak/tournament@1.1.1(patch_hash=db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c)': {}
 
   '@cspotcode/source-map-support@0.8.1':
@@ -5802,10 +5835,6 @@ snapshots:
       jju: 1.4.0
       tinyglobby: 0.2.17
       yaml: 2.9.1
-
-  '@mizar-hud/radar-view@0.1.0(react@19.3.1)':
-    dependencies:
-      react: 19.3.1
 
   '@napi-rs/wasm-runtime@1.2.5(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)':
     dependencies:
