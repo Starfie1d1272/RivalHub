@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   getMap,
   getSnapshotIndex,
@@ -10,19 +10,17 @@ import {
 } from "@cs2-toolkit/game-data";
 import {
   checkMapAssetCompatibility,
-  createAssetProvider,
-  type AssetsManifest,
+  loadAssetProvider,
   type RadarAssetProvider,
   type VerifiedMapAssets,
 } from "@cs2-toolkit/assets";
 import {
-  RealtimePresenter,
   createRadarMapInfo,
   type RadarPoint,
   type RadarStatus,
   type RadarViewFrame,
 } from "@cs2-toolkit/radar";
-import { RadarView, type RadarRenderSource } from "@cs2-toolkit/radar/react";
+import { RadarView, useRealtimeRadarSource } from "@cs2-toolkit/radar/react";
 import { liveBoundary, type LiveFreshness } from "@/lib/mizar/live-viewer-state";
 import type { PublicLiveMatchProjection } from "@/lib/mizar/live-projection";
 import { publicPlayerLabels } from "@/lib/mizar/live-presentation";
@@ -37,32 +35,8 @@ const KNOWN_CALIBRATION_REVISIONS: Readonly<Record<string, string>> = {
   "cs2-overview/2026-09-16": "2026-11-23-build-26879581",
 };
 
-const providerCache = new Map<string, Promise<RadarAssetProvider>>();
-
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "");
-}
-
-function loadAssetProvider(baseUrl: string): Promise<RadarAssetProvider> {
-  const normalized = normalizeBaseUrl(baseUrl);
-  const existing = providerCache.get(normalized);
-  if (existing) return existing;
-
-  const promise = fetch(`${normalized}/manifest.json`)
-    .then(async (response) => {
-      if (!response.ok) {
-        throw new Error(`cs2_assets_manifest_unavailable:${response.status}`);
-      }
-      const manifest = (await response.json()) as AssetsManifest;
-      return createAssetProvider({ manifest, baseUrl: normalized });
-    })
-    .catch((error) => {
-      providerCache.delete(normalized);
-      throw error;
-    });
-
-  providerCache.set(normalized, promise);
-  return promise;
 }
 
 export function resolveMapDefinitionForRadar(
@@ -191,7 +165,7 @@ export function MatchRadar({
 
   useEffect(() => {
     let cancelled = false;
-    loadAssetProvider(normalizedBaseUrl).then(
+    loadAssetProvider({ baseUrl: normalizedBaseUrl }).then(
       (loadedProvider) => {
         if (!cancelled) {
           setProviderState({
@@ -237,72 +211,47 @@ export function MatchRadar({
     radar && mapDef && !manifestFailed && (provider === null || compatibility?.compatible === true),
   );
 
+  const canMountRadar = Boolean(compatible && !manifestFailed && provider && verifiedAssets);
+
+  const streamKey = `${revision}:${snapshot.matchId}:${radar?.mapName ?? ""}:${radar?.calibrationRevision ?? ""}`;
+
   const [radarStatus, setRadarStatus] = useState<RadarStatus>("loading");
+  const [renderedStreamKey, setRenderedStreamKey] = useState<string | null>(null);
 
-  const presenterRef = useRef<RealtimePresenter | null>(null);
-  const listenersRef = useRef(new Set<() => void>());
-  const revisionRef = useRef(revision);
+  const hasRenderedFrame =
+    canMountRadar && freshness !== "unavailable" && renderedStreamKey === streamKey;
 
-  const radarSource = useMemo<RadarRenderSource>(
-    () => ({
-      getState(now, options) {
-        const presenter = presenterRef.current;
-        if (!presenter) return null;
-        presenter.tick(now, true, options?.reducedMotion);
-        return presenter.getRenderState(now, options?.reducedMotion);
-      },
-      subscribe(listener) {
-        listenersRef.current.add(listener);
-        return () => {
-          listenersRef.current.delete(listener);
-        };
-      },
-    }),
-    [],
-  );
-
-  const frame = useMemo(
+  const freshFrame = useMemo(
     () =>
-      compatible && mapDef && freshness !== "unavailable"
+      canMountRadar && mapDef && freshness === "fresh"
         ? toRadarViewFrame(snapshot, mapDef, sequence)
         : null,
-    [compatible, mapDef, freshness, snapshot, sequence],
+    [canMountRadar, mapDef, freshness, snapshot, sequence],
   );
 
-  useEffect(() => {
-    if (revisionRef.current !== revision) {
-      revisionRef.current = revision;
-      presenterRef.current?.reset();
-    }
-  }, [revision]);
+  const activeFrame =
+    freshness === "unavailable" || !canMountRadar
+      ? null
+      : freshness === "stale"
+        ? undefined
+        : freshFrame;
 
-  useEffect(() => {
-    if (!compatible || !verifiedAssets) {
-      presenterRef.current?.reset();
-      return;
-    }
-    if (freshness === "stale" || !frame) {
-      return;
-    }
-    presenterRef.current ??= new RealtimePresenter();
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    presenterRef.current.accept(frame, now);
-    for (const listener of listenersRef.current) {
-      listener();
-    }
-  }, [compatible, verifiedAssets, freshness, frame]);
+  const radarSource = useRealtimeRadarSource({
+    frame: activeFrame,
+    autoZoom: true,
+    paused: freshness === "stale",
+    revision: streamKey,
+  });
 
   const unavailable =
     !compatible || manifestFailed || freshness === "unavailable" || radarStatus === "unavailable";
 
   const showStaticFallback = Boolean(
-    !unavailable && verifiedAssets && (freshness === "stale" || radarStatus === "recovering"),
+    canMountRadar && !unavailable && (!hasRenderedFrame || radarStatus === "recovering"),
   );
 
   const showLoading =
-    !unavailable &&
-    !showStaticFallback &&
-    (!provider || !verifiedAssets || radarStatus === "loading");
+    !unavailable && !hasRenderedFrame && (!canMountRadar || radarStatus === "loading");
 
   return (
     <div className="min-w-0 border border-[var(--color-border)] bg-[var(--color-panel-low)]">
@@ -336,7 +285,7 @@ export function MatchRadar({
           </div>
         )}
 
-        {!unavailable && provider && verifiedAssets && (
+        {canMountRadar && provider && verifiedAssets && (
           <RadarView
             source={radarSource}
             assetProvider={provider}
@@ -345,6 +294,7 @@ export function MatchRadar({
             className="h-full w-full"
             ariaLabel="比赛战术雷达画布"
             onStatusChange={setRadarStatus}
+            onFrameRendered={() => setRenderedStreamKey(streamKey)}
           />
         )}
 

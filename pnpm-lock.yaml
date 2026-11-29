@@ -177,14 +177,14 @@ importers:
   .:
     dependencies:
       '@cs2-toolkit/assets':
-        specifier: file:./vendor/cs2-toolkit-assets-0.1.0.tgz
-        version: file:vendor/cs2-toolkit-assets-0.1.0.tgz
+        specifier: 0.1.0
+        version: 0.1.0
       '@cs2-toolkit/game-data':
         specifier: 0.1.1
         version: 0.1.1
       '@cs2-toolkit/radar':
-        specifier: file:./vendor/cs2-toolkit-radar-0.1.0.tgz
-        version: file:vendor/cs2-toolkit-radar-0.1.0.tgz(react@19.3.1)
+        specifier: 0.1.0
+        version: 0.1.0(react@19.3.1)
       '@cs2dak/tournament':
         specifier: 1.1.1
         version: 1.1.1(patch_hash=db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c)
@@ -555,9 +555,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@cs2-toolkit/assets@file:vendor/cs2-toolkit-assets-0.1.0.tgz':
-    resolution: {integrity: sha512-pzJCShtsEINND1NkdZ6L4Z1x8qch2KxrQr7J2CMIxNwXAwImYsfASlVKeV8+kX5l1TF00w+5R5CVcZzC20aMOg==, tarball: file:vendor/cs2-toolkit-assets-0.1.0.tgz}
-    version: 0.1.0
+  '@cs2-toolkit/assets@0.1.0':
+    resolution: {integrity: sha512-TGLXCY7RlxqNRxIGX8gXP97rlzXivjHZMZHS4ytfPg4qefJ9TBLPK5BuIChzBeP/fhzM/Zb4qstby/FIBk9+UA==}
     engines: {node: '>=24.0.0'}
     hasBin: true
 
@@ -565,9 +564,8 @@ packages:
     resolution: {integrity: sha512-zlTfpA3VWMLpkM+J3hG7EQAqBllkS3RC54VCkP4lGmg2jP/K7MqPKIsMfAeJv9wa1WpezOoAXMRNn8wrXezOhw==}
     engines: {node: '>=24.0.0'}
 
-  '@cs2-toolkit/radar@file:vendor/cs2-toolkit-radar-0.1.0.tgz':
-    resolution: {integrity: sha512-yEL1xkcefLNPIcQ2CSEk7SzT2flfMewE9p8j5ojt+Fkjkpl+1F7Y2EzhH5tBcfJ9ust1d2fo5wJbBGVLKyJ35Q==, tarball: file:vendor/cs2-toolkit-radar-0.1.0.tgz}
-    version: 0.1.0
+  '@cs2-toolkit/radar@0.1.0':
+    resolution: {integrity: sha512-vdpNLGsRcD/jMjVibn5zwwQ3N5PVg8ylU2zEDjUUgOk2Nr5tFLlmXL97Nv1N6MvB+OmrKEF7cd2yP+lsTh2BJw==}
     engines: {node: '>=24.0.0'}
     peerDependencies:
       react: '>=18.0.0'
@@ -5369,13 +5367,13 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20260730.1':
     optional: true
 
-  '@cs2-toolkit/assets@file:vendor/cs2-toolkit-assets-0.1.0.tgz':
+  '@cs2-toolkit/assets@0.1.0':
     dependencies:
       '@cs2-toolkit/game-data': 0.1.1
 
   '@cs2-toolkit/game-data@0.1.1': {}
 
-  '@cs2-toolkit/radar@file:vendor/cs2-toolkit-radar-0.1.0.tgz(react@19.3.1)':
+  '@cs2-toolkit/radar@0.1.0(react@19.3.1)':
     dependencies:
       '@cs2-toolkit/game-data': 0.1.1
     optionalDependencies:

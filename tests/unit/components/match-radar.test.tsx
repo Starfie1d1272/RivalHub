@@ -9,18 +9,24 @@ import { projectPublicLive } from "@/lib/mizar/live-projection";
 
 let latestRadarViewProps: RadarViewProps | null = null;
 
-vi.mock("@cs2-toolkit/radar/react", () => ({
-  RadarView: (props: RadarViewProps) => {
-    latestRadarViewProps = props;
-    return (
-      <canvas
-        data-testid="mock-radar-canvas"
-        data-paused={String(Boolean(props.paused))}
-        aria-label={props.ariaLabel}
-      />
-    );
-  },
-}));
+vi.mock("@cs2-toolkit/radar/react", async () => {
+  const actual = await vi.importActual<typeof import("@cs2-toolkit/radar/react")>(
+    "@cs2-toolkit/radar/react",
+  );
+  return {
+    ...actual,
+    RadarView: (props: RadarViewProps) => {
+      latestRadarViewProps = props;
+      return (
+        <canvas
+          data-testid="mock-radar-canvas"
+          data-paused={String(Boolean(props.paused))}
+          aria-label={props.ariaLabel}
+        />
+      );
+    },
+  };
+});
 
 import {
   MatchRadar,
@@ -47,6 +53,17 @@ function makeProjection(overrides: Partial<typeof radarFixture> = {}) {
     ...overrides,
   });
   return projectPublicLive(parsed, 1, "2026-09-28T00:00:01.000Z");
+}
+
+function fireReadyAndRendered(mapId = "de_nuke", sequence: number | null = 1) {
+  act(() => {
+    latestRadarViewProps?.onStatusChange?.("ready" as RadarStatus);
+    latestRadarViewProps?.onFrameRendered?.({
+      sequence,
+      sampleSequence: null,
+      mapId,
+    });
+  });
 }
 
 describe("MatchRadar", () => {
@@ -116,11 +133,10 @@ describe("MatchRadar", () => {
     await waitFor(() => expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument());
     expect(latestRadarViewProps?.verifiedAssets?.mapId).toBe("de_nuke");
 
-    act(() => {
-      latestRadarViewProps?.onStatusChange?.("ready" as RadarStatus);
-    });
+    fireReadyAndRendered("de_nuke", 1);
 
     expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByTestId("radar-static-fallback")).toBeNull();
     const state = latestRadarViewProps?.source?.getState(1000);
     expect(state?.mapId).toBe("de_nuke");
     expect(state?.players).toHaveLength(1);
@@ -152,7 +168,7 @@ describe("MatchRadar", () => {
     expect(screen.queryByTestId("mock-radar-canvas")).toBeNull();
   });
 
-  it("freezes presenter and shows static fallback when freshness is stale", async () => {
+  it("freezes last rendered frame without covering canvas with static fallback when stale after onFrameRendered", async () => {
     const initial = makeProjection();
     const { rerender } = render(
       <MatchRadar
@@ -160,14 +176,12 @@ describe("MatchRadar", () => {
         freshness="fresh"
         revision={1}
         sequence={1}
-        assetBaseUrl="/vendor/cs2-assets-stale"
+        assetBaseUrl="/vendor/cs2-assets-stale-rendered"
       />,
     );
 
     await waitFor(() => expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument());
-    act(() => {
-      latestRadarViewProps?.onStatusChange?.("ready" as RadarStatus);
-    });
+    fireReadyAndRendered("de_nuke", 1);
     expect(latestRadarViewProps?.source?.getState(1000)?.sequence).toBe(1);
 
     const staleUpdate = makeProjection({
@@ -179,25 +193,43 @@ describe("MatchRadar", () => {
         freshness="stale"
         revision={1}
         sequence={2}
-        assetBaseUrl="/vendor/cs2-assets-stale"
+        assetBaseUrl="/vendor/cs2-assets-stale-rendered"
       />,
     );
 
     expect(screen.getByText(/画面已暂停/)).toBeInTheDocument();
     expect(screen.getByTestId("mock-radar-canvas")).toHaveAttribute("data-paused", "true");
-    expect(screen.getByTestId("radar-static-fallback")).toBeInTheDocument();
+    expect(screen.queryByTestId("radar-static-fallback")).toBeNull();
     expect(latestRadarViewProps?.source?.getState(1500)?.sequence).toBe(1);
   });
 
-  it("degrades to unavailable message when WebGL/renderer reports unavailable or manifest fails", async () => {
-    const projection = makeProjection();
+  it("shows static fallback when stale before any frame has rendered", async () => {
+    const initial = makeProjection();
     render(
+      <MatchRadar
+        snapshot={initial}
+        freshness="stale"
+        revision={1}
+        sequence={1}
+        assetBaseUrl="/vendor/cs2-assets-stale-unrendered"
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument());
+    expect(screen.getByText(/画面已暂停/)).toBeInTheDocument();
+    expect(screen.getByTestId("mock-radar-canvas")).toHaveAttribute("data-paused", "true");
+    expect(screen.getByTestId("radar-static-fallback")).toBeInTheDocument();
+  });
+
+  it("keeps RadarView mounted on unavailable status and recovers when status returns to ready or map changes", async () => {
+    const projection = makeProjection();
+    const { rerender } = render(
       <MatchRadar
         snapshot={projection}
         freshness="fresh"
         revision={1}
         sequence={1}
-        assetBaseUrl="/vendor/cs2-assets-unavail"
+        assetBaseUrl="/vendor/cs2-assets-unavail-recover"
       />,
     );
 
@@ -207,8 +239,34 @@ describe("MatchRadar", () => {
     });
 
     expect(screen.getByRole("status")).toHaveTextContent("雷达暂不可用，比赛数据仍可查看");
-    expect(screen.queryByTestId("mock-radar-canvas")).toBeNull();
+    expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument();
 
+    const mirageProjection = makeProjection({
+      map: { ...radarFixture.map, name: "de_mirage" },
+      radar: {
+        ...radarFixture.radar!,
+        mapName: "de_mirage",
+        players: [],
+      },
+    });
+    rerender(
+      <MatchRadar
+        snapshot={mirageProjection}
+        freshness="fresh"
+        revision={1}
+        sequence={2}
+        assetBaseUrl="/vendor/cs2-assets-unavail-recover"
+      />,
+    );
+    expect(latestRadarViewProps?.verifiedAssets?.mapId).toBe("de_mirage");
+
+    fireReadyAndRendered("de_mirage", 2);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByTestId("radar-static-fallback")).toBeNull();
+  });
+
+  it("degrades to unavailable message when manifest fails", async () => {
+    const projection = makeProjection();
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({ ok: false, status: 503 }),
@@ -223,8 +281,9 @@ describe("MatchRadar", () => {
       />,
     );
     await waitFor(() =>
-      expect(screen.getAllByText("雷达暂不可用，比赛数据仍可查看").length).toBeGreaterThanOrEqual(2),
+      expect(screen.getByRole("status")).toHaveTextContent("雷达暂不可用，比赛数据仍可查看"),
     );
+    expect(screen.queryByTestId("mock-radar-canvas")).toBeNull();
   });
 
   it("shows static fallback during recovering and restores live canvas on ready", async () => {
@@ -240,6 +299,8 @@ describe("MatchRadar", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument());
+    fireReadyAndRendered("de_nuke", 1);
+
     act(() => {
       latestRadarViewProps?.onStatusChange?.("recovering" as RadarStatus);
     });
@@ -253,5 +314,59 @@ describe("MatchRadar", () => {
 
     expect(screen.queryByTestId("radar-static-fallback")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("resets rendered state and presenter history on 10s unavailable and on map/match switch during pause", async () => {
+    const initial = makeProjection();
+    const { rerender } = render(
+      <MatchRadar
+        snapshot={initial}
+        freshness="fresh"
+        revision={1}
+        sequence={1}
+        assetBaseUrl="/vendor/cs2-assets-boundary-reset"
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument());
+    fireReadyAndRendered("de_nuke", 1);
+    expect(latestRadarViewProps?.source?.getState(1000)?.players).toHaveLength(1);
+
+    // Enter 10s unavailable -> clears history & rendered state, keeps RadarView mounted
+    rerender(
+      <MatchRadar
+        snapshot={initial}
+        freshness="unavailable"
+        revision={1}
+        sequence={1}
+        assetBaseUrl="/vendor/cs2-assets-boundary-reset"
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("雷达暂不可用，比赛数据仍可查看");
+    expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument();
+    expect(latestRadarViewProps?.source?.getState(1200)).toBeNull();
+
+    // Switch map while stale -> must not leak de_nuke players onto de_mirage and must show static fallback
+    const mirageDuringStale = makeProjection({
+      matchId: "local-match-2",
+      map: { ...radarFixture.map, name: "de_mirage" },
+      radar: {
+        ...radarFixture.radar!,
+        mapName: "de_mirage",
+        players: [],
+      },
+    });
+    rerender(
+      <MatchRadar
+        snapshot={mirageDuringStale}
+        freshness="stale"
+        revision={2}
+        sequence={2}
+        assetBaseUrl="/vendor/cs2-assets-boundary-reset"
+      />,
+    );
+    expect(latestRadarViewProps?.verifiedAssets?.mapId).toBe("de_mirage");
+    expect(screen.getByTestId("radar-static-fallback")).toBeInTheDocument();
+    expect(latestRadarViewProps?.source?.getState(1500)).toBeNull();
   });
 });
