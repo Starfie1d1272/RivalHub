@@ -203,7 +203,7 @@ describe("MatchRadar", () => {
     expect(latestRadarViewProps?.source?.getState(1500)?.sequence).toBe(1);
   });
 
-  it("shows static fallback when stale before any frame has rendered", async () => {
+  it("shows static fallback without loading overlay when stale before any frame has rendered", async () => {
     const initial = makeProjection();
     render(
       <MatchRadar
@@ -219,6 +219,7 @@ describe("MatchRadar", () => {
     expect(screen.getByText(/画面已暂停/)).toBeInTheDocument();
     expect(screen.getByTestId("mock-radar-canvas")).toHaveAttribute("data-paused", "true");
     expect(screen.getByTestId("radar-static-fallback")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("keeps RadarView mounted on unavailable status and recovers when status returns to ready or map changes", async () => {
@@ -345,6 +346,19 @@ describe("MatchRadar", () => {
     expect(screen.getByRole("status")).toHaveTextContent("雷达暂不可用，比赛数据仍可查看");
     expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument();
     expect(latestRadarViewProps?.source?.getState(1200)).toBeNull();
+
+    // Recover same streamKey to stale before onFrameRendered fires again -> hasRenderedFrame must remain false
+    rerender(
+      <MatchRadar
+        snapshot={initial}
+        freshness="stale"
+        revision={1}
+        sequence={1}
+        assetBaseUrl="/vendor/cs2-assets-boundary-reset"
+      />,
+    );
+    expect(screen.getByTestId("radar-static-fallback")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
 
     // Switch map while stale -> must not leak de_nuke players onto de_mirage and must show static fallback
     const mirageDuringStale = makeProjection({

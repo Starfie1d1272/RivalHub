@@ -217,6 +217,15 @@ export function MatchRadar({
 
   const [radarStatus, setRadarStatus] = useState<RadarStatus>("loading");
   const [renderedStreamKey, setRenderedStreamKey] = useState<string | null>(null);
+  const [wasUnavailableReset, setWasUnavailableReset] = useState(false);
+
+  const isUnavailableReset = freshness === "unavailable" || !canMountRadar;
+  if (isUnavailableReset !== wasUnavailableReset) {
+    setWasUnavailableReset(isUnavailableReset);
+    if (isUnavailableReset && renderedStreamKey !== null) {
+      setRenderedStreamKey(null);
+    }
+  }
 
   const hasRenderedFrame =
     canMountRadar && freshness !== "unavailable" && renderedStreamKey === streamKey;
@@ -251,7 +260,10 @@ export function MatchRadar({
   );
 
   const showLoading =
-    !unavailable && !hasRenderedFrame && (!canMountRadar || radarStatus === "loading");
+    !unavailable &&
+    !hasRenderedFrame &&
+    !showStaticFallback &&
+    (!canMountRadar || radarStatus === "loading");
 
   return (
     <div className="min-w-0 border border-[var(--color-border)] bg-[var(--color-panel-low)]">
