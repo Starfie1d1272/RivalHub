@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.27.1]
 
+### Fixed
+
+- 修复比赛雷达在实时数据暂停时静态底图遮挡最后一帧，以及实时源不可用时组件卸载导致切图或恢复后无法继续显示的问题。
+
 ### Changed
 
+- 比赛雷达迁移至 `@cs2-toolkit/assets` 与 `@cs2-toolkit/radar`，统一官方地图底图、雷达图标与校准版本校验，并移除旧 `@mizar-hud/radar-view` 和临时 vendor 包；未知校准版本继续拒绝渲染，避免误用不匹配的地图素材。
 - 更新 `@hookform/resolvers` 与 `lucide-react` 生产依赖，并同步开发、测试工具链；现有业务功能、数据契约和接口保持不变。
 
 ## [2.27.0]
