@@ -1,7 +1,8 @@
 import "server-only";
+import { activeSource, expireMizarSourceInTx } from "@/lib/mizar/source-lease";
 import { createHash } from "node:crypto";
 import { ZodError } from "zod";
-import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   eventRosterMembers,
@@ -87,6 +88,7 @@ export async function ingestMizarReliableV2(
         );
       }
 
+      await expireMizarSourceInTx(tx, match.id);
       const [source] = await tx
         .select()
         .from(matchLiveSessions)
@@ -109,8 +111,13 @@ export async function ingestMizarReliableV2(
         );
       }
 
+      const expired = source.closedAt === null && source.leaseExpiresAt.getTime() <= Date.now();
+      if (expired) await expireMizarSourceInTx(tx, match.id);
+      const closedAt = source.closedAt ?? (expired ? source.leaseExpiresAt : null);
+      const closeReason = expired ? "lease_expired" : source.closeReason;
+      let newerActiveAfterExpiry = false;
       const allowsClosedSession = event.kind === "map_ended";
-      if (source.closedAt !== null) {
+      if (closedAt !== null) {
         if (!allowsClosedSession) {
           throw new ReliableRejection(
             ErrorCode.FORBIDDEN,
@@ -118,8 +125,8 @@ export async function ingestMizarReliableV2(
             "authority_changed",
           );
         }
-        const within24h = Date.now() - source.closedAt.getTime() <= LATE_SUBMISSION_WINDOW_MS;
-        if (!within24h || source.closeReason === "revoked") {
+        const withinLateWindow = Date.now() - closedAt.getTime() <= LATE_SUBMISSION_WINDOW_MS;
+        if (!withinLateWindow || closeReason === "revoked") {
           throw new ReliableRejection(
             ErrorCode.FORBIDDEN,
             "当前数据源或比赛资料已经变化，请重新连接。",
@@ -132,12 +139,15 @@ export async function ingestMizarReliableV2(
           .where(
             and(
               eq(matchLiveSessions.matchId, match.id),
-              isNull(matchLiveSessions.closedAt),
-              ne(matchLiveSessions.installationId, installationId),
+              activeSource,
+              closeReason === "lease_expired"
+                ? ne(matchLiveSessions.id, source.id)
+                : ne(matchLiveSessions.installationId, installationId),
             ),
           )
           .limit(1);
-        if (otherActive) {
+        newerActiveAfterExpiry = Boolean(otherActive && closeReason === "lease_expired");
+        if (otherActive && !newerActiveAfterExpiry) {
           throw new ReliableRejection(
             ErrorCode.FORBIDDEN,
             "当前数据源或比赛资料已经变化，请重新连接。",
@@ -274,6 +284,9 @@ export async function ingestMizarReliableV2(
               outcome = "needs_attention";
               warning = "result_conflict";
             }
+          } else if (newerActiveAfterExpiry) {
+            outcome = "needs_attention";
+            warning = "result_conflict";
           } else if (
             source.manualTakeoverMapEpoch !== null &&
             source.manualTakeoverMapEpoch === source.mapEpoch &&

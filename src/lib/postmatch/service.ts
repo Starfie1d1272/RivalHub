@@ -1,10 +1,11 @@
+import { activeSource, expireMizarSourceInTx } from "@/lib/mizar/source-lease";
 import { projectRecordingCommand } from "./recording-projection";
 import { lockMatchForInspectionInTx as lockMatchInTx } from "@/lib/matches/locking";
 import { hasMatchRecording, recordingInput, type MatchRecording } from "./recording-types";
 import { commentaryAdminEligibility } from "./eligibility";
 import { canConfirmCommentaryRoster, commentaryCancellationBlocker } from "./commentary-policy";
 import { assertCompetitionMatch } from "@/lib/matches/competition-context";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { writeAuditInTx } from "@/lib/audit/write";
 
 import type { TxDb } from "@/db/client";
@@ -112,10 +113,11 @@ export async function cancelMatchCommentaryInTx(
     .select({ startedAt: matchVetoSessions.startedAt })
     .from(matchVetoSessions)
     .where(eq(matchVetoSessions.matchId, match.id));
+  await expireMizarSourceInTx(tx, match.id);
   const [source] = await tx
     .select({ id: matchLiveSessions.id })
     .from(matchLiveSessions)
-    .where(and(eq(matchLiveSessions.matchId, match.id), isNull(matchLiveSessions.closedAt)));
+    .where(and(eq(matchLiveSessions.matchId, match.id), activeSource));
   const blocker = commentaryCancellationBlocker({
     status: match.status,
     vetoStartedAt: veto?.startedAt ?? null,

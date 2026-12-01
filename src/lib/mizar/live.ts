@@ -1,4 +1,5 @@
 import "server-only";
+import { activeSource } from "@/lib/mizar/source-lease";
 import { createHmac } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
@@ -97,7 +98,7 @@ export async function ingestMizarLive(
         SELECT ${matchLiveSessions.installationId} AS "installationId", ${matchLiveSessions.authorityRevision} AS "authorityRevision",
           ${matchLiveSessions.producerInstanceId} AS "producerInstanceId", ${matchLiveSessions.liveSessionId} AS "liveSessionId"
         FROM ${matchLiveSessions} WHERE ${matchLiveSessions.matchId}=(SELECT id FROM current_match)
-          AND ${matchLiveSessions.closedAt} IS NULL FOR SHARE
+          AND ${activeSource} FOR SHARE
       ), roster AS MATERIALIZED (
         SELECT ${users.steam64} AS steam64, ${users.id} AS "userId"
         FROM ${eventRosterMembers}
@@ -227,10 +228,7 @@ export async function issueLiveViewerToken(matchId: string, cachePartition: stri
     })
     .from(matches)
     .innerJoin(seasons, eq(seasons.id, matches.seasonId))
-    .leftJoin(
-      matchLiveSessions,
-      and(eq(matchLiveSessions.matchId, matches.id), isNull(matchLiveSessions.closedAt)),
-    )
+    .leftJoin(matchLiveSessions, and(eq(matchLiveSessions.matchId, matches.id), activeSource))
     .leftJoin(
       matchMaps,
       and(eq(matchMaps.id, matchLiveSessions.currentMapId), eq(matchMaps.matchId, matches.id)),

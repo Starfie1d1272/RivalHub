@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { activeSource, expireMizarSourceInTx } from "@/lib/mizar/source-lease";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
 import { matchLiveSessions, matchMaps } from "@/db/schema";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
@@ -13,13 +14,14 @@ import {
 /** Manual entry uses the same match → source lock order as reliable ingress. */
 export async function recordManualMapResultInTx(tx: TxDb, command: CanonicalMapResultCommand) {
   const match = await lockMatchInTx(tx, command.matchId);
+  await expireMizarSourceInTx(tx, match.id);
   // Execution has ended; a source can no longer author live canonical results.
   if (match.testConfig && match.status === "finished")
     return supplementUnassociatedMapResultInTx(tx, command);
   const [source] = await tx
     .select()
     .from(matchLiveSessions)
-    .where(and(eq(matchLiveSessions.matchId, command.matchId), isNull(matchLiveSessions.closedAt)))
+    .where(and(eq(matchLiveSessions.matchId, command.matchId), activeSource))
     .for("update");
   if (source) {
     const [map] = await tx

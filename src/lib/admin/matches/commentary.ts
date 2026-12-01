@@ -1,7 +1,8 @@
 import "server-only";
+import { activeSource } from "@/lib/mizar/source-lease";
 import { requireCompetitionFields } from "@/lib/matches/competition-context";
 
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type DB, type TxDb } from "@/db/client";
 import {
@@ -84,10 +85,7 @@ export async function readAdminMatchPanelFacts(
     })
     .from(matches)
     .leftJoin(matchVetoSessions, eq(matchVetoSessions.matchId, matches.id))
-    .leftJoin(
-      matchLiveSessions,
-      and(eq(matchLiveSessions.matchId, matches.id), isNull(matchLiveSessions.closedAt)),
-    )
+    .leftJoin(matchLiveSessions, and(eq(matchLiveSessions.matchId, matches.id), activeSource))
     .leftJoin(teamA, eq(teamA.id, matches.entryAId))
     .leftJoin(teamB, eq(teamB.id, matches.entryBId))
     .where(

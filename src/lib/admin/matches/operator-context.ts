@@ -1,7 +1,8 @@
 import type { CompetitionMatch } from "@/lib/matches/competition-context";
 import "server-only";
+import { activeSource } from "@/lib/mizar/source-lease";
 
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   competitionQualificationRuns,
@@ -58,7 +59,7 @@ export async function loadOperatorContext(input: {
           )
       : Promise.resolve([]),
     db.query.matchLiveSessions.findFirst({
-      where: and(eq(matchLiveSessions.matchId, match.id), isNull(matchLiveSessions.closedAt)),
+      where: and(eq(matchLiveSessions.matchId, match.id), activeSource),
       columns: {
         id: true,
         authorityRevision: true,

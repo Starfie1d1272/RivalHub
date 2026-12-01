@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { activeSource, expireMizarSourceInTx } from "@/lib/mizar/source-lease";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { TxDb } from "@/db/client";
 import {
@@ -213,6 +214,7 @@ export async function correctSeriesAfterMapScoreChangeInTx(
 ) {
   const input = seriesCorrectionConfirmationSchema.parse(raw);
   const match = await lockMatchInTx(tx, input.matchId);
+  await expireMizarSourceInTx(tx, match.id);
   await assertSeasonAllowsTournamentMutationInTx(tx, match.seasonId);
   const map = await tx.query.matchMaps.findFirst({
     where: and(eq(matchMaps.id, input.mapId), eq(matchMaps.matchId, match.id)),
@@ -267,7 +269,7 @@ export async function correctSeriesAfterMapScoreChangeInTx(
   await tx
     .update(matchLiveSessions)
     .set({ autoCanonicalizationArmed: false, continuityHealth: "result_conflict" })
-    .where(and(eq(matchLiveSessions.matchId, match.id), isNull(matchLiveSessions.closedAt)));
+    .where(and(eq(matchLiveSessions.matchId, match.id), activeSource));
   await writeAuditInTx(tx, {
     seasonId: match.seasonId,
     actorId,

@@ -15,6 +15,7 @@ import {
   recoverLegacyMizarClaim,
   legacyClaimRecoverySchema,
   releaseMizarSource,
+  renewMizarSource,
   readMizarSourceStatus,
   sourceClaimSchema,
   sourceReleaseSchema,
@@ -113,6 +114,7 @@ export async function POST(request: Request, context: Context) {
         "disconnect",
         "claim",
         "release",
+        "renew",
         "reliable",
         "reliable-v2",
         "claim-recovery",
@@ -246,6 +248,12 @@ export async function POST(request: Request, context: Context) {
         .int()
         .positive()
         .parse(request.headers.get("x-rivalhub-authority"));
+      if (operation === "renew") {
+        const identity = sourceReleaseSchema.parse(input);
+        diagnostics.phase = "domain";
+        await renewMizarSource(installation.id, installation.competitionId, identity, revision);
+        return Response.json({ renewed: true });
+      }
       if (operation === "release") {
         const release = sourceReleaseSchema.parse(input);
         diagnostics.phase = "domain";
