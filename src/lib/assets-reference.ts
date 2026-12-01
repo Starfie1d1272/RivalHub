@@ -9,6 +9,7 @@ const knownOrigins = new Set([
   "https://ggkxqgbiudlovcgizgsq.supabase.co",
   "https://jvqfhvttgvaeszrnsrrf.supabase.co",
   "https://icgzotrazaysihpsqiac.supabase.co",
+  "https://elumnrnsaaaczyzbnsjh.supabase.co",
 ]);
 
 /** Parse encoded path segments without allowing URL syntax or path traversal. */

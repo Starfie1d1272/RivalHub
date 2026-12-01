@@ -9,6 +9,7 @@ describe("Supabase organization Storage origin migration", () => {
     ["0104_supabase_relocation_nju_2.sql", "atjiukerfgqlwvnctigc", "ggkxqgbiudlovcgizgsq"],
     ["0113_supabase_relocation_rivalhub_nju.sql", "ggkxqgbiudlovcgizgsq", "jvqfhvttgvaeszrnsrrf"],
     ["0114_supabase_relocation_rivalhub_nju_1.sql", "jvqfhvttgvaeszrnsrrf", "icgzotrazaysihpsqiac"],
+    ["0115_supabase_relocation_rivalhub_nju_2.sql", "icgzotrazaysihpsqiac", "elumnrnsaaaczyzbnsjh"],
   ])("%s preserves paths and external origins", async (migration, sourceRef, targetRef) => {
     await withScratchDatabase("storage_origin", async (client) => {
       const oldOrigin = `https://${sourceRef}.supabase.co/storage/v1/object/public/`;
