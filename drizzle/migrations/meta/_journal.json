@@ -806,6 +806,13 @@
       "when": 1795724751993,
       "tag": "0114_supabase_relocation_rivalhub_nju_1",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796127063686,
+      "tag": "0115_supabase_relocation_rivalhub_nju_2",
+      "breakpoints": true
     }
   ]
 }
