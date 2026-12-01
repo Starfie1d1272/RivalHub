@@ -12,12 +12,14 @@ import { OperationsProvider } from "@/components/operations/OperationsContext";
 import { Suspense } from "react";
 import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
+import { OFFICIAL_PRODUCTION } from "@/lib/runtime/official-deployment-profile.mjs";
 import { isPreview } from "@/lib/runtime/preview";
 import { readPreviewMirrorIdentity } from "@/lib/preview/mirror-state";
 
 const siteTheme = "dark";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(OFFICIAL_PRODUCTION.origin),
   title: {
     template: APP_BRAND.titleTemplate,
     default: APP_BRAND.name,

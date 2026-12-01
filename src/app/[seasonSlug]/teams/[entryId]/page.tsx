@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { parseTeamProfileSection } from "@/lib/teams/profile-view-state";
 import { ContentReady } from "@/components/telemetry/ContentReady";
 import { TeamLineupStyle } from "@/components/teams/TeamLineupStyle";
@@ -18,6 +19,19 @@ import { getPublicOrAuthorizedDraftSeason } from "@/lib/data/public-seasons";
 import { getMajorPublicParticipantTeam } from "@/lib/major/public-participants";
 import { getPublicTeamProfileLink } from "@/lib/teams/public-profile";
 import { startPublicCompetitionEntryPerformanceReadModel } from "@/lib/teams/profile-read-model";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ seasonSlug: string; entryId: string }>;
+}): Promise<Metadata> {
+  const { seasonSlug, entryId } = await params;
+  return {
+    alternates: {
+      canonical: `/${encodeURIComponent(seasonSlug)}/teams/${encodeURIComponent(entryId)}`,
+    },
+  };
+}
 
 export default function CompetitionEntryDetailPage(props: {
   params: Promise<{ seasonSlug: string; entryId: string }>;

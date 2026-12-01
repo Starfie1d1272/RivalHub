@@ -103,9 +103,12 @@ const loadMatch = cache((matchId: string) =>
 
 export async function generateMetadata({ params }: MatchDetailPageProps): Promise<Metadata> {
   await io();
-  const { matchId } = await params;
+  const { seasonSlug, matchId } = await params;
   const match = await loadMatch(matchId);
-  return match?.testConfig ? { robots: { index: false, follow: false } } : {};
+  const canonical = `/${encodeURIComponent(seasonSlug)}/matches/${encodeURIComponent(matchId)}`;
+  return match?.testConfig
+    ? { robots: { index: false, follow: false }, alternates: { canonical } }
+    : { alternates: { canonical } };
 }
 
 function loadMatchCore(params: MatchDetailPageProps["params"]) {

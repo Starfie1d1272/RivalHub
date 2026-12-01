@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ContentReady } from "@/components/telemetry/ContentReady";
 import { HONOR_STATE_LABELS } from "@/lib/postevent/presentation";
 import {
@@ -57,6 +58,14 @@ function SectionHeading({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
+}
+
+export async function generateMetadata({ params }: PlayerPageProps): Promise<Metadata> {
+  const { userId } = await params;
+  const canonicalUserId = await resolveCanonicalUserId(db, userId);
+  return {
+    alternates: { canonical: `/players/${encodeURIComponent(canonicalUserId ?? userId)}` },
+  };
 }
 
 export default function PlayerPage({ params, searchParams }: PlayerPageProps) {
