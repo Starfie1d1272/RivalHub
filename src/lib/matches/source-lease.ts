@@ -11,7 +11,7 @@ export const activeSource = and(
 )!;
 
 /** Caller holds the match write lock. Use the deadline as the actual close time. */
-export async function expireMizarSourceInTx(tx: TxDb, matchId: string) {
+export async function expireMatchSourceInTx(tx: TxDb, matchId: string) {
   await tx
     .update(matchLiveSessions)
     .set({

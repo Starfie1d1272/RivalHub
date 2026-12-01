@@ -1,5 +1,5 @@
 import "server-only";
-import { activeSource, expireMizarSourceInTx } from "@/lib/mizar/source-lease";
+import { activeSource, expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { TxDb } from "@/db/client";
@@ -31,7 +31,7 @@ export async function correctMapScoreInTx(
   validateMapScore(input.scoreA, input.scoreB);
   const review = mapCorrectionReviewSchema.parse(input.review);
   const match = await lockMatchInTx(tx, input.matchId);
-  await expireMizarSourceInTx(tx, match.id);
+  await expireMatchSourceInTx(tx, match.id);
   await assertSeasonAllowsTournamentMutationInTx(tx, match.seasonId);
   if (!["in_progress", "finished"].includes(match.status) || match.isForfeit)
     throw new AppError(ErrorCode.MATCH_INVALID_TRANSITION, "请在已开赛的正常比赛中更正地图比分。");

@@ -1,5 +1,5 @@
 import "server-only";
-import { activeSource, expireMizarSourceInTx } from "@/lib/mizar/source-lease";
+import { activeSource, expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { createHash } from "node:crypto";
 import { ZodError } from "zod";
 import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
@@ -88,7 +88,7 @@ export async function ingestMizarReliableV2(
         );
       }
 
-      await expireMizarSourceInTx(tx, match.id);
+      await expireMatchSourceInTx(tx, match.id);
       const [source] = await tx
         .select()
         .from(matchLiveSessions)
@@ -112,7 +112,7 @@ export async function ingestMizarReliableV2(
       }
 
       const expired = source.closedAt === null && source.leaseExpiresAt.getTime() <= Date.now();
-      if (expired) await expireMizarSourceInTx(tx, match.id);
+      if (expired) await expireMatchSourceInTx(tx, match.id);
       const closedAt = source.closedAt ?? (expired ? source.leaseExpiresAt : null);
       const closeReason = expired ? "lease_expired" : source.closeReason;
       let newerActiveAfterExpiry = false;

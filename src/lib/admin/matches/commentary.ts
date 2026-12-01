@@ -1,5 +1,5 @@
 import "server-only";
-import { activeSource } from "@/lib/mizar/source-lease";
+import { activeSource } from "@/lib/matches/source-lease";
 import { requireCompetitionFields } from "@/lib/matches/competition-context";
 
 import { and, asc, eq, inArray, or } from "drizzle-orm";

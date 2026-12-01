@@ -1,6 +1,6 @@
 import type { CompetitionMatch } from "@/lib/matches/competition-context";
 import "server-only";
-import { activeSource } from "@/lib/mizar/source-lease";
+import { activeSource } from "@/lib/matches/source-lease";
 
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";

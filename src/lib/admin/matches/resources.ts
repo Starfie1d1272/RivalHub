@@ -1,5 +1,5 @@
 import "server-only";
-import { activeSource } from "@/lib/mizar/source-lease";
+import { activeSource } from "@/lib/matches/source-lease";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { mizarInstallations, matchLiveSessions, matches, users } from "@/db/schema";

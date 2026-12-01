@@ -3,7 +3,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { matchLiveSessions, users } from "@/db/schema";
-import { activeSource } from "@/lib/mizar/source-lease";
+import { activeSource } from "@/lib/matches/source-lease";
 import { hasActivePublicSanction } from "@/lib/discipline/public-query";
 
 export type PublicMatchRefreshScope =

@@ -1,4 +1,4 @@
-import { activeSource, expireMizarSourceInTx } from "@/lib/mizar/source-lease";
+import { activeSource, expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { projectRecordingCommand } from "./recording-projection";
 import { lockMatchForInspectionInTx as lockMatchInTx } from "@/lib/matches/locking";
 import { hasMatchRecording, recordingInput, type MatchRecording } from "./recording-types";
@@ -113,7 +113,7 @@ export async function cancelMatchCommentaryInTx(
     .select({ startedAt: matchVetoSessions.startedAt })
     .from(matchVetoSessions)
     .where(eq(matchVetoSessions.matchId, match.id));
-  await expireMizarSourceInTx(tx, match.id);
+  await expireMatchSourceInTx(tx, match.id);
   const [source] = await tx
     .select({ id: matchLiveSessions.id })
     .from(matchLiveSessions)
