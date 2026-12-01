@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { parseTeamProfileSection, teamProfileSectionHref } from "@/lib/teams/profile-view-state";
 import { safeStatsReturn } from "@/lib/stats/return-context";
 import type { StatsSearch } from "@/lib/stats/view-state";
@@ -13,6 +14,14 @@ import { resolvePublicTeamProfileTarget } from "@/lib/teams/public-profile";
 import { getPublicLongTeamProfileReadModel } from "@/lib/teams/profile-read-model";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<StatsSearch> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const target = await resolvePublicTeamProfileTarget(slug);
+  return {
+    alternates: { canonical: `/teams/${encodeURIComponent(target?.slug ?? slug)}` },
+  };
+}
 
 export default function TeamProfilePage({ params, searchParams }: Props) {
   return (

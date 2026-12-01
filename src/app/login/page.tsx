@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { PageLayout, Panel } from "@/components/rivalhub";
@@ -7,6 +8,12 @@ import { redirect } from "next/navigation";
 
 // Login intentionally waits on request-scoped cookies and query parameters.
 // Keep the auth entrypoint blocking without opting the application shell out.
+export const metadata: Metadata = {
+  title: "登录",
+  robots: { index: false, follow: false },
+  alternates: { canonical: "/login" },
+};
+
 export const instant = false;
 
 export default async function LoginPage({

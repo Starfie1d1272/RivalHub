@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Route } from "next";
@@ -26,6 +27,14 @@ import { safeStatsReturn } from "@/lib/stats/return-context";
 interface Props {
   params: Promise<{ userId: string }>;
   searchParams: Promise<PlayerPerformanceSearch>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { userId } = await params;
+  const canonicalUserId = await resolveCanonicalUserId(db, userId);
+  return {
+    alternates: { canonical: `/players/${encodeURIComponent(canonicalUserId ?? userId)}/matches` },
+  };
 }
 
 export default function PlayerMatchesPage(props: Props) {
