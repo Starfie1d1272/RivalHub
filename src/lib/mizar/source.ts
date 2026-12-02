@@ -38,6 +38,7 @@ export const sourceClaimSchema = z.strictObject({
   programSourceGeneration: z.number().int().nonnegative(),
   mapEpoch: z.number().int().nonnegative(),
   contextRevision: z.string().min(1).max(128),
+  lease: z.boolean().optional(),
   takeover: z.boolean().default(false),
   lineupSteam64: z
     .array(z.string().regex(/^\d{17}$/))
@@ -61,7 +62,7 @@ async function readClaimReceipt(
   input: z.infer<typeof sourceReleaseSchema> & { claimRequestId: string },
 ) {
   const [receipt] = await tx
-    .select({ source: matchLiveSessions })
+    .select({ source: matchLiveSessions, active: sql<boolean | null>`(${activeSource})` })
     .from(mizarClaimReceipts)
     .leftJoin(matchLiveSessions, eq(matchLiveSessions.id, mizarClaimReceipts.sourceId))
     .where(
@@ -249,7 +250,7 @@ export async function claimMizarSource(
     if (claimRequestId) {
       const receipt = await readClaimReceipt(tx, installationId, { ...input, claimRequestId });
       if (receipt) {
-        if (!receipt.source || receipt.source.closedAt)
+        if (!receipt.source || !receipt.active)
           throw new AppError(ErrorCode.VALIDATION_FAILED, "原网站同步申请已结清。");
         return { claimed: true as const, authorityRevision: receipt.source.authorityRevision };
       }
@@ -355,6 +356,9 @@ export async function claimMizarSource(
         programSourceGeneration: input.programSourceGeneration,
         mapEpoch: input.mapEpoch,
         contextRevision: input.contextRevision,
+        leaseExpiresAt: input.lease
+          ? renewedSourceDeadline
+          : sql`statement_timestamp() + interval '24 hours'`,
         identityHealth: "unknown",
         lineupHealth: lineupValid ? "healthy" : observedLineup ? LINEUP_REVIEW_REQUIRED : "unknown",
         continuityHealth: "unknown",

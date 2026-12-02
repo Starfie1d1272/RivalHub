@@ -1,8 +1,8 @@
 import "server-only";
-import { activeSource, expireMatchSourceInTx } from "@/lib/matches/source-lease";
+import { expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { createHash } from "node:crypto";
 import { ZodError } from "zod";
-import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   eventRosterMembers,
@@ -115,7 +115,7 @@ export async function ingestMizarReliableV2(
       if (expired) await expireMatchSourceInTx(tx, match.id);
       const closedAt = source.closedAt ?? (expired ? source.leaseExpiresAt : null);
       const closeReason = expired ? "lease_expired" : source.closeReason;
-      let newerActiveAfterExpiry = false;
+      let superseded = false;
       const allowsClosedSession = event.kind === "map_ended";
       if (closedAt !== null) {
         if (!allowsClosedSession) {
@@ -133,27 +133,17 @@ export async function ingestMizarReliableV2(
             "authority_changed",
           );
         }
-        const [otherActive] = await tx
+        const [newerSource] = await tx
           .select({ id: matchLiveSessions.id })
           .from(matchLiveSessions)
           .where(
             and(
               eq(matchLiveSessions.matchId, match.id),
-              activeSource,
-              closeReason === "lease_expired"
-                ? ne(matchLiveSessions.id, source.id)
-                : ne(matchLiveSessions.installationId, installationId),
+              gt(matchLiveSessions.authorityRevision, source.authorityRevision),
             ),
           )
           .limit(1);
-        newerActiveAfterExpiry = Boolean(otherActive && closeReason === "lease_expired");
-        if (otherActive && !newerActiveAfterExpiry) {
-          throw new ReliableRejection(
-            ErrorCode.FORBIDDEN,
-            "当前数据源或比赛资料已经变化，请重新连接。",
-            "authority_changed",
-          );
-        }
+        superseded = Boolean(newerSource);
       }
 
       const details = {
@@ -241,6 +231,9 @@ export async function ingestMizarReliableV2(
           }
         }
         outcome = "accepted";
+      } else if (superseded) {
+        outcome = "needs_attention";
+        warning = "result_conflict";
       } else if (event.kind === "map_ended") {
         const maps = await tx
           .select()
@@ -284,9 +277,6 @@ export async function ingestMizarReliableV2(
               outcome = "needs_attention";
               warning = "result_conflict";
             }
-          } else if (newerActiveAfterExpiry) {
-            outcome = "needs_attention";
-            warning = "result_conflict";
           } else if (
             source.manualTakeoverMapEpoch !== null &&
             source.manualTakeoverMapEpoch === source.mapEpoch &&

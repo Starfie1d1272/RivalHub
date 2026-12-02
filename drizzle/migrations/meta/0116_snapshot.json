@@ -15855,7 +15855,7 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
-          "default": "statement_timestamp() + interval '60 seconds'"
+          "default": "statement_timestamp() + interval '24 hours'"
         },
         "identity_health": {
           "name": "identity_health",
