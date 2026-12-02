@@ -5,6 +5,20 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.27.3]
+
+### Added
+
+- 新版 Mizar 使用 60 秒制播来源租约，存量来源和旧版认领有 24 小时过渡期。备用机可以显式接管，权威已被接管的旧来源补投赛果时进入人工核对。
+
+### Fixed
+
+- 补充公开队伍、选手和比赛详情页的 canonical 规范链接，并限制搜索引擎重复抓取鉴权入口和统计筛选组合。
+
+### Changed
+
+- Preview 开发库迁移至新组织的 `rivalhub-dev` 项目。
+
 ## [2.27.2]
 
 ### Fixed
@@ -3773,6 +3787,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.27.3]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.2...v2.27.3
 [2.27.2]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.1...v2.27.2
 [2.27.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.0...v2.27.1
 [2.27.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.26.8...v2.27.0
