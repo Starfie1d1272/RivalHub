@@ -88,6 +88,9 @@ export const matchLiveSessions = pgTable(
     openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     closeReason: text("close_reason"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`statement_timestamp() + interval '24 hours'`),
     identityHealth: text("identity_health").notNull().default("unknown"),
     lineupHealth: text("lineup_health").notNull().default("unknown"),
     continuityHealth: text("continuity_health").notNull().default("unknown"),

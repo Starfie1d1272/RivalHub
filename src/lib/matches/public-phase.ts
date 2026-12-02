@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { activeSource } from "@/lib/matches/source-lease";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   matchLiveSessions,
@@ -25,7 +26,7 @@ export async function loadPublicMatchPhase(match: Match, maps: MatchMap[]) {
       columns: { startedAt: true, completedAt: true },
     }),
     db.query.matchLiveSessions.findFirst({
-      where: and(eq(matchLiveSessions.matchId, match.id), isNull(matchLiveSessions.closedAt)),
+      where: and(eq(matchLiveSessions.matchId, match.id), activeSource),
       columns: { currentMapId: true, mapExecutionPhase: true, lineupHealth: true },
     }),
   ]);
@@ -126,7 +127,7 @@ export async function loadPublicMatchContexts(
       columns: { matchId: true, startedAt: true, completedAt: true },
     }),
     db.query.matchLiveSessions.findMany({
-      where: and(inArray(matchLiveSessions.matchId, ids), isNull(matchLiveSessions.closedAt)),
+      where: and(inArray(matchLiveSessions.matchId, ids), activeSource),
       columns: { matchId: true, currentMapId: true, mapExecutionPhase: true, lineupHealth: true },
     }),
   ]);

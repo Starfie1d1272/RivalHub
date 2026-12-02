@@ -1,7 +1,8 @@
 import "server-only";
+import { expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { createHash } from "node:crypto";
 import { ZodError } from "zod";
-import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   eventRosterMembers,
@@ -87,6 +88,7 @@ export async function ingestMizarReliableV2(
         );
       }
 
+      await expireMatchSourceInTx(tx, match.id);
       const [source] = await tx
         .select()
         .from(matchLiveSessions)
@@ -109,8 +111,13 @@ export async function ingestMizarReliableV2(
         );
       }
 
+      const expired = source.closedAt === null && source.leaseExpiresAt.getTime() <= Date.now();
+      if (expired) await expireMatchSourceInTx(tx, match.id);
+      const closedAt = source.closedAt ?? (expired ? source.leaseExpiresAt : null);
+      const closeReason = expired ? "lease_expired" : source.closeReason;
+      let superseded = false;
       const allowsClosedSession = event.kind === "map_ended";
-      if (source.closedAt !== null) {
+      if (closedAt !== null) {
         if (!allowsClosedSession) {
           throw new ReliableRejection(
             ErrorCode.FORBIDDEN,
@@ -118,32 +125,25 @@ export async function ingestMizarReliableV2(
             "authority_changed",
           );
         }
-        const within24h = Date.now() - source.closedAt.getTime() <= LATE_SUBMISSION_WINDOW_MS;
-        if (!within24h || source.closeReason === "revoked") {
+        const withinLateWindow = Date.now() - closedAt.getTime() <= LATE_SUBMISSION_WINDOW_MS;
+        if (!withinLateWindow || closeReason === "revoked") {
           throw new ReliableRejection(
             ErrorCode.FORBIDDEN,
             "当前数据源或比赛资料已经变化，请重新连接。",
             "authority_changed",
           );
         }
-        const [otherActive] = await tx
+        const [newerSource] = await tx
           .select({ id: matchLiveSessions.id })
           .from(matchLiveSessions)
           .where(
             and(
               eq(matchLiveSessions.matchId, match.id),
-              isNull(matchLiveSessions.closedAt),
-              ne(matchLiveSessions.installationId, installationId),
+              gt(matchLiveSessions.authorityRevision, source.authorityRevision),
             ),
           )
           .limit(1);
-        if (otherActive) {
-          throw new ReliableRejection(
-            ErrorCode.FORBIDDEN,
-            "当前数据源或比赛资料已经变化，请重新连接。",
-            "authority_changed",
-          );
-        }
+        superseded = Boolean(newerSource);
       }
 
       const details = {
@@ -231,6 +231,9 @@ export async function ingestMizarReliableV2(
           }
         }
         outcome = "accepted";
+      } else if (superseded) {
+        outcome = "needs_attention";
+        warning = "result_conflict";
       } else if (event.kind === "map_ended") {
         const maps = await tx
           .select()

@@ -1,4 +1,5 @@
 import "server-only";
+import { activeSource } from "@/lib/matches/source-lease";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { mizarInstallations, matchLiveSessions, matches, users } from "@/db/schema";
@@ -31,7 +32,7 @@ export async function loadMatchResources(seasonId: string) {
     })
     .from(matchLiveSessions)
     .innerJoin(matches, eq(matches.id, matchLiveSessions.matchId))
-    .where(and(eq(matches.seasonId, seasonId), isNull(matchLiveSessions.closedAt)));
+    .where(and(eq(matches.seasonId, seasonId), activeSource));
   return {
     installations: rows.map((row) => ({
       id: row.id,

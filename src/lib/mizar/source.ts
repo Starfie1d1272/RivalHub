@@ -1,6 +1,6 @@
 import "server-only";
 import { mizarAuditActorId } from "@/lib/audit/people";
-import { and, eq, isNull, desc, asc } from "drizzle-orm";
+import { and, eq, desc, asc, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type TxDb } from "@/db/client";
 import {
@@ -23,6 +23,11 @@ import { assertInstallationInTx } from "./installation";
 import { loadMizarMatchDocumentInTx } from "./context";
 import { touchMizarInstallation } from "./heartbeat";
 import { LINEUP_REVIEW_REQUIRED } from "./lineup-display";
+import {
+  activeSource,
+  expireMatchSourceInTx,
+  renewedSourceDeadline,
+} from "@/lib/matches/source-lease";
 import { canTakeOverReportedMap } from "./manual-takeover";
 
 export const sourceClaimSchema = z.strictObject({
@@ -33,6 +38,7 @@ export const sourceClaimSchema = z.strictObject({
   programSourceGeneration: z.number().int().nonnegative(),
   mapEpoch: z.number().int().nonnegative(),
   contextRevision: z.string().min(1).max(128),
+  lease: z.boolean().optional(),
   takeover: z.boolean().default(false),
   lineupSteam64: z
     .array(z.string().regex(/^\d{17}$/))
@@ -56,7 +62,7 @@ async function readClaimReceipt(
   input: z.infer<typeof sourceReleaseSchema> & { claimRequestId: string },
 ) {
   const [receipt] = await tx
-    .select({ source: matchLiveSessions })
+    .select({ source: matchLiveSessions, active: sql<boolean | null>`(${activeSource})` })
     .from(mizarClaimReceipts)
     .leftJoin(matchLiveSessions, eq(matchLiveSessions.id, mizarClaimReceipts.sourceId))
     .where(
@@ -87,6 +93,7 @@ export async function recoverMizarClaim(
     const match = await lockMatchInTx(tx, input.matchId);
     if (match.seasonId !== competitionId)
       throw new AppError(ErrorCode.FORBIDDEN, "不能访问这场比赛。");
+    await expireMatchSourceInTx(tx, match.id);
     const receipt = await readClaimReceipt(tx, installationId, input);
     if (!receipt)
       await tx.insert(mizarClaimReceipts).values({
@@ -124,6 +131,7 @@ export async function recoverLegacyMizarClaim(
     const match = await lockMatchInTx(tx, input.matchId);
     if (match.seasonId !== competitionId)
       throw new AppError(ErrorCode.FORBIDDEN, "不能访问这场比赛。");
+    await expireMatchSourceInTx(tx, match.id);
     await tx
       .insert(mizarLegacyClaimFences)
       .values({ installationId, ...input })
@@ -137,7 +145,7 @@ export async function recoverLegacyMizarClaim(
           eq(matchLiveSessions.installationId, installationId),
           eq(matchLiveSessions.producerInstanceId, input.producerInstanceId),
           eq(matchLiveSessions.liveSessionId, input.liveSessionId),
-          isNull(matchLiveSessions.closedAt),
+          activeSource,
         ),
       )
       .limit(1);
@@ -176,8 +184,11 @@ export async function readMizarSourceStatus(
         producerInstanceId: matchLiveSessions.producerInstanceId,
         liveSessionId: matchLiveSessions.liveSessionId,
         authorityRevision: matchLiveSessions.authorityRevision,
-        closedAt: matchLiveSessions.closedAt,
-        closeReason: matchLiveSessions.closeReason,
+        closedAt: sql<Date | null>`case when ${activeSource} then null
+          else coalesce(${matchLiveSessions.closedAt}, ${matchLiveSessions.leaseExpiresAt}) end`,
+        closeReason: sql<string | null>`case
+          when ${matchLiveSessions.closedAt} is not null then ${matchLiveSessions.closeReason}
+          when ${activeSource} then null else 'lease_expired' end`,
         matchStatus: matches.status,
       })
       .from(matchLiveSessions)
@@ -239,7 +250,7 @@ export async function claimMizarSource(
     if (claimRequestId) {
       const receipt = await readClaimReceipt(tx, installationId, { ...input, claimRequestId });
       if (receipt) {
-        if (!receipt.source || receipt.source.closedAt)
+        if (!receipt.source || !receipt.active)
           throw new AppError(ErrorCode.VALIDATION_FAILED, "原网站同步申请已结清。");
         return { claimed: true as const, authorityRevision: receipt.source.authorityRevision };
       }
@@ -284,7 +295,7 @@ export async function claimMizarSource(
     const [active] = await tx
       .select()
       .from(matchLiveSessions)
-      .where(and(eq(matchLiveSessions.matchId, match.id), isNull(matchLiveSessions.closedAt)))
+      .where(and(eq(matchLiveSessions.matchId, match.id), activeSource))
       .for("update");
     if (
       active?.installationId === installationId &&
@@ -333,6 +344,7 @@ export async function claimMizarSource(
         .update(matchLiveSessions)
         .set({ closedAt: now, closeReason: "handover", autoCanonicalizationArmed: false })
         .where(eq(matchLiveSessions.id, active.id));
+    if (!active) await expireMatchSourceInTx(tx, match.id);
     const [binding] = await tx
       .insert(matchLiveSessions)
       .values({
@@ -344,6 +356,9 @@ export async function claimMizarSource(
         programSourceGeneration: input.programSourceGeneration,
         mapEpoch: input.mapEpoch,
         contextRevision: input.contextRevision,
+        leaseExpiresAt: input.lease
+          ? renewedSourceDeadline
+          : sql`statement_timestamp() + interval '24 hours'`,
         identityHealth: "unknown",
         lineupHealth: lineupValid ? "healthy" : observedLineup ? LINEUP_REVIEW_REQUIRED : "unknown",
         continuityHealth: "unknown",
@@ -368,41 +383,71 @@ export async function claimMizarSource(
   return result;
 }
 
+function exactSource(
+  installationId: string,
+  input: z.infer<typeof sourceReleaseSchema>,
+  authorityRevision: number,
+) {
+  return and(
+    eq(matchLiveSessions.matchId, input.matchId),
+    eq(matchLiveSessions.installationId, installationId),
+    eq(matchLiveSessions.authorityRevision, authorityRevision),
+    eq(matchLiveSessions.producerInstanceId, input.producerInstanceId),
+    eq(matchLiveSessions.liveSessionId, input.liveSessionId),
+  );
+}
+
+export async function renewMizarSource(
+  installationId: string,
+  competitionId: string,
+  input: z.infer<typeof sourceReleaseSchema>,
+  authorityRevision: number,
+) {
+  const renewed = await db.transaction(async (tx) => {
+    await assertInstallationInTx(tx, installationId, competitionId);
+    const match = await lockMatchInTx(tx, input.matchId);
+    if (match.seasonId !== competitionId)
+      throw new AppError(ErrorCode.FORBIDDEN, "不能访问这场比赛。");
+    const [source] = await tx
+      .update(matchLiveSessions)
+      .set({ leaseExpiresAt: renewedSourceDeadline })
+      .where(and(exactSource(installationId, input, authorityRevision), activeSource))
+      .returning({ id: matchLiveSessions.id });
+    if (!source) await expireMatchSourceInTx(tx, match.id);
+    return !!source;
+  });
+  if (!renewed) throw new AppError(ErrorCode.FORBIDDEN, "数据源已过期或权限已变化。");
+}
+
 export async function releaseMizarSource(
   installationId: string,
   competitionId: string,
   input: z.infer<typeof sourceReleaseSchema>,
   authorityRevision: number,
 ) {
-  await db.transaction(async (tx) => {
+  const released = await db.transaction(async (tx) => {
     await assertInstallationInTx(tx, installationId, competitionId);
     const match = await lockMatchInTx(tx, input.matchId);
     if (match.seasonId !== competitionId)
       throw new AppError(ErrorCode.FORBIDDEN, "不能访问这场比赛。");
+    const identity = exactSource(installationId, input, authorityRevision);
     const [source] = await tx
-      .select()
-      .from(matchLiveSessions)
-      .where(
-        and(
-          eq(matchLiveSessions.matchId, input.matchId),
-          eq(matchLiveSessions.installationId, installationId),
-          eq(matchLiveSessions.authorityRevision, authorityRevision),
-          eq(matchLiveSessions.producerInstanceId, input.producerInstanceId),
-          eq(matchLiveSessions.liveSessionId, input.liveSessionId),
-        ),
-      )
-      .for("update");
-    if (!source) throw new AppError(ErrorCode.FORBIDDEN, "数据源权限已变化，请刷新后重试。");
-    if (source.closedAt) {
-      // A lost response may retry the exact release, but a source closed by
-      // handover/revoke must never release a newer authority.
-      if (source.closeReason === "released") return;
-      throw new AppError(ErrorCode.FORBIDDEN, "数据源权限已变化，请刷新后重试。");
-    }
-    await tx
       .update(matchLiveSessions)
-      .set({ closedAt: new Date(), closeReason: "released", autoCanonicalizationArmed: false })
-      .where(eq(matchLiveSessions.id, source.id));
+      .set({
+        closedAt: sql`statement_timestamp()`,
+        closeReason: "released",
+        autoCanonicalizationArmed: false,
+      })
+      .where(and(identity, activeSource))
+      .returning({ id: matchLiveSessions.id });
+    if (!source) {
+      await expireMatchSourceInTx(tx, match.id);
+      const [previous] = await tx
+        .select({ closeReason: matchLiveSessions.closeReason })
+        .from(matchLiveSessions)
+        .where(identity);
+      return previous?.closeReason === "released";
+    }
     await writeAuditInTx(tx, {
       seasonId: competitionId,
       actorId: mizarAuditActorId(installationId),
@@ -414,7 +459,9 @@ export async function releaseMizarSource(
         liveSessionId: input.liveSessionId,
       },
     });
+    return true;
   });
+  if (!released) throw new AppError(ErrorCode.FORBIDDEN, "数据源权限已变化，请刷新后重试。");
 }
 
 export const manualMapTakeoverSchema = z.strictObject({
@@ -441,10 +488,11 @@ export async function takeOverCurrentMap(
   expected = manualMapTakeoverSchema.parse(expected);
   await db.transaction(async (tx) => {
     const match = await lockMatchInTx(tx, matchId);
+    await expireMatchSourceInTx(tx, match.id);
     const [source] = await tx
       .select()
       .from(matchLiveSessions)
-      .where(and(eq(matchLiveSessions.matchId, matchId), isNull(matchLiveSessions.closedAt)))
+      .where(and(eq(matchLiveSessions.matchId, matchId), activeSource))
       .for("update");
     if (!source || match.status !== "in_progress")
       throw new AppError(ErrorCode.VALIDATION_FAILED, "当前没有需要接管的正式对局。");

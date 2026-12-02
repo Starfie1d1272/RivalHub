@@ -1,8 +1,9 @@
 import "server-only";
+import { activeSource, expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { createHash } from "node:crypto";
 import { ZodError } from "zod";
 import { mizarAuditActorId } from "@/lib/audit/people";
-import { and, eq, isNull, asc } from "drizzle-orm";
+import { and, eq, asc } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   matches,
@@ -58,10 +59,11 @@ export async function ingestMizarReliable(
     const result = await db.transaction(async (tx) => {
       await assertInstallationInTx(tx, installationId, competitionId);
       const match = await lockMatchInTx(tx, event.matchId);
+      await expireMatchSourceInTx(tx, match.id);
       const [source] = await tx
         .select()
         .from(matchLiveSessions)
-        .where(and(eq(matchLiveSessions.matchId, match.id), isNull(matchLiveSessions.closedAt)))
+        .where(and(eq(matchLiveSessions.matchId, match.id), activeSource))
         .for("update");
       if (
         match.seasonId !== competitionId ||

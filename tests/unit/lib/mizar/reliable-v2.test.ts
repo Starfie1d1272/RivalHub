@@ -150,6 +150,7 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
     mapEpoch: 1,
     lastReliableSeq: 0,
     closedAt: null,
+    leaseExpiresAt: new Date(Date.now() + 60_000),
     closeReason: null,
     identityHealth: "healthy",
     lineupHealth: "healthy",
@@ -579,7 +580,8 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
 
     const res = await ingestMizarReliable(installationId, competitionId, v1Boundary, 1);
     expect(res).toEqual({ outcome: "observed", duplicate: false });
-    expect(mocks.tx.update).not.toHaveBeenCalled();
+    // The only update is the conditional expiry sweep; legacy events cannot change live facts.
+    expect(mocks.tx.update).toHaveBeenCalledTimes(1);
   });
 
   it("validates ReliableEventV2 schema strictly and rejects series_ended", () => {

@@ -297,3 +297,116 @@ it("serializes precise cleanup with installation revocation", async () => {
   const source = (await db.select().from(schema.matchLiveSessions).where(eq(schema.matchLiveSessions.id, f.sessionId)))[0]!;
   expect(["admin_completed_cleanup", "revoked"]).toContain(source.closeReason);
 });
+
+it("renews only the exact source, expires it at its deadline and accepts an idempotent late result", async () => {
+  const f = await seedFixture();
+  const { renewMizarSource } = await import("@/lib/mizar/source");
+  const { ingestMizarReliableV2 } = await import("@/lib/mizar/reliable-v2");
+  const identity = {
+    matchId: f.matchId,
+    producerInstanceId: f.producerInstanceId,
+    liveSessionId: f.liveSessionId,
+  };
+  const source = () => db.query.matchLiveSessions.findFirst({
+    where: eq(schema.matchLiveSessions.id, f.sessionId),
+  });
+  const nearDeadline = new Date(Date.now() + 15_000);
+  await db.update(schema.matchLiveSessions).set({ leaseExpiresAt: nearDeadline })
+    .where(eq(schema.matchLiveSessions.id, f.sessionId));
+  await expect(renewMizarSource(f.installationBId, f.seasonId, identity, 1)).rejects.toThrow();
+  await expect(renewMizarSource(f.installationId, f.seasonId, identity, 2)).rejects.toThrow();
+  expect((await source())?.leaseExpiresAt).toEqual(nearDeadline);
+  await renewMizarSource(f.installationId, f.seasonId, identity, 1);
+  expect((await source())!.leaseExpiresAt.getTime()).toBeGreaterThan(nearDeadline.getTime());
+  const expiredAt = new Date(Date.now() - 1000);
+  await db.update(schema.matchLiveSessions).set({ leaseExpiresAt: expiredAt })
+    .where(eq(schema.matchLiveSessions.id, f.sessionId));
+  expect(await readMizarSourceStatus(f.installationId, f.seasonId, identity)).toMatchObject({
+    status: "found", source: { state: "closed", closeReason: "lease_expired" },
+  });
+  await expect(renewMizarSource(f.installationId, f.seasonId, identity, 1)).rejects.toThrow();
+  expect(await source()).toMatchObject({ closedAt: expiredAt, leaseExpiresAt: expiredAt, closeReason: "lease_expired" });
+  const ended = {
+    schemaVersion: "mizar.reliable-event.v2",
+    idempotencyKey: randomUUID(),
+    observedAt: expiredAt.toISOString(),
+    matchId: f.matchId,
+    competitionId: f.seasonId,
+    entryAId: f.entryAId,
+    entryBId: f.entryBId,
+    mapId: f.mapOneId,
+    mapName: "de_ancient",
+    session: { producerInstanceId: f.producerInstanceId, liveSessionId: f.liveSessionId, authorityRevision: 1 },
+    kind: "map_ended",
+    payload: { scoreA: 13, scoreB: 9, scoreCT: 13, scoreT: 9, lineupSteam64: f.steam64 },
+  };
+  const send = () => ingestMizarReliableV2(f.installationId, f.seasonId, ended);
+  expect(await send()).toMatchObject({ outcome: "canonicalized", duplicate: false });
+  expect(await send()).toMatchObject({ outcome: "canonicalized", duplicate: true });
+  expect((await source())?.leaseExpiresAt).toEqual(expiredAt);
+  const context = await loadMizarMatchDocument(f.matchId, f.seasonId);
+  const takeover = { ...identity, producerInstanceId: "backup", contextRevision: context.revision,
+    programSourceGeneration: 0, mapEpoch: 1 };
+  expect(await claimMizarSource(f.installationBId, f.seasonId, takeover)).toMatchObject({
+    claimed: true, authorityRevision: 2,
+  });
+  await expect(renewMizarSource(f.installationId, f.seasonId, identity, 1)).rejects.toThrow();
+  expect(await send()).toMatchObject({ outcome: "canonicalized", duplicate: true });
+  await releaseMizarSource(f.installationBId, f.seasonId, takeover, 2);
+  expect(
+    await ingestMizarReliableV2(f.installationId, f.seasonId, {
+      ...ended,
+      idempotencyKey: randomUUID(),
+      mapId: f.mapTwoId,
+      mapName: "de_mirage",
+    }),
+  ).toEqual({ outcome: "needs_attention", warning: "result_conflict", duplicate: false });
+  expect(
+    await db.query.matchMaps.findFirst({ where: eq(schema.matchMaps.id, f.mapTwoId) }),
+  ).toMatchObject({ completedAt: null, scoreA: null, scoreB: null });
+});
+
+it("gives legacy claims a transition lease and rejects replay after a short lease expires", async () => {
+  const f = await seedFixture();
+  const identity = {
+    matchId: f.matchId,
+    producerInstanceId: f.producerInstanceId,
+    liveSessionId: f.liveSessionId,
+  };
+  await releaseMizarSource(f.installationId, f.seasonId, identity, 1);
+  const claim = {
+    ...identity,
+    contextRevision: (await loadMizarMatchDocument(f.matchId, f.seasonId)).revision,
+    programSourceGeneration: 0,
+    mapEpoch: 1,
+  };
+  const readSource = (revision: number) =>
+    db.query.matchLiveSessions.findFirst({
+      where: and(
+        eq(schema.matchLiveSessions.matchId, f.matchId),
+        eq(schema.matchLiveSessions.authorityRevision, revision),
+      ),
+    });
+  expect(await claimMizarSource(f.installationId, f.seasonId, claim)).toMatchObject({
+    claimed: true,
+    authorityRevision: 2,
+  });
+  const legacy = (await readSource(2))!;
+  expect(legacy.leaseExpiresAt.getTime() - legacy.openedAt.getTime()).toBeGreaterThan(23 * 3600_000);
+  await releaseMizarSource(f.installationId, f.seasonId, identity, 2);
+
+  const shortClaim = { ...claim, lease: true, claimRequestId: randomUUID() };
+  const accepted = { claimed: true, authorityRevision: 3 };
+  expect(await claimMizarSource(f.installationId, f.seasonId, shortClaim)).toEqual(accepted);
+  expect(await claimMizarSource(f.installationId, f.seasonId, shortClaim)).toEqual(accepted);
+  const source = (await readSource(3))!;
+  expect(source.leaseExpiresAt.getTime() - source.openedAt.getTime()).toBeLessThan(65_000);
+  await db
+    .update(schema.matchLiveSessions)
+    .set({ leaseExpiresAt: new Date(Date.now() - 1000) })
+    .where(eq(schema.matchLiveSessions.id, source.id));
+  expect((await readSource(3))?.closedAt).toBeNull();
+  await expect(claimMizarSource(f.installationId, f.seasonId, shortClaim)).rejects.toThrow(
+    "原网站同步申请已结清",
+  );
+});

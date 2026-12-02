@@ -2,7 +2,8 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { users } from "@/db/schema";
+import { matchLiveSessions, users } from "@/db/schema";
+import { activeSource } from "@/lib/matches/source-lease";
 import { hasActivePublicSanction } from "@/lib/discipline/public-query";
 
 export type PublicMatchRefreshScope =
@@ -40,8 +41,9 @@ export async function loadPublicMatchRefreshToken(
         from match_maps mm join scoped m on m.id = mm.match_id),
       'veto', (select jsonb_agg(jsonb_build_array(v.match_id, v.revision, v.started_at, v.completed_at) order by v.match_id)
         from match_veto_sessions v join scoped m on m.id = v.match_id),
-      'live', (select jsonb_agg(jsonb_build_array(l.match_id, l.current_map_id, l.map_execution_phase, l.lineup_health) order by l.match_id)
-        from match_live_sessions l join scoped m on m.id = l.match_id where l.closed_at is null),
+      'live', (select jsonb_agg(jsonb_build_array(${matchLiveSessions.matchId}, ${matchLiveSessions.currentMapId},
+        ${matchLiveSessions.mapExecutionPhase}, ${matchLiveSessions.lineupHealth}) order by ${matchLiveSessions.matchId})
+        from ${matchLiveSessions} join scoped m on m.id = ${matchLiveSessions.matchId} where ${activeSource}),
       'entries', (select jsonb_agg(jsonb_build_array(e.id, e.name, e.logo_url, e.updated_at) order by e.id)
         from competition_entries e where e.id in (select id from scoped_entries)),
       'stageDirectory', (select jsonb_agg(d.stage order by d.stage) from

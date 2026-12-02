@@ -17,6 +17,7 @@ import { requireSeasonAdmin } from "@/lib/auth/session";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
 import { validateSeriesScore } from "@/lib/matches/result-rules";
 import { writeAuditInTx } from "@/lib/audit/write";
+import { activeSource, expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { AppError, ErrorCode } from "@/lib/errors";
 
 const identitySchema = z.strictObject({
@@ -134,6 +135,7 @@ export async function listSourceSessions(seasonId: string, cursor?: string) {
   const rows = await db
     .select({
       source: matchLiveSessions,
+      active: sql<boolean>`(${activeSource})`,
       match: matches,
       ownerId: mizarInstallations.authorizedByUserId,
       ownerName: users.displayName,
@@ -162,7 +164,7 @@ export async function listSourceSessions(seasonId: string, cursor?: string) {
   );
   const now = new Date();
   return {
-    rows: page.map(({ source, match, ownerId, ownerName, entryA, entryB }) => {
+    rows: page.map(({ source, active, match, ownerId, ownerName, entryA, entryB }) => {
       const receipts = summaries.get(source.id) ?? { count: 0, latest: null };
       return {
         sessionId: source.id,
@@ -177,8 +179,8 @@ export async function listSourceSessions(seasonId: string, cursor?: string) {
         completedAt: match.completedAt?.toISOString() ?? null,
         matchUpdatedAt: match.updatedAt.toISOString(),
         openedAt: source.openedAt.toISOString(),
-        closedAt: source.closedAt?.toISOString() ?? null,
-        closeReason: source.closeReason,
+        closedAt: active ? null : (source.closedAt ?? source.leaseExpiresAt).toISOString(),
+        closeReason: source.closedAt ? source.closeReason : active ? null : "lease_expired",
         contextRevision: source.contextRevision,
         generation: source.programSourceGeneration,
         epoch: source.mapEpoch,
@@ -195,7 +197,7 @@ export async function listSourceSessions(seasonId: string, cursor?: string) {
           kind: receipts.latest.kind,
           outcome: receipts.latest.outcome,
         },
-        blockedReason: source.closedAt ? null : eligible(source, match, receipts, now),
+        blockedReason: !active ? null : eligible(source, match, receipts, now),
       };
     }),
     nextCursor: rows.length > 100 ? page.at(-1)!.source.id : null,
@@ -246,6 +248,7 @@ export async function closeCompletedSource(
     const match = await lockMatchInTx(tx, input.identity.matchId);
     if (match.seasonId !== seasonId)
       throw new AppError(ErrorCode.FORBIDDEN, "比赛不属于当前赛事。");
+    await expireMatchSourceInTx(tx, match.id);
     const [source] = await tx
       .select()
       .from(matchLiveSessions)
