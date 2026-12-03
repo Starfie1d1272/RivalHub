@@ -94,6 +94,33 @@ jobs:
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "release_sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
 
+      - name: Validate current changelog release shape
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          HEADING="## [$VERSION]"
+          if ! grep -Fxq "$HEADING" CHANGELOG.md; then
+            echo "CHANGELOG.md must contain heading $HEADING." >&2
+            exit 1
+          fi
+
+          SECTION="$(awk -v heading="$HEADING" '
+            $0 == heading { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md)"
+          if grep -Eq '^### (Patch|Minor|Major) Changes$' <<< "$SECTION"; then
+            echo "CHANGELOG.md current version still contains a default Changesets heading; perform editorial cleanup before release." >&2
+            exit 1
+          fi
+
+          PREFIX="[$VERSION]: https://github.com/Starfie1d1272/RivalHub/compare/"
+          LINE="$(grep -F "$PREFIX" CHANGELOG.md || true)"
+          if [[ -z "$LINE" || "$LINE" != *"...v$VERSION" ]]; then
+            echo "CHANGELOG.md must contain a compare link for version $VERSION." >&2
+            exit 1
+          fi
+
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           cache: false
@@ -443,29 +470,14 @@ jobs:
           RIVALHUB_ALLOW_REMOTE_DB_WRITE=production pnpm db:production:scheduler:provision
           pnpm db:production:scheduler:verify
 
-      - name: Check GitHub dependency graph against the candidate lockfile
-        id: dependency_readback
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          outcome=unavailable
-          if gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" > "$RUNNER_TEMP/release-sbom.json"; then
-            outcome=mismatch
-            if pnpm exec tsx scripts/dependencies/snapshot.ts verify-sbom "$RUNNER_TEMP/release-sbom.json"; then
-              outcome=verified
-            fi
-          fi
-          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
-
       - name: Prepare release evidence
         if: steps.existing_release.outputs.immutable != 'true'
         env:
           RIVALHUB_RELEASE_CI_RUN_ID: ${{ needs.preflight.outputs.ci_run_id }}
           RIVALHUB_RELEASE_CI_RUN_ATTEMPT: ${{ needs.preflight.outputs.ci_run_attempt }}
           RIVALHUB_RELEASE_OPERATOR_SHA: ${{ needs.preflight.outputs.release_sha }}
-          RIVALHUB_DEPENDENCY_READBACK: ${{ steps.dependency_readback.outputs.outcome }}
+          # Older immutable tags still require this field when rebuilding release evidence.
+          RIVALHUB_DEPENDENCY_READBACK: unavailable
           RIVALHUB_MIGRATION_REHEARSAL: ${{ needs.migration_rehearsal.result }}
           RIVALHUB_MIGRATION_APPLY: ${{ needs.production_migration.result }}
           RIVALHUB_CHECKPOINT_KIND: ${{ needs.preflight.outputs.checkpoint_kind }}
@@ -507,18 +519,16 @@ jobs:
               "${RELEASE_FLAGS[@]}"
           fi
 
-      - name: Record promotion, dependency and publication results
+      - name: Record promotion, scheduler and publication results
         if: always()
         env:
           PROMOTION: ${{ steps.promotion.outcome }}
-          DEPENDENCIES: ${{ steps.dependency_readback.outputs.outcome }}
           SCHEDULER: ${{ steps.scheduler.outcome }}
           PUBLICATION: ${{ steps.publish.outcome }}
         run: |
           {
             echo "### Release stage status"
             echo "- Promotion ($RELEASE_MODE): ${PROMOTION:-unavailable}"
-            echo "- Dependency graph: ${DEPENDENCIES:-unavailable}"
             echo "- Scheduler: ${SCHEDULER:-unavailable}"
             echo "- GitHub Release: ${PUBLICATION:-unavailable}"
           } >> "$GITHUB_STEP_SUMMARY"

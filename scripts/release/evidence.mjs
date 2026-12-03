@@ -15,8 +15,7 @@ if (
   !runNumbers.every(value => positiveInteger.test(value) && Number.isSafeInteger(Number(value))) ||
   !schemaResults.every(value => ["success", "skipped"].includes(value)) ||
   !["none", "db-only", "full"].includes(env.RIVALHUB_CHECKPOINT_KIND) ||
-  !["fresh", "resume"].includes(env.RELEASE_MODE) ||
-  !["verified", "mismatch", "unavailable"].includes(env.RIVALHUB_DEPENDENCY_READBACK)
+  !["fresh", "resume"].includes(env.RELEASE_MODE)
 ) throw new Error("Invalid release evidence identity.");
 
 const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -53,7 +52,7 @@ const evidence = {
   },
   promotion: env.RELEASE_MODE === "fresh" ? "verified" : "verified_existing",
   scheduler: env.REQUIRES_SCHEDULER_PROVISION === "true" ? "verified" : "not_required",
-  dependencies: { lockfileSha256: digest("pnpm-lock.yaml"), githubSbom: env.RIVALHUB_DEPENDENCY_READBACK },
+  dependencies: { lockfileSha256: digest("pnpm-lock.yaml") },
   migration: {
     rehearsal: env.RIVALHUB_MIGRATION_REHEARSAL,
     apply: env.RIVALHUB_MIGRATION_APPLY,

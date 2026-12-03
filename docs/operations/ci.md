@@ -142,6 +142,6 @@ RIVALHUB_ALLOW_LOCAL_CONTAINERS=1 pnpm verify:services
 
 ## 执行超时与诊断
 
-`static`、`postgres` 和 `system` job 各有 10 分钟上限。Required gate 核对 planner 要求的 job 结果。运行反馈耗时和单步瓶颈可在 GitHub Actions 的 run 时间线和 job 日志中查看。
+`static`、`postgres` 和 `system` job 各有 10 分钟上限。Required gate 核对 planner 要求的 job 结果。PR 的 dependency review 使用 GitHub 原生 Dependency Graph。当前版本 `CHANGELOG.md` 的格式由 [Release preflight](./release.md#3-protected-release-workflow) 校验。运行反馈耗时和单步瓶颈可在 GitHub Actions 的 run 时间线和 job 日志中查看。
 
-System 浏览器步骤结束后独立执行 `cleanup-e2e`，复用本 workspace 的 fixture manifest，step 超时为 1 分钟。每项数据成功清理后才移除 manifest，失败时保留诊断信息。失败或取消后，runner 会尝试上传脱敏 system artifacts。
+System 浏览器步骤结束后独立执行 `cleanup-e2e`，复用本 workspace 的 fixture manifest，step 超时为 1 分钟。每项数据成功清理后才移除 manifest，失败时保留诊断信息。失败或取消时，runner 按白名单直接上传 `test-results/**/test-failed-*.png` 和 `playwright-report/` 中的 HTML 报告及其资源，排除 ZIP，保留 7 天。

@@ -40,7 +40,7 @@ PR 与 `main` CI 按 L0–L4 风险分层选择 `static`、`postgres`、`system`
 
 [Evidence Planner](../scripts/ci/plan.mjs) 以实际改动路径选证据。即使资格、BP 图池和首发规则本身不访问数据库，只要它们决定持久事务结果，仍应选择对应的 PG17 场景。规则与测试的映射由 planner 拥有；指定 spec 缺失时使用保守的依赖选择或完整 PostgreSQL 检查。架构测试通过小型模块图覆盖允许与禁止的依赖，实际仓库由同一个 [架构检查器](architecture.md#stable-dependency-direction) 扫描。
 
-用 GitHub Actions 的 job / step 时长排查反馈延迟。Required gate 汇总 planner 要求的验证结果，各执行 job 使用 GitHub Actions 原生超时。见 [CI 运维](./operations/ci.md)。
+用 GitHub Actions 的 job / step 时长排查反馈延迟。Required gate 汇总 planner 要求的验证结果，各执行 job 使用 GitHub Actions 原生超时。System 浏览器失败时可下载白名单里的失败截图与 Playwright HTML 报告。见 [CI 运维](./operations/ci.md#执行超时与诊断)。
 
 ## Staging and production
 
