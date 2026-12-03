@@ -47,7 +47,7 @@ Changeset/CHANGELOG 只描述 release-relevant 可观察影响，不复制 commi
 
 ## Runtime
 
-Node/pnpm contract 只由 `package.json` 的 `packageManager`、`devEngines.runtime`、`engines.node` 与 lockfile 共同声明。workflow、文档或个人脚本不要复制另一份版本常量；安装和 CI 使用仓库 manifest/lockfile 的 canonical runtime。
+Node/pnpm 兼容范围和包管理器版本由 `package.json` 的 `engines.node`、`devEngines.runtime` 与 `packageManager` 声明。CI 和本地 Node 版本管理器读取 `.nvmrc` 的精确版本，pnpm 使用 lockfile 记录的运行时。更新 Node 时同步检查两处并重新生成锁文件。
 
 未声明为项目依赖的一次性 CLI 使用 `pnpm dlx <package>@<version>`；`pnpm exec` 只用于已安装的项目 dependency binary。检查/查询命令不得隐式安装依赖或改写 lockfile。
 

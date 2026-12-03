@@ -92,8 +92,8 @@ RivalHub 2.x 先把官方实例和真实赛事运营做好。代码以 AGPL-3.0 
 
 | 依赖 | 版本 |
 | --- | --- |
-| Node.js | `24.x` |
-| pnpm | `12.x` |
+| Node.js | `26.x`（默认版本见 `.nvmrc`） |
+| pnpm | 见 `package.json` 的 `packageManager` |
 | Docker | Local Supabase 需要 |
 
 ### 快速开始

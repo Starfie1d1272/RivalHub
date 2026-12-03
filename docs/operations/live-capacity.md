@@ -81,7 +81,7 @@ Local Supabase 单独验证真实 Realtime/WebSocket、JWT/RLS 与 fan-out；不
 
 ## 重复执行
 
-使用 Node 24 与仓库固定的 pnpm；只在隔离的 loopback 目标执行：
+使用仓库固定的 Node 与 pnpm；只在隔离的 loopback 目标执行：
 
 ```bash
 pnpm install --frozen-lockfile

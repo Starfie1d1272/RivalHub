@@ -38,6 +38,7 @@ jobs:
         with:
           cache: true
           require-lockfile: true
+          node-version-file: .nvmrc
       - name: Verify the database projection matches the export policy
         run: pnpm exec tsx scripts/db/preview/reader-sql.ts --check
       - name: Install age
@@ -123,6 +124,7 @@ jobs:
         with:
           cache: true
           require-lockfile: true
+          node-version-file: .nvmrc
       - name: Install age
         run: |
           sudo apt-get update -qq
