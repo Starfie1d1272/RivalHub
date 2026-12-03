@@ -1,4 +1,3 @@
-import { statsProjectionContractChanged } from "./stats-projection-contract";
 import { assertReleaseCapabilities } from "./capability-contract";
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -23,9 +22,6 @@ export interface ReleasePlan {
   schedulerChanged: boolean;
   requiresMigrationRehearsal: boolean;
   requiresProductionMigration: boolean;
-  requiresSteamProfileBackfill: boolean;
-  requiresStatsProjectionBackfill: boolean;
-  requiresCompetitiveProfileRepair: boolean;
   requiresDbCheckpoint: boolean;
   requiresFullCheckpoint: boolean;
   requiresSchedulerProvision: boolean;
@@ -91,21 +87,6 @@ export function buildReleasePlan(options: BuildReleasePlanOptions = {}): Release
   const migrationRisk = migrationChanged
     ? resolveMigrationRisk(cwd, releaseSha, entries, migrationPaths, options.migrationContents)
     : "none";
-  const requiresSteamProfileBackfill = migrationPaths.some((path) => {
-    const text = migrationText(cwd, releaseSha, path, options.migrationContents);
-    return text !== undefined && /CREATE TABLE\s+"steam_profiles"/i.test(text);
-  });
-  const requiresStatsProjectionBackfill = (
-    changedPaths.some((path) => path === "src/lib/stats/projection-version.ts"
-      || path === "src/lib/stats/projection-contract.json"
-      || path === "src/lib/stats/projection-contract.ts")
-    && statsProjectionContractChanged(cwd, previousReleaseCommit, releaseSha)
-  )
-    || migrationPaths.some((path) => {
-      const text = migrationText(cwd, releaseSha, path, options.migrationContents);
-      return text !== undefined && /CREATE TABLE\s+"match_demo_stat_projections"/i.test(text);
-    });
-  const requiresCompetitiveProfileRepair = changedPaths.includes("src/lib/competitive/profile-repair.ts");
   const storageMutationChanged = readReleaseTimeStorageMutationCapability(cwd, releaseSha);
   const schedulerChanged = changedPaths.some(isReleaseSchedulerPath)
     || migrationPaths.some((path) => {
@@ -122,10 +103,7 @@ export function buildReleasePlan(options: BuildReleasePlanOptions = {}): Release
     storageMutationChanged,
     schedulerChanged,
     requiresMigrationRehearsal: migrationChanged,
-    requiresProductionMigration: migrationChanged || requiresStatsProjectionBackfill || requiresCompetitiveProfileRepair,
-    requiresSteamProfileBackfill,
-    requiresStatsProjectionBackfill,
-    requiresCompetitiveProfileRepair,
+    requiresProductionMigration: migrationChanged,
     requiresDbCheckpoint: migrationRisk === "irreversible",
     requiresFullCheckpoint: storageMutationChanged,
     requiresSchedulerProvision: schedulerChanged,

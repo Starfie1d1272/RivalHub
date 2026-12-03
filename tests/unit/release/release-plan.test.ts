@@ -64,15 +64,6 @@ describe("release plan", () => {
     expect(plan([{ status: "M", paths: ["src/lib/scheduler/runners.ts"] }]).requiresSchedulerProvision).toBe(false);
   });
 
-  it("runs missing-season repair in the protected data phase without schema replay", () => {
-    const result = plan([{ status: "A", paths: ["src/lib/competitive/profile-repair.ts"] }]);
-    expect(result.requiresCompetitiveProfileRepair).toBe(true);
-    expect(result.requiresProductionMigration).toBe(true);
-    expect(result.requiresMigrationRehearsal).toBe(false);
-    expect(result.requiresDbCheckpoint).toBe(false);
-    expect(plan([{ status: "M", paths: ["src/lib/competitive/normalize-profile.ts"] }]).requiresCompetitiveProfileRepair).toBe(false);
-  });
-
   it("requires rehearsal and production migration for forward-compatible SQL", () => {
     const result = plan(
       [{ status: "A", paths: ["drizzle/migrations/0052_expand.sql"] }],
@@ -104,28 +95,6 @@ describe("release plan", () => {
         [migration]: "ALTER TABLE scheduled_job_health ADD COLUMN detail text;",
       }).requiresSchedulerProvision,
     ).toBe(true);
-  });
-
-  it("requires the protected Steam profile gate when a migration creates its cache", () => {
-    const result = plan(
-      [{ status: "A", paths: ["drizzle/migrations/0052_expand.sql"] }],
-      { "drizzle/migrations/0052_expand.sql": 'CREATE TABLE "steam_profiles" (steam64 text NOT NULL);' },
-    );
-
-    expect(result.requiresSteamProfileBackfill).toBe(true);
-  });
-
-  it("requires projection backfill before routing a new table or reducer version", () => {
-    const schema = plan(
-      [{ status: "A", paths: ["drizzle/migrations/0067_projection.sql"] }],
-      { "drizzle/migrations/0067_projection.sql": 'CREATE TABLE "match_demo_stat_projections" (import_id uuid NOT NULL);' },
-    );
-    expect(schema.requiresStatsProjectionBackfill).toBe(true);
-    const version = plan([{ status: "M", paths: ["src/lib/stats/projection-version.ts"] }]);
-    expect(version.requiresStatsProjectionBackfill).toBe(true);
-    expect(version.requiresProductionMigration).toBe(true);
-    expect(version.requiresMigrationRehearsal).toBe(false);
-    expect(plan([{ status: "M", paths: ["src/lib/stats/format.ts"] }]).requiresStatsProjectionBackfill).toBe(false);
   });
 
   it("requires a DB-only checkpoint for destructive or unrecognised SQL", () => {

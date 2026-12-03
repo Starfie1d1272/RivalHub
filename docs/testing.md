@@ -40,7 +40,7 @@ PR 与 `main` CI 按 L0–L4 风险分层选择 `static`、`postgres`、`system`
 
 [Evidence Planner](../scripts/ci/plan.mjs) 以实际改动路径选证据。即使资格、BP 图池和首发规则本身不访问数据库，只要它们决定持久事务结果，仍应选择对应的 PG17 场景。规则与测试的映射由 planner 拥有；指定 spec 缺失时使用保守的依赖选择或完整 PostgreSQL 检查。架构测试通过小型模块图覆盖允许与禁止的依赖，实际仓库由同一个 [架构检查器](architecture.md#stable-dependency-direction) 扫描。
 
-速度以 required checks 实际等待时间为先。合并门禁另行强制 180 秒执行关键路径预算，扣除 runner 排队和平台调度等待；各环境累计执行时间仅用于诊断。具体选择、失败与计时语义见 [CI 运维](./operations/ci.md)。
+用 GitHub Actions 的 job / step 时长排查反馈延迟。Required gate 汇总 planner 要求的验证结果，各执行 job 使用 GitHub Actions 原生超时。见 [CI 运维](./operations/ci.md)。
 
 ## Staging and production
 
@@ -112,4 +112,4 @@ Knip 的普通模式检查应用、工具和测试的引用，production 模式�
 
 正式赛/测试赛及赛事阶段的 token 准入矩阵由 `tests/integration/db/test-matches.test.ts` 调用真实 `issueLiveViewerToken` 查询 PostgreSQL 承接；provider contract 使用报名阶段已启动的官方 Play-in 本地事实，证明 viewer 查询、有效上传、真实 private Broadcast 及跨场/写入隔离；通常 playing 准入由 PostgreSQL 矩阵继续覆盖。
 
-CI 使用固定 Supabase CLI 版本提供的官方 slim 镜像（对应相同上游服务版本），Kong 使用其官方 Docker Hub 上游镜像。CLI 镜像预拉取耗尽内部重试且明确返回 registry 限流时，启动入口最多再恢复两次并复用已下载镜像层；其它错误直接失败，所有尝试仍受原180秒实际执行截止约束。生产烟测按视口分片。每次新建数据库、重放迁移并执行健康检查与 provider contract；不保存数据库或 Docker image tar 缓存。大镜像 tar 的远端加载实测比正常拉取更慢，已移除。
+CI 使用固定 Supabase CLI 版本提供的官方 slim 镜像（对应相同上游服务版本），Kong 使用其官方 Docker Hub 上游镜像。CLI 镜像预拉取耗尽内部重试且明确返回 registry 限流时，启动入口最多再恢复两次并复用已下载镜像层；其它错误直接失败，所有尝试共用 system job 的 10 分钟上限。生产烟测按视口分片。每次新建数据库、重放迁移并执行健康检查与 provider contract；不保存数据库或 Docker image tar 缓存。大镜像 tar 的远端加载实测比正常拉取更慢，已移除。

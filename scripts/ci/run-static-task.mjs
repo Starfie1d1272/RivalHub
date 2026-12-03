@@ -19,10 +19,7 @@ async function runChecks(group) {
   for (const check of group) {
     try {
       const args = commandFor(check);
-      const child = spawn(process.execPath, ["scripts/ci/timing.mjs", `static/${check.task}`, "--", pnpm, ...args], {
-        env: { ...process.env, RIVALHUB_TIMING_TEST_KIND: isUnit(check) ? "unit" : "" },
-        stdio: "inherit",
-      });
+      const child = spawn(pnpm, args, { stdio: "inherit" });
       const [status, signal] = await once(child, "exit");
       if (signal) throw new Error(`static/${check.task} 被信号 ${signal} 终止。`);
       if (status !== 0) failed = true;

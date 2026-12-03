@@ -10,11 +10,8 @@ This is a domain review obligation, not automatic semantic change detection:
 review materialization, adapter, record-fact and tournament dependency changes
 against that contract. Running backfill with an unchanged version does not rebuild
 otherwise current rows, and must not be used to overwrite old-reader semantics.
-Release compares the frozen declarations when the contract or its reader changes;
-a missing or unrecognized declaration conservatively requires backfill/coverage,
-without parsing historical TypeScript or inferring semantics from formatting. The optional
-versioned gzip transport sidecar is an additional lossless representation of the
-complete performance accumulator; it does not change those facts or formulas and
+The optional versioned gzip transport sidecar is an additional lossless
+representation of the complete performance accumulator; it does not change those facts or formulas and
 does not require a reducer-version bump. The complete legacy performance remains
 stored for old readers and rollback. Formulas remain in `@cs2dak/tournament`.
 Compact record candidates retain all local maxima/ties and round provenance;
@@ -59,10 +56,9 @@ effect on actual traffic must be measured under natural usage.
 ## Rebuild and release
 
 The active Drizzle migration chain creates the server-only projection table.
-The protected Release workflow backfills it and verifies coverage before routing
-to a candidate. A reducer-version change triggers the same gate without requiring
-a new schema migration. Production mutation must follow [release.md](release.md),
-including its environment and target confirmations.
+The scheduled repair job fills missing current-version projections. Operators can
+run a targeted backfill and coverage check using the protected production commands
+below.
 
 For a local database configured through the canonical local environment:
 
@@ -81,16 +77,15 @@ reacquire the existing identity → lineage → season locks and re-read/revalid
 all facts before reading one current artifact and rebuilding it. A screened result
 never authorizes a write. Each rebuilt map commits independently; retries skip
 already-current projections. `--limit N` bounds missing/rebuilt maps, not unchanged
-map scans. Concurrent changes after screening can require another pass; the final
-independent coverage gate, not these per-page observations, determines readiness. Raw source integrity or canonical
-validation failure stops the run for investigation instead of publishing a
-partial replacement silently. Coverage uses the same batched checks across all
+map scans. Concurrent changes after screening can require another pass. Run an
+independent coverage check to establish readiness. Raw source integrity or
+canonical validation failure stops the run for investigation. Coverage uses the same batched checks across all
 keyset pages in one repeatable-read, read-only snapshot. Defaults are 50 IDs per page,
 10,000 scanned maps and a 60-second time budget, with PostgreSQL statement timeouts.
 Elapsed-time checks after batch reads and before completion prevent a late batch
-from producing a successful ready result. Reserved platform/season slug conflicts are reported by the same protected read-only coverage gate and block release; operators resolve them explicitly, never through automatic production renaming. Missing projections,
-query timeouts or `complete=false` all block release; zero observed missing maps
-in a truncated scan never means ready. Operators may explicitly increase
+from producing a successful ready result. The read-only coverage check reports
+reserved platform/season slug conflicts for operators to resolve. A successful
+coverage check requires a complete scan with zero missing maps. Operators may explicitly increase
 `coverage --scan-limit N --batch-size N --max-duration-ms N` after reviewing the
 workload; partial reports from different snapshots cannot be combined into ready.
 A currently eligible import must have a valid projection. Superseded, rejected, stale-revision and
@@ -99,7 +94,7 @@ for rollback but are never selected by a different reducer version. During the
 Records/1 → Records/2 cutover, confirmation and recheck write both versions in the
 same transaction; Records/1 retains only its original six candidate kinds, with
 no occurrence arrays. Previous application writes are caught by the existing
-bounded repair job and the protected pre-routing coverage gate.
+bounded repair job and the read-only coverage command.
 
 For existing projections, use `pnpm db:stats-projections:backfill` only for
 reducer rebuilds. The separate transport operation runs through the same target

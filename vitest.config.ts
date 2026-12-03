@@ -20,7 +20,6 @@ export default defineConfig({
     reporters: [
       "default",
       ...(process.env.GITHUB_ACTIONS === "true" ? ["github-actions"] : []),
-      "./scripts/ci/vitest-timing-reporter.ts",
     ],
     projects: [
       {
