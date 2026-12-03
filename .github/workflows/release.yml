@@ -34,8 +34,6 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       CI: true
-      RIVALHUB_TIMING: 1
-      RIVALHUB_TIMING_TITLE: "Release 阶段耗时"
       RIVALHUB_PRODUCTION_BASE_URL: https://match.starfie1d.top
       RIVALHUB_PRODUCTION_PROJECT_CONFIRM: elumnrnsaaaczyzbnsjh
       RIVALHUB_PRODUCTION_DB_HOST_CONFIRM: aws-1-ap-northeast-1.pooler.supabase.com:6543
@@ -45,7 +43,6 @@ jobs:
     outputs:
       release_tag: ${{ steps.release_identity.outputs.release_tag }}
       release_sha: ${{ steps.release_identity.outputs.release_sha }}
-      release_operator_sha: ${{ steps.release_identity.outputs.release_operator_sha }}
       previous_release_tag: ${{ steps.frozen_identity.outputs.previous_release_tag }}
       previous_release_commit: ${{ steps.frozen_identity.outputs.previous_release_commit }}
       release_mode: ${{ steps.frozen_identity.outputs.release_mode }}
@@ -55,19 +52,11 @@ jobs:
       requires_scheduler_provision: ${{ steps.plan.outputs.requiresSchedulerProvision }}
       requires_migration_rehearsal: ${{ steps.plan.outputs.requiresMigrationRehearsal }}
       requires_production_migration: ${{ steps.plan.outputs.requiresProductionMigration }}
-      requires_steam_profile_backfill: ${{ steps.plan.outputs.requiresSteamProfileBackfill }}
-      requires_competitive_profile_repair: ${{ steps.plan.outputs.requiresCompetitiveProfileRepair }}
-      requires_stats_projection_backfill: ${{ steps.plan.outputs.requiresStatsProjectionBackfill }}
       checkpoint_kind: ${{ steps.checkpoint_kind.outputs.kind }}
-      workflow_started_at: ${{ steps.workflow_start.outputs.started_at }}
     steps:
-      - name: 记录 workflow 起点
-        id: workflow_start
-        run: echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
 
       - name: 验证 release tag 位于 main
@@ -90,22 +79,13 @@ jobs:
             exit 1
           fi
 
-          RELEASE_OPERATOR_SHA="$RELEASE_SHA"
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-              echo "Release retry 必须从 main 发起；当前 ref=$GITHUB_REF。" >&2
+              echo "Release retry 必须从 main 发起；当前 ref=${GITHUB_REF}。" >&2
               exit 1
             fi
-            MAIN_SHA="$(git rev-parse origin/main)"
-            if [[ "$GITHUB_SHA" != "$MAIN_SHA" ]]; then
-              echo "Release retry operator 不是当前 main HEAD：dispatch=$GITHUB_SHA main=$MAIN_SHA。" >&2
-              exit 1
-            fi
-            RELEASE_OPERATOR_SHA="$MAIN_SHA"
-          fi
-
-          if [[ "$(git rev-parse "$GITHUB_SHA^{commit}")" != "$RELEASE_OPERATOR_SHA" ]]; then
-            echo "Release operator differs from the triggering commit." >&2
+          elif [[ "$(git rev-parse "$GITHUB_SHA^{commit}")" != "$RELEASE_SHA" ]]; then
+            echo "Release tag differs from the triggering commit." >&2
             exit 1
           fi
 
@@ -113,21 +93,14 @@ jobs:
           echo "RIVALHUB_RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "release_sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
-          echo "release_operator_sha=$RELEASE_OPERATOR_SHA" >> "$GITHUB_OUTPUT"
-
-      - name: 记录 bootstrap 耗时起点
-        run: echo "RELEASE_BOOTSTRAP_START_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
 
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           cache: false
           require-lockfile: true
 
-      - name: 记录 bootstrap 耗时
-        run: node scripts/ci/timing.mjs record --label "Bootstrap" --start-ms "$RELEASE_BOOTSTRAP_START_MS"
-
       - name: 冻结 previous Production identity
-        run: node scripts/ci/timing.mjs "Freeze previous Production identity" -- pnpm release:freeze-identity
+        run: pnpm release:freeze-identity
 
       - name: 导出 frozen release identity
         id: frozen_identity
@@ -139,15 +112,15 @@ jobs:
 
       - name: 生成 machine-readable Release Plan
         id: plan
-        run: node scripts/ci/timing.mjs "Release plan" -- pnpm release:plan
+        run: pnpm release:plan
 
       - name: 运行 changed migration checks
         if: steps.plan.outputs.migrationChanged == 'true'
-        run: node scripts/ci/timing.mjs "Migration checks" -- pnpm db:check
+        run: pnpm db:check
 
       - name: 验证 previous Production compatibility
         if: steps.plan.outputs.migrationChanged == 'true'
-        run: node scripts/ci/timing.mjs "Migration compatibility" -- pnpm db:release-compat
+        run: pnpm db:release-compat
 
       - name: 计算 recovery checkpoint gate
         id: checkpoint_kind
@@ -160,30 +133,13 @@ jobs:
             echo "kind=none" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: 准备 frozen operator 的 CI 校验入口
-        env:
-          RELEASE_OPERATOR_SHA: ${{ steps.release_identity.outputs.release_operator_sha }}
-        run: git show "$RELEASE_OPERATOR_SHA:scripts/release/ci-prerequisite.ts" > "$RUNNER_TEMP/release-ci-prerequisite.mts"
-
       - name: 验证 exact-SHA CI prerequisite
+        timeout-minutes: 16
         id: candidate_ci
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/ci/timing.mjs "Wait exact-SHA CI prerequisite" --timeout-ms 930000 -- pnpm exec tsx "$RUNNER_TEMP/release-ci-prerequisite.mts"
-
-      - name: 验证 release operator exact-SHA CI prerequisite
-        if: steps.release_identity.outputs.release_operator_sha != steps.release_identity.outputs.release_sha
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_SHA: ${{ steps.release_identity.outputs.release_operator_sha }}
-          RELEASE_TAG: ${{ steps.release_identity.outputs.release_tag }}
-        run: node scripts/ci/timing.mjs "Wait release operator exact-SHA CI prerequisite" --timeout-ms 930000 -- pnpm exec tsx "$RUNNER_TEMP/release-ci-prerequisite.mts"
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
+        run: pnpm release:ci-prerequisite
 
   migration_rehearsal:
     if: needs.preflight.result == 'success' && needs.preflight.outputs.release_mode == 'fresh' && needs.preflight.outputs.requires_migration_rehearsal == 'true'
@@ -207,14 +163,13 @@ jobs:
       contents: read
     env:
       CI: true
-      RIVALHUB_TIMING: 1
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       RIVALHUB_LOCAL_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       RIVALHUB_DB_TARGET: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.release_tag }}
+          ref: ${{ needs.preflight.outputs.release_sha }}
           fetch-depth: 0
 
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -223,11 +178,8 @@ jobs:
           require-lockfile: true
 
       - name: 回放 PG17 active migration chain
-        run: node scripts/ci/timing.mjs "PG17 migration rehearsal" --timeout-ms 600000 -- pnpm db:release-rehearsal
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
+        timeout-minutes: 10
+        run: pnpm db:release-rehearsal
 
   checkpoint:
     if: needs.preflight.result == 'success' && needs.preflight.outputs.release_mode == 'fresh' && needs.preflight.outputs.checkpoint_kind != 'none'
@@ -239,7 +191,6 @@ jobs:
       contents: read
     env:
       CI: true
-      RIVALHUB_TIMING: 1
       RIVALHUB_DB_TARGET: production
       RIVALHUB_PRODUCTION_BASE_URL: https://match.starfie1d.top
       RIVALHUB_PRODUCTION_PROJECT_CONFIRM: elumnrnsaaaczyzbnsjh
@@ -251,7 +202,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.release_tag }}
+          ref: ${{ needs.preflight.outputs.release_sha }}
           fetch-depth: 0
 
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -266,6 +217,7 @@ jobs:
           age --version
 
       - name: 创建 DB-only release checkpoint
+        timeout-minutes: 40
         if: env.CHECKPOINT_KIND == 'db-only'
         env:
           DB_TRAFFIC_KEY: ${{ secrets.DB_TRAFFIC_KEY }}
@@ -276,9 +228,10 @@ jobs:
           RIVALHUB_R2_BUCKET: ${{ vars.RIVALHUB_R2_BUCKET }}
           RIVALHUB_R2_ACCESS_KEY_ID: ${{ secrets.RIVALHUB_R2_ACCESS_KEY_ID }}
           RIVALHUB_R2_SECRET_ACCESS_KEY: ${{ secrets.RIVALHUB_R2_SECRET_ACCESS_KEY }}
-        run: node scripts/ci/timing.mjs "DB-only release checkpoint" --timeout-ms 2400000 -- pnpm db:recovery:checkpoint
+        run: pnpm db:recovery:checkpoint
 
       - name: 创建 full release checkpoint
+        timeout-minutes: 40
         if: env.CHECKPOINT_KIND == 'full'
         env:
           DB_TRAFFIC_KEY: ${{ secrets.DB_TRAFFIC_KEY }}
@@ -290,11 +243,7 @@ jobs:
           RIVALHUB_R2_BUCKET: ${{ vars.RIVALHUB_R2_BUCKET }}
           RIVALHUB_R2_ACCESS_KEY_ID: ${{ secrets.RIVALHUB_R2_ACCESS_KEY_ID }}
           RIVALHUB_R2_SECRET_ACCESS_KEY: ${{ secrets.RIVALHUB_R2_SECRET_ACCESS_KEY }}
-        run: node scripts/ci/timing.mjs "Full release checkpoint" --timeout-ms 2400000 -- pnpm db:recovery:backup pre-release
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
+        run: pnpm db:recovery:backup pre-release
 
   candidate_build:
     if: needs.preflight.result == 'success' && needs.preflight.outputs.release_mode == 'fresh'
@@ -308,44 +257,31 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       CI: true
-      RIVALHUB_TIMING: 1
-      RIVALHUB_TIMING_TITLE: "Release 阶段耗时"
       RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
       RELEASE_SHA: ${{ needs.preflight.outputs.release_sha }}
       RIVALHUB_RELEASE_SHA: ${{ needs.preflight.outputs.release_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.preflight.outputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify frozen release operator
-        env:
-          RELEASE_OPERATOR_SHA: ${{ needs.preflight.outputs.release_operator_sha }}
-        run: test "$(git rev-parse HEAD)" = "$RELEASE_OPERATOR_SHA"
+      - name: Verify immutable release checkout
+        run: test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
 
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           cache: false
           require-lockfile: true
 
-      - name: Prepare immutable Linux application checkout
-        run: |
-          SOURCE="$GITHUB_WORKSPACE"
-          if [[ "$(git rev-parse HEAD)" != "$RELEASE_SHA" ]]; then
-            SOURCE="$RUNNER_TEMP/rivalhub-production-source"
-            git worktree add --detach "$SOURCE" "$RELEASE_SHA"
-            (cd "$SOURCE" && pnpm install --frozen-lockfile)
-          fi
-          echo "RIVALHUB_CANDIDATE_SOURCE=$SOURCE" >> "$GITHUB_ENV"
-
       - name: Build Linux production package
+        timeout-minutes: 12
         env:
           RIVALHUB_RELEASE_CI_RUN_ID: ${{ needs.preflight.outputs.ci_run_id }}
           RIVALHUB_RELEASE_CI_HEAD_SHA: ${{ needs.preflight.outputs.ci_head_sha }}
           RIVALHUB_PRODUCTION_PUBLIC_CONFIGURATION: ${{ vars.RIVALHUB_PRODUCTION_PUBLIC_CONFIGURATION }}
-        run: node scripts/ci/timing.mjs "Linux production build" --timeout-ms 720000 -- pnpm exec tsx scripts/standby/build-production.mjs "$RIVALHUB_CANDIDATE_SOURCE" --layers
+        run: pnpm exec tsx scripts/standby/build-production.mjs "$GITHUB_WORKSPACE" --layers
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
         with:
@@ -354,22 +290,18 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
-
   production_migration:
     if: >-
       always() &&
       needs.preflight.result == 'success' &&
       (needs.candidate_build.result == 'success' || needs.candidate_build.result == 'skipped') &&
-      (needs.migration_rehearsal.result == 'success' || needs.migration_rehearsal.result == 'skipped') &&
+      needs.migration_rehearsal.result == 'success' &&
       (needs.checkpoint.result == 'success' || needs.checkpoint.result == 'skipped') &&
       needs.preflight.outputs.release_mode == 'fresh' &&
       needs.preflight.outputs.requires_production_migration == 'true'
     needs: [preflight, candidate_build, migration_rehearsal, checkpoint]
     runs-on: ubuntu-24.04
-    timeout-minutes: 155
+    timeout-minutes: 35
     environment: production
     concurrency:
       group: rivalhub-production-state-serialization
@@ -380,8 +312,6 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       CI: true
-      RIVALHUB_TIMING: 1
-      RIVALHUB_TIMING_TITLE: "Release 阶段耗时"
       RIVALHUB_DB_TARGET: production
       RIVALHUB_PRODUCTION_BASE_URL: https://match.starfie1d.top
       RIVALHUB_PRODUCTION_PROJECT_CONFIRM: elumnrnsaaaczyzbnsjh
@@ -392,55 +322,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.preflight.outputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify frozen release operator
-        env:
-          RELEASE_OPERATOR_SHA: ${{ needs.preflight.outputs.release_operator_sha }}
-        run: test "$(git rev-parse HEAD)" = "$RELEASE_OPERATOR_SHA"
-
-      - name: 验证 release operator 与 candidate migration chain
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
-          RELEASE_OPERATOR_SHA: ${{ needs.preflight.outputs.release_operator_sha }}
-        run: |
-          set -euo pipefail
-          git rev-parse --verify "$RELEASE_TAG^{commit}" >/dev/null
-          git rev-parse --verify "$RELEASE_OPERATOR_SHA^{commit}" >/dev/null
-          if ! git diff --quiet "$RELEASE_TAG" "$RELEASE_OPERATOR_SHA" -- \
-            drizzle/migrations \
-            drizzle/meta \
-            drizzle.production.config.ts \
-            scripts/db/migration-replay.ts \
-            scripts/db/verify-migrations.ts \
-            scripts/db/production.ts \
-            scripts/db/production-environment.ts \
-            scripts/db/stats-projections.ts \
-            scripts/db/production-stats-projections.ts \
-            src/lib/competitive/profile-repair.ts \
-            scripts/db/competitive-profile-repair.ts \
-            scripts/db/production-competitive-profile-repair.ts \
-            src/lib/stats/projection-backfill.ts \
-            src/lib/stats/projection-version.ts \
-            src/lib/stats/projection-contract.json \
-            src/lib/stats/projection-contract.ts \
-            src/lib/stats/projection.ts \
-            src/lib/stats/evidence-adapter.ts \
-            src/lib/demo-integration \
-            src/lib/identity/gameplay-steam.ts \
-            src/lib/match-rosters \
-            src/db \
-            patches \
-            pnpm-workspace.yaml \
-            package.json \
-            pnpm-lock.yaml
-          then
-            echo "Release operator checkout changed candidate migration inputs; refusing production migration." >&2
-            exit 1
-          fi
+      - name: Verify immutable release checkout
+        run: test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
 
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
@@ -448,65 +335,17 @@ jobs:
           require-lockfile: true
 
       - name: 运行 production migration 与验证
+        timeout-minutes: 30
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          RIVALHUB_RELEASE_MIGRATION_REHEARSAL: ${{ needs.migration_rehearsal.result == 'success' && 'pg17' || '' }}
+          RIVALHUB_RELEASE_MIGRATION_REHEARSAL: pg17
+          RIVALHUB_ALLOW_REMOTE_DB_WRITE: production
         run: |
           if [[ -z "$DATABASE_URL" || "$DATABASE_URL" == "[SENSITIVE]" ]]; then
             echo "GitHub production Environment secret DATABASE_URL 未设置。" >&2
             exit 1
           fi
-          if [[ "${{ needs.preflight.outputs.requires_migration_rehearsal }}" == "true" ]]; then
-            node scripts/ci/timing.mjs "Production migration" --timeout-ms 1800000 -- env RIVALHUB_ALLOW_REMOTE_DB_WRITE=production pnpm db:production:migrate
-          else
-            node scripts/ci/timing.mjs "Production DB verify" --timeout-ms 600000 -- pnpm db:production:verify
-          fi
-
-      - name: 安全补齐 production 历史最高达成赛季
-        if: needs.preflight.outputs.requires_competitive_profile_repair == 'true'
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          RIVALHUB_ALLOW_REMOTE_DB_WRITE: production
-        run: node scripts/ci/timing.mjs "Competitive profile repair" --timeout-ms 900000 -- pnpm exec tsx scripts/db/production-competitive-profile-repair.ts --apply
-
-      - name: 回填 production Steam profile cache
-        if: needs.preflight.outputs.requires_steam_profile_backfill == 'true'
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
-          RIVALHUB_ALLOW_REMOTE_DB_WRITE: production
-          RIVALHUB_STEAM_PROFILE_WRITE_CONFIRM: I_UNDERSTAND_STEAM_PROFILE_CACHE_WRITE
-        run: |
-          set -euo pipefail
-          if [[ -z "$STEAM_API_KEY" || "$STEAM_API_KEY" == "[SENSITIVE]" ]]; then
-            echo "GitHub production Environment secret STEAM_API_KEY 未设置；拒绝在 app switch 前继续。" >&2
-            exit 1
-          fi
-          node scripts/ci/timing.mjs "Production Steam profile backfill" --timeout-ms 1800000 -- pnpm db:production:steam-profile:backfill --apply
-
-      - name: 验证 production Steam profile coverage
-        if: needs.preflight.outputs.requires_steam_profile_backfill == 'true'
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: node scripts/ci/timing.mjs "Production Steam profile coverage" --timeout-ms 600000 -- pnpm db:production:steam-profile:coverage
-
-      - name: 回填 production 每图统计投影
-        if: needs.preflight.outputs.requires_stats_projection_backfill == 'true'
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          RIVALHUB_ALLOW_REMOTE_DB_WRITE: production
-          RIVALHUB_STATS_PROJECTION_WRITE_CONFIRM: I_UNDERSTAND_STATS_PROJECTION_WRITE
-        run: node scripts/ci/timing.mjs "Production statistics projection backfill" --timeout-ms 2700000 -- pnpm db:production:stats-projections:backfill --apply
-
-      - name: 验证 production 统计投影覆盖
-        if: needs.preflight.outputs.requires_stats_projection_backfill == 'true'
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: node scripts/ci/timing.mjs "Production statistics projection coverage" --timeout-ms 600000 -- pnpm db:production:stats-projections:coverage
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
+          pnpm db:production:migrate
 
   finalize:
     if: >-
@@ -530,8 +369,6 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       CI: true
-      RIVALHUB_TIMING: 1
-      RIVALHUB_TIMING_TITLE: "Release 阶段耗时"
       RIVALHUB_PRODUCTION_BASE_URL: https://match.starfie1d.top
       RIVALHUB_DB_TARGET: production
       RIVALHUB_PRODUCTION_PROJECT_CONFIRM: elumnrnsaaaczyzbnsjh
@@ -544,18 +381,15 @@ jobs:
       RELEASE_MODE: ${{ needs.preflight.outputs.release_mode }}
       RIVALHUB_RELEASE_MODE: ${{ needs.preflight.outputs.release_mode }}
       REQUIRES_SCHEDULER_PROVISION: ${{ needs.preflight.outputs.requires_scheduler_provision }}
-      RELEASE_WORKFLOW_STARTED_AT: ${{ needs.preflight.outputs.workflow_started_at }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.preflight.outputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify frozen release operator
-        env:
-          RELEASE_OPERATOR_SHA: ${{ needs.preflight.outputs.release_operator_sha }}
-        run: test "$(git rev-parse HEAD)" = "$RELEASE_OPERATOR_SHA"
+      - name: Verify immutable release checkout
+        run: test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
 
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
@@ -569,12 +403,13 @@ jobs:
           path: .agent-tmp/standby-production-package
 
       - name: Deploy Linux production and verify canonical identity
+        timeout-minutes: 10
         id: promotion
         if: env.RELEASE_MODE == 'fresh'
         env:
           LINUX_DEPLOY_SSH_KEY: ${{ secrets.LINUX_DEPLOY_SSH_KEY }}
           LINUX_DEPLOY_KNOWN_HOSTS: ${{ vars.LINUX_DEPLOY_KNOWN_HOSTS }}
-        run: node scripts/ci/timing.mjs "Linux deploy / smoke / rollback" --timeout-ms 600000 -- pnpm exec tsx scripts/release/linux-routing.ts
+        run: pnpm exec tsx scripts/release/linux-routing.ts
 
       - name: Check whether this release is already immutable
         id: existing_release
@@ -592,28 +427,8 @@ jobs:
           LINUX_DEPLOY_KNOWN_HOSTS: ${{ vars.LINUX_DEPLOY_KNOWN_HOSTS }}
         run: pnpm exec tsx scripts/release/linux-routing.ts --read-installed-evidence
 
-      - name: Retain release evidence tooling across checkout
-        run: |
-          mkdir -p "$RUNNER_TEMP/release-tooling/release" "$RUNNER_TEMP/release-tooling/standby"
-          cp scripts/release/evidence.mjs "$RUNNER_TEMP/release-tooling/release/"
-          cp scripts/standby/layers.mjs "$RUNNER_TEMP/release-tooling/standby/"
-
-      - name: Restore immutable application checkout for post-deploy steps
-        if: needs.preflight.outputs.release_operator_sha != needs.preflight.outputs.release_sha
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.preflight.outputs.release_sha }}
-          fetch-depth: 0
-          persist-credentials: false
-          clean: false
-
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        if: needs.preflight.outputs.release_operator_sha != needs.preflight.outputs.release_sha
-        with:
-          cache: false
-          require-lockfile: true
-
       - name: 配置并验证 production scheduler
+        timeout-minutes: 10
         id: scheduler
         if: env.REQUIRES_SCHEDULER_PROVISION == 'true'
         env:
@@ -625,11 +440,8 @@ jobs:
             exit 1
           fi
           export RIVALHUB_SCHEDULER_BASE_URL="$(node --input-type=module -e 'import { OFFICIAL_PRODUCTION } from "./src/lib/runtime/official-deployment-profile.mjs"; process.stdout.write(OFFICIAL_PRODUCTION.origin)')"
-          node scripts/ci/timing.mjs "Production scheduler provision/verify" --timeout-ms 600000 -- bash -c '
-            set -euo pipefail
-            RIVALHUB_ALLOW_REMOTE_DB_WRITE=production pnpm db:production:scheduler:provision
-            pnpm db:production:scheduler:verify
-          '
+          RIVALHUB_ALLOW_REMOTE_DB_WRITE=production pnpm db:production:scheduler:provision
+          pnpm db:production:scheduler:verify
 
       - name: Check GitHub dependency graph against the candidate lockfile
         id: dependency_readback
@@ -652,13 +464,13 @@ jobs:
         env:
           RIVALHUB_RELEASE_CI_RUN_ID: ${{ needs.preflight.outputs.ci_run_id }}
           RIVALHUB_RELEASE_CI_RUN_ATTEMPT: ${{ needs.preflight.outputs.ci_run_attempt }}
-          RIVALHUB_RELEASE_OPERATOR_SHA: ${{ needs.preflight.outputs.release_operator_sha }}
+          RIVALHUB_RELEASE_OPERATOR_SHA: ${{ needs.preflight.outputs.release_sha }}
           RIVALHUB_DEPENDENCY_READBACK: ${{ steps.dependency_readback.outputs.outcome }}
           RIVALHUB_MIGRATION_REHEARSAL: ${{ needs.migration_rehearsal.result }}
           RIVALHUB_MIGRATION_APPLY: ${{ needs.production_migration.result }}
           RIVALHUB_CHECKPOINT_KIND: ${{ needs.preflight.outputs.checkpoint_kind }}
           RIVALHUB_CHECKPOINT_RESULT: ${{ needs.checkpoint.result }}
-        run: node "$RUNNER_TEMP/release-tooling/release/evidence.mjs" "$RUNNER_TEMP/rivalhub-release-evidence.json"
+        run: node scripts/release/evidence.mjs "$RUNNER_TEMP/rivalhub-release-evidence.json"
 
       - name: 生成 Production delta release notes
         run: pnpm release:notes > /tmp/release-notes.md
@@ -668,7 +480,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RELEASE_PUB_START="$(date +%s%3N)"
           VERSION="${RELEASE_TAG#v}"
           if [[ "$VERSION" == *-* ]]; then
             RELEASE_FLAGS=(--prerelease --latest=false)
@@ -695,8 +506,6 @@ jobs:
               --notes-file /tmp/release-notes.md \
               "${RELEASE_FLAGS[@]}"
           fi
-          RELEASE_PUB_END="$(date +%s%3N)"
-          node scripts/ci/timing.mjs record --label "GitHub Release publish" --start-ms "$RELEASE_PUB_START" --end-ms "$RELEASE_PUB_END"
 
       - name: Record promotion, dependency and publication results
         if: always()
@@ -713,9 +522,3 @@ jobs:
             echo "- Scheduler: ${SCHEDULER:-unavailable}"
             echo "- GitHub Release: ${PUBLICATION:-unavailable}"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: 记录 workflow 总耗时并生成 summary
-        if: always()
-        run: |
-          node scripts/ci/timing.mjs record --label "Total" --start-iso "$RELEASE_WORKFLOW_STARTED_AT"
-          node scripts/ci/timing.mjs summary

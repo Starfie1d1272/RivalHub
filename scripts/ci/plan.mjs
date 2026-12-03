@@ -478,9 +478,6 @@ function classifyPath(path, existsAtHead) {
 }
 
 function classifyScriptPath(path) {
-  if (path.startsWith("scripts/ci/timing") || path.startsWith("scripts/ci/vitest-timing-reporter")) {
-    return { capabilities: ["static"], reason: `CI timing utility surface: ${path}` };
-  }
   if (path.startsWith("scripts/ci/system-artifact")) {
     return { capabilities: ["static"], reason: `system artifact security surface: ${path}` };
   }

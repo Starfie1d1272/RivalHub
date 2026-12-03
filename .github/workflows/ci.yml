@@ -19,8 +19,6 @@ permissions:
 env:
   NEXT_TELEMETRY_DISABLED: 1
   CI: true
-  RIVALHUB_TIMING: 1
-  RIVALHUB_CI_COMMAND_TIMEOUT_MS: 180000
   PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/.agent-tmp/pnpm-store
 
 jobs:
@@ -73,9 +71,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Start bootstrap/install timing
-        run: echo "RIVALHUB_BOOTSTRAP_STARTED_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.task == 'checks' || matrix.task == 'affected'
         with:
@@ -93,28 +88,11 @@ jobs:
           cache: false
           require-lockfile: true
 
-      - name: Record bootstrap/install timing
-        if: always()
-        run: node scripts/ci/timing.mjs record --label "bootstrap/install" --start-ms "$RIVALHUB_BOOTSTRAP_STARTED_MS"
-
       - name: Run static task
         env:
           STATIC_TASK: ${{ matrix.task }}
           STATIC_CHECKS: ${{ toJSON(matrix.checks) }}
-        run: node scripts/ci/timing.mjs "static/${{ matrix.task }}" -- node scripts/ci/run-static-task.mjs
-
-      - name: Preserve machine-readable evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: timing-static-${{ matrix.task }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/rivalhub-timing-${{ github.job }}.jsonl
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
+        run: node scripts/ci/run-static-task.mjs
 
   postgres:
     name: postgres / ${{ matrix.shard }}
@@ -152,16 +130,12 @@ jobs:
       RIVALHUB_MIGRATION_HEAD_SHA: ${{ github.sha }}
       RIVALHUB_PRODUCTION_STABLE_REF: origin/main
       RIVALHUB_INTEGRATION_WORKERS: 3
-      RIVALHUB_TIMING: 1
       RIVALHUB_INTEGRATION_SPECS: ${{ needs.plan.outputs.integration_specs }}
       RIVALHUB_INTEGRATION_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
-      - name: Start bootstrap/install timing
-        run: echo "RIVALHUB_BOOTSTRAP_STARTED_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -172,28 +146,11 @@ jobs:
         with:
           cache: false
           require-lockfile: true
-      - name: Record bootstrap/install timing
-        if: always()
-        run: node scripts/ci/timing.mjs record --label "bootstrap/install" --start-ms "$RIVALHUB_BOOTSTRAP_STARTED_MS"
       - name: PostgreSQL migration checks
         if: matrix.shard != '2/2'
-        run: node scripts/ci/timing.mjs "postgres/migration" -- bash -c 'pnpm db:check && pnpm db:release-compat'
+        run: pnpm db:check && pnpm db:release-compat
       - name: PostgreSQL integration
-        env:
-          RIVALHUB_TIMING_TEST_KIND: integration
-        run: node scripts/ci/timing.mjs "postgres/integration body" -- pnpm test:integration:pg17
-      - name: Preserve machine-readable evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: timing-${{ github.job }}-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/rivalhub-timing-${{ github.job }}.jsonl
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
+        run: pnpm test:integration:pg17
 
   dependency-review:
     name: dependency-review
@@ -228,9 +185,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Start bootstrap/install timing
-        run: echo "RIVALHUB_BOOTSTRAP_STARTED_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
-
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PNPM_CONFIG_STORE_DIR }}
@@ -240,16 +194,13 @@ jobs:
         with:
           cache: false
           require-lockfile: true
-      - name: Record bootstrap/install timing
-        if: always()
-        run: node scripts/ci/timing.mjs record --label "bootstrap/install" --start-ms "$RIVALHUB_BOOTSTRAP_STARTED_MS"
       - name: Supabase startup
-        run: node scripts/ci/timing.mjs "system/Supabase startup" -- pnpm db:local:start-services
+        run: pnpm db:local:start-services
       - name: System bootstrap
-        run: node scripts/ci/timing.mjs "system/bootstrap" -- pnpm db:local:bootstrap-services
+        run: pnpm db:local:bootstrap-services
       - name: Provider contract
         if: matrix.task == 'provider'
-        run: node scripts/ci/timing.mjs "system/provider verify" -- pnpm db:local:verify-supabase
+        run: pnpm db:local:verify-supabase
       - name: Checkout Mizar
         if: matrix.live
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -259,7 +210,7 @@ jobs:
           path: .mizar-checkout
       - name: Mizar cross-repo contract
         if: matrix.live
-        run: node scripts/ci/timing.mjs "system/mizar contract" -- pnpm mizar:contract-check .mizar-checkout
+        run: pnpm mizar:contract-check .mizar-checkout
       - name: Mizar replay against RivalHub receiver
         if: matrix.task == 'provider' && matrix.live
         env:
@@ -269,25 +220,24 @@ jobs:
       - name: E2E body
         if: startsWith(matrix.task, 'browser-')
         env:
-          RIVALHUB_TIMING_TEST_KIND: e2e
           PLAYWRIGHT_CHANNEL: chrome
           PLAYWRIGHT_WORKERS: 2
           RIVALHUB_E2E_SPECS: ${{ toJSON(matrix.specs) }}
           RIVALHUB_MIZAR_CHECKOUT: ${{ github.workspace }}/.mizar-checkout
-        run: node scripts/ci/timing.mjs "system/E2E body" -- pnpm test:e2e
+        run: pnpm test:e2e
 
       - name: Production browser smoke
         if: matrix.task == 'production'
         env:
-          RIVALHUB_TIMING_TEST_KIND: e2e
           PLAYWRIGHT_CHANNEL: chrome
           PLAYWRIGHT_WORKERS: 2
-          RIVALHUB_E2E_SPECS: '[]'
-        run: node scripts/ci/timing.mjs "system/production browser smoke" -- pnpm test:e2e -- --config=playwright.production.config.ts
+          RIVALHUB_E2E_SPECS: "[]"
+        run: pnpm test:e2e -- --config=playwright.production.config.ts
 
       - name: Clean interrupted E2E fixtures
         if: ${{ always() && (startsWith(matrix.task, 'browser-') || matrix.task == 'production') }}
-        run: node scripts/ci/timing.mjs "system/fixture cleanup" --cleanup -- pnpm exec tsx scripts/db/local.ts cleanup-e2e
+        timeout-minutes: 1
+        run: pnpm exec tsx scripts/db/local.ts cleanup-e2e
 
       - name: Prepare safe system artifacts
         if: ${{ always() && (failure() || cancelled()) }}
@@ -300,18 +250,6 @@ jobs:
           path: .agent-tmp/system-artifacts
           if-no-files-found: ignore
           retention-days: 7
-      - name: Preserve machine-readable evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: timing-${{ github.job }}-${{ matrix.task }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/rivalhub-timing-${{ github.job }}.jsonl
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary
 
   gate:
     name: ${{ needs.plan.outputs.gate_name }}
@@ -320,11 +258,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      actions: read
     steps:
-      - name: Start gate execution timing
-        run: echo "RIVALHUB_GATE_STARTED_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate current changelog release shape
@@ -365,49 +299,3 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REQUIRED_JOBS: ${{ needs.plan.outputs.required_jobs }}
           GATE_NAME: ${{ needs.plan.outputs.gate_name }}
-
-      - name: Record required gate wall time
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Freeze execution before GitHub timing API waits.
-          gate_finished_ms=$(date +%s%3N)
-          echo "RIVALHUB_GATE_FINISHED_MS=$gate_finished_ms" >> "$GITHUB_ENV"
-          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-          node scripts/ci/timing.mjs record --label "required gate wall time" --start-iso "$started" --end-ms "$gate_finished_ms"
-      - name: Enforce required gate execution budget
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUIRED_JOBS: ${{ needs.plan.outputs.required_jobs }}
-        run: |
-          # GitHub job timing can lag behind completed needs; never substitute missing durations.
-          for attempt in 1 2 3 4 5 6; do
-            if gh api --paginate -H 'Cache-Control: no-cache' \
-              "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq '.jobs[] | {name, conclusion, steps} | tojson' > "$RUNNER_TEMP/ci-execution-jobs.jsonl"; then
-              if node scripts/ci/execution-budget.mjs --jobs "$RUNNER_TEMP/ci-execution-jobs.jsonl" \
-                --gate-ms "$((RIVALHUB_GATE_FINISHED_MS - RIVALHUB_GATE_STARTED_MS))" --budget-ms 180000; then
-                exit 0
-              else
-                status=$?
-                if [ "$status" -ne 2 ]; then exit "$status"; fi
-              fi
-            fi
-            if [ "$attempt" -lt 6 ]; then sleep 5; fi
-          done
-          echo 'GitHub execution timing remained unavailable after bounded retries.' >&2
-          exit 1
-
-      - name: Preserve machine-readable evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: timing-${{ github.job }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/rivalhub-timing-${{ github.job }}.jsonl
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Write timing summary
-        if: always()
-        run: node scripts/ci/timing.mjs summary

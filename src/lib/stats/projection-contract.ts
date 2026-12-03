@@ -21,17 +21,3 @@ export function readStatisticsProjectionContract(value: unknown): StatisticsProj
     throw new Error("Invalid statistics projection contract");
   return { current: contract.current, previous: contract.previous };
 }
-
-/** Missing/unknown contracts require the protected backfill and coverage gate. */
-export function statisticsProjectionContractChanged(
-  previous: unknown,
-  candidate: unknown,
-): boolean {
-  try {
-    const before = readStatisticsProjectionContract(previous);
-    const after = readStatisticsProjectionContract(candidate);
-    return before.current !== after.current || before.previous !== after.previous;
-  } catch {
-    return true;
-  }
-}
