@@ -29,6 +29,7 @@ jobs:
         with:
           cache: true
           require-lockfile: true
+          node-version-file: .nvmrc
 
       - name: Freeze verified Production source
         id: production

@@ -36,6 +36,14 @@ vi.mock("@/lib/auth/supabase-server", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }));
+vi.mock("@/lib/auth/password-recovery-intent", () => ({
+  createPasswordRecoveryUrl: async (email: string) => {
+    const url = new URL("/reset-password", process.env.NEXT_PUBLIC_APP_URL);
+    url.searchParams.set("token", Buffer.from(JSON.stringify({ email, startedAt: "2026-11-09 01:00:00.000123+00" })).toString("base64url"));
+    return url.toString();
+  },
+  readPasswordRecoveryIntent: async (token: string) => JSON.parse(Buffer.from(token, "base64url").toString("utf8")),
+}));
 import { ResetPasswordForm } from "@/components/auth/ResetPasswordForm";
 import { ChangePasswordForm } from "@/components/settings/ChangePasswordForm";
 import { PasswordMutationError } from "@/lib/auth/password-error";
