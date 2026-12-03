@@ -239,15 +239,15 @@ jobs:
         timeout-minutes: 1
         run: pnpm exec tsx scripts/db/local.ts cleanup-e2e
 
-      - name: Prepare safe system artifacts
-        if: ${{ always() && (failure() || cancelled()) }}
-        run: node scripts/ci/prepare-system-artifacts.mjs
       - name: Upload system failure artifacts
         if: ${{ always() && (failure() || cancelled()) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: system-failure-evidence-${{ matrix.task }}-attempt-${{ github.run_attempt }}
-          path: .agent-tmp/system-artifacts
+          path: |
+            test-results/**/test-failed-*.png
+            playwright-report/**
+            !playwright-report/**/*.zip
           if-no-files-found: ignore
           retention-days: 7
 
@@ -260,33 +260,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Validate current changelog release shape
-        shell: bash
-        run: |
-          VERSION="$(node -p "require('./package.json').version")"
-          HEADING="## [$VERSION]"
-          if ! grep -Fxq "$HEADING" CHANGELOG.md; then
-            echo "CHANGELOG.md must contain heading $HEADING." >&2
-            exit 1
-          fi
-
-          SECTION="$(awk -v heading="$HEADING" '
-            $0 == heading { found=1; next }
-            found && /^## \[/ { exit }
-            found { print }
-          ' CHANGELOG.md)"
-          if grep -Eq '^### (Patch|Minor|Major) Changes$' <<< "$SECTION"; then
-            echo "CHANGELOG.md current version still contains a default Changesets heading; perform editorial cleanup before merge." >&2
-            exit 1
-          fi
-
-          PREFIX="[$VERSION]: https://github.com/Starfie1d1272/RivalHub/compare/"
-          LINE="$(grep -F "$PREFIX" CHANGELOG.md || true)"
-          if [[ -z "$LINE" || "$LINE" != *"...v$VERSION" ]]; then
-            echo "CHANGELOG.md must contain a compare link for version $VERSION." >&2
-            exit 1
-          fi
 
       - name: Validate required evidence
         run: node scripts/ci/gate.mjs

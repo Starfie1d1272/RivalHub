@@ -478,9 +478,6 @@ function classifyPath(path, existsAtHead) {
 }
 
 function classifyScriptPath(path) {
-  if (path.startsWith("scripts/ci/system-artifact")) {
-    return { capabilities: ["static"], reason: `system artifact security surface: ${path}` };
-  }
   if (path.startsWith("scripts/mizar-contract-check")) {
     return { capabilities: ["static"], reason: `Mizar cross-repo contract surface: ${path}` };
   }

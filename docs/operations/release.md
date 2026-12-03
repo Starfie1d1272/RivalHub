@@ -22,6 +22,7 @@ Push tag 或显式 retry 已存在 tag 后，GitHub Actions **Release** 围绕�
 
 ```text
 validate tag belongs to main
+→ validate current CHANGELOG heading, categories and compare link
 → freeze previous Production identity (tag + commit)
 → generate machine-readable Release Plan from previousReleaseCommit → RELEASE_SHA
 → if migrationChanged: `db:check` + N/N+1 compatibility
@@ -35,7 +36,6 @@ release lineage gate (`rivalhub-release-lineage`)
 → if requiresProductionMigration: production migration with final verification
 → if fresh: Linux package verification → restart / smoke / rollback
 → if requiresSchedulerProvision: scheduler provision + verify
-→ record candidate dependency-graph readback
 → publish/update Production-delta GitHub Release notes and release evidence
 ```
 
@@ -54,7 +54,7 @@ Veto 申诉生命周期独立使用 `src/lib/matches/veto-room/lifecycle-contrac
 关键安全与执行边界：
 
 1. **Previous Production identity**：在任何 backup、migration、deploy 或 routing mutation 前，`scripts/release/production-identity.ts` 读取 canonical `/api/system/release`，冻结 `RIVALHUB_PREVIOUS_RELEASE_TAG` + `RIVALHUB_PREVIOUS_RELEASE_COMMIT`。Production path 后续的 migration compatibility、routing/rollback 与 release notes 必须消费同一组 pair，不得各自通过 Git tag history 重新推导 previous stable。
-2. **Exact-SHA CI prerequisite**：Release 必须验证当前 immutable tag 对应的 `RELEASE_SHA` 在 `main` 上的 canonical CI push run 结果为 `completed && success`；在途 run 进行有界等待，missing/failed/cancelled/timed out 全部 fail closed。preflight 从 `RELEASE_SHA` checkout 执行 `pnpm release:ci-prerequisite`，将匹配 SHA 和 run ID 传给制品构建；独立手动打包仍直接校验 canonical CI。
+2. **Exact-SHA CI prerequisite**：Preflight 从 `RELEASE_SHA` checkout 执行 `pnpm release:ci-prerequisite`。脚本用 `gh api` 查找当前 SHA 的 `ci.yml` main push run，等待 GitHub 登记 run，再用 `gh run watch --exit-status` 等待完成。只接受 `completed && success`，超过等待上限或 CI 未通过即阻断发布。制品构建消费 run ID 和 SHA，发布证据另记录成功的 run attempt。独立手动打包也通过 `gh` 校验 canonical CI。
 3. **PG17 migration rehearsal**：`migration_rehearsal` job 使用 plain `postgres:17` service，调用 `pnpm db:release-rehearsal`；该入口复用 `preparePg17Database()` 与 `scripts/db/migration-replay.ts`。Release 的 `production_migration` 只有在该 job 成功后才传入受保护的 `RIVALHUB_RELEASE_MIGRATION_REHEARSAL=pg17`，由 `scripts/db/remote.ts` 跳过 legacy Local PostgreSQL replay，继续执行 production preflight、remote migrate 与 exact verify；直接/手工 production migration 不携带该 marker，仍保留 self-contained local replay safety path。Release rehearsal 不启动 Local Supabase 的 Auth/Storage/browser 服务。
 4. **Conditional recovery checkpoint**：`checkpoint` 是独立 protected job。DB-only checkpoint 只执行 logical DB dump、manifest/checksum、age 加密、private R2 PUT/HEAD/real GET read-back；full checkpoint 才读取 Storage inventory/objects。两者共用 `scripts/db/recovery/artifact.ts` 的 artifact/sidecar/completion owner。
 5. **Hermetic production build**：`scripts/ci/hermetic-production-build.mjs` 在 CI 中通过 `VERCEL_ENV=production` 调用与 Linux production 打包共用的 `scripts/vercel-build.ts` 构建入口，注入有效的 synthetic release markers，并显式移除 DB/Supabase privileged credentials；该分支只构建，不连接 live production DB。DB compatibility、migration/verify 和 exact candidate smoke 分别由 Release workflow 的对应 gate 负责。
@@ -69,7 +69,7 @@ Veto 申诉生命周期独立使用 `src/lib/matches/veto-room/lifecycle-contrac
    数据迁移和恢复按各自操作文档处理；普通 patch 使用上述身份核验、服务停止、事务排空与回滚流程。
 
 8. **Same-tag resume**：若某次 run 已完成 promote，canonical Production 已等于 candidate，但后续 scheduler 或 GitHub Release 步骤失败，retry 不得把 candidate 自己当作 previous，也不得重新执行 checkpoint/migration/deploy/routing。此时 workflow dispatch 必须显式提供首次 run 冻结的 `previous_release_tag` / `previous_release_commit`；脚本验证 canonical 已精确等于 candidate、previous pair 合法且位于 candidate ancestry 后设置 `RIVALHUB_RELEASE_MODE=resume`，仅继续幂等的 post-promotion 步骤。若 canonical 仍是旧版，则这些 resume inputs 反而是错误配置并 fail closed，正常走 fresh path。
-9. **Release evidence**。Step Summary 记录晋级、依赖图回读、调度及发布结果。依赖图读到 mismatch 或 unavailable 时保留状态，发布仍使用已验收的锁文件。`rivalhub-release-evidence.json` 记录候选与上版 identity、CI 和 release run/attempt、迁移 rehearsal、checkpoint、锁文件及构建层摘要。same-tag resume 保留已有 immutable Release。首次公开发布前的 resume 从生产主机回读原候选 manifest，包括原构建 commit 与 CI。保留主机上的候选 manifest，直到对应的 immutable Release 已包含证据资产。
+9. **Release evidence**。Step Summary 记录晋级、调度及发布结果。`rivalhub-release-evidence.json` 记录候选与上版 identity、CI 和 release run/attempt、迁移 rehearsal、checkpoint、锁文件及构建层摘要。same-tag resume 保留已有 immutable Release。首次公开发布前的 resume 从生产主机回读原候选 manifest，包括原构建 commit 与 CI。保留主机上的候选 manifest，直到对应的 immutable Release 已包含证据资产。
 
 GitHub production Environment 只允许受保护的 `main` 与 release tag 模式 `v*`。仓库 owner 可创建 release tag，单独的 immutable tag ruleset 阻止已有 tag 更新与删除。Release preflight 验证 tag SHA 在 `main` lineage 中。production secrets、target confirmations 与 remote-write authorization 只存在于 protected production Environment/canonical wrappers。Linux 通过 `LINUX_DEPLOY_SSH_KEY` 与 `LINUX_DEPLOY_KNOWN_HOSTS` 连接固定主机 `47.103.131.158:52222`，严格校验已核实的 host key；本路径部署身份为 root，配置新凭据必须获得相应授权。禁止复用操作员个人私钥。runtime secrets 保留在服务器 `/etc/rivalhub-production/production.env`，不复制到 CI；安装权限及文件位置见 [standby.md](./standby.md)。
 
