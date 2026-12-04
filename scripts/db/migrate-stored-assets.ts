@@ -2,10 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, closeDatabasePool } from "../../src/db/client-runtime";
-import { prepareStoredImage, type StoredImage } from "../../src/lib/assets/image";
+import { detectSupportedImage, prepareStoredImage, type StoredImage } from "../../src/lib/assets/image";
 import { insertStoredAssetInTx } from "../../src/lib/assets/storage";
 import { parsePublicAssetPath } from "../../src/lib/assets-reference";
-import { detectEducationEvidenceImage } from "../../src/lib/education/validation";
 import { requireSupabaseOrigin } from "../../src/lib/runtime/public-config";
 import { legacyPublicStorageReference } from "./legacy-storage-reference";
 
@@ -34,64 +33,85 @@ async function migrate() {
     global: { fetch: (input, init) => fetch(input, { ...init, redirect: "error", signal: AbortSignal.timeout(20_000) }) },
   });
 
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
-    await tx.execute(sql`
-      LOCK TABLE teams, competition_entries, seasons, community_groups, matches, education_verifications, stored_assets
-      IN SHARE ROW EXCLUSIVE MODE
-    `);
-    const { rows } = await tx.execute<Reference>(sql`
-      SELECT 'teams' AS scope, id, logo_url AS value FROM teams WHERE logo_url IS NOT NULL
-      UNION ALL SELECT 'competition_entries', id, logo_url FROM competition_entries WHERE logo_url IS NOT NULL
-      UNION ALL SELECT 'seasons', id, logo_url FROM seasons WHERE logo_url IS NOT NULL
-      UNION ALL SELECT 'community_groups', id, qr_image_path FROM community_groups WHERE qr_image_path IS NOT NULL
-      UNION ALL SELECT 'education_verifications', id, evidence_object_key FROM education_verifications WHERE evidence_object_key IS NOT NULL
-      UNION ALL SELECT 'side_a', id, execution_context #>> '{sides,a,logoUrl}' FROM matches WHERE execution_context #>> '{sides,a,logoUrl}' IS NOT NULL
-      UNION ALL SELECT 'side_b', id, execution_context #>> '{sides,b,logoUrl}' FROM matches WHERE execution_context #>> '{sides,b,logoUrl}' IS NOT NULL
-      ORDER BY scope, id
-    `);
-    const assets = new Map<string, { id: string; path: string }>();
-    let updated = 0;
-    for (const row of rows) {
-      const locator = findSource(row);
-      if (!locator) continue;
-      const identity = JSON.stringify(locator);
-      let asset = assets.get(identity);
-      if (!asset) {
+  const { rows } = await db.execute<Reference>(sql`
+    SELECT 'teams' AS scope, id, logo_url AS value FROM teams WHERE logo_url IS NOT NULL
+    UNION ALL SELECT 'competition_entries', id, logo_url FROM competition_entries WHERE logo_url IS NOT NULL
+    UNION ALL SELECT 'seasons', id, logo_url FROM seasons WHERE logo_url IS NOT NULL
+    UNION ALL SELECT 'community_groups', id, qr_image_path FROM community_groups WHERE qr_image_path IS NOT NULL
+    UNION ALL SELECT 'education_verifications', id, evidence_object_key FROM education_verifications WHERE evidence_object_key IS NOT NULL
+    UNION ALL SELECT 'side_a', id, execution_context #>> '{sides,a,logoUrl}' FROM matches WHERE execution_context #>> '{sides,a,logoUrl}' IS NOT NULL
+    UNION ALL SELECT 'side_b', id, execution_context #>> '{sides,b,logoUrl}' FROM matches WHERE execution_context #>> '{sides,b,logoUrl}' IS NOT NULL
+    ORDER BY scope, id
+  `);
+
+  const downloads = new Map<string, Buffer>();
+  const images = new Map<string, StoredImage>();
+  const references: { row: Reference; identity: string }[] = [];
+
+  for (const row of rows) {
+    const locator = findSource(row);
+    if (!locator) continue;
+
+    const identity = JSON.stringify(locator);
+    if (!images.has(identity)) {
+      const sourceIdentity = JSON.stringify([locator.kind, locator.path]);
+      let bytes = downloads.get(sourceIdentity);
+      if (!bytes) {
         if (locator.path.split("/").some((part) => !part || part === "." || part === ".." || /[\\%?#\p{Cc}]/u.test(part)))
           throw new Error(`Invalid legacy reference at ${row.scope} ${row.id}`);
         const { data, error } = await source.storage.from(locator.kind).download(locator.path);
         if (error || !data)
           throw new Error(`Cannot read source object at ${row.scope} ${row.id}`);
-        const bytes = Buffer.from(await data.arrayBuffer());
-        const mime = detectEducationEvidenceImage(bytes)?.mimeType ?? "";
-        asset = await insertStoredAssetInTx(tx, prepareStoredImage(locator.kind, locator.visibility, bytes, mime));
-        assets.set(identity, asset);
+        bytes = Buffer.from(await data.arrayBuffer());
+        downloads.set(sourceIdentity, bytes);
       }
+      const mime = detectSupportedImage(bytes)?.mimeType ?? "";
+      images.set(identity, prepareStoredImage(locator.kind, locator.visibility, bytes, mime));
+    }
+    references.push({ row, identity });
+  }
+
+  if (!references.length) return { storedAssets: 0, updatedReferences: 0 };
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
+    const assets = new Map<string, Awaited<ReturnType<typeof insertStoredAssetInTx>>>();
+    for (const [identity, image] of images) {
+      assets.set(identity, await insertStoredAssetInTx(tx, image));
+    }
+    for (const { row, identity } of references) {
+      const asset = assets.get(identity)!;
+      const unchanged = sql`id = ${row.id}`;
+      let result;
       switch (row.scope) {
         case "teams":
         case "competition_entries":
         case "seasons":
-          await tx.execute(sql`UPDATE ${sql.identifier(row.scope)} SET logo_url = ${asset.path} WHERE id = ${row.id}`);
+          result = await tx.execute(sql`UPDATE ${sql.identifier(row.scope)} SET logo_url = ${asset.path}
+            WHERE ${unchanged} AND logo_url = ${row.value}`);
           break;
         case "community_groups":
-          await tx.execute(sql`UPDATE community_groups SET qr_image_path = ${asset.path} WHERE id = ${row.id}`);
+          result = await tx.execute(sql`UPDATE community_groups SET qr_image_path = ${asset.path}
+            WHERE ${unchanged} AND qr_image_path = ${row.value}`);
           break;
         case "education_verifications":
-          await tx.execute(sql`UPDATE education_verifications SET evidence_object_key = ${asset.id} WHERE id = ${row.id}`);
+          result = await tx.execute(sql`UPDATE education_verifications SET evidence_object_key = ${asset.id}
+            WHERE ${unchanged} AND evidence_object_key = ${row.value}`);
           break;
         case "side_a":
         case "side_b": {
           const side = row.scope === "side_a" ? "a" : "b";
-          await tx.execute(sql`UPDATE matches SET execution_context = jsonb_set(
-            execution_context, ARRAY['sides', ${side}, 'logoUrl'], to_jsonb(${asset.path}::text)
-          ) WHERE id = ${row.id}`);
+          const path = sql`ARRAY['sides', ${side}, 'logoUrl']::text[]`;
+          result = await tx.execute(sql`UPDATE matches SET execution_context = jsonb_set(
+            execution_context, ${path}, to_jsonb(${asset.path}::text)
+          ) WHERE ${unchanged} AND execution_context #>> ${path} = ${row.value}`);
           break;
         }
       }
-      updated++;
+      if (result.rowCount !== 1)
+        throw new Error(`Concurrent reference change at ${row.scope} ${row.id}; asset migration rolled back. Review the target and retry.`);
     }
-    return { storedAssets: assets.size, updatedReferences: updated };
+    return { storedAssets: assets.size, updatedReferences: references.length };
   });
 }
 
@@ -104,7 +124,7 @@ if (process.argv.includes("--help")) {
   void migrate().then((summary) => console.log(JSON.stringify(summary))).catch((error: unknown) => {
     // Driver errors can include bound parameters such as credentials or private bytes.
     const message = error instanceof Error ? error.message : "";
-    console.error(/^Cannot read source object at |^Invalid legacy reference at /.test(message)
+    console.error(/^(Cannot read source object|Invalid legacy reference|Concurrent reference change) at /.test(message)
       ? message
       : "Asset migration failed. Target transaction rolled back or commit status requires read-back.");
     process.exitCode = 1;

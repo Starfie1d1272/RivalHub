@@ -1,19 +1,11 @@
 import { z } from "zod";
 import { AppError, ErrorCode } from "@/lib/errors";
 
-export const EDUCATION_EVIDENCE_MAX_BYTES = 5_242_880;
-export const EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-] as const;
+import { detectSupportedImage, type SupportedImage } from "@/lib/assets/image";
+import { EDUCATION_EVIDENCE_MAX_BYTES, SUPPORTED_IMAGE_TYPES } from "@/lib/config/upload-limits";
 
-export type EducationEvidenceMimeType = (typeof EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES)[number];
-
-export interface ValidatedEducationEvidenceFile {
+export interface ValidatedEducationEvidenceFile extends SupportedImage {
   file: File;
-  mimeType: EducationEvidenceMimeType;
-  extension: "jpg" | "png" | "webp";
 }
 
 const CURRENT_CHSI_CODE = /^[A-Z0-9]{16}$/;
@@ -59,7 +51,7 @@ export async function validateEducationEvidenceFile(
   if (value.size > EDUCATION_EVIDENCE_MAX_BYTES) {
     throw new AppError(ErrorCode.VALIDATION_FAILED, "录取通知书图片不能超过 5 MiB。 ");
   }
-  if (!(EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES as readonly string[]).includes(value.type)) {
+  if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(value.type)) {
     throw new AppError(
       ErrorCode.VALIDATION_FAILED,
       "请上传 JPG、PNG 或 WebP 格式的录取通知书图片。 ",
@@ -67,7 +59,7 @@ export async function validateEducationEvidenceFile(
   }
 
   const bytes = new Uint8Array(await value.arrayBuffer());
-  const detected = detectEducationEvidenceImage(bytes);
+  const detected = detectSupportedImage(bytes);
   if (!detected || detected.mimeType !== value.type) {
     throw new AppError(
       ErrorCode.VALIDATION_FAILED,
@@ -76,23 +68,4 @@ export async function validateEducationEvidenceFile(
   }
 
   return { file: value, ...detected };
-}
-
-export function detectEducationEvidenceImage(
-  bytes: Uint8Array,
-): Pick<ValidatedEducationEvidenceFile, "mimeType" | "extension"> | null {
-  if (hasPrefix(bytes, [0xff, 0xd8, 0xff])) return { mimeType: "image/jpeg", extension: "jpg" };
-  if (hasPrefix(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-    return { mimeType: "image/png", extension: "png" };
-  if (
-    hasPrefix(bytes, [0x52, 0x49, 0x46, 0x46]) &&
-    hasPrefix(bytes.slice(8), [0x57, 0x45, 0x42, 0x50])
-  ) {
-    return { mimeType: "image/webp", extension: "webp" };
-  }
-  return null;
-}
-
-function hasPrefix(bytes: Uint8Array, prefix: readonly number[]): boolean {
-  return bytes.length >= prefix.length && prefix.every((byte, index) => bytes[index] === byte);
 }

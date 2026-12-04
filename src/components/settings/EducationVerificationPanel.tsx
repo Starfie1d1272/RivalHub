@@ -17,9 +17,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES,
+  SUPPORTED_IMAGE_TYPES,
   EDUCATION_EVIDENCE_MAX_BYTES,
-} from "@/lib/education/validation";
+} from "@/lib/config/upload-limits";
 import type { ActionResult } from "@/types/action";
 import { withRegistrationReturnPath } from "@/lib/registrations/return-path";
 import {
@@ -61,7 +61,7 @@ type Verification = {
 type InstitutionalIdentity = { identityId: string; email: string; institution: string };
 
 const statusLabel = { pending: "待审核", approved: "已认证", rejected: "已驳回" } as const;
-const acceptedMimeTypes = EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES.join(",");
+const acceptedMimeTypes = SUPPORTED_IMAGE_TYPES.join(",");
 const CHSI_RECOVERY_GUIDANCE =
   "修正材料后可以重新提交；如果只是在线验证报告已过期，请先在学信网延长有效期，延长后原在线验证码仍可重新使用。";
 
@@ -123,7 +123,7 @@ export function EducationVerificationPanel({
     setManualFile(file);
     if (!file) {
       setManualFileError(null);
-    } else if (!(EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) {
+    } else if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
       setManualFileError("请选择 JPG、PNG 或 WebP 图片。");
     } else if (file.size <= 0 || file.size > EDUCATION_EVIDENCE_MAX_BYTES) {
       setManualFileError("图片必须非空且不超过 5 MiB。");

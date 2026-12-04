@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { readLiveSnapshot } from "@/lib/runtime/live-snapshots";
 
-const headers = { "Cache-Control": "no-store, no-cache, must-revalidate" };
+const headers = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+  "X-Content-Type-Options": "nosniff",
+};
 
 export async function GET(_request: Request, context: { params: Promise<{ matchId: string }> }) {
   const id = z.uuid().safeParse((await context.params).matchId);
