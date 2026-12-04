@@ -1,6 +1,6 @@
 import "server-only";
 
-import { storePublicAsset } from "@/lib/assets-reference";
+import { parsePublicAssetPath } from "@/lib/assets-reference";
 import { z } from "zod";
 import type { TxDb } from "@/db/client";
 import { matches } from "@/db/schema";
@@ -10,7 +10,7 @@ import { getMaxMaps } from "@/types/match";
 import { SUPPORTED_CS2_MAP_KEYS } from "@/lib/config/cs2-maps";
 
 const side = z
-  .object({ name: z.string().trim().min(1).max(120), logoUrl: z.url().nullable() })
+  .object({ name: z.string().trim().min(1).max(120), logoUrl: z.union([z.url(), z.string().refine((value) => Boolean(parsePublicAssetPath(value)))]).nullable() })
   .strict();
 const creationSchema = z
   .object({
@@ -40,10 +40,7 @@ export async function createUnassociatedMatchInTx(tx: TxDb, input: unknown, acto
       ...values,
       executionContext: {
         version: 1,
-        sides: {
-          a: { ...sides.a, logoUrl: sides.a.logoUrl && storePublicAsset(sides.a.logoUrl) },
-          b: { ...sides.b, logoUrl: sides.b.logoUrl && storePublicAsset(sides.b.logoUrl) },
-        },
+        sides,
         mapPool,
       },
     })

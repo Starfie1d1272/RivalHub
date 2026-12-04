@@ -1,3 +1,5 @@
+import { deleteUnusedPublicAssetInTx, insertStoredAssetInTx } from "@/lib/assets/storage";
+import type { StoredImage } from "@/lib/assets/image";
 import { isEliminatedMajorEntryInTx } from "@/lib/major/eliminated-entry";
 import { and, count, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { writeAuditInTx } from "@/lib/audit/write";
@@ -203,18 +205,20 @@ export async function updateTeamProfileInTx(
 
 export async function updateTeamLogoInTx(
   tx: TxDb,
-  input: { teamId: string; userId: string; actorId: string; logoUrl: string },
-): Promise<{ slug: string }> {
+  input: { teamId: string; userId: string; actorId: string; image: StoredImage },
+): Promise<{ slug: string; logoUrl: string }> {
   const team = await requireLockedCaptain(tx, input.teamId, input.userId);
+  const { path: logoUrl } = await insertStoredAssetInTx(tx, input.image);
   await tx
     .update(teams)
-    .set({ logoUrl: input.logoUrl, updatedAt: new Date() })
+    .set({ logoUrl: logoUrl, updatedAt: new Date() })
     .where(eq(teams.id, team.id));
   await auditTeam(tx, "team.logo.update", input.actorId, team.id, {
     from: team.logoUrl,
-    to: input.logoUrl,
+    to: logoUrl,
   });
-  return { slug: team.slug };
+  await deleteUnusedPublicAssetInTx(tx, team.logoUrl);
+  return { slug: team.slug, logoUrl };
 }
 
 async function assertInviteRate(tx: TxDb, teamId: string): Promise<void> {

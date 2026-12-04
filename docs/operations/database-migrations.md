@@ -72,6 +72,14 @@ Issue #806 的 `0073_careless_pretty_boy` 是明确的未开放功能清理例�
 
 纯 additive migration 不要求机械拆成多个 release；会破坏上一稳定应用读写的变化必须跨 release 收敛。
 
+## 旧 Storage 资产切换
+
+1. 停止会向源 Storage 或目标数据库写入的应用，完成业务数据导入，并在目标库应用 `0117_stored_assets`。
+2. 将 `DATABASE_URL` 指向目标 PostgreSQL，设置源项目的 `RIVALHUB_ASSET_SOURCE_URL` 和 `RIVALHUB_ASSET_SOURCE_SECRET_KEY`，运行 `pnpm db:migrate-stored-assets --apply`。
+3. 核对输出的对象和引用计数，再用新版应用打开代表性队标、赛事 Logo、群二维码和私有教育材料。确认二维码撤回后旧路径返回 404。
+
+脚本从业务引用识别待迁对象。可复用的同源对象只下载一次，外部图片链接和原 Storage 对象保留。新版本与全部业务引用在一个目标库事务内提交。源对象缺失或验证失败会回滚，可在核对源数据后重跑。已迁引用会被跳过。备份与还原目标库时，`stored_assets` 与业务引用一起导出和恢复。
+
 ## 社区奖名单与结果版本
 
 `community_award_recipients` 是完整名单事实。当前 service 在同一事务内锁定奖项、校验结奖策略与预期版本，维护完整名单、首位获奖者投影 `recipient_user_id` 和完整旧/新结果审计。延迟约束在提交时校验状态、名单与人数上限；数据库不再为旧单人 writer 同步名单或补写审计，也不使用 writer GUC 切换行为。

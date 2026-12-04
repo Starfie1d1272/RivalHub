@@ -1,6 +1,6 @@
 "use server";
 
-import { publicAssetReference } from "@/lib/assets-reference";
+import { prepareStoredImage } from "@/lib/assets/image";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -8,14 +8,12 @@ import { db } from "@/db/client";
 import { teams, users } from "@/db/schema";
 import { actionError, failValidation, isPgUniqueViolation } from "@/lib/action-utils";
 import { auditActorId, requireAuth, requireSuperAdmin } from "@/lib/auth/session";
-import { createServiceClient } from "@/lib/auth/supabase-server";
 import {
   MAX_TEAM_NAME_LENGTH,
   MIN_TEAM_NAME_LENGTH,
   teamNameSchema,
 } from "@/lib/config/team-config";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { TEAM_LOGO_BUCKET, TEAM_LOGO_EXTENSIONS } from "@/lib/config/team-logo";
 import { LOGO_ALLOWED_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
 import { normalizeEmail } from "@/lib/utils/email";
 import { acceptTeamInvitationInTx } from "@/lib/teams/invitations";
@@ -117,27 +115,17 @@ export async function uploadTeamLogo(
   if (file.size > LOGO_MAX_BYTES) return failValidation("文件大小不能超过 1 MB");
   try {
     const session = await requireAuth();
-    const team = await db.query.teams.findFirst({ where: eq(teams.id, teamId) });
-    if (!team || team.status !== "active")
-      throw new AppError(ErrorCode.NOT_FOUND, "队伍不存在或已解散。");
-    if (team.captainUserId !== session.userId)
-      throw new AppError(ErrorCode.FORBIDDEN, "只有当前队长可以上传队伍 Logo。");
-    const extension = TEAM_LOGO_EXTENSIONS[file.type] ?? "jpg";
-    const path = `${teamId}/${Date.now()}.${extension}`;
-    const bucket = createServiceClient().storage.from(TEAM_LOGO_BUCKET);
-    const { error } = await bucket.upload(path, file, { upsert: true, contentType: file.type });
-    if (error) throw new AppError(ErrorCode.INTERNAL_ERROR, "图片上传失败，请重试。");
-    const logoUrl = bucket.getPublicUrl(path).data.publicUrl;
+    const image = prepareStoredImage("team-logos", "immutable", Buffer.from(await file.arrayBuffer()), file.type);
     const result = await db.transaction((tx) =>
       updateTeamLogoInTx(tx, {
         teamId,
         userId: session.userId,
         actorId: auditActorId(session),
-        logoUrl: publicAssetReference(TEAM_LOGO_BUCKET, path),
+        image,
       }),
     );
     revalidateTeam(result.slug);
-    return ok({ logoUrl });
+    return ok({ logoUrl: result.logoUrl });
   } catch (error) {
     return actionError("uploadTeamLogo", error);
   }

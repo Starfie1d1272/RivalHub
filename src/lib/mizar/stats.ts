@@ -1,3 +1,4 @@
+import { mizarAssetUrl } from "./asset-url";
 import "server-only";
 import { inArray } from "drizzle-orm";
 import { db } from "@/db/client";
@@ -97,7 +98,7 @@ export async function loadBroadcastStats(
             matchId: match.id,
             mapName: map.mapName,
             completedAt: map.completedAt.toISOString(),
-            opponent: { entryId: opponent.id, name: opponent.name, logoUrl: opponent.logoUrl },
+            opponent: { entryId: opponent.id, name: opponent.name, logoUrl: mizarAssetUrl(opponent.logoUrl) },
             score: sideA ? map.scoreA : map.scoreB,
             opponentScore: sideA ? map.scoreB : map.scoreA,
           },
@@ -181,7 +182,7 @@ export async function loadBroadcastStats(
             stage: match.stage,
             round: match.round,
             completedAt: match.completedAt?.toISOString() ?? null,
-            opponent: { entryId: opponent.id, name: opponent.name, logoUrl: opponent.logoUrl },
+            opponent: { entryId: opponent.id, name: opponent.name, logoUrl: mizarAssetUrl(opponent.logoUrl) },
             score: sideA ? match.scoreA : match.scoreB,
             opponentScore: sideA ? match.scoreB : match.scoreA,
             maps: detail.official.maps

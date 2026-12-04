@@ -1,3 +1,4 @@
+import { purgeOrphanedStoredAssets } from "@/lib/assets/storage";
 import "server-only";
 import { canPublishVetoAppealClosure } from "@/lib/matches/veto-room/lifecycle-publication";
 import { runPredictionReconciliationJob } from "@/lib/predictions/reconciliation";
@@ -23,7 +24,6 @@ import {
 } from "@/lib/matches/default-lineup-error";
 import {
   purgeExpiredEducationEvidence,
-  purgeOrphanedEducationEvidence,
 } from "@/lib/education/retention";
 import { ensureRegistrationOpenForParticipantInTx } from "@/lib/seasons/registration-recovery";
 import {
@@ -131,7 +131,7 @@ export async function runMatchTimeAutoAwardJob() {
 
 export async function runEducationEvidenceCleanupJob() {
   const cleared = await purgeExpiredEducationEvidence();
-  const orphansRemoved = await purgeOrphanedEducationEvidence();
+  const orphansRemoved = await purgeOrphanedStoredAssets();
   return { result: { cleared, orphansRemoved }, businessTransitions: cleared };
 }
 

@@ -1,15 +1,16 @@
-import { getManualEducationEvidenceSignedUrl } from "@/lib/education/evidence-access";
+import { readManualEducationEvidence } from "@/lib/education/evidence-access";
 import { ErrorCode, isAppErrorCode } from "@/lib/errors";
 import { withRouteObservability } from "@/lib/observability/route";
 import { captureException } from "@/lib/observability/server";
 
-function privateEvidenceResponse(status: number, location?: string) {
+function privateEvidenceResponse(status: number, asset?: { bytes: Buffer; contentType: string }) {
   const headers = new Headers({
     "Cache-Control": "private, no-store",
     "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
   });
-  if (location) headers.set("Location", location);
-  return new Response(null, { status, headers });
+  if (asset) headers.set("Content-Type", asset.contentType);
+  return new Response(asset ? new Uint8Array(asset.bytes) : null, { status, headers });
 }
 
 interface RouteContext {
@@ -23,8 +24,8 @@ export async function GET(request: Request, { params }: RouteContext) {
     async () => {
       try {
         const { id } = await params;
-        const signedUrl = await getManualEducationEvidenceSignedUrl({ id });
-        return privateEvidenceResponse(302, signedUrl);
+        const asset = await readManualEducationEvidence({ id });
+        return privateEvidenceResponse(200, asset);
       } catch (error) {
         if (isAppErrorCode(error, ErrorCode.UNAUTHORIZED)) return privateEvidenceResponse(401);
         if (isAppErrorCode(error, ErrorCode.FORBIDDEN)) return privateEvidenceResponse(403);

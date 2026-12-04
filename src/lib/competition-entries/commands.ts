@@ -633,7 +633,7 @@ export async function saveCompetitionEntryRosterInTx(
     })),
   );
   const [teamIdentity] = !entry.logoUrl
-    ? await tx.select({ logoUrl: teams.logoUrl }).from(teams).where(eq(teams.id, entry.teamId))
+    ? await tx.select({ logoUrl: teams.logoUrl }).from(teams).where(eq(teams.id, entry.teamId)).for("share")
     : [];
   await tx
     .update(competitionEntries)

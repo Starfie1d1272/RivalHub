@@ -1,14 +1,9 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { providerFailureMetadata } from "@/lib/observability/provider-failure";
 import { sanitizeSafeContext } from "@/lib/observability/redact";
-const mocks = vi.hoisted(() => ({ log: vi.fn(), capture: vi.fn(), upload: vi.fn(), fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ log: vi.fn(), capture: vi.fn(), fetch: vi.fn() }));
 vi.mock("@/lib/observability/server", () => ({ logEvent: mocks.log, captureException: mocks.capture }));
-vi.mock("@/lib/auth/supabase-server", () => ({ createServiceClient: () => ({ storage: {
-  from: () => ({ upload: mocks.upload }),
-} }) }));
 import { getSteamPlayerSummaries } from "@/lib/steam";
-import { educationEvidenceStorage } from "@/lib/education/storage";
-import { seasonPublicAssetsStorage } from "@/lib/season-public-info/storage";
 
 describe("provider diagnostics preserve safe causes without reading sensitive payloads", () => {
   beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("fetch", mocks.fetch); });
@@ -40,17 +35,5 @@ describe("provider diagnostics preserve safe causes without reading sensitive pa
       expect(mocks.capture).toHaveBeenCalledWith("provider.steam.failure", expect.any(Error), expect.objectContaining({ safeContext: expect.objectContaining({ errorCodes: ["ENOTFOUND"] }) }));
       expect(JSON.stringify(mocks.capture.mock.calls)).not.toContain("private-test-key");
     } finally { vi.unstubAllEnvs(); }
-  });
-  it.each([401, 429, 503])("both Storage adapters keep rejection and emit safe HTTP %i metadata", async (status) => {
-    mocks.upload.mockResolvedValue({ error: { name: "StorageApiError", status, code: "AccessDenied", message: "private/object.png secret" } });
-    const file = new File(["test"], "private.png", { type: "image/png" });
-    await expect(educationEvidenceStorage.upload("private/key", file, "image/png")).rejects.toThrow();
-    await expect(seasonPublicAssetsStorage.upload("private/key", file, "image/png")).rejects.toThrow();
-    expect(mocks.log).toHaveBeenCalledTimes(2);
-    for (const [event] of mocks.log.mock.calls) {
-      expect(event.retryable).toBe(status !== 401);
-      expect(sanitizeSafeContext(event.safeContext)).toEqual({ provider: "supabase", errorName: "StorageApiError", errorCodes: ["AccessDenied"], httpStatus: status });
-      expect(JSON.stringify(event)).not.toMatch(/private|secret/);
-    }
   });
 });

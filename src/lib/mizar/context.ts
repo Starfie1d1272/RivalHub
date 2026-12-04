@@ -1,6 +1,6 @@
 import { assertCompetitionMatch } from "@/lib/matches/competition-context";
 import "server-only";
-import { displayPublicAsset } from "@/lib/assets-reference";
+import { mizarAssetUrl } from "./asset-url";
 import { recordMizarFullBuild } from "@/lib/observability/read-budget";
 import { createHash } from "node:crypto";
 import { and, eq, asc, gte, lte, inArray, isNull, or, sql } from "drizzle-orm";
@@ -50,6 +50,10 @@ const entrantFields = {
   logoUrl: competitionEntries.logoUrl,
 };
 
+function mizarScheduleEntrant(entry: { entryId: string; name: string; logoUrl: string | null }) {
+  return { ...entry, logoUrl: mizarAssetUrl(entry.logoUrl) };
+}
+
 async function loadCompetitionInTx(tx: TxDb, competitionId: string) {
   const [season] = await tx
     .select({
@@ -71,7 +75,7 @@ function competition(season: Awaited<ReturnType<typeof loadCompetitionInTx>>) {
     competitionId: season.id,
     slug: season.slug,
     name: season.name,
-    logoUrl: season.logoUrl,
+    logoUrl: mizarAssetUrl(season.logoUrl),
     themeColor: season.themeColor,
   };
 }
@@ -223,7 +227,7 @@ export async function loadMizarMatchDocumentInTx(
       avatarUrl: player.avatarUrl,
       isStarter: player.isStarter,
     }));
-    return { ...entry, roster: { rosterId: roster[0]?.rosterId ?? null, players: identities } };
+    return { ...entry, logoUrl: mizarAssetUrl(entry.logoUrl), roster: { rosterId: roster[0]?.rosterId ?? null, players: identities } };
   };
   const a = entrant(match.entryAId);
   const b = entrant(match.entryBId);
@@ -344,8 +348,8 @@ export async function loadMizarScheduleWindow(
         void _stakesLabel;
         result.push({
           ...context,
-          entrantA: entryById.get(match.entryAId)!,
-          entrantB: entryById.get(match.entryBId)!,
+          entrantA: mizarScheduleEntrant(entryById.get(match.entryAId)!),
+          entrantB: mizarScheduleEntrant(entryById.get(match.entryBId)!),
           ...(viewer ? { assignedToViewer: assignedMatchIds.has(match.id) } : {}),
         });
       }
@@ -388,7 +392,7 @@ export async function loadUnassociatedMizarDocumentInTx(tx: TxDb, matchId: strin
   const side = (position: "a" | "b") => ({
     entryId: `${match.id}:${position}`,
     ...context.sides[position],
-    logoUrl: context.sides[position].logoUrl && displayPublicAsset(context.sides[position].logoUrl),
+    logoUrl: mizarAssetUrl(context.sides[position].logoUrl),
     roster: { rosterId: null, players: [] },
   });
   const payload = {

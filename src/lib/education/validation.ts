@@ -7,7 +7,6 @@ export const EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES = [
   "image/png",
   "image/webp",
 ] as const;
-export const EDUCATION_EVIDENCE_SIGNED_URL_TTL_SECONDS = 60;
 
 export type EducationEvidenceMimeType = (typeof EDUCATION_EVIDENCE_ALLOWED_MIME_TYPES)[number];
 

@@ -1,4 +1,3 @@
-import { publicAsset } from "./public-asset";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -66,7 +65,7 @@ export const competitionEntries = pgTable(
     /** Event-native formation order; never reused as tournament seeding. */
     formationOrder: integer("formation_order"),
     name: text("name").notNull(),
-    logoUrl: publicAsset("logo_url"),
+    logoUrl: text("logo_url"),
     representativeUserId: uuid("representative_user_id")
       .notNull()
       .references(() => users.id),

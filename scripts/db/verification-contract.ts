@@ -12,7 +12,6 @@ import {
 import { DATABASE_ACCESS_MATRIX, verifyDatabaseAccessMatrix } from "./access-matrix";
 import { verifyEducationEvidenceBucket, verifySeasonPublicAssetsBucket } from "./verify-migrations";
 import { SCHEDULER_JOB_DEFINITIONS } from "../../src/lib/scheduler/definitions";
-import { SEASON_PUBLIC_ASSETS_BUCKET } from "../../src/lib/season-public-info/presentation";
 
 export async function verifyDatabaseContract(): Promise<void> {
   assertDeclaredDatabaseTarget(process.env);
@@ -174,7 +173,7 @@ async function verifySeasonPublicAssetsLifecycle(client: SupabaseClient): Promis
   const replacementPath = `${prefix}/replacement.png`;
   const initialBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const replacementBytes = new Uint8Array([0x52, 0x49, 0x56, 0x41, 0x4c, 0x48, 0x55, 0x42]);
-  const bucket = client.storage.from(SEASON_PUBLIC_ASSETS_BUCKET);
+  const bucket = client.storage.from("season-public-assets");
 
   try {
     const initialUpload = await bucket.upload(initialPath, new Blob([initialBytes], { type: "image/png" }), {

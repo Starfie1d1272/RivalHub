@@ -14,7 +14,7 @@
 | 登录页面更新草稿；[login-update-draft](../../src/lib/auth/login-update-draft.ts) | 用户明确点击更新时仅将当前邮箱存入同标签页 sessionStorage，供更新后一次恢复 | 不保存密码、验证码、Turnstile/session票据；15分钟后读端拒绝，读取时删除、关闭标签页清除，不进入服务端、日志或备份；不自动重放提交 |
 | 联系方式、报名草稿、legacy studentId；[users](../../src/db/schema/users.ts)、[drafts](../../src/db/schema/registration-drafts.ts) | PostgreSQL 保存报名/联系资料；studentId 不作为 Major 资格依据 | private/sensitive，按报名管理权限读取；主动公布的赛事联系方式不使账号联系方式成为公开数据 |
 | 高校目录与认证结论；[education](../../src/db/schema/education.ts) | PostgreSQL 保存目录来源、认证结论与审核历史 | 目录和允许公开的身份结论为 public；审核备注等为 private |
-| 教育核验材料；[retention policy](../../src/lib/education/retention-policy.ts)、[Storage](../../src/lib/education/storage.ts) | PostgreSQL 保存 CHSI code/private object reference；private Storage 保存人工材料 | sensitive；材料签名入口仅超级管理员。code、object key、文件、signed URL 不入 public DTO/log |
+| 教育核验材料；[到期策略](../../src/lib/education/retention-policy.ts)、[私有读取](../../src/lib/education/evidence-access.ts) | PostgreSQL 保存 CHSI code、凭证引用与独立的 `stored_assets` 图片 | 仅超级管理员经应用鉴权和访问审计读取图片。材料与引用不进入公开 DTO 或日志 |
 | 纪律、申诉与裁决；[discipline](../../src/db/schema/discipline.ts)、[BP](../../src/db/schema/match-veto-room.ts) | PostgreSQL 保存正式处理、理由与证据范围 | 允许公示的说明/结果为 public；内部证据、申诉理由按 self / 赛事管理员授权 |
 | 免费赛果与 BP；[免费预测 owner](../decisions/free-predictions.md) | PostgreSQL 保存当前选择、私有修订与永久截止事实；成绩消费当前正式事实投影 | 选择/revision 为 self/server-only；匿名支持率与公开成绩为 public DTO，浏览器 Data API 拒绝 |
 | 积分参与与结算账本；[BET](../../src/db/schema/bet.ts)、[预测](../operations/spectator-predictions.md) | PostgreSQL 保存参与条款、锁定、幂等与余额守恒证据 | 市场 DTO 可 public；账号参与、私有账本按原 owner 授权 |
@@ -30,7 +30,7 @@
 | Cache/projection/scheduler health；[统计](../operations/statistics-projections.md)、[scheduler](../deployment.md) | PostgreSQL/runtime cache 保存可重建统计、Steam profile cache、有界当前健康 | 仍按 DTO 输出；freshness/失效不等于物理删除，projection 不是 source fact |
 | Mizar 逐图临时数据；[match maps](../../src/db/schema/match-maps.ts) | 每张地图最多保留一份身份已匹配的基础计分板快照，供公开赛后展示 | 未核对且不参与正式统计；正式确认行优先；与比赛地图同寿命并随数据库备份/恢复，不设置计时过期；回执保留事件关联用于幂等及来源核验 |
 | [公开 LIVE 快照](../../src/lib/runtime/live-snapshots.ts) | 单实例进程内按场保存最新公开展示帧，供匿名短轮询 | 最多对外可读 10 秒，撤回公开、完赛或切图后清除；进程重启即丢弃 |
-| 公开运营图片；[Storage registry](../../scripts/db/recovery/storage-policy.ts) | public Storage 保存队标、赛事 Logo/群二维码 | 对象为 public，上传权限与内部 inventory 仍 server-only |
+| 公开运营图片；[资产 owner](../../src/lib/assets/storage.ts) | `stored_assets` 保存队标、赛事 Logo 和群二维码 | 队标与赛事 Logo 按哈希长期缓存，二维码在读取时验证当前群与赛事状态并禁用缓存 |
 | 环境/provider secret；[部署](../deployment.md) | Vercel/GitHub protected configuration、Vault、provider 拥有运行凭据 | secret，不导出值到文档/PR/log/普通应用备份；DB 内 verifier hash 按上述设备/身份类别另行保护 |
 
 DAK 是账号签发的设备授权。每次请求在原签发范围内核对账号当前赛事权限，提交 Evidence 在同一写事务内复核。撤销管理员角色时一并撤销其 DAK 配对。Mizar 安装归属赛事，继续走该赛事的独立设备撤销。轮换会话密钥时，尚在轮询而不能重新派生已存凭据的客户端收到过期响应，可重新配对。
@@ -43,7 +43,7 @@ DAK 是账号签发的设备授权。每次请求在原签发范围内核对账�
 | 当前账号、联系方式、报名草稿、legacy 私有字段 | 按账号使用、办赛联系和报名续填目的保留，不设置统一定期删除 | identity/auth 处理凭据撤销、归并与会话失效；保留既有更新和删除行为，通用账号删除产品尚未实现 |
 | 教育目录、认证结论、审核历史 | 保留审核事实，与证据分开 | 清理 code/object 不删除学校、已通过/驳回、审核时间与结论 |
 | Completed 教育核验材料 | `reviewedAt` 达 canonical 七天 cutoff 后到期；pending 不按提交时间推断到期，缺审核时间不补造 | 新列表/搜索/签名请求不再提供到期 evidence。[retention](../../src/lib/education/retention.ts) 删除对象成功后才清 DB key，CHSI code 清空；失败交既有 scheduler 重试。管理员签名跳转标记为私有且禁止缓存，审计只记录操作者及认证记录标识。短期 URL 受 adapter TTL 和对象删除约束；[签名入口](../../src/lib/education/evidence-access.ts)、[列表 DB](../../tests/integration/db/education-admin-review.test.ts)、[清理 DB](../../tests/integration/db/education-manual-retention.test.ts) |
-| 教育材料无引用上传对象 | 文件名在提交时一次生成，已有引用的对象按对应审核状态保留。上传或提交返回不确定时，核对持久引用后再补偿 | 每日清理任务通过 Storage API 删除超过 24 小时且仍无引用的教育材料，每轮最多 50 项。恢复仅重建有效 DB 引用 |
+| 无引用资产 | 上传与引用同事务提交，替换或移除同步删除失去引用的版本 | 每日任务用单条 SQL 清除超过 24 小时且仍无引用的记录 |
 | Pending 教育审核/未完成身份请求 | pending 教育材料保留至审核完成，再按审核后七天清理；身份请求按办理用途保留，有 expiresAt 的授权请求到期不可使用 | 不按提交时间自动判定放弃；由审核流程处理积压，复用现有材料清理 owner |
 | Demo import/receipt/私有诊断 | 为导入排障、赛果更正和来源追溯保留，不设置统一固定 purge 期限 | 保留现有领域删除与关联生命周期；原始数据和诊断保持私有，正式统计继续由 canonical projection 提供 |
 | 设备 verifier、配对/邀请、会话 | 原 owner expiresAt/撤销控制使用资格；session 有 canonical 有效期 | registry 注册时清该用户过期会话，退出/全撤销删除记录，durable fence 保留；设备撤销保留关系与审计。每次配对启动有界清理最多 50 条已过期且从未绑定设备的 intent。已绑定关系与 receipts 继续按领域保留 |
@@ -53,7 +53,7 @@ DAK 是账号签发的设备授权。每次请求在原签发范围内核对账�
 | Runtime telemetry | provider-managed，按当前 project/source/plan 核验 | provider 管理过期；仓库采样率不能推出保留期，ingest secret presence 不能证明查询权限。实际配置/owner/核验时间留在执行 Issue |
 | Cache/projection/心跳 | 原 owner freshness、invalidation、reducer version | 由 canonical facts 重建；恢复旧缓存不能绕过身份/资格/处罚/撤销校验。心跳无独立历史 purge，不能宣传已到期物理删除 |
 | [公开 LIVE 快照](../../src/lib/runtime/live-snapshots.ts) | 单实例进程内按场保存最新公开展示帧，供匿名短轮询 | 最多对外可读 10 秒，撤回公开、完赛或切图后清除；进程重启即丢弃 |
-| 公开 Storage assets | durable，按队伍/赛事使用目的保留，无统一 TTL | 对应上传 owner 管理替换/删除，恢复 registry 为 always，不与临时敏感材料套同一规则 |
+| 公开图片 | 依据有效业务引用保留 | 与业务引用一起进入 PostgreSQL 备份 |
 
 ## Backup 与恢复
 
@@ -62,8 +62,8 @@ DAK 是账号签发的设备授权。每次请求在原签发范围内核对账�
 | 存储面 | Backup 删除/保留语义 | 恢复前边界 |
 | --- | --- | --- |
 | PostgreSQL public / Supabase auth | canonical encrypted backup 包含两者数据及私有字段/verifier hash；主库清理不修改已生成 immutable artifact | 按 exact migration/source 验证 Auth/业务关系。旧 snapshot 不含其创建后发生的撤销、归并或删除，不能声称自带最新状态 |
-| 教育 private Storage/code | active business copy 七天，encrypted DR copy 受 R2 policy 最长三十天约束，目的不同 | [shared retention core](../../src/lib/education/retention-core.ts) 用隔离适配器先清到期引用/code；[Storage registry](../../scripts/db/recovery/storage-policy.ts) 只恢复 active-reference-only 敏感对象，未知 bucket fail closed，不重新激活到期/失去引用的材料 |
-| Durable public Storage | registry 的 durable bucket 为 always；普通 DB dump 不包含 Storage 对象 | 完整 snapshot、bucket/policy 与对象校验；DB-only checkpoint 不能冒称 Storage backup |
+| 私有教育凭证与 code | 活跃材料按审核时间保留七天。加密备份的保留按备份策略执行 | 在隔离目标运行到期清理，再开放恢复实例 |
+| 公开图片 | 资产字节与业务引用属于同一 PostgreSQL 备份 | 恢复后核验图片与引用完整性 |
 | Encrypted recovery R2 | [R2 owner](../../scripts/db/recovery/r2-config.ts) 定义三十天 lifecycle/lock/private access | 需实际 rule/lock/domain read-back；代码/verify 不能代替其它 provider backup 的保留事实 |
 | Supabase physical backup/PITR | provider plan 决定，仓库不能推出具体天数 | provider owner 记录 plan、能力、窗口、核验时间；不以 R2 三十天替代 Supabase 事实 |
 | Session/机器授权/身份撤销 | 旧 snapshot 可能恢复旧 revocation fence/installation；时间过期检查不找回 snapshot 之后丢失的撤销事实 | 恢复后由维护者根据已知变更重新处理账号、会话和设备撤销，核对管理员权限与身份归并；接受备份窗口内变更丢失风险，操作顺序见灾难恢复 runbook |
@@ -86,7 +86,7 @@ DAK 是账号签发的设备授权。每次请求在原签发范围内核对账�
 
 A 为已有 contract/自动证据；B 为 contract 已定但当前 provider 配置/自动核验不足；C 为保留/删除尚未定义；D 为可复现访问/恢复错误。未知不能写成已落实。
 
-- A：completed-review cutoff、对象先删后清引用、private Storage/授权签名；[education DB](../../tests/integration/db/education-evidence-retention.test.ts)。Browser Data API 继续由 [access matrix](../../scripts/db/access-matrix.ts) deny-by-default。
+- A：审核截止、凭证及引用原子清理、应用鉴权读取。见[教育材料集成用例](../../tests/integration/db/education-manual-retention.test.ts)。
 - A：敏感对象 active-reference-only、未知 bucket 拒绝；实现由 [对象恢复 owner](../../scripts/db/recovery/storage.ts) 与 [Storage policy](../../scripts/db/recovery/storage-policy.ts) 承接。实现引用不代表隔离恢复验收；已退役的访问/恢复单测及其覆盖缺口见 [测试清理记录](../archive/testing-retention-2026-10-12/files.csv)，不能声称逐断言等价替代。R2 当前配置仍需原 verify 的真实 read-back。
 - B：服务 journal retention、Supabase physical backup/PITR plan 的当前配置，由执行 Issue 记录授权与低敏回读证据。
 - A：反馈、报名草稿/联系方式及 Demo 原始数据按上述业务用途保留；pending 教育材料保留至审核结束，再执行既有七天清理。无新增定期 purge 任务。

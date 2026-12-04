@@ -1,4 +1,4 @@
-import { parseOwnedPublicAssetUrl, parsePublicAssetReference } from "../../../src/lib/assets-reference";
+import { legacyPublicStorageReference } from "../legacy-storage-reference";
 import { OFFICIAL_PREVIEW, OFFICIAL_PRODUCTION } from "../../../src/lib/runtime/official-deployment-profile.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -262,7 +262,7 @@ async function readPublicAsset(response: Response, limit: number): Promise<Buffe
 
 function parsePublicStorageUrl(value: string): { bucket: MirrorAsset["bucket"]; path: string } | null {
   try {
-    const ref = parsePublicAssetReference(value) ?? parseOwnedPublicAssetUrl(value);
+    const ref = legacyPublicStorageReference(value);
     return ref ? { bucket: ref.bucket as MirrorAsset["bucket"], path: ref.path } : null;
   } catch { return null; }
 }

@@ -1,6 +1,5 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { readPublicRuntimeConfig } from "@/lib/runtime/public-config";
-import { competitionEntries, seasons, teams } from "@/db/schema";
 
 it("reads only the current instance's allowlisted public configuration", () => {
   const env: NodeJS.ProcessEnv = {
@@ -28,27 +27,4 @@ it("reads only the current instance's allowlisted public configuration", () => {
     ...env,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.SUPABASE_SECRET_KEY,
   })).toThrow("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-});
-
-it("stores owned logos without an origin and resolves them at read time", () => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://assets.example");
-  try {
-    const original = "https://assets.example/storage/v1/object/public/team-logos/a%20b.png";
-    const identity = "storage://public/team-logos/a%20b.png";
-    const external = "https://external.example/logo.png";
-    for (const column of [teams.logoUrl, competitionEntries.logoUrl, seasons.logoUrl]) {
-      expect(column.mapToDriverValue(original)).toBe(identity);
-      expect(column.mapFromDriverValue(identity)).toBe(original);
-      expect(column.mapFromDriverValue(original)).toBe(original);
-      expect(column.mapToDriverValue(external)).toBe(external);
-      expect(() => column.mapToDriverValue("storage://public/education-evidence/private")).toThrow();
-      expect(() => column.mapToDriverValue(
-        "https://assets.example/storage/v1/object/sign/education-evidence/private?token=fixture",
-      )).toThrow();
-    }
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://different.example");
-    expect(teams.logoUrl.mapFromDriverValue(identity)).toBe(original.replace("assets.example", "different.example"));
-  } finally {
-    vi.unstubAllEnvs();
-  }
 });

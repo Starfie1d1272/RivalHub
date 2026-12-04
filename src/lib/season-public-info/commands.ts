@@ -1,3 +1,5 @@
+import { deleteUnusedPublicAssetInTx, insertStoredAssetInTx } from "@/lib/assets/storage";
+import type { StoredImage } from "@/lib/assets/image";
 import { and, asc, desc, eq, gt, lt } from "drizzle-orm";
 import { writeAuditInTx } from "@/lib/audit/write";
 import type { AuditAction } from "@/lib/audit/presentation";
@@ -113,12 +115,19 @@ export async function updateCommunityGroupInTx(
     label: string;
     audience: string | null;
     groupNumber: string | null;
-    qrImagePath: string | null;
+    qrImagePath?: string | null;
     joinUrl: string | null;
     note: string | null;
     status: "active" | "closed";
   },
 ) {
+  const existing = await lockCommunityGroupInTx(tx, context, id);
+  return writeCommunityGroupInTx(tx, context, existing, { ...input,
+    qrImagePath: input.qrImagePath === undefined ? existing.qrImagePath : input.qrImagePath,
+  });
+}
+
+async function lockCommunityGroupInTx(tx: TxDb, context: SeasonInfoAdminContext, id: string) {
   const [existing] = await tx
     .select()
     .from(communityGroups)
@@ -126,6 +135,31 @@ export async function updateCommunityGroupInTx(
     .for("update");
   if (!existing) throw new AppError(ErrorCode.NOT_FOUND, "交流群不存在。 ");
   assertSeasonAccess(context, existing.seasonId);
+  return existing;
+}
+
+export async function replaceCommunityGroupQrInTx(
+  tx: TxDb,
+  context: SeasonInfoAdminContext,
+  id: string,
+  image: StoredImage | null,
+) {
+  const existing = await lockCommunityGroupInTx(tx, context, id);
+  if (image && existing.status === "closed")
+    throw new AppError(ErrorCode.VALIDATION_FAILED, "已关闭的交流群不能上传二维码。");
+  const qrImagePath = image ? (await insertStoredAssetInTx(tx, image)).path : null;
+  const { label, audience, groupNumber, joinUrl, note, status } = existing;
+  return writeCommunityGroupInTx(tx, context, existing, {
+    label, audience, groupNumber, joinUrl, note, status, qrImagePath,
+  });
+}
+
+async function writeCommunityGroupInTx(
+  tx: TxDb,
+  context: SeasonInfoAdminContext,
+  existing: typeof communityGroups.$inferSelect,
+  input: Pick<typeof communityGroups.$inferSelect, "label" | "audience" | "groupNumber" | "qrImagePath" | "joinUrl" | "note" | "status">,
+) {
   const normalizedInput =
     input.status === "closed"
       ? { ...input, groupNumber: null, qrImagePath: null, joinUrl: null }
@@ -134,14 +168,16 @@ export async function updateCommunityGroupInTx(
   const [row] = await tx
     .update(communityGroups)
     .set({ ...normalizedInput, updatedAt: new Date() })
-    .where(eq(communityGroups.id, id))
+    .where(eq(communityGroups.id, existing.id))
     .returning();
   if (!row) throw new AppError(ErrorCode.INTERNAL_ERROR, "交流群更新失败。 ");
   await audit(tx, row.seasonId, context.actorId, "season_public_info.group.update", row.id, {
     fromStatus: existing.status,
     toStatus: row.status,
   });
-  return { row, oldQrImagePath: existing.qrImagePath };
+  if (existing.qrImagePath !== row.qrImagePath)
+    await deleteUnusedPublicAssetInTx(tx, existing.qrImagePath);
+  return row;
 }
 
 export async function deleteCommunityGroupInTx(
@@ -149,15 +185,10 @@ export async function deleteCommunityGroupInTx(
   context: SeasonInfoAdminContext,
   id: string,
 ) {
-  const [existing] = await tx
-    .select()
-    .from(communityGroups)
-    .where(eq(communityGroups.id, id))
-    .for("update");
-  if (!existing) throw new AppError(ErrorCode.NOT_FOUND, "交流群不存在。 ");
-  assertSeasonAccess(context, existing.seasonId);
+  const existing = await lockCommunityGroupInTx(tx, context, id);
   await tx.delete(communityGroups).where(eq(communityGroups.id, id));
   await audit(tx, existing.seasonId, context.actorId, "season_public_info.group.delete", id);
+  await deleteUnusedPublicAssetInTx(tx, existing.qrImagePath);
   return existing;
 }
 
@@ -327,15 +358,17 @@ export async function replaceSeasonLogoInTx(
   tx: TxDb,
   context: SeasonInfoAdminContext,
   seasonId: string,
-  logoUrl: string | null,
+  image: StoredImage | null,
 ) {
   assertSeasonAccess(context, seasonId);
   const [existing] = await tx.select().from(seasons).where(eq(seasons.id, seasonId)).for("update");
   if (!existing) throw new AppError(ErrorCode.NOT_FOUND, "赛事不存在。");
+  const logoUrl = image ? (await insertStoredAssetInTx(tx, image)).path : null;
   await tx.update(seasons).set({ logoUrl, updatedAt: new Date() }).where(eq(seasons.id, seasonId));
   await audit(tx, seasonId, context.actorId, "season.update", seasonId, {
     logoChanged: true,
     hasLogo: logoUrl !== null,
   });
-  return { slug: existing.slug, oldLogoUrl: existing.logoUrl };
+  await deleteUnusedPublicAssetInTx(tx, existing.logoUrl);
+  return { slug: existing.slug, logoUrl };
 }

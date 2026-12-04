@@ -69,6 +69,7 @@ function serverOnly(
  * adding a table without adding an explicit classification fails closed.
  */
 export const DATABASE_ACCESS_MATRIX: readonly DatabaseAccessEntry[] = [
+  serverOnly("stored_assets", "附件存储", "公开图片与私有教育材料", "src/lib/assets/; src/lib/education/", "公开版本和私有教育材料分别通过应用路由授权。"),
   serverOnly("free_prediction_choices", "免费预测", "私有选择与锁定审计", "src/lib/free-predictions/", "服务端授权选择与匿名聚合，不开放 Data API。"),
   serverOnly("free_prediction_requests", "免费预测", "私有选择与锁定审计", "src/lib/free-predictions/", "服务端授权选择与匿名聚合，不开放 Data API。"),
   serverOnly("free_prediction_locks", "免费预测", "私有选择与锁定审计", "src/lib/free-predictions/", "服务端授权选择与匿名聚合，不开放 Data API。"),
@@ -943,8 +944,8 @@ export function renderDatabaseAccessMatrixMarkdown(): string {
     `- 当前 active chain 的 ${DATABASE_ACCESS_MATRIX.length} 张 application-owned \`public\` base table 全部归类为 \`server_only\`。业务数据库只由 server-side Drizzle 访问，browser Data API consumer 为零。`,
     "- `users`、`user_sessions`、`admin_invites`、`admin_invite_claims`、`season_admin_grants`、`audit_logs`、education evidence、Major prestart/runtime 和 bracket runtime 均按高敏感 server-only 处理。",
     "- 通用 provider bracket state 按 `(competition_id, stage_key)` 归属 canonical logical Stage；Major Swiss standings 只由 StageRun entrants、managed matches 与 finalized round 投影。",
-    "- `DraftLiveRoom` 与 `CaptainVotingPanel` 继续使用 10 秒 polling；`ResetPasswordForm` 仅调用 Supabase Auth。比赛直播使用独立的 private Broadcast channel 与短期 receive-only viewer JWT，不开放业务表 Data API。",
-    "- `supabase_realtime` publication 不包含应用业务表。比赛直播只在 `realtime.messages` 上使用仅 SELECT 的 match-scoped Broadcast policy；浏览器没有 INSERT policy，不能向可信频道发布消息，项目级 public-channel access 必须关闭。",
+    "- `DraftLiveRoom` 与 `CaptainVotingPanel` 继续使用 10 秒 polling；`ResetPasswordForm` 仅调用 Supabase Auth。比赛直播通过应用 HTTP 路由读取进程内快照。",
+    "- `supabase_realtime` publication 不包含应用业务表。比赛直播应用流量使用 HTTP。",
     "",
     "## Terminal access matrix",
     "",
