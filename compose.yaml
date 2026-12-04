@@ -1,0 +1,85 @@
+name: rivalhub
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      RIVALHUB_DOMAIN: ${RIVALHUB_DOMAIN:?Set RIVALHUB_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      rivalhub:
+        condition: service_healthy
+
+  rivalhub:
+    image: ${RIVALHUB_IMAGE:-rivalhub:local}
+    pull_policy: ${RIVALHUB_PULL_POLICY:-build}
+    build:
+      context: .
+      args:
+        RIVALHUB_RELEASE_TAG: ${RIVALHUB_RELEASE_TAG:-}
+        RIVALHUB_RELEASE_COMMIT: ${RIVALHUB_RELEASE_COMMIT:-}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://rivalhub:${RIVALHUB_DB_PASSWORD:?Set RIVALHUB_DB_PASSWORD in .env}@postgres:5432/rivalhub?sslmode=disable
+      NEXT_PUBLIC_APP_URL: https://${RIVALHUB_DOMAIN:?Set RIVALHUB_DOMAIN in .env}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:?Set ADMIN_SESSION_SECRET in .env}
+      RIVALHUB_OWNER_EMAIL: ${RIVALHUB_OWNER_EMAIL:-}
+      RIVALHUB_PRESENCE_MODE: single-process
+      RIVALHUB_SCHEDULER_ENABLED: "${RIVALHUB_SCHEDULER_ENABLED:-1}"
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS: "${NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS:-60}"
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      STEAM_API_KEY: ${STEAM_API_KEY:-}
+      OCR_PROVIDER: ${OCR_PROVIDER:-siliconflow}
+      SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY:-}
+      SILICONFLOW_API_URL: ${SILICONFLOW_API_URL:-}
+      SILICONFLOW_MODEL: ${SILICONFLOW_MODEL:-Qwen/Qwen3.5-27B}
+      PRODUCT_TELEMETRY_ENABLED: "${PRODUCT_TELEMETRY_ENABLED:-0}"
+      PRODUCT_TELEMETRY_ORIGIN: ${PRODUCT_TELEMETRY_ORIGIN:-}
+      PRODUCT_TELEMETRY_ENDPOINT: ${PRODUCT_TELEMETRY_ENDPOINT:-}
+      PRODUCT_TELEMETRY_SIGNING_KEY: ${PRODUCT_TELEMETRY_SIGNING_KEY:-}
+      PRODUCT_TELEMETRY_ACCOUNT_KEY: ${PRODUCT_TELEMETRY_ACCOUNT_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - default
+      - database
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rivalhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      RIVALHUB_DB_PASSWORD: ${RIVALHUB_DB_PASSWORD:?Set RIVALHUB_DB_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rivalhub -d rivalhub"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/ops/init-postgres.sh:/docker-entrypoint-initdb.d/10-rivalhub.sh:ro
+    networks:
+      - database
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

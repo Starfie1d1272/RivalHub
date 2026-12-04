@@ -4,6 +4,22 @@
 
 计划性迁往新 Supabase 组织时，按 [迁库 SOP](./supabase-relocation.md) 编排恢复、配置同步与切流；仅应用层切换见 [备用机 SOP](./standby.md)。
 
+## 单机 Compose
+
+在自托管实例目录运行 [`scripts/ops/backup.sh`](../../scripts/ops/backup.sh)。它从内网 PostgreSQL 导出自定义格式备份，并记录最小实例配置、实际镜像身份和应用版本。备份先经 age 与 `age-plugin-batchpass` 对称加密，再上传到实例专用的 R2 私有桶。保留期默认 21 天，可在 1–30 天内调整。脚本仅清理备份前缀下符合命名约定的过期对象。
+
+备份主机需要 Bash、Docker Compose、AWS CLI v2、OpenSSL、age 和 `age-plugin-batchpass`。在运行脚本的环境导出 R2 账号、桶和 AWS 凭据，或使用限定到此桶的 AWS CLI profile。用 `openssl rand -hex 32` 生成独立加密口令，保存在权限为 `0600` 的文件中，导出 `RIVALHUB_BACKUP_KEY_FILE` 指向它，并在实例之外保存可恢复副本。R2 凭据、数据库口令、会话密钥及外部集成凭据由既有密钥存储管理。
+
+恢复时，在隔离的 Compose 项目准备配置，只启动健康的 PostgreSQL 17 服务。使用新数据卷，并保持应用停止：
+
+```sh
+docker compose -p rivalhub-restore up -d --wait postgres
+COMPOSE_PROJECT_NAME=rivalhub-restore scripts/ops/restore.sh \
+  'rivalhub-self-hosted/<object>.tar.age' ./restored-metadata
+```
+
+也可传入已有的本地 `.tar.age` 文件。恢复先校验加密内容，再检查目标数据库为空并用单个 PostgreSQL 事务还原。输出目录必须是新目录，供对照实例配置与版本。开放访问前按脚本输出的检查清单核对同版镜像、登录、比赛和图片，轮换会话密钥，失效历史未消费邮件 Token 和待验证凭据。先在禁用自动调度的状态下验证，再启用调度并确认运行成功。当前 Supabase Auth 身份与配置由其自身的恢复流程管理。
+
 ## 目标与当前边界
 
 RivalHub 使用 Recovery format 2 的 typed recovery artifact：full artifact 将 production Supabase 数据库与真实 Storage objects 绑定到同一个 run identity；DB-only checkpoint 只捕获 logical database。runner 在临时目录生成明文、计算 checksum、压缩后用 age 公钥加密，最后只上传 private Cloudflare R2 中的 encrypted artifact、sidecar manifest 和 completion marker。`producer` 是生成工具的 code/package identity；`source` 是备份时 production 实际部署的 release/commit 与 database migration terminal；两者可以不同。

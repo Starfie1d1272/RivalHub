@@ -64,6 +64,23 @@ RLS、GRANT、trigger、policy、backfill 和 custom SQL 都进入 active migrat
 
 普通本地 shell、Preview、Dashboard 手工 patch 或裸 Drizzle CLI 都不是 production/staging write path。本地工具也不能从 `.env.local` 静默 fallback 到远程数据库。
 
+## 单机 Compose
+
+[Compose](../compose.yaml) 启动 Caddy、单个 Next.js standalone 应用和 PostgreSQL 17。Caddy 接收公网 80/443 并自动管理 TLS，PostgreSQL 独占内部数据库网络。系统保留一个数据库数据卷和两个 Caddy 状态卷。应用以非 root 用户运行，容器的 `/api/health` 检测 HTTP 存活。通过登录、比赛页和管理员定时任务状态确认业务就绪。
+
+在实例目录将 [`.env.example`](../.env.example) 复制为 `.env`，填写域名、独立的数据库口令和会话密钥。目前登录仍需 Supabase Auth 配置和该域名的 Auth redirect allowlist。首次创建数据卷时，PostgreSQL 初始化脚本创建应用登录和当前 Drizzle 链所需的角色。将已有数据还原到空库，或通过同一源码版本的构建阶段执行 active Drizzle migrations：
+
+```sh
+docker compose up -d --wait postgres
+docker build --target build -t rivalhub-migrate:local .
+RIVALHUB_DB_PASSWORD="$(docker compose exec -T postgres printenv RIVALHUB_DB_PASSWORD)" \
+  docker run --rm --network rivalhub_database -e RIVALHUB_DB_PASSWORD rivalhub-migrate:local \
+  pnpm exec tsx scripts/db/canonical-migrate-cli.ts scripts/db/self-hosted.config.ts drizzle/migrations
+docker compose up -d
+```
+
+使用自定义 Compose 项目名时，将迁移容器的网络改为该项目的 `<project>_database`。升级前先按对应版本检查迁移风险并备份。使用预构建镜像时，将 `RIVALHUB_IMAGE` 设为不可变镜像引用、`RIVALHUB_PULL_POLICY` 设为 `always`，并用 `docker compose up -d --no-build` 启动。迁移使用与镜像对应的源码。备份与恢复见 [单机 Compose 恢复](operations/disaster-recovery.md#单机-compose)。
+
 ## Scheduler boundary
 
 单个 Node.js 生产进程通过 Next.js instrumentation 启动调度循环。`src/lib/scheduler/definitions.ts` 维护 9 个任务的 UTC cron 和各自的健康窗口。任务在启动时根据 `scheduled_job_health` 补跑最近一次已到期但尚无成功记录的执行，随后在 UTC 分钟边界调度。教育凭证清理每天北京时间 06:00 执行。
