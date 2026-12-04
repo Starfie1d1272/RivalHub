@@ -8,6 +8,12 @@ if [[ $# != 2 ]]; then
   exit 1
 fi
 
+: "${RIVALHUB_BACKUP_KEY_FILE:?Set RIVALHUB_BACKUP_KEY_FILE to the offline age identity file}"
+if [[ ! -f "$RIVALHUB_BACKUP_KEY_FILE" || ! -r "$RIVALHUB_BACKUP_KEY_FILE" || ! -s "$RIVALHUB_BACKUP_KEY_FILE" ]]; then
+  echo "The age identity file must be readable and non-empty." >&2
+  exit 1
+fi
+
 workdir="$(mktemp -d "${TMPDIR:-/tmp}/rivalhub-restore.XXXXXXXX")"
 trap 'rm -rf -- "$workdir"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -24,7 +30,7 @@ if [[ ! -f "$artifact" ]]; then
 fi
 
 # Authenticate the entire archive before inspecting or restoring its content.
-crypt_backup -d -o "$workdir/backup.tar" -- "$artifact"
+age -d -i "$RIVALHUB_BACKUP_KEY_FILE" -o "$workdir/backup.tar" -- "$artifact"
 for member in db.dump instance.json version.txt; do
   tar -xOf "$workdir/backup.tar" "$member" > "$workdir/$member"
   test -s "$workdir/$member"

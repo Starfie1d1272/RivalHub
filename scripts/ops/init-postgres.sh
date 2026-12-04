@@ -10,6 +10,7 @@ psql --no-psqlrc --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set ON_ER
 \getenv password RIVALHUB_DB_PASSWORD
 CREATE ROLE rivalhub LOGIN PASSWORD :'password';
 ALTER DATABASE rivalhub OWNER TO rivalhub;
+ALTER SCHEMA public OWNER TO rivalhub;
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 -- The active migration chain checks this role before creating the preview schema.

@@ -6,9 +6,9 @@
 
 ## 单机 Compose
 
-在自托管实例目录运行 [`scripts/ops/backup.sh`](../../scripts/ops/backup.sh)。它从内网 PostgreSQL 导出自定义格式备份，并记录最小实例配置、实际镜像身份和应用版本。备份先经 age 与 `age-plugin-batchpass` 对称加密，再上传到实例专用的 R2 私有桶。保留期默认 21 天，可在 1–30 天内调整。脚本仅清理备份前缀下符合命名约定的过期对象。
+在自托管实例目录运行 [`scripts/ops/backup.sh`](../../scripts/ops/backup.sh)。它从内网 PostgreSQL 导出自定义格式备份，并记录最小实例配置、实际镜像身份和应用版本。备份使用原生 age 公钥加密，再上传到实例专用的 R2 私有桶。保留期默认 21 天，可在 1–30 天内调整。脚本仅清理备份前缀下符合命名约定的过期对象。
 
-备份主机需要 Bash、Docker Compose、AWS CLI v2、OpenSSL、age 和 `age-plugin-batchpass`。在运行脚本的环境导出 R2 账号、桶和 AWS 凭据，或使用限定到此桶的 AWS CLI profile。用 `openssl rand -hex 32` 生成独立加密口令，保存在权限为 `0600` 的文件中，导出 `RIVALHUB_BACKUP_KEY_FILE` 指向它，并在实例之外保存可恢复副本。R2 凭据、数据库口令、会话密钥及外部集成凭据由既有密钥存储管理。
+备份主机需要 Bash、Docker Compose、AWS CLI v2、OpenSSL 和 age v1.0 或更新版本。在离线环境运行 `age-keygen -o rivalhub-backup.agekey` 生成 X25519 密钥对。若当前 `age-keygen` 提供 `-pq` 选项，添加 `-pq=false` 以兼容 age v1.0。将输出的公钥配置为备份主机的 `RIVALHUB_BACKUP_RECIPIENT`。私钥文件以 `0600` 权限离线保存，仅在恢复环境导出 `RIVALHUB_BACKUP_KEY_FILE` 指向它。在需要访问 R2 的环境导出账号、桶和 AWS 凭据，或使用限定到此桶的 AWS CLI profile。
 
 恢复时，在隔离的 Compose 项目准备配置，只启动健康的 PostgreSQL 17 服务。使用新数据卷，并保持应用停止：
 
@@ -18,7 +18,7 @@ COMPOSE_PROJECT_NAME=rivalhub-restore scripts/ops/restore.sh \
   'rivalhub-self-hosted/<object>.tar.age' ./restored-metadata
 ```
 
-也可传入已有的本地 `.tar.age` 文件。恢复先校验加密内容，再检查目标数据库为空并用单个 PostgreSQL 事务还原。输出目录必须是新目录，供对照实例配置与版本。开放访问前按脚本输出的检查清单核对同版镜像、登录、比赛和图片，轮换会话密钥，失效历史未消费邮件 Token 和待验证凭据。先在禁用自动调度的状态下验证，再启用调度并确认运行成功。当前 Supabase Auth 身份与配置由其自身的恢复流程管理。
+也可传入已有的本地 `.tar.age` 文件。使用旧口令模式生成的归档，须在隔离环境用原来的工具和口令解密，再用当前公钥重新加密。恢复先校验加密内容，再检查目标数据库为空并用单个 PostgreSQL 事务还原。输出目录必须是新目录，供对照实例配置与版本。开放访问前按脚本输出的检查清单核对同版镜像、登录、比赛和图片，轮换会话密钥，失效历史未消费邮件 Token 和待验证凭据。先在禁用自动调度的状态下验证，再启用调度并确认运行成功。当前 Supabase Auth 身份与配置由其自身的恢复流程管理。
 
 ## 目标与当前边界
 

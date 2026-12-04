@@ -22,6 +22,7 @@ import { latestScheduledMinute, startScheduler } from "@/lib/scheduler/runtime";
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -59,9 +60,13 @@ describe("in-process scheduler", () => {
     });
     vi.stubGlobal("fetch", fetch);
 
+    const timeout = vi.spyOn(AbortSignal, "timeout");
     startScheduler();
-    startScheduler();
-    await vi.advanceTimersByTimeAsync(0);
+    startScheduler(0);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(fetch).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(120_000);
     expect(health.readAllSchedulerHealth).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       "http://127.0.0.1:3131/api/cron/draft-timeout",
@@ -77,7 +82,7 @@ describe("in-process scheduler", () => {
     expect(health.markJobSucceeded).toHaveBeenCalledWith("draft-timeout", "in-process");
     await expect(executeScheduledJobManually("draft-timeout", runner)).resolves.toMatchObject({ businessTransitions: 1 });
     expect(health.markJobSucceeded).toHaveBeenLastCalledWith("draft-timeout", "super-admin-manual");
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(27_000);
     expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
       "/api/cron/draft-timeout",
       "/api/cron/draft-timeout",

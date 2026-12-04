@@ -4,6 +4,7 @@ umask 077
 source "$(dirname "$0")/backup-common.sh"
 
 : "${RIVALHUB_R2_BUCKET:?Set RIVALHUB_R2_BUCKET}"
+: "${RIVALHUB_BACKUP_RECIPIENT:?Set RIVALHUB_BACKUP_RECIPIENT to the age public key}"
 retention="${RIVALHUB_BACKUP_RETENTION_DAYS:-21}"
 if [[ ! "$retention" =~ ^([1-9]|[12][0-9]|30)$ ]]; then
   echo "RIVALHUB_BACKUP_RETENTION_DAYS must be between 1 and 30." >&2
@@ -28,7 +29,7 @@ docker compose exec -T rivalhub node -e '
 created="$(date +%s)"
 docker compose exec -T postgres pg_dump --username=rivalhub --dbname=rivalhub --format=custom > "$workdir/db.dump"
 tar -cf - -C "$workdir" db.dump instance.json version.txt |
-  crypt_backup -e -o "$workdir/backup.tar.age"
+  age -r "$RIVALHUB_BACKUP_RECIPIENT" -o "$workdir/backup.tar.age"
 
 key="${backup_prefix}${created}-$(openssl rand -hex 8).tar.age"
 r2 put-object --bucket "$RIVALHUB_R2_BUCKET" --key "$key" --body "$workdir/backup.tar.age" >/dev/null

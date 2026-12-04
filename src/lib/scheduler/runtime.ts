@@ -46,15 +46,17 @@ export function latestScheduledMinute(cron: string, now: number): number {
   throw new Error(`Scheduler expression has no daily occurrence: ${cron}`);
 }
 
-export function startScheduler(): void {
+export function startScheduler(startupDelayMs = 3_000): void {
   if (state.started) return;
   state.started = true;
-  void runScheduler().catch((error: unknown) => {
+  void runScheduler(startupDelayMs).catch((error: unknown) => {
     captureException("scheduler.startup.failure", error, { scope: "scheduler", operation: "startup" });
   });
 }
 
-async function runScheduler(): Promise<void> {
+async function runScheduler(startupDelayMs: number): Promise<void> {
+  // Let Next.js finish opening its HTTP listener before the first dispatch.
+  await new Promise<void>((resolve) => setTimeout(resolve, startupDelayMs).unref());
   const byKey = new Map((await readAllSchedulerHealth()).map((record) => [record.jobKey, record]));
   const port = process.env.PORT || "3000";
   const dispatching = new Set<SchedulerJobKey>();
@@ -78,7 +80,7 @@ async function runScheduler(): Promise<void> {
           const response = await fetch(`http://127.0.0.1:${port}${route}`, {
             headers: { authorization: `Bearer ${state.token}` },
             redirect: "error",
-            signal: AbortSignal.timeout(30_000),
+            signal: AbortSignal.timeout(120_000),
           });
           retry.delete(jobKey);
           await response.arrayBuffer();
