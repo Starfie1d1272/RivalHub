@@ -7,20 +7,16 @@ const OUTCOMES = [
   "frame_expired",
   "contended",
   "delivery_dropped",
-  "broadcast_unavailable",
   "rejected",
   "error",
 ] as const;
 export type LiveIngestOutcome = (typeof OUTCOMES)[number];
 const STAGES = [
   "received",
-  "admitted",
   "authorized",
-  "send_success",
+  "published",
   "expired",
-  "capacity",
   "contended",
-  "unknown_send",
 ] as const;
 type LiveIngestStage = (typeof STAGES)[number];
 type Totals = { count: number; duration: number };

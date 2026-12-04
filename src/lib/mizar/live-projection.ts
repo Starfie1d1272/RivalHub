@@ -67,3 +67,18 @@ export function projectPublicLive(
   return projection;
 }
 export type PublicLiveMatchProjection = ReturnType<typeof projectPublicLive>;
+
+export function isNewerLiveProjection(
+  next: PublicLiveMatchProjection,
+  previous: PublicLiveMatchProjection,
+) {
+  for (const key of ["authorityRevision", "generation", "epoch", "sequence"] as const) {
+    if (next.delivery[key] !== previous.delivery[key])
+      return next.delivery[key] > previous.delivery[key];
+  }
+  // A heartbeat can repeat the gameplay sequence, but must be freshly produced.
+  return (
+    Date.parse(next.receivedAt) > Date.parse(previous.receivedAt) &&
+    Date.parse(next.producedAt) > Date.parse(previous.producedAt)
+  );
+}

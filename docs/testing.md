@@ -98,7 +98,7 @@ BET 六视图的匿名、未加入与已加入数据隔离及读取规则由真�
 
 `mizar-live-real-derived.json` retains the source Mizar commit and sanitized capture provenance. It was produced from Mizar's `real-live-rich` program and matching `dense-utility` radar fixture through `projectLiveSnapshotV1`. The fixture is available for targeted LIVE verification through production ingest/public projection; the capture does not prove that an NJU match was played.
 
-公开比赛 LIVE 保留一条跨仓浏览器流程：CI 固定的当前 Mizar 客户端经真实 HTTP 自动认领、双解说互斥、可靠开图确认、Local Supabase 私有 Broadcast、网页比分更新、断流恢复及刷新，最终验证正式比分落库和来源释放。该流程的游戏观测为合成输入，不认证真实 CS2 或生产网络。跨场隔离、赛程导航与换图按相关改动补充验收；数据库或 provider 检查不替代 UI 证据。既有确定性测试继续保护 authoritative proof、context/map/source/login/schema 匹配、撤销 scope 清理，以及私有 token 的更新与释放。PostgreSQL 继续保护 source revision、identity/lineup/epoch fencing、已结束地图拒绝与 scoped token admission；跨仓 adapter/parser 和受迫 Local Supabase provider contract 继续按受影响 surface 执行。精确 age matrix、全部 delivery-reducer transition、storage-denial/two-match bound 和详细 receiver-sharing lifecycle 没有常驻确定性 oracle；这些证据不认证生产部署、真实赛务交接或持续容量。
+公开比赛 LIVE 的跨仓浏览器流程覆盖 Mizar 经真实 HTTP 认领、可靠开图、网页短轮询、断流恢复、正式比分落库及来源释放。合成游戏观测用于验证协议与网页，不认证 CS2 实机或生产网络。定向测试覆盖快照顺序、读取不延长时效、可见标签页轮询及撤回画面。
 
 
 ### 比赛领域命令的 production 检查根
@@ -110,6 +110,6 @@ Knip 的普通模式检查应用、工具和测试的引用，production 模式�
 依赖缓存使用包含 lockfile、workspace 和 runtime manifest 的稳定键；命中后不 prune/re-upload。缓存 miss 仍执行 frozen-lockfile 安装，不跳过依赖校验。
 
 
-正式赛/测试赛及赛事阶段的 token 准入矩阵由 `tests/integration/db/test-matches.test.ts` 调用真实 `issueLiveViewerToken` 查询 PostgreSQL 承接；provider contract 使用报名阶段已启动的官方 Play-in 本地事实，证明 viewer 查询、有效上传、真实 private Broadcast 及跨场/写入隔离；通常 playing 准入由 PostgreSQL 矩阵继续覆盖。
+公开 LIVE 准入、来源释放及结束赛事后的撤回通过 PostgreSQL 集成用例验证。
 
 CI 使用固定 Supabase CLI 版本提供的官方 slim 镜像（对应相同上游服务版本），Kong 使用其官方 Docker Hub 上游镜像。CLI 镜像预拉取耗尽内部重试且明确返回 registry 限流时，启动入口最多再恢复两次并复用已下载镜像层；其它错误直接失败，所有尝试共用 system job 的 10 分钟上限。生产烟测按视口分片。每次新建数据库、重放迁移并执行健康检查与 provider contract；不保存数据库或 Docker image tar 缓存。大镜像 tar 的远端加载实测比正常拉取更慢，已移除。

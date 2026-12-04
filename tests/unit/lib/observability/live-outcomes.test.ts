@@ -22,7 +22,7 @@ it("flushes the final idle window on a sampler tick, bounded and detached from r
   recordLiveIngestOutcome("accepted", 300);
   recordLiveIngestOutcome("frame_expired", 900);
   recordLiveIngestStage("received");
-  recordLiveIngestStage("unknown_send", 2000);
+  recordLiveIngestStage("authorized", 2000);
   recordLiveIngestOutcome("accepted", Number.NaN);
   recordLiveIngestOutcome("not-an-outcome" as never, 0);
   recordLiveIngestStage("not-a-stage" as never);
@@ -40,7 +40,7 @@ it("flushes the final idle window on a sampler tick, bounded and detached from r
     { event: "mizar.live.stage_window", scope: "match", operation: "live.ingest", durationMs: 0,
       safeContext: { outcome: "received", count: 1, phase: "periodic_window", durationMs: 60_000 } },
     { event: "mizar.live.stage_window", scope: "match", operation: "live.ingest", durationMs: 2000,
-      safeContext: { outcome: "unknown_send", count: 1, phase: "periodic_window", durationMs: 60_000 } },
+      safeContext: { outcome: "authorized", count: 1, phase: "periodic_window", durationMs: 60_000 } },
   ]);
   flushLiveIngestOutcomes(120_000);
   expect(logEvent).toHaveBeenCalledTimes(4);
@@ -50,17 +50,17 @@ it("shares bounded counters across module reloads without installing timers", as
   vi.spyOn(performance, "now").mockReturnValue(0);
   const timer = vi.spyOn(globalThis, "setInterval");
   const first = await import("@/lib/observability/live-outcomes");
-  first.recordLiveIngestStage("capacity", 5);
+  first.recordLiveIngestStage("contended", 5);
   vi.resetModules();
   const second = await import("@/lib/observability/live-outcomes");
-  second.recordLiveIngestStage("capacity", 15);
+  second.recordLiveIngestStage("contended", 15);
   const otherView = runInNewContext('({ view: globalThis, window: process[Symbol.for("rivalhub.live-outcome-window.v1")] })', { process });
   expect(otherView.view).not.toBe(globalThis);
   expect(otherView.window).toBe(Reflect.get(process, Symbol.for("rivalhub.live-outcome-window.v1")));
-  expect(otherView.window.stages.get("capacity").count).toBe(2);
+  expect(otherView.window.stages.get("contended").count).toBe(2);
   second.flushLiveIngestOutcomes(60_000);
   expect(logEvent).toHaveBeenCalledWith(expect.objectContaining({
-    durationMs: 10, safeContext: expect.objectContaining({ outcome: "capacity", count: 2 }),
+    durationMs: 10, safeContext: expect.objectContaining({ outcome: "contended", count: 2 }),
   }));
   expect(timer).not.toHaveBeenCalled();
 });
@@ -74,7 +74,7 @@ it("flushes the same idle window through A's single sampler after a second G mod
   first.recordLiveIngestOutcome("accepted", 40);
   vi.resetModules();
   const second = await import("@/lib/observability/live-outcomes");
-  second.recordLiveIngestStage("send_success", 35);
+  second.recordLiveIngestStage("published", 35);
   const sampler = await import("@/lib/observability/runtime-health");
   const stop = sampler.startRuntimeHealthSampling();
   expect(sampler.startRuntimeHealthSampling()).toBe(stop);
@@ -84,7 +84,7 @@ it("flushes the same idle window through A's single sampler after a second G mod
   expect(logEvent).toHaveBeenCalledWith(expect.objectContaining({ event: "mizar.live.outcome_window",
     durationMs: 40, safeContext: expect.objectContaining({ outcome: "accepted", count: 1 }) }));
   expect(logEvent).toHaveBeenCalledWith(expect.objectContaining({ event: "mizar.live.stage_window",
-    durationMs: 35, safeContext: expect.objectContaining({ outcome: "send_success", count: 1 }) }));
+    durationMs: 35, safeContext: expect.objectContaining({ outcome: "published", count: 1 }) }));
   const windowLogs = () => vi.mocked(logEvent).mock.calls.filter(([event]) => event.event.startsWith("mizar.live."));
   expect(windowLogs()).toHaveLength(2);
   now = 120_000;

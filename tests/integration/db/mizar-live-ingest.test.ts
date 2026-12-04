@@ -76,18 +76,7 @@ it("accepts a verified second map after an invalid observation without inventing
   snapshot.roundHistory = null;
   snapshot.radar = null;
   snapshot.capability.radarCurrent = false;
-  const previousUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const previousKey = process.env.SUPABASE_SECRET_KEY;
-  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:1";
-  process.env.SUPABASE_SECRET_KEY = "sb_secret_integration-test-service-key";
-  try {
-    // Real PostgreSQL authorization reaches the delivery boundary. The browser
-    // flow owns successful delivery through a real Local Supabase provider.
-    expect(await ingestMizarLive(f.credentialHash, snapshot, f.authorityRevision)).toEqual({ accepted: false, reason: "broadcast_unavailable" });
-  } finally {
-    if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = previousUrl;
-    if (previousKey === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = previousKey;
-  }
+  expect(await ingestMizarLive(f.credentialHash, snapshot, f.authorityRevision)).toEqual({ accepted: true });
   expect(await ingestMizarReliable(f.installationId, f.seasonId, { ...start, idempotencyKey: randomUUID(), cursor: { ...cursor, runtimeSeq: 4 }, kind: "map_ended", payload: { scoreA: 13, scoreB: 9, scoreCT: 13, scoreT: 9 } }, f.authorityRevision, f.steam64)).toMatchObject({ outcome: "canonicalized" });
   expect(await loadSource(f.sessionId)).toMatchObject({ mapExecutionPhase: "inter_map" });
   const mapsAfter = await db.select().from(schema.matchMaps).where(eq(schema.matchMaps.matchId, f.matchId));

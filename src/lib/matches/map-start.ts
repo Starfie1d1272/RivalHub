@@ -1,3 +1,4 @@
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import "server-only";
 import { and, eq, asc, sql } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
@@ -27,6 +28,7 @@ export async function startCanonicalMapInTx(
     : maps.find((m) => !m.completedAt);
   if (!match || match.status !== "in_progress" || !veto?.completedAt || !next || next.id !== mapId)
     throw new AppError(ErrorCode.VALIDATION_FAILED, "请先完成 BP，并核对当前正式待进行地图");
+  invalidateLiveSnapshot(matchId, mapId);
   if (next.startedAt) {
     await closeVetoAppealsAfterGameplayInTx(tx, matchId);
     return;

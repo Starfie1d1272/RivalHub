@@ -1,3 +1,4 @@
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import "server-only";
 import { eq } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
@@ -158,6 +159,7 @@ async function recordMapResultInTx(
       { mapOrder, scoreA, scoreB },
     ]);
 
+  invalidateLiveSnapshot(matchId);
   if (existingRow) {
     // BP 预占行：填入比分（pickedByEntryId / teamAStartSide 保留 BP 记录，除非调用方覆盖）
     await tx

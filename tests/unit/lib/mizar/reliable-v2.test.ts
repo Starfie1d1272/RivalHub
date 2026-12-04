@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
   validateObservedLineupInTx: vi.fn(),
   writeAuditInTx: vi.fn(),
   touchMizarInstallation: vi.fn(),
-  sendLiveBroadcast: vi.fn(),
 }));
 
 vi.mock("@/db/client", () => ({
@@ -62,15 +61,6 @@ vi.mock("@/lib/audit/write", () => ({
 }));
 vi.mock("@/lib/observability/runtime-resources", () => ({
   beginRuntimeResource: () => () => {},
-}));
-vi.mock("@/lib/mizar/live-broadcast", () => ({
-  createLiveBroadcastFetch: () => ({ fetch: vi.fn(), evidence: () => ({ reason: "ok" }), exception: () => null }),
-  prepareLiveBroadcast: () => ({ url: "http://localhost", key: "test" }),
-  sendLiveBroadcast: mocks.sendLiveBroadcast,
-  liveBroadcastException: (e: unknown) => e,
-}));
-vi.mock("@/lib/mizar/live-admission", () => ({
-  admitLiveDelivery: () => true,
 }));
 vi.mock("@/lib/observability/server", () => ({
   logEvent: vi.fn(),
@@ -182,7 +172,6 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
     });
     mocks.loadEffectiveMatchRoster.mockResolvedValue([]);
     mocks.validateObservedLineupInTx.mockResolvedValue(true);
-    mocks.sendLiveBroadcast.mockResolvedValue(undefined);
   });
 
   it("accepts a LIVE frame immediately for a newly claimed session with unknown health", async () => {
@@ -198,7 +187,9 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
               authorityRevision: 1,
               producerInstanceId: "prod-1",
               liveSessionId: "live-1",
+              leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
             },
+            publicMatch: true,
             identities: {},
           },
         ],
@@ -214,7 +205,7 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
         programReceiveSequence: 1,
         mapEpoch: 1,
       },
-      producedAt: "2026-11-28T10:00:00Z",
+      producedAt: new Date().toISOString(),
       matchId,
       competitionId,
       format: "bo3",
@@ -240,7 +231,6 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
 
     const res = await ingestMizarLive("cred-hash", snapshot, 1);
     expect(res).toEqual({ accepted: true });
-    expect(mocks.sendLiveBroadcast).toHaveBeenCalledTimes(1);
   });
 
   it("canonicalizes Map 2 even after Map 1 was manually taken over", async () => {

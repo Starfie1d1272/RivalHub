@@ -1,3 +1,4 @@
+import { invalidateInstallationLiveSnapshots } from "@/lib/runtime/live-snapshots";
 import { lockSeasonForTournamentInTx } from "@/lib/postevent/guard";
 import "server-only";
 import { mizarAuditActorId } from "@/lib/audit/people";
@@ -300,6 +301,7 @@ export async function revokeMizarInstallationInTx(
       );
   }
   if (installation.revokedAt !== null) return { revoked: true, alreadyRevoked: true };
+  invalidateInstallationLiveSnapshots(installationId);
   // Installation first excludes ingress/LIVE. The event fence must precede
   // source UPDATE and audit's season FK, matching manual takeover/results.
   await lockSeasonForTournamentInTx(tx, competitionId);

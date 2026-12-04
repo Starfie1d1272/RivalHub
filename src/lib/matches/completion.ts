@@ -1,3 +1,4 @@
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
@@ -38,6 +39,7 @@ export async function persistCompletedMatchInTx(
           isNull(matchMaps.completedAt),
         ),
       );
+  invalidateLiveSnapshot(input.match.id);
   await tx
     .update(matches)
     .set({

@@ -1,7 +1,6 @@
 import "server-only";
 import { activeSource } from "@/lib/matches/source-lease";
-import { createHmac } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   eventRosterMembers,
@@ -15,7 +14,6 @@ import {
   users,
 } from "@/db/schema";
 import {
-  logEvent,
   recordLiveIngestOutcome,
   recordLiveIngestStage,
   type LiveIngestOutcome,
@@ -24,21 +22,13 @@ import { beginRuntimeResource } from "@/lib/observability/runtime-resources";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { parseLiveSnapshotV1 } from "./protocol";
 import { projectPublicLive } from "./live-projection";
-import { admitLiveDelivery } from "./live-admission";
+import { storeLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import { isLineupMismatchOnly } from "./lineup-display";
-import {
-  createLiveBroadcastFetch,
-  liveBroadcastException,
-  prepareLiveBroadcast,
-  sendLiveBroadcast,
-} from "./live-broadcast";
 
 // One producer cadence interval; requests delayed beyond it are disposable.
 const LIVE_FRAME_BUDGET_MS = 500;
 
-export const matchLiveTopic = (matchId: string) => `match-live:${matchId}`;
-
-/** Read/validate/broadcast only. Share locks keep handover atomic with publication. */
+/** Keep the source and publication fences held through the synchronous snapshot write. */
 export async function ingestMizarLive(
   credentialHash: string,
   input: unknown,
@@ -51,14 +41,6 @@ export async function ingestMizarLive(
   const finishResource = beginRuntimeResource("mizar.live");
   let outcome: LiveIngestOutcome = "error";
   try {
-    const broadcast = createLiveBroadcastFetch();
-    let transport: ReturnType<typeof prepareLiveBroadcast> | undefined;
-    let clientError: unknown;
-    try {
-      transport = prepareLiveBroadcast();
-    } catch (error) {
-      clientError = error;
-    }
     const result = await db.transaction(async (tx) => {
       // No stale frame may sit in the shared pool and later become fresh again.
       if (performance.now() - receivedAt > LIVE_FRAME_BUDGET_MS)
@@ -78,27 +60,42 @@ export async function ingestMizarLive(
           entryAId: string;
           entryBId: string;
         } | null;
+        publicMatch: boolean;
+        mapCompleted: boolean;
         source: {
           installationId: string;
           authorityRevision: number;
           producerInstanceId: string;
           liveSessionId: string;
+          currentMapId: string | null;
+          leaseExpiresAt: string;
         } | null;
         identities: Record<string, string>;
       }>(sql`WITH installation AS MATERIALIZED (
         SELECT ${mizarInstallations.id} AS id, ${mizarInstallations.competitionId} AS "competitionId" FROM ${mizarInstallations}
         WHERE ${mizarInstallations.credentialHash}=${credentialHash}
           AND ${mizarInstallations.revokedAt} IS NULL FOR SHARE
+      ), publication AS MATERIALIZED (
+        SELECT id, status FROM ${seasons}
+        WHERE id=(SELECT "competitionId" FROM installation) FOR SHARE
       ), current_match AS MATERIALIZED (
         SELECT ${matches.id} AS id, ${matches.status} AS status, ${matches.format} AS format,
-          ${matches.entryAId} AS "entryAId", ${matches.entryBId} AS "entryBId"
-        FROM ${matches} WHERE ${matches.id}=${snapshot.matchId} AND ${matches.seasonId}=(SELECT "competitionId" FROM installation)
+          ${matches.entryAId} AS "entryAId", ${matches.entryBId} AS "entryBId", ${matches.qualificationRunId} AS qualification_id,
+          ${matches.testConfig} IS NOT NULL AS is_test
+        FROM ${matches} WHERE ${matches.id}=${snapshot.matchId} AND ${matches.seasonId}=(SELECT id FROM publication)
           AND ${matches.seasonId}=${snapshot.competitionId} FOR SHARE
       ), current_source AS MATERIALIZED (
         SELECT ${matchLiveSessions.installationId} AS "installationId", ${matchLiveSessions.authorityRevision} AS "authorityRevision",
-          ${matchLiveSessions.producerInstanceId} AS "producerInstanceId", ${matchLiveSessions.liveSessionId} AS "liveSessionId"
+          ${matchLiveSessions.producerInstanceId} AS "producerInstanceId", ${matchLiveSessions.liveSessionId} AS "liveSessionId",
+          ${matchLiveSessions.currentMapId} AS "currentMapId",
+          ${matchLiveSessions.leaseExpiresAt} AS "leaseExpiresAt"
         FROM ${matchLiveSessions} WHERE ${matchLiveSessions.matchId}=(SELECT id FROM current_match)
           AND ${activeSource} FOR SHARE
+      ), qualification AS MATERIALIZED (
+        SELECT id FROM ${competitionQualificationRuns}
+        WHERE id=(SELECT qualification_id FROM current_match)
+          AND ${competitionQualificationRuns.startedAt} IS NOT NULL
+          AND ${competitionQualificationRuns.completedAt} IS NULL FOR SHARE
       ), roster AS MATERIALIZED (
         SELECT ${users.steam64} AS steam64, ${users.id} AS "userId"
         FROM ${eventRosterMembers}
@@ -110,10 +107,17 @@ export async function ingestMizarLive(
       ) SELECT (SELECT id FROM installation) AS "installationId",
         (SELECT row_to_json(current_match) FROM current_match) AS match,
         (SELECT row_to_json(current_source) FROM current_source) AS source,
+        COALESCE((SELECT status='playing' OR (
+          CASE WHEN (SELECT is_test FROM current_match)
+            THEN status IN ('registration', 'voting', 'drafting')
+            ELSE status='registration' AND EXISTS (SELECT 1 FROM qualification)
+          END) FROM publication), false) AS "publicMatch",
+        EXISTS (SELECT 1 FROM ${matchMaps} WHERE ${matchMaps.matchId}=${snapshot.matchId}
+          AND ${matchMaps.id}=${snapshot.map.mapId} AND ${matchMaps.completedAt} IS NOT NULL) AS "mapCompleted",
         CASE WHEN ${lineupMismatchOnly}
           THEN COALESCE((SELECT jsonb_object_agg("steam64", "userId") FROM roster), '{}'::jsonb)
           ELSE '{}'::jsonb END AS identities`);
-      const { installationId, match, source, identities: identityRows } = authority.rows[0]!;
+      const { installationId, match, source, publicMatch, mapCompleted, identities: identityRows } = authority.rows[0]!;
       if (!installationId) throw new AppError(ErrorCode.FORBIDDEN, "制播设备连接已撤销。");
       if (
         !match ||
@@ -150,36 +154,16 @@ export async function ingestMizarLive(
         new Date().toISOString(),
         identities,
       );
-      if (!admitLiveDelivery(snapshot, authorityRevision))
+      if (!publicMatch || mapCompleted || (source.currentMapId && source.currentMapId !== snapshot.map.mapId))
         return { accepted: false, reason: "delivery_dropped" };
-      if (!transport) throw clientError;
-      const startedAt = performance.now();
-      const stage = "send";
-      try {
-        await sendLiveBroadcast(transport, matchLiveTopic(match.id), payload, broadcast.fetch);
-        recordLiveIngestStage("send_success", performance.now() - receivedAt);
-        return { accepted: true };
-      } catch (error) {
-        if (
-          stage === "send" &&
-          ["timeout", "transport", "unknown"].includes(broadcast.evidence().reason)
-        ) {
-          // Abort/transport failure does not prove that the provider did not accept it.
-          recordLiveIngestStage("unknown_send", performance.now() - receivedAt);
-        }
-        logEvent({
-          level: "warn",
-          event: "mizar.live.broadcast_unavailable",
-          scope: "match",
-          operation: "broadcast",
-          errorClass: "dependency",
-          exception: broadcast.exception() ?? liveBroadcastException(error),
-          retryable: false,
-          durationMs: performance.now() - startedAt,
-          safeContext: { provider: "supabase", stage, ...broadcast.evidence() },
-        });
-        return { accepted: false, reason: "broadcast_unavailable" };
-      }
+      if (!storeLiveSnapshot(payload, {
+        seasonId: snapshot.competitionId,
+        installationId,
+        leaseExpiresAt: Date.parse(source.leaseExpiresAt),
+      }))
+        return { accepted: false, reason: "delivery_dropped" };
+      recordLiveIngestStage("published", performance.now() - receivedAt);
+      return { accepted: true };
     });
     outcome = result.accepted ? "accepted" : (result.reason as LiveIngestOutcome);
     if (outcome === "frame_expired")
@@ -205,103 +189,4 @@ export async function ingestMizarLive(
       finishResource();
     }
   }
-}
-
-/** Scope-limited five-minute JWT. No Auth user or producer credential is created. */
-export async function issueLiveViewerToken(matchId: string, cachePartition: string | null = null) {
-  const [match] = await db
-    .select({
-      id: matches.id,
-      seasonId: matches.seasonId,
-      updatedAt: matches.updatedAt,
-      contextRevision: matchLiveSessions.contextRevision,
-      authorityRevision: matchLiveSessions.authorityRevision,
-      generation: matchLiveSessions.programSourceGeneration,
-      epoch: matchLiveSessions.mapEpoch,
-      manualTakeoverEpoch: matchLiveSessions.manualTakeoverMapEpoch,
-      mapId: matchLiveSessions.currentMapId,
-      phase: matchLiveSessions.mapExecutionPhase,
-      mapStartedAt: matchMaps.startedAt,
-      mapCompletedAt: matchMaps.completedAt,
-      identity: matchLiveSessions.identityHealth,
-      lineup: matchLiveSessions.lineupHealth,
-    })
-    .from(matches)
-    .innerJoin(seasons, eq(seasons.id, matches.seasonId))
-    .leftJoin(matchLiveSessions, and(eq(matchLiveSessions.matchId, matches.id), activeSource))
-    .leftJoin(
-      matchMaps,
-      and(eq(matchMaps.id, matchLiveSessions.currentMapId), eq(matchMaps.matchId, matches.id)),
-    )
-    .where(
-      and(
-        eq(matches.id, matchId),
-        eq(matches.status, "in_progress"),
-        or(
-          eq(seasons.status, "playing"),
-          and(
-            eq(seasons.status, "registration"),
-            isNull(matches.testConfig),
-            // The composite FK and qualification shape constraint own official scope.
-            sql`EXISTS (SELECT 1 FROM ${competitionQualificationRuns} WHERE ${competitionQualificationRuns.id} = ${matches.qualificationRunId} AND ${competitionQualificationRuns.seasonId} = ${matches.seasonId} AND ${competitionQualificationRuns.startedAt} IS NOT NULL AND ${competitionQualificationRuns.completedAt} IS NULL)`,
-          ),
-          and(
-            isNotNull(matches.testConfig),
-            inArray(seasons.status, ["registration", "voting", "drafting"]),
-          ),
-        ),
-      ),
-    );
-  if (!match) throw new AppError(ErrorCode.NOT_FOUND, "比赛实时数据不可用。");
-  const secret = process.env.SUPABASE_JWT_SECRET;
-  if (!secret) throw new AppError(ErrorCode.INTERNAL_ERROR, "实时连接暂时不可用。");
-  const now = Math.floor(Date.now() / 1000);
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const keyId = process.env.SUPABASE_JWT_KID;
-  const unsigned = `${encode({ alg: "HS256", typ: "JWT", ...(keyId ? { kid: keyId } : {}) })}.${encode({ role: "authenticated", scope: "live-viewer", matchId, iat: now, exp: now + 300, iss: "rivalhub", aud: "authenticated" })}`;
-  const cacheContext =
-    cachePartition &&
-    match.contextRevision &&
-    match.mapId &&
-    match.phase === "gameplay" &&
-    match.mapStartedAt &&
-    !match.mapCompletedAt &&
-    match.authorityRevision !== null &&
-    match.generation !== null &&
-    match.epoch !== null
-      ? {
-          schemaVersion: "rivalhub.previous-live.v1" as const,
-          seasonId: match.seasonId,
-          matchId,
-          revision: createHmac("sha256", secret)
-            .update(
-              JSON.stringify([
-                "previous-live:v1",
-                cachePartition,
-                match.seasonId,
-                matchId,
-                match.updatedAt,
-                match.contextRevision,
-                match.authorityRevision,
-                match.generation,
-                match.epoch,
-                match.mapId,
-              ]),
-            )
-            .digest("hex"),
-          boundary: {
-            authorityRevision: match.authorityRevision,
-            generation: match.generation,
-            epoch: match.epoch,
-            mapId: match.mapId,
-          },
-          checkedAt: Date.now(),
-        }
-      : null;
-  return {
-    token: `${unsigned}.${createHmac("sha256", secret).update(unsigned).digest("base64url")}`,
-    topic: matchLiveTopic(matchId),
-    expiresAt: (now + 300) * 1000,
-    cacheContext,
-  };
 }

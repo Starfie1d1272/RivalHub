@@ -29,7 +29,7 @@
 | Runtime telemetry；[observability](../operations/observability.md) | 服务 journal 保存脱敏日志与本地运行诊断 | private，运维授权；不成为业务审计，不复制到 application DB |
 | Cache/projection/scheduler health；[统计](../operations/statistics-projections.md)、[scheduler](../deployment.md) | PostgreSQL/runtime cache 保存可重建统计、Steam profile cache、有界当前健康 | 仍按 DTO 输出；freshness/失效不等于物理删除，projection 不是 source fact |
 | Mizar 逐图临时数据；[match maps](../../src/db/schema/match-maps.ts) | 每张地图最多保留一份身份已匹配的基础计分板快照，供公开赛后展示 | 未核对且不参与正式统计；正式确认行优先；与比赛地图同寿命并随数据库备份/恢复，不设置计时过期；回执保留事件关联用于幂等及来源核验 |
-| 浏览器上一帧；[previous view owner](../../src/lib/mizar/live-previous-view.ts) | 同标签页 sessionStorage 暂存最多两场匿名公开计分表，减少连接期间的空白 | 仅 public display values 与 opaque revision；不存 token、cookie、用户/source 身份、雷达或运行时钟，不是正式赛果或事件 replay |
+| [公开 LIVE 快照](../../src/lib/runtime/live-snapshots.ts) | 单实例进程内按场保存最新公开展示帧，供匿名短轮询 | 最多对外可读 10 秒，撤回公开、完赛或切图后清除；进程重启即丢弃 |
 | 公开运营图片；[Storage registry](../../scripts/db/recovery/storage-policy.ts) | public Storage 保存队标、赛事 Logo/群二维码 | 对象为 public，上传权限与内部 inventory 仍 server-only |
 | 环境/provider secret；[部署](../deployment.md) | Vercel/GitHub protected configuration、Vault、provider 拥有运行凭据 | secret，不导出值到文档/PR/log/普通应用备份；DB 内 verifier hash 按上述设备/身份类别另行保护 |
 
@@ -52,7 +52,7 @@ DAK 是账号签发的设备授权。每次请求在原签发范围内核对账�
 | 产品遥测 | 压缩 raw/索引及短期聚合关联键至多七天；两类长期汇总各自默认关闭，启用时明确 1–90 天；任务 attempt 仅客户端内存，身份切换清空 | 读端到期不可见、小时任务分块删行，不保证所有副本七天物理擦除；D1 Time Travel 恢复副本可能在行删除后另存七天，清理故障还会延后，必须按 [产品遥测清单](../operations/product-telemetry.md) 确认总保留要求；恢复前停收并清过期数据；不进入应用 PG 备份 |
 | Runtime telemetry | provider-managed，按当前 project/source/plan 核验 | provider 管理过期；仓库采样率不能推出保留期，ingest secret presence 不能证明查询权限。实际配置/owner/核验时间留在执行 Issue |
 | Cache/projection/心跳 | 原 owner freshness、invalidation、reducer version | 由 canonical facts 重建；恢复旧缓存不能绕过身份/资格/处罚/撤销校验。心跳无独立历史 purge，不能宣传已到期物理删除 |
-| 浏览器上一帧 | 原服务端收帧时间后 30 秒；恢复前必须取得 fresh viewer proof，未知资格、上下文/地图/登录变化清除 | owner 在期限安排标签页清理，读端始终拒绝超期；浏览器冻结时物理清理可能延后。登录/退出清除，不进入 application DB、备份或灾难恢复输入；恢复不会刷新原时间 |
+| [公开 LIVE 快照](../../src/lib/runtime/live-snapshots.ts) | 单实例进程内按场保存最新公开展示帧，供匿名短轮询 | 最多对外可读 10 秒，撤回公开、完赛或切图后清除；进程重启即丢弃 |
 | 公开 Storage assets | durable，按队伍/赛事使用目的保留，无统一 TTL | 对应上传 owner 管理替换/删除，恢复 registry 为 always，不与临时敏感材料套同一规则 |
 
 ## Backup 与恢复

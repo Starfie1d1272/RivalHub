@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { liveSnapshotV1Schema } from "./protocol";
 import { hasObservedLineup } from "./lineup-display";
-import { PUBLIC_LIVE_MAX_BYTES, type PublicLiveMatchProjection } from "./live-projection";
+import { isNewerLiveProjection, PUBLIC_LIVE_MAX_BYTES, type PublicLiveMatchProjection } from "./live-projection";
 
 const wire = liveSnapshotV1Schema.shape;
 const ordinal = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -37,7 +37,6 @@ export interface LiveViewerState {
   receivedAt: number | null;
   revision: number;
   acceptedFrames: number;
-  previousView?: { snapshot: PublicLiveMatchProjection; expiresAt: number } | null;
 }
 export const initialLiveViewerState = (): LiveViewerState => ({
   connection: "connecting",
@@ -52,15 +51,6 @@ export function liveFreshness(state: LiveViewerState, now: number): LiveFreshnes
   const age = Math.max(0, now - state.receivedAt);
   return age <= 3000 ? "fresh" : age <= 10000 ? "stale" : "unavailable";
 }
-export function resetLiveViewer(state: LiveViewerState): LiveViewerState {
-  return {
-    ...state,
-    connection: "connecting",
-    snapshot: null,
-    receivedAt: null,
-    revision: state.revision + 1,
-  };
-}
 export function liveBoundary(snapshot: PublicLiveMatchProjection): string {
   return JSON.stringify([
     snapshot.matchId,
@@ -72,7 +62,7 @@ export function liveBoundary(snapshot: PublicLiveMatchProjection): string {
   ]);
 }
 
-/** Untrusted Broadcast input, latest-wins without a replay/baseline store. */
+/** Untrusted poll input, latest-wins without a replay/baseline store. */
 export function parsePublicLiveProjection(
   input: unknown,
   matchId: string,
@@ -122,24 +112,7 @@ export function receivePublicLive(
   const next = parsePublicLiveProjection(input, matchId);
   if (!next) return state;
   const previous = state.watermark;
-  if (previous) {
-    // Each outer boundary owns the inner counters; a newer authority may reset all of them.
-    for (const key of ["authorityRevision", "generation", "epoch", "sequence"] as const) {
-      if (next.delivery[key] < previous.delivery[key]) return state;
-      if (next.delivery[key] > previous.delivery[key]) break;
-    }
-    // Same gameplay sequence is legal for a newly produced heartbeat, never for a replay.
-    const sameCursor = (["authorityRevision", "generation", "epoch", "sequence"] as const).every(
-      (key) => next.delivery[key] === previous.delivery[key],
-    );
-    // Wall clocks can differ across producer/server handover; the cursor owns execution order.
-    if (
-      sameCursor &&
-      (Date.parse(next.receivedAt) <= Date.parse(previous.receivedAt) ||
-        Date.parse(next.producedAt) <= Date.parse(previous.producedAt))
-    )
-      return state;
-  }
+  if (previous && !isNewerLiveProjection(next, previous)) return state;
   const changed = previous !== null && liveBoundary(previous) !== liveBoundary(next);
   return {
     connection: "subscribed",

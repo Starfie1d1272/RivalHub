@@ -1,16 +1,11 @@
 import { z } from "zod";
-import { issueLiveViewerToken } from "@/lib/mizar/live";
-import { mizarHttpError } from "@/lib/mizar/http";
-import { getOpaqueSessionCachePartition } from "@/lib/auth/session";
+import { readLiveSnapshot } from "@/lib/runtime/live-snapshots";
+
+const headers = { "Cache-Control": "no-store, no-cache, must-revalidate" };
 
 export async function GET(_request: Request, context: { params: Promise<{ matchId: string }> }) {
-  try {
-    const { matchId } = await context.params;
-    const id = z.uuid().parse(matchId);
-    return Response.json(await issueLiveViewerToken(id, await getOpaqueSessionCachePartition()), {
-      headers: { "Cache-Control": "no-store" },
-    });
-  } catch (error) {
-    return mizarHttpError(error);
-  }
+  const id = z.uuid().safeParse((await context.params).matchId);
+  if (!id.success) return new Response(null, { status: 400, headers });
+  const frame = readLiveSnapshot(id.data);
+  return frame ? Response.json(frame, { headers }) : new Response(null, { status: 204, headers });
 }

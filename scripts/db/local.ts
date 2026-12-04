@@ -257,7 +257,6 @@ function verifySupabaseServices(): void {
   const env = buildLocalAppEnvironment(status, sanitizedEnvironment());
   run(tsxBin, ["scripts/db/verify-supabase.ts"], { env });
   if (process.env.RIVALHUB_LIVE_EVIDENCE === "1") {
-    if (!env.SUPABASE_JWT_SECRET) throw new Error("Local Supabase JWT_SECRET unavailable for live evidence");
     run(tsxBin, ["scripts/db/run-server-cli.ts", "scripts/db/mizar-live-fixture.ts", "verify"], { env });
   }
 }

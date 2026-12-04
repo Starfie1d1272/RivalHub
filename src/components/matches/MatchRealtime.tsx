@@ -61,14 +61,6 @@ export function MatchRealtimeSurface({
 }) {
   const freshness = liveFreshness(state, now);
   const snapshot = visibleLiveSnapshot(state, now, phase, currentMapId);
-  const previous =
-    !snapshot &&
-    phase === "gameplay" &&
-    state.previousView &&
-    now < state.previousView.expiresAt &&
-    state.previousView.snapshot.map.mapId === currentMapId
-      ? state.previousView.snapshot
-      : null;
   const showLive = snapshot !== null;
   const completed = phase === "inter_map" ? lastCompletedMap : null;
   const bomb = showLive ? presentBomb(snapshot.bomb) : null;
@@ -97,8 +89,6 @@ export function MatchRealtimeSurface({
               ? freshness === "fresh"
                 ? "● 实时"
                 : "实时数据暂时中断"
-              : previous
-                ? `上次画面 · ${presentLiveConnection(state.connection)}`
                 : phase === "awaiting_gameplay"
                   ? "等待正式对局"
                   : phase === "inter_map"
@@ -148,18 +138,6 @@ export function MatchRealtimeSurface({
           </div>
           <RoundHistory snapshot={snapshot} />
         </>
-      ) : previous ? (
-        <div className="space-y-3" data-testid="previous-live-view">
-          <p className="text-xs text-[var(--color-fg-dim)]">
-            {mapLabel(previous.map.name ?? "")} · 上次接收{" "}
-            {new Date(previous.receivedAt).toISOString().slice(11, 19)}{" "}
-            UTC。以下数据暂未更新，连接恢复后自动替换。
-          </p>
-          <div className="grid min-w-0 gap-5 lg:grid-cols-2">
-            <LiveTeamTable snapshot={previous} side="CT" />
-            <LiveTeamTable snapshot={previous} side="T" />
-          </div>
-        </div>
       ) : completed ? null : (
         <div className="border-l-2 border-[var(--color-border)] py-2 pl-4 text-sm leading-6 text-[var(--color-fg-mid)]">
           {phase === "awaiting_gameplay"

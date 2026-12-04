@@ -1,4 +1,5 @@
 "use server";
+import { invalidateSeasonLiveSnapshots } from "@/lib/runtime/live-snapshots";
 
 import { isReservedSeasonSlug } from "@/lib/seasons/slug";
 import { writeAuditInTx } from "@/lib/audit/write";
@@ -404,6 +405,7 @@ export async function revertSeasonToDraft(
         seasonId,
         "该赛季已经产生报名、队伍或赛程事实，不能撤回至草稿。",
       );
+      invalidateSeasonLiveSnapshots(seasonId);
       const teamRegistrationConfig = unfreezeBuiltInCompetitiveContext(locked);
       await tx
         .update(seasons)

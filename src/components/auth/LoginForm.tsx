@@ -20,7 +20,6 @@ import {
 import { preserveLoginUpdateEmail, takeLoginUpdateEmail } from "@/lib/auth/login-update-draft";
 import { reportDeploymentUpdate, useDeploymentUpdate } from "@/lib/deployment-update";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
-import { clearPreviousLiveViews } from "@/lib/mizar/live-viewer-cache-reset";
 import { TaskBoundary } from "@/components/telemetry/TaskBoundary";
 import {
   beginTelemetryTask,
@@ -133,7 +132,6 @@ export function LoginForm({
               setAwaitingEmail(email.trim());
               setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
             } else {
-              clearPreviousLiveViews();
               window.location.href = redirectRef.current;
             }
           } else {

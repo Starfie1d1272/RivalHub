@@ -1,3 +1,4 @@
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import "server-only";
 import { expireMatchSourceInTx } from "@/lib/matches/source-lease";
 import { createHash } from "node:crypto";
@@ -434,6 +435,9 @@ export async function ingestMizarReliableV2(
         }
       }
 
+      if (updates.currentMapId && updates.currentMapId !== source.currentMapId)
+        invalidateLiveSnapshot(match.id, updates.currentMapId);
+      if (updates.mapExecutionPhase === "inter_map") invalidateLiveSnapshot(match.id);
       await tx.update(matchLiveSessions).set(updates).where(eq(matchLiveSessions.id, source.id));
       await tx.insert(mizarReliableReceipts).values({
         sessionId: source.id,
