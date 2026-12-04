@@ -51,7 +51,7 @@ LIVE 与可靠事件分别在 canonical ingest 的解析/基本 scope 检查通�
 
 公开统计资源计数放在实际 cache body 内，覆盖平台统计、阵容生涯与赛前阵容比较，异常仍在 finally 释放。阵容生涯可嵌套触发独立 benchmark fill，二者是不同 operation 的工作次数，不能相加当唯一请求数；lookup 减 fill 也不能推算精确 cache hit。未直接观测的 handler hit/evict、缓存驻留字节和逐 SQL 网络归属保持 unknown。上述低频事件复用原 stdout/journal 与 best-effort exporter；外部 sink 不可用时本地日志仍是证据来源，不增加 sink、timer 或逐请求成功日志。
 
-同一采样周期的 `runtime.pool.query` 复用既有 client wrapper 的完整 query/failure、returnedRows、queryMs 与 unsupported 累计计数，包含事务控制，不按请求归属、不估算网络字节。`returnedRows` 是驱动提供的 rowCount，不等于展开 JSON、压缩或供应商 Egress。其余输出 `runtime.pool.sample/acquire/hold/waiting`：只读现有 owner，不初始化 Pool 或执行 SQL；acquire/hold 为当前 pool generation 创建以来的累计计数和非累积桶（≤1/10/100/1000/>1000ms），pool 重建会归零。hold 在 release 时完成计数，inFlight/peak 包括仍持有的 lease；waitingPeak/waitingTotal 为每次 checkout 入队时观察到的等待人数（queued 含本次自己）的峰值/总和，不是时间加权等待人数，也不是等待时长。waiting 事件的固定人数桶为 0、1、2–4、5–10、>10；count 为 checkout 开始数，包含仍在等待的请求。当前 waiting 来自 pg 的瞬时队列。retiringTotal 单列旧池排空量，不把新旧 generation 累计值相加。原慢 acquire 日志与未知提交不重放、池配置均保留。
+同一采样周期的 `runtime.pool.query` 复用既有 client wrapper 的完整 query/failure、returnedRows、queryMs 与 unsupported 累计计数，包含事务控制，不按请求归属、不估算网络字节。`returnedRows` 是驱动提供的 rowCount，不等于展开 JSON、压缩或供应商 Egress。其余输出 `runtime.pool.sample/acquire/hold/waiting`：采样读取已有进程级 Pool，acquire/hold 为该池创建以来的累计计数和非累积桶（≤1/10/100/1000/>1000ms）。hold 在 release 时完成计数，inFlight/peak 包括仍持有的 lease；waitingPeak/waitingTotal 为每次 checkout 入队时观察到的等待人数（queued 含本次自己）的峰值/总和，不是时间加权等待人数，也不是等待时长。waiting 事件的固定人数桶为 0、1、2–4、5–10、>10；count 为 checkout 开始数，包含仍在等待的请求。当前 waiting 来自 pg 的瞬时队列。慢 acquire 继续记录等待与失败。
 
 共享资源观测由 server-only `src/lib/observability/runtime-resources.ts` 的 `beginRuntimeResource(name): () => void` 拥有；调用者在 finally 调用幂等 completion。固定 name 为 `telemetry.dashboard.fill`、`stats.public.fill`、`profile.public.read`、`mizar.live`、`mizar.reliable`，不接受动态 route/user/cache key。`getRuntimeResourceSnapshot()` 返回副本，只有进程生命周期的 inFlight、peak、完成 count、totalMs/maxMs；周期输出 `runtime.resource.sample`，operation 为该固定 name。本接口不改变准入/并发或业务语义，只有接入的 owner 才有覆盖，未接入不能解释为零负载。缓存 owner 的 resident 字节与填充 in-flight 峰值分别测量，不相加或据计数推算字节。
 
@@ -169,13 +169,13 @@ Scheduler 的 `scheduled_job_health` 只保存有界 current projection，不是
 
 应用不再提供外部告警投递。运维检查本地 `environment=production` 事件：application 代表意外应用故障，security/invariant 应先核对安全边界与审计事实；expected 拒绝不是系统故障。同一次请求可能经过多个错误边界，按 requestId 关联，不重复相加为唯一 incident 数。
 
-数据库故障继续使用 runtime owner 的稳定分类。`db.query.outcome_unknown` 表示结果无法确定，禁止自动重放；只有明确建立连接前的 ECONNREFUSED / ENOTFOUND 才可重试一次。已恢复 retry 与普通 SQL/schema 错误不能一概解释为连接性故障。
+进程池通过 `db.pool.error` 记录空闲连接故障，pg 移除故障连接并在后续 checkout 按需建连。查询错误传回调用方，连接池不重放语句。
 
 代码验证使用现有类型检查、定向测试与构建。发布后回读实际服务 journal，确认 requestId、脱敏异常、runtime health、DB 计数和 LIVE 窗口输出；同时独立确认 D1 产品遥测。没有运行环境证据时，不将本地验证称为 production 验收。
 
 ## 数据库流量短期分析
 
-常驻 Node 服务复用 60 秒 sampler 和 pg wrapper：Mizar manifest/schedule/live/reliable 等、DAK 入口、scheduler job、公开统计和 BET 的实际 cache fill 使用固定来源标签，其他为 unknown。请求排队时恢复提交者异步上下文，事务中的查询按发起上下文归属。采集 query 数、失败、pg rowCount 和耗时；自定义 Submittable 单列 unsupported。rowCount 包含写入影响行数，不等同返回行数。既有 `runtime.pool.query` 仍是 pool generation 分开的总分母。
+常驻 Node 服务复用 60 秒 sampler 和 pg wrapper：Mizar manifest/schedule/live/reliable 等、DAK 入口、scheduler job、公开统计和 BET 的实际 cache fill 使用固定来源标签，其他为 unknown。请求排队时恢复提交者异步上下文，事务中的查询按发起上下文归属。采集 query 数、失败、pg rowCount 和耗时；自定义 Submittable 单列 unsupported。rowCount 包含写入影响行数，不等同返回行数。`runtime.pool.query` 提供当前进程池的总计数。
 
 查询形态 ID 由本机规范化 SQL 结构计算：保留标识符，移除注释并规范化字面量和参数，仅摘要进入 D1，不传 SQL 或标识符文本。超过 token 预算归为 unknown，不把截断前缀当成完整形态。结构可能碰撞或合并，不能当作精确 SQL 标识，也不是 pg_stat_statements 的 queryid；每窗口最多保留 40 个形态/来源候选，按观察到的协议字节近似竞争；淘汰片段归入原来源的 overflow，封存期间暂停替换。重新入选只代表后续保留片段，形态值是下界而非精确排名；页面仅展示前 20。源码定位时 checkout 同一 release，在隔离测试中将候选的参数化 SQL 字符串传给 `src/lib/observability/db-traffic.ts` 的 `queryShape()`，只比较输出 hash；不要输出 SQL 或参数，也不能反推 SQL 或据指纹推断单个用户行为。
 

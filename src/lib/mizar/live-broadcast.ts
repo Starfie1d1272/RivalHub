@@ -1,3 +1,4 @@
+import { runtimePublicValue } from "@/lib/runtime/public-config";
 import "server-only";
 import { extractSafeException } from "@/lib/observability/redact";
 import { assertPreviewAuthEnvironment } from "@/lib/runtime/preview";
@@ -22,7 +23,7 @@ export function liveBroadcastException(error: unknown) {
 /** Prepare the same private Broadcast REST endpoint used by Realtime's httpSend. */
 export function prepareLiveBroadcast() {
   assertPreviewAuthEnvironment();
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const base = runtimePublicValue("NEXT_PUBLIC_SUPABASE_URL");
   const key = requireSupabaseSecretKey(process.env.SUPABASE_SECRET_KEY, base);
   const url = new URL("realtime/v1/api/broadcast/", `${base?.replace(/\/+$/, "")}/`);
   if (url.protocol !== "https:" && url.protocol !== "http:")

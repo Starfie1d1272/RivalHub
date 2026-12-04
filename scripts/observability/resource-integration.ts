@@ -14,7 +14,7 @@ import { createPredictionBrowserFixture, removePredictionBrowserFixture } from "
 import { RUNTIME_RESOURCE_NAMES } from "../../src/lib/observability/runtime-resources";
 import { redactText } from "../../src/lib/observability/redact";
 import { operateBetInTx, joinBetInTx } from "../../src/lib/bet/service";
-import { db, disposeDatabaseBinding } from "../../src/db/client-runtime";
+import { db, closeDatabasePool } from "../../src/db/client-runtime";
 import { createLocalTelemetryResourceFixture } from "./local-telemetry-resource-fixture";
 import { parseResourceReading } from "./resource-readings";
 import { createStatisticsResourceFixture } from "./statistics-resource-fixture";
@@ -209,7 +209,7 @@ export async function runResourceIntegrationSmoke(image: string, seed: string, a
       projectionTextBytes: sql<string>`coalesce(sum(octet_length(${matchDemoStatProjections.facts}::text)),0)::text`,
     }).from(matchDemoStatProjections).where(eq(matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION));
     report.fixtureStats = { ...fixtureStats, ...(statistics?.measurement ?? {}), investigationProjectionRows: 100, investigationProjectionTextBytes: 4231115 };
-    await disposeDatabaseBinding();
+    await closeDatabasePool();
     phase = "fixture.telemetry";
     telemetry = await createLocalTelemetryResourceFixture(directory, seed, workload.ioDelayMs);
     sensitive.push(telemetry.secret);
@@ -419,7 +419,7 @@ export async function runResourceIntegrationSmoke(image: string, seed: string, a
     try { await live?.cleanup(); report.cleanup.mizar = true; } catch { report.cleanup.mizar = false; }
     try { if (predictionId) await removePredictionBrowserFixture(predictionId); report.cleanup.bet = true; } catch { report.cleanup.bet = false; }
     try { if (scenarioCreated) await cleanupMajorBrowserScenarioFixture(scenarioId, credentials, "stats", env); report.cleanup.auth = true; } catch { report.cleanup.auth = false; }
-    await disposeDatabaseBinding();
+    await closeDatabasePool();
     for (const file of ["application.env", "telemetry.key", "telemetry.pem"]) rmSync(resolve(directory, file), { force: true });
     report.passed &&= Object.values(report.cleanup).every(Boolean) && report.errors.length === 0;
     writeFileSync(resolve(directory, "report.json"), JSON.stringify(report, null, 2));

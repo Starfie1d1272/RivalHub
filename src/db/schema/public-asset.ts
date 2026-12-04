@@ -1,9 +1,9 @@
 import { customType } from "drizzle-orm/pg-core";
-import { displayPublicAsset } from "@/lib/assets-reference";
+import { displayPublicAsset, storePublicAsset } from "@/lib/assets-reference";
 
-/** Reader compatibility for existing URLs and future public object references.
- * Writes remain unchanged until a separately gated publisher release. */
+/** Public object identities are stored independently of their display origin. */
 export const publicAsset = customType<{ data: string; driverData: string }>({
   dataType: () => "text",
   fromDriver: displayPublicAsset,
+  toDriver: storePublicAsset,
 });

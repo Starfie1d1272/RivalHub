@@ -66,3 +66,22 @@ export function displayPublicAsset(value: string): string {
   const base = process.env["NEXT_PUBLIC_SUPABASE_URL"]?.trim().replace(/\/$/, "");
   return base ? `${base}/storage/v1/object/public/${ref.bucket}/${ref.encodedPath}` : "";
 }
+
+/** Encode an owned public key with the same validation used by readers. */
+export function publicAssetReference(bucket: string, key: string): string {
+  const value = prefix + bucket + "/" + key.split("/").map(encodeURIComponent).join("/");
+  if (!parsePublicAssetReference(value)) throw new Error("Invalid public asset identity");
+  return value;
+}
+
+/** Persist known public objects by identity and preserve opaque external URLs. */
+export function storePublicAsset(value: string): string {
+  if (value.startsWith(prefix)) {
+    if (!parsePublicAssetReference(value)) throw new Error("Invalid public asset identity");
+    return value;
+  }
+  if (/^\/storage\/v1\/(object|render\/image)\/sign\//.test(URL.parse(value)?.pathname ?? ""))
+    throw new Error("Signed asset URLs cannot be persisted");
+  const ref = parseOwnedPublicAssetUrl(value);
+  return ref ? publicAssetReference(ref.bucket, ref.path) : value;
+}

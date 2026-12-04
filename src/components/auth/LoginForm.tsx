@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublicRuntimeConfig } from "@/components/layout/PublicRuntimeConfig";
 import { useState, useTransition, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -12,7 +13,6 @@ import {
 } from "@/actions/auth";
 import { TurnstileWidget, type TurnstileFailure } from "@/components/auth/TurnstileWidget";
 import {
-  EMAIL_RESEND_COOLDOWN_SECONDS,
   isPasswordPolicySatisfied,
   MIN_PASSWORD_LENGTH,
   PASSWORD_POLICY_MESSAGE,
@@ -46,6 +46,7 @@ export function LoginForm({
   initialMode?: Mode;
   redirectTo?: string;
 }) {
+  const { authEmailResendCooldownSeconds } = usePublicRuntimeConfig();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -130,7 +131,7 @@ export function LoginForm({
               completeTelemetryTask("account", taskToken);
               receiptToken.current = taskToken;
               setAwaitingEmail(email.trim());
-              setResendAvailableAt(Date.now() + EMAIL_RESEND_COOLDOWN_SECONDS * 1_000);
+              setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
             } else {
               clearPreviousLiveViews();
               window.location.href = redirectRef.current;
@@ -156,7 +157,16 @@ export function LoginForm({
         }
       });
     },
-    [email, password, confirmPassword, mode, turnstileToken, needsUpdate, requirePageUpdate],
+    [
+      email,
+      password,
+      confirmPassword,
+      mode,
+      turnstileToken,
+      needsUpdate,
+      requirePageUpdate,
+      authEmailResendCooldownSeconds,
+    ],
   );
 
   useEffect(() => {
@@ -235,7 +245,7 @@ export function LoginForm({
                 try {
                   const result = await resendSignupConfirmation(awaitingEmail, redirectRef.current);
                   if (result.success) {
-                    setResendAvailableAt(Date.now() + EMAIL_RESEND_COOLDOWN_SECONDS * 1_000);
+                    setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
                     toast.success(
                       "已提交验证邮件重发请求；如果该邮箱仍待验证，请检查收件箱及垃圾邮件等分类。",
                     );
@@ -244,14 +254,14 @@ export function LoginForm({
                   }
                 } catch (error) {
                   if (requirePageUpdate(error)) return;
-                  setResendAvailableAt(Date.now() + EMAIL_RESEND_COOLDOWN_SECONDS * 1_000);
+                  setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
                   toast.error("发送结果尚未确认，请先检查邮箱，稍后再显式重试。");
                 }
               })
             }
           >
             {isResendCoolingDown
-              ? `请等待 ${EMAIL_RESEND_COOLDOWN_SECONDS} 秒后重试`
+              ? `请等待 ${authEmailResendCooldownSeconds} 秒后重试`
               : "重新发送验证邮件"}
           </Button>
         </div>

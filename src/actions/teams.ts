@@ -1,5 +1,6 @@
 "use server";
 
+import { publicAssetReference } from "@/lib/assets-reference";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -132,7 +133,7 @@ export async function uploadTeamLogo(
         teamId,
         userId: session.userId,
         actorId: auditActorId(session),
-        logoUrl,
+        logoUrl: publicAssetReference(TEAM_LOGO_BUCKET, path),
       }),
     );
     revalidateTeam(result.slug);

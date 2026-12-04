@@ -1,5 +1,6 @@
 "use server";
 
+import { publicAssetReference } from "@/lib/assets-reference";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/season-public-info/commands";
 import {
   isSafePublicHref,
+  SEASON_PUBLIC_ASSETS_BUCKET,
   seasonPublicAssetUrl,
   seasonLogoAssetPath,
 } from "@/lib/season-public-info/presentation";
@@ -426,7 +428,14 @@ export async function uploadSeasonLogo(
     await seasonPublicAssetsStorage.upload(path, file, file.type);
     let updated;
     try {
-      updated = await db.transaction((tx) => replaceSeasonLogoInTx(tx, ctx, seasonId, logoUrl));
+      updated = await db.transaction((tx) =>
+        replaceSeasonLogoInTx(
+          tx,
+          ctx,
+          seasonId,
+          publicAssetReference(SEASON_PUBLIC_ASSETS_BUCKET, path),
+        ),
+      );
     } catch (error) {
       await cleanupLogo(path);
       throw error;

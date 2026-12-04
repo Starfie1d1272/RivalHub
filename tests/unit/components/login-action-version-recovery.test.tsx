@@ -7,6 +7,9 @@ let LoginForm: typeof LoginFormType;
 import { resetTelemetryIdentity } from "@/lib/telemetry/client";
 
 const actions = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), resend: vi.fn(), error: vi.fn() }));
+vi.mock("@/components/layout/PublicRuntimeConfig", () => ({
+  usePublicRuntimeConfig: () => ({ authEmailResendCooldownSeconds: 60 }),
+}));
 vi.mock("@/actions/auth", () => ({ loginWithPassword: actions.login, signUp: actions.register, resendSignupConfirmation: actions.resend }));
 vi.mock("sonner", () => ({ toast: { error: actions.error } }));
 vi.mock("@/components/auth/TurnstileWidget", () => ({ TurnstileWidget: ({ onVerify }: { onVerify: (token: string) => void }) => <button type="button" onClick={() => onVerify("fixture-provider-token")}>合成验证</button> }));

@@ -26,7 +26,8 @@ export type SeasonPublicInfoAdmin = {
 };
 
 export async function getPublicSeasonInfo(seasonId: string): Promise<PublicSeasonInfo> {
-  const publicInfo = await getCachedPublicSeasonInfo(seasonId);
+  const assetBase = process.env["NEXT_PUBLIC_SUPABASE_URL"] ?? "";
+  const publicInfo = await getCachedPublicSeasonInfo(seasonId, assetBase);
   if (publicInfo) return publicInfo;
 
   // A cache miss may mean draft, a just-published event, or deletion. Only
@@ -38,16 +39,19 @@ export async function getPublicSeasonInfo(seasonId: string): Promise<PublicSeaso
     .limit(1);
   if (!season)
     throw new AppError(ErrorCode.SEASON_NOT_FOUND, ERROR_MESSAGES[ErrorCode.SEASON_NOT_FOUND]);
-  if (season.status !== "draft") return readSeasonInfo(seasonId, season.slug);
+  if (season.status !== "draft") return readSeasonInfo(seasonId, season.slug, assetBase);
 
   const viewer = await getCurrentUserAuthorization();
   if (!viewer || (viewer.role !== "super_admin" && !viewer.seasonIds.includes(seasonId))) {
     return toPublicSeasonInfo(null, [], [], season.slug);
   }
-  return readSeasonInfo(seasonId, season.slug);
+  return readSeasonInfo(seasonId, season.slug, assetBase);
 }
 
-async function getCachedPublicSeasonInfo(seasonId: string): Promise<PublicSeasonInfo | null> {
+async function getCachedPublicSeasonInfo(
+  seasonId: string,
+  assetBase: string,
+): Promise<PublicSeasonInfo | null> {
   "use cache: remote";
   cacheLife("minutes");
   cacheTag(publicSeasonInfoTag(seasonId));
@@ -61,12 +65,13 @@ async function getCachedPublicSeasonInfo(seasonId: string): Promise<PublicSeason
     .where(and(eq(seasons.id, seasonId), ne(seasons.status, "draft")))
     .limit(1);
   if (!season) return null;
-  return readSeasonInfo(seasonId, season.slug, season.info);
+  return readSeasonInfo(seasonId, season.slug, assetBase, season.info);
 }
 
 async function readSeasonInfo(
   seasonId: string,
   seasonSlug: string,
+  assetBase: string,
   publicInfo?: Pick<SeasonPublicInfo, "rulesLabel" | "rulesHref"> | null,
 ): Promise<PublicSeasonInfo> {
   const info =
@@ -99,7 +104,7 @@ async function readSeasonInfo(
         asc(seasonContacts.id),
       ),
   ]);
-  return toPublicSeasonInfo(info ?? null, groups, contacts, seasonSlug);
+  return toPublicSeasonInfo(info ?? null, groups, contacts, seasonSlug, assetBase);
 }
 
 export async function getPublicSeasonInfoBySlug(

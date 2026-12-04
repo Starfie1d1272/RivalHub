@@ -1,3 +1,4 @@
+import { runtimePublicValue } from "@/lib/runtime/public-config";
 import { z } from "zod";
 import { ok } from "@/types/action";
 import { AppError, ErrorCode } from "@/lib/errors";
@@ -96,7 +97,7 @@ export async function POST(request: Request, context: Context) {
       try {
         // Configured public origin is authoritative behind the Linux reverse proxy.
         const appUrl =
-          process.env.NEXT_PUBLIC_APP_URL ??
+          runtimePublicValue("NEXT_PUBLIC_APP_URL") ??
           (process.env.NODE_ENV !== "production" ? request.url : "");
         let origin: string | null = null;
         try {

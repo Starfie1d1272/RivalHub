@@ -3,7 +3,7 @@ import "server-only";
 import { performance, monitorEventLoopDelay } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
 import { withoutObservabilityContext } from "./context";
-import { databaseRuntimeSlot } from "@/db/runtime-owner";
+import { getDatabasePoolSnapshot } from "@/db/client";
 import { logEvent } from "./logger";
 import { getCgroupMemorySnapshot } from "./runtime-cgroup";
 import {
@@ -170,7 +170,7 @@ export function startRuntimeHealthSampling(): () => void {
           operation: "bet.aggregate_fallback",
           safeContext: { count: budget.betFallbacks },
         });
-        const pool = databaseRuntimeSlot().snapshot();
+        const pool = getDatabasePoolSnapshot();
         if (pool) {
           logEvent({
             event: "runtime.pool.sample",
@@ -181,8 +181,6 @@ export function startRuntimeHealthSampling(): () => void {
               poolIdle: pool.idle,
               poolWaiting: pool.waiting,
               poolMax: pool.max,
-              generation: pool.generation,
-              retiringTotal: pool.retiring.total,
             },
           });
           const { acquire, client } = pool;
@@ -191,7 +189,6 @@ export function startRuntimeHealthSampling(): () => void {
             scope: "runtime",
             operation: "pool.sample",
             safeContext: {
-              generation: pool.generation,
               count: client.queries,
               failures: client.failures,
               returnedRows: client.rows,
@@ -204,7 +201,6 @@ export function startRuntimeHealthSampling(): () => void {
             scope: "runtime",
             operation: "pool.sample",
             safeContext: {
-              generation: pool.generation,
               count: acquire.count,
               failures: acquire.failures,
               totalMs: acquire.totalMs,
@@ -226,7 +222,6 @@ export function startRuntimeHealthSampling(): () => void {
             scope: "runtime",
             operation: "pool.sample",
             safeContext: {
-              generation: pool.generation,
               count: acquire.waitingSamples,
               waitingPeak: acquire.waitingPeak,
               waitingTotal: acquire.waitingTotal,
@@ -242,7 +237,6 @@ export function startRuntimeHealthSampling(): () => void {
             scope: "runtime",
             operation: "pool.sample",
             safeContext: {
-              generation: pool.generation,
               count: client.checkouts,
               totalMs: client.holdMs,
               maxMs: client.holdMaxMs,

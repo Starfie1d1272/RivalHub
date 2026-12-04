@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
+import { SUPABASE_DATABASE_CA } from "../../../src/db/supabase-ca";
 import { postgresConnection } from "../../../src/db/postgres-connection";
 
 /** Supabase's dump template drops URL SSL parameters. Execute its exact filters
@@ -15,7 +16,7 @@ export function verifiedDumpScript(template: string, databaseUrl: string): strin
 export PGSSLMODE=verify-full
 export PGSSLROOTCERT=/tmp/rivalhub-root.crt
 cat > "$PGSSLROOTCERT" <<'RIVALHUB_PUBLIC_CA'
-${connection.ssl.ca}
+${SUPABASE_DATABASE_CA}
 RIVALHUB_PUBLIC_CA`);
 }
 

@@ -12,14 +12,14 @@ import { OperationsProvider } from "@/components/operations/OperationsContext";
 import { Suspense } from "react";
 import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
-import { OFFICIAL_PRODUCTION } from "@/lib/runtime/official-deployment-profile.mjs";
-import { isPreview } from "@/lib/runtime/preview";
+import { PublicRuntimeConfigProvider } from "@/components/layout/PublicRuntimeConfig";
+import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
+import { assertPreviewAuthEnvironment, isPreview } from "@/lib/runtime/preview";
 import { readPreviewMirrorIdentity } from "@/lib/preview/mirror-state";
 
 const siteTheme = "dark";
 
-export const metadata: Metadata = {
-  metadataBase: new URL(OFFICIAL_PRODUCTION.origin),
+const siteMetadata: Metadata = {
   title: {
     template: APP_BRAND.titleTemplate,
     default: APP_BRAND.name,
@@ -40,6 +40,11 @@ export const metadata: Metadata = {
   },
 };
 
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return { ...siteMetadata, metadataBase: new URL(requireApplicationOrigin()) };
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -57,7 +62,11 @@ export default function RootLayout({
             <Suspense fallback={null}>
               <DeploymentUpdateNotice />
             </Suspense>
-            <main className="flex-1">{children}</main>
+            <main className="flex-1">
+              <Suspense fallback={null}>
+                <RuntimeProviders>{children}</RuntimeProviders>
+              </Suspense>
+            </main>
             <Footer />
             <Suspense fallback={null}>
               <GlobalInformationFeedbackLauncher />
@@ -80,5 +89,15 @@ async function PreviewMirrorBanner() {
       {mirror?.sourceTag ?? "unknown"} · refreshed{" "}
       {mirror?.refreshedAt.toLocaleString("zh-CN") ?? "unknown"}
     </aside>
+  );
+}
+
+async function RuntimeProviders({ children }: { children: React.ReactNode }) {
+  await connection();
+  assertPreviewAuthEnvironment();
+  return (
+    <PublicRuntimeConfigProvider config={readPublicRuntimeConfig(process.env)}>
+      {children}
+    </PublicRuntimeConfigProvider>
   );
 }

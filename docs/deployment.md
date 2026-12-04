@@ -4,9 +4,9 @@
 
 ## PostgreSQL TLS
 
-`src/db/postgres-connection.ts` 是 runtime、protected migration/preflight、Preview、scheduler、statistics、Steam 与 recovery 的唯一远程 TLS owner。Hosted Supabase 使用仓库中从 Dashboard 下载并记录来源/fingerprint 的公开 CA，强制证书和 hostname 验证；不允许未验证的远程 fallback。loopback 本地数据库维持独立 plaintext contract。
+应用从 `DATABASE_URL` 懒加载进程级 PostgreSQL 池。运行时和 Node 数据库工具统一使用 `src/db/postgres-connection.ts` 校验证书及主机名，信任 Node 的默认 CA 和现有 Hosted Supabase 公共 CA。旧连接串的 `sslmode=require` 也执行完整校验。loopback 默认允许明文，Compose 内网服务 `postgres` 通过 `sslmode=disable` 明确选择明文。更新连接配置后重启应用进程。
 
-URL 中的 `sslmode=require` 仅作旧连接串兼容输入，最终升级为同样的 CA/hostname 校验；其它弱模式及自定义 TLS override 被拒绝，经过规范化后 URL SSL 参数不会覆盖 Node `pg` 的安全配置。Transaction/Session Pooler 保留各自既有端口与 target guard。
+Hosted Production 和 Preview 运维入口仍独立校验各自的数据库目标及 Pooler 端口。
 
 Recovery 使用 Supabase CLI 的 canonical dump filters，但该 CLI 模板不会传播 URL SSL 参数，因此 `scripts/db/recovery/verified-dump.ts` 在 disposable PostgreSQL 17 client container 内显式设置 `PGSSLMODE=verify-full` 与同一公开 CA。无需维护额外 DB password/CA secret，也不修改 operator 全局 trust store。
 
@@ -33,7 +33,7 @@ Production 对外提供 public、no-store 的 `/api/system/release` read-back en
 
 ## Supabase API credentials
 
-Hosted 公开客户端仅读取现代 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`；服务端特权客户端仅读取现代 `SUPABASE_SECRET_KEY`，缺失或 key 类型不匹配时拒绝启动。secret 只能留在服务端，不能配置到任何 `NEXT_PUBLIC_*` 变量。Local Supabase adapter 将官方工具输出的 JWT-shaped keys 映射到这两个变量，仅在 loopback URL 下接受。公开环境变量在构建时内联，切换后必须重新构建。
+Hosted 公开客户端仅读取现代 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`；服务端特权客户端仅读取现代 `SUPABASE_SECRET_KEY`，缺失或 key 类型不匹配时拒绝启动。secret 只能留在服务端，不能配置到任何 `NEXT_PUBLIC_*` 变量。Local Supabase adapter 将官方工具输出的 JWT-shaped keys 映射到这两个变量，仅在 loopback URL 下接受。`public-config.ts` 在请求时读取应用 origin、Supabase 公开 origin/key、Turnstile site key 和邮件重发间隔。页面只向客户端传递这些公开字段。
 
 新版 API key 是 opaque credential，不能当作用户 JWT 放入 `Authorization: Bearer`；SDK 负责 API key 传输，已认证请求使用真实用户 access token。`SUPABASE_JWT_SECRET`（自定义 Realtime JWT 签名）和 `CRON_SECRET`（调度认证）保持独立，不用 API key 替代。本地验证和恢复入口覆盖或清除继承的 hosted keys，始终使用已校验目标自己的凭据。
 

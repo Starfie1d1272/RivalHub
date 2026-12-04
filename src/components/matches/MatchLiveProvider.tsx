@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublicRuntimeConfig } from "@/components/layout/PublicRuntimeConfig";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { subscribeBrowserLiveViewer } from "@/lib/mizar/live-viewer-subscriptions";
 import { initialLiveViewerState } from "@/lib/mizar/live-viewer-state";
@@ -40,16 +41,17 @@ function Connection({
   eligible: boolean;
   children: React.ReactNode;
 }) {
+  const config = usePublicRuntimeConfig();
   const [state, setState] = useState(initialLiveViewerState);
   const [now, setNow] = useState(0);
   useEffect(() => {
-    if (!eligible) browserPreviousLiveViewStore()?.clear(matchId);
+    if (!eligible) browserPreviousLiveViewStore(config.supabaseUrl)?.clear(matchId);
     if (!enabled) return;
-    return subscribeBrowserLiveViewer(matchId, (state) => {
+    return subscribeBrowserLiveViewer(config, matchId, (state) => {
       setState(state);
       setNow(performance.now());
     });
-  }, [matchId, enabled, eligible]);
+  }, [matchId, enabled, eligible, config]);
   useEffect(() => {
     if (!enabled) return;
     const timer = setInterval(() => setNow(performance.now()), 100);

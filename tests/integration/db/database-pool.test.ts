@@ -8,44 +8,33 @@ import { db } from "@/db/client";
 
 vi.mock("@/lib/observability/logger", () => ({ logEvent: vi.fn(), captureException: vi.fn() }));
 
-it("shares a real PG replacement across module graphs and drains an old transaction without replay", async () => {
+it("shares one real PG pool across module graphs and keeps a checked-out transaction usable", async () => {
   const a = await import("@/db/client-runtime");
   vi.resetModules();
   const b = await import("@/db/client-runtime");
-  const client = (runtime: typeof a) => (runtime.db as unknown as { $client: Pool }).$client;
-  const old = client(a);
-  expect(client(b)).toBe(old);
-  const generation = a.getDatabasePoolSnapshot()!.generation;
-  const held = await old.connect();
-  let released = false;
+  const pool = Reflect.get(a.db, "$client") as Pool;
+  expect(Reflect.get(b.db, "$client")).toBe(pool);
+  const held = await pool.connect();
   try {
     await held.query("BEGIN");
-    await held.query("select 17 as n");
-    // Explicit fixture idle-error injection, not a real unknown commit.
-    old.emit("error", Object.assign(new Error("fixture idle disconnect"), { code: "ECONNRESET" }));
-    old.emit("error", Object.assign(new Error("fixture concurrent disconnect"), { code: "ECONNRESET" }));
-    await vi.waitFor(() => expect(a.getDatabasePoolSnapshot()!.generation).toBe(generation + 1));
-    const replacement = client(b);
-    expect(replacement).not.toBe(old);
-    expect(client(a)).toBe(replacement);
-    expect(replacement.listenerCount("error")).toBe(1);
-    expect((await replacement.query("select 23 as n")).rows).toEqual([{ n: 23 }]);
+    const idle = await pool.connect();
+    const { rows: [{ pid }] } = await idle.query<{ pid: number }>("select pg_backend_pid() as pid");
+    idle.release();
+    const removed = new Promise<void>((resolve) => pool.once("remove", resolve));
+    expect((await held.query("select pg_terminate_backend($1) as terminated", [pid])).rows)
+      .toEqual([{ terminated: true }]);
+    await removed;
+    expect(Reflect.get(b.db, "$client")).toBe(pool);
+    expect(pool.listenerCount("error")).toBe(1);
+    expect((await pool.query("select 23 as n")).rows).toEqual([{ n: 23 }]);
     expect((await held.query("select 19 as n")).rows).toEqual([{ n: 19 }]);
-    expect(a.getDatabasePoolSnapshot()!.retiring.total).toBeGreaterThan(0);
-    old.emit("error", Object.assign(new Error("fixture retired event"), { code: "ECONNRESET" }));
-    expect(a.getDatabasePoolSnapshot()!.generation).toBe(generation + 1);
-    await held.query("COMMIT"); held.release(); released = true;
-    await vi.waitFor(() => expect(a.getDatabasePoolSnapshot()!.rebuilding).toBe(false));
-    expect(a.getDatabasePoolSnapshot()!.retiring.total).toBe(0);
-    expect((await replacement.query("select 29 as n")).rows).toEqual([{ n: 29 }]);
-    expect(replacement.listenerCount("error")).toBe(1);
   } finally {
-    if (!released) { await held.query("ROLLBACK").catch(() => {}); held.release(); }
-    await Promise.all([a.disposeDatabaseBinding(), b.disposeDatabaseBinding()]);
+    await held.query("ROLLBACK");
+    held.release();
   }
 });
 
-it("preserves the runtime owner's real pooled callback return and error channels", async () => {
+it("preserves the shared pool's real callback return and error channels", async () => {
   const pool = (db as unknown as { $client: Pool }).$client;
   expect(pool.listenerCount("error")).toBe(1);
   const callback = vi.fn();

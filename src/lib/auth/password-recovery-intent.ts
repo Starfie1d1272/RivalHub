@@ -1,3 +1,4 @@
+import { runtimePublicValue } from "@/lib/runtime/public-config";
 import "server-only";
 
 import { createHmac } from "node:crypto";
@@ -19,7 +20,7 @@ function recoverySealOptions() {
 }
 
 export async function createPasswordRecoveryUrl(email: string): Promise<string> {
-  const url = new URL("/reset-password", process.env.NEXT_PUBLIC_APP_URL);
+  const url = new URL("/reset-password", runtimePublicValue("NEXT_PUBLIC_APP_URL"));
   const intent: PasswordRecoveryIntent = { email, startedAt: await beginAuthentication(db) };
   url.searchParams.set("token", await sealData(intent, recoverySealOptions()));
   return url.toString();

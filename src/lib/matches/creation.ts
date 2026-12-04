@@ -1,4 +1,6 @@
 import "server-only";
+
+import { storePublicAsset } from "@/lib/assets-reference";
 import { z } from "zod";
 import type { TxDb } from "@/db/client";
 import { matches } from "@/db/schema";
@@ -34,7 +36,17 @@ export async function createUnassociatedMatchInTx(tx: TxDb, input: unknown, acto
   const { sides, mapPool, ...values } = creationSchema.parse(input);
   const [match] = await tx
     .insert(matches)
-    .values({ ...values, executionContext: { version: 1, sides, mapPool } })
+    .values({
+      ...values,
+      executionContext: {
+        version: 1,
+        sides: {
+          a: { ...sides.a, logoUrl: sides.a.logoUrl && storePublicAsset(sides.a.logoUrl) },
+          b: { ...sides.b, logoUrl: sides.b.logoUrl && storePublicAsset(sides.b.logoUrl) },
+        },
+        mapPool,
+      },
+    })
     .returning();
   if (!match) throw new AppError(ErrorCode.INTERNAL_ERROR, "创建比赛失败。");
   await writeAuditInTx(tx, {
