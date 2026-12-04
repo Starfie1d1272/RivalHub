@@ -9,7 +9,6 @@ import { actionError, failValidation } from "@/lib/action-utils";
 import { auditActorId, requireSuperAdmin } from "@/lib/auth/session";
 import { executeScheduledJobManually } from "@/lib/scheduler/execution";
 import {
-  getSchedulerJobDefinition,
   SCHEDULER_JOB_KEYS,
   type SchedulerJobKey,
 } from "@/lib/scheduler/definitions";
@@ -35,8 +34,6 @@ export async function runSchedulerJobManually(
   try {
     const admin = await requireSuperAdmin();
     const jobKey = parsed.data.jobKey;
-    const definition = getSchedulerJobDefinition(jobKey);
-    if (!definition) return failValidation("定时任务标识无效。");
 
     await writeAuditInTx(db, {
       seasonId: null,

@@ -35,19 +35,18 @@ validate tag belongs to main
 release lineage gate (`rivalhub-release-lineage`)
 → if requiresProductionMigration: production migration with final verification
 → if fresh: Linux package verification → restart / smoke / rollback
-→ if requiresSchedulerProvision: scheduler provision + verify
 → publish/update Production-delta GitHub Release notes and release evidence
 ```
 
-PG17 rehearsal、checkpoint 与 candidate build 在 preflight 完成后并行。Linux 恢复事务由部署工具变更的 CI 验证；candidate build 构建并上传制品，runtime smoke 留在切换阶段。Release workflow 使用独立的 `rivalhub-release-lineage` workflow-level concurrency；其 `production_migration` job，以及仅在确实需要 scheduler provisioning 时的 `finalize` job，共享 `rivalhub-production-state-serialization` 与 daily backup，application-only release 不因 daily backup 排队。migration release 在 production migration/verify 完成后，由 `finalize` 执行 Linux 部署、smoke / routing、conditional scheduler 与 GitHub Release。
+PG17 rehearsal、checkpoint 与 candidate build 在 preflight 完成后并行。Linux 恢复事务由部署工具变更的 CI 验证；candidate build 构建并上传制品，runtime smoke 留在切换阶段。Release workflow 使用独立的 `rivalhub-release-lineage` workflow-level concurrency；其 `production_migration` job 共享 `rivalhub-production-state-serialization` 与 daily backup，application-only release 不因 daily backup 排队。migration release 在 production migration/verify 完成后，由 `finalize` 执行 Linux 部署、smoke / routing、GitHub Release。
 
-`scripts/release/plan.ts` 从冻结的 `previousReleaseCommit` 与当前 `RELEASE_SHA` 记录 `changedPaths`、迁移与回滚风险。迁移链变化同时要求 `requiresMigrationRehearsal` 和 `requiresProductionMigration`。Plan 还输出 `requiresDbCheckpoint`、`requiresFullCheckpoint` 与 `requiresSchedulerProvision`。
+`scripts/release/plan.ts` 从冻结的 `previousReleaseCommit` 与当前 `RELEASE_SHA` 记录 `changedPaths`、迁移与回滚风险。迁移链变化同时要求 `requiresMigrationRehearsal` 和 `requiresProductionMigration`。Plan 还输出 `requiresDbCheckpoint` 和 `requiresFullCheckpoint`。
 
-`scripts/release/release-time-capabilities.json` 是 release-time capability 的显式声明：当前 `storageMutation=false`，只有 Release/operation 确实会不可逆写入既有 Production Storage object 时才允许改为 `true`；业务上传、Storage retention 或普通 source 变更不会通过路径推断触发 full checkpoint。无法识别的 migration SQL 按 `irreversible` 处理并要求 DB checkpoint；不根据 commit message 猜测风险。scheduler definition、provisioning/verification owner、cron/auth、相关 secret contract 或官方部署目标 profile `src/lib/runtime/official-deployment-profile.mjs` 或生产数据库保护入口 `scripts/db/production-environment.ts` 变化会触发 provision；生产项目 ref 切换必须在新目标重新 provision/verify，即使 scheduler definition 未变；现有 endpoint implementation、health/admin UI 不触发，canonical scheduler namespace 中无法识别的文件则 fail closed 到 provision。迁移的 scheduler 影响由可执行 SQL 判断，Drizzle 快照只记录 schema，仍随原迁移链核验。
+`scripts/release/release-time-capabilities.json` 是 release-time capability 的显式声明：当前 `storageMutation=false`，只有 Release/operation 确实会不可逆写入既有 Production Storage object 时才允许改为 `true`；业务上传、Storage retention 或普通 source 变更不会通过路径推断触发 full checkpoint。无法识别的 migration SQL 按 `irreversible` 处理并要求 DB checkpoint；不根据 commit message 猜测风险。业务调度由新应用进程启动。调度验收见 [部署文档](../deployment.md#scheduler-boundary)。
 
 BET 金融 subject 使用 reader-first upgrade。Release Plan 在任何 mutation 前，从同一 frozen previous Production commit 与 candidate commit 读取 `src/lib/bet/catalog-contract.json`；缺失声明视为旧 v1。Candidate publisher version 超过 previous reader version，或 candidate reader 低于 previous publisher version时，preflight fail closed。兼容读取版本须作为独立 Production release 先上线；将兼容 PR 与新 publisher PR 同时合并并一次发布仍会被拒绝。新 publisher 上线后，候选或回滚目标必须保留对应读取能力，不能退回兼容版本之前的应用。该门禁复用正式 Production identity，不依据 main ancestry、定时等待或 dirty 标记推断线上兼容性。独立金融功能可在同一 contract 的 `capabilities` 下声明各自 reader/publisher 版本，缺失声明视为 0/0；Release Plan 逐项执行相同门禁。全局或其他能力的 publisher 升级不授权未验收的独立能力，例如 BO3 新市场只使用 `bo3BpPresence` 专属 publisher 开关。金融 ledger kind 另外通过 `src/lib/bet/ledger-contract.json` 的独立 reader/publisher 维度校验（缺失声明视为 0/0）；market catalog、named capability 与 ledger 共用同一门禁，但不能互相授权新 producer。
 
-Veto 申诉生命周期独立使用 `src/lib/matches/veto-room/lifecycle-contract.json` 的 reader/publisher 能力，缺失声明视为 0/0。reader1 必须同时理解 `closed` 说明和实际开赛后的恢复/裁定边界；publisher0 保留历史读取与安全保护，但不写新的 `closed`。publisher1 只有在冻结的真实 previous Production reader1 已上线后才可发布，可与下一阶段 BET 能力一起切换，不能由其它能力授权。`scripts/release/capability-contract.ts` 是这些 immutable Git contract 的共同读取/门禁 owner，Release Plan 与 routing 复用它。Routing 在 promotion 前、每次 mutation/retry 及补偿 rollback 前重新验证同一 frozen previous/candidate commit；contract 不兼容或无法读取时 fail closed。若候选可能已被 promote，补偿能力验证失败则不发送 rollback，保留 `capability_incompatible`、目标身份及可能副作用的诊断状态并要求人工介入；不得继续 scheduler/publish，也不得把口头“禁止回滚”作为此门禁的替代。
+Veto 申诉生命周期独立使用 `src/lib/matches/veto-room/lifecycle-contract.json` 的 reader/publisher 能力，缺失声明视为 0/0。reader1 必须同时理解 `closed` 说明和实际开赛后的恢复/裁定边界；publisher0 保留历史读取与安全保护，但不写新的 `closed`。publisher1 只有在冻结的真实 previous Production reader1 已上线后才可发布，可与下一阶段 BET 能力一起切换，不能由其它能力授权。`scripts/release/capability-contract.ts` 是这些 immutable Git contract 的共同读取/门禁 owner，Release Plan 与 routing 复用它。Routing 在 promotion 前、每次 mutation/retry 及补偿 rollback 前重新验证同一 frozen previous/candidate commit；contract 不兼容或无法读取时 fail closed。若候选可能已被 promote，补偿能力验证失败则不发送 rollback，保留 `capability_incompatible`、目标身份及可能副作用的诊断状态并要求人工介入；不得发布 GitHub Release，也不得把口头“禁止回滚”作为此门禁的替代。
 
 因此，application-only 或纯 release metadata 发布不会启动 PostgreSQL 17、Local Supabase、Storage snapshot、生产 migration 或备份；普通 source/migration 发布 也不会触发 full checkpoint，除非发布过程自身具备会不可逆修改既有 Production Storage object 的 release-time capability。破坏性/不可逆数据库变更要求 DB-only checkpoint。
 
@@ -63,13 +62,13 @@ Veto 申诉生命周期独立使用 `src/lib/matches/veto-room/lifecycle-contrac
    正式 Release 以 `build-production.mjs SOURCE --layers` 只生成 runtime/deps/app 三层制品；不传模式的手工打包入口继续生成完整 tar。分层 manifest 绑定 exact source SHA 与工具 checkout 的 commit、公开配置 hash、平台/架构、实际 Node 版本、完整组装树摘要及各层压缩字节数/归档 SHA/typed inventory/内容树摘要。finalize 通过固定 SSH 复核 `/opt/rivalhub-production/layers` 的每个缓存命中，只传缺失层，并记录实际传输压缩字节数；deps 按真实 standalone 文件识别，不能仅依据 lockfile。
 
    服务端先校验 manifest/归档 SHA 与 tar 路径、类型及相对链接，再解包到独立临时目录并重算内容树；复制组装全新、自包含的 release，规范化服务组读取/执行权限。保留 Next 生成的 app→deps 相对链接，并在完整组装后校验链接链不越出 release；不链接已安装版本或运行时 cache。完整树与 `standby.json` 身份校验通过才进入原安装事务；损坏缓存视为 miss，缺失/中断/校验失败不切换 current。缓存由部署 root 独占，只保存公开构建制品，不含 runtime secret、不备份、不作为回退依赖；首版不自动回收，可在无安装进行时删除后于下次部署重建。首次主机安装及历史制品继续使用完整 tar 入口，分层更新使用已安装 Node 引导。
-7. **Promotion / rollback boundary**：Linux owner 为 `scripts/release/linux-routing.ts` 与 `scripts/standby/install-production.sh`。controller 在安装前仅核对 canonical previous identity 与 immutable capability contract，不要求旧版首页健康；候选和回退仍须通过 canonical identity 与首页健康检查。主机锁定安装事务并根据 current 指向的已安装 manifest 再次核对本机身份，保存旧包指针、环境与 service。身份核验成功后，installer 停止 `rivalhub-production`，用该版本现有 runtime DB 凭据执行 `production-quiescence.mjs`：读取真实 PostgreSQL application login/database 的 active、idle-in-transaction、aborted 与 prepared 事务，排除观察连接自身，要求相隔一秒的两次零观测，最长等待 60 秒（单次查询另有 5 秒限制）。服务停止同时阻断旧 HTTP action、Mizar ingress 与 HTTP cron/watchdog；pooler 后端仍有事务时不得仅凭进程退出继续切换。排空成功后才写新环境、unit、current 并启动 candidate，检查首页与 exact release identity。自动失败恢复与显式 rollback 也先停止当前 candidate 并完成同样排空，再恢复 previous。排空失败保留当前指针与配置、保持停机并报告失败，不自动杀事务、扩大 DB 权限或启动另一版。该过程会有短暂不可用，不同时运行两个生产实例。主机失败自动恢复；SSH 结果不明或公网 canonical 验证失败时，controller 重新验证 capability 后调用幂等回退并回读 previous identity。失败的 Release 不继续 scheduler/publish，不回滚数据库。
-   GitHub Actions step 超时分别为 PG17 rehearsal 10 分钟、checkpoint 40 分钟、候选构建 12 分钟、生产迁移及最终验证 30 分钟、Linux deploy / smoke / rollback 10 分钟、scheduler 10 分钟。Linux 内部各次 SSH/SCP 保留 5 分钟上限。阶段失败后按同一 immutable tag 的恢复语义重试。
+7. **Promotion / rollback boundary**：Linux owner 为 `scripts/release/linux-routing.ts` 与 `scripts/standby/install-production.sh`。controller 在安装前仅核对 canonical previous identity 与 immutable capability contract，不要求旧版首页健康；候选和回退仍须通过 canonical identity 与首页健康检查。主机锁定安装事务并根据 current 指向的已安装 manifest 再次核对本机身份，保存旧包指针、环境与 service。身份核验成功后，installer 停止 `rivalhub-production`，用该版本现有 runtime DB 凭据执行 `production-quiescence.mjs`：读取真实 PostgreSQL application login/database 的 active、idle-in-transaction、aborted 与 prepared 事务，排除观察连接自身，要求相隔一秒的两次零观测，最长等待 60 秒（单次查询另有 5 秒限制）。服务停止同时阻断旧 HTTP action、Mizar ingress 和进程内调度的 HTTP 请求；pooler 后端仍有事务时不得仅凭进程退出继续切换。排空成功后才写新环境、unit、current 并启动 candidate，检查首页与 exact release identity。自动失败恢复与显式 rollback 也先停止当前 candidate 并完成同样排空，再恢复 previous。排空失败保留当前指针与配置、保持停机并报告失败，不自动杀事务、扩大 DB 权限或启动另一版。该过程会有短暂不可用，不同时运行两个生产实例。主机失败自动恢复；SSH 结果不明或公网 canonical 验证失败时，controller 重新验证 capability 后调用幂等回退并回读 previous identity。失败的 Release 不发布 GitHub Release，不回滚数据库。
+   GitHub Actions step 超时分别为 PG17 rehearsal 10 分钟、checkpoint 40 分钟、候选构建 12 分钟、生产迁移及最终验证 30 分钟、Linux deploy / smoke / rollback 10 分钟。Linux 内部各次 SSH/SCP 保留 5 分钟上限。阶段失败后按同一 immutable tag 的恢复语义重试。
 
    数据迁移和恢复按各自操作文档处理；普通 patch 使用上述身份核验、服务停止、事务排空与回滚流程。
 
-8. **Same-tag resume**：若某次 run 已完成 promote，canonical Production 已等于 candidate，但后续 scheduler 或 GitHub Release 步骤失败，retry 不得把 candidate 自己当作 previous，也不得重新执行 checkpoint/migration/deploy/routing。此时 workflow dispatch 必须显式提供首次 run 冻结的 `previous_release_tag` / `previous_release_commit`；脚本验证 canonical 已精确等于 candidate、previous pair 合法且位于 candidate ancestry 后设置 `RIVALHUB_RELEASE_MODE=resume`，仅继续幂等的 post-promotion 步骤。若 canonical 仍是旧版，则这些 resume inputs 反而是错误配置并 fail closed，正常走 fresh path。
-9. **Release evidence**。Step Summary 记录晋级、调度及发布结果。`rivalhub-release-evidence.json` 记录候选与上版 identity、CI 和 release run/attempt、迁移 rehearsal、checkpoint、锁文件及构建层摘要。same-tag resume 保留已有 immutable Release。首次公开发布前的 resume 从生产主机回读原候选 manifest，包括原构建 commit 与 CI。保留主机上的候选 manifest，直到对应的 immutable Release 已包含证据资产。
+8. **Same-tag resume**：若某次 run 已完成 promote，canonical Production 已等于 candidate，但后续 GitHub Release 步骤失败，retry 不得把 candidate 自己当作 previous，也不得重新执行 checkpoint/migration/deploy/routing。此时 workflow dispatch 必须显式提供首次 run 冻结的 `previous_release_tag` / `previous_release_commit`；脚本验证 canonical 已精确等于 candidate、previous pair 合法且位于 candidate ancestry 后设置 `RIVALHUB_RELEASE_MODE=resume`，仅继续幂等的 post-promotion 步骤。若 canonical 仍是旧版，则这些 resume inputs 反而是错误配置并 fail closed，正常走 fresh path。
+9. **Release evidence**。Step Summary 记录晋级及发布结果。`rivalhub-release-evidence.json` 记录候选与上版 identity、CI 和 release run/attempt、迁移 rehearsal、checkpoint、锁文件及构建层摘要。same-tag resume 保留已有 immutable Release。首次公开发布前的 resume 从生产主机回读原候选 manifest，包括原构建 commit 与 CI。保留主机上的候选 manifest，直到对应的 immutable Release 已包含证据资产。
 
 GitHub production Environment 只允许受保护的 `main` 与 release tag 模式 `v*`。仓库 owner 可创建 release tag，单独的 immutable tag ruleset 阻止已有 tag 更新与删除。Release preflight 验证 tag SHA 在 `main` lineage 中。production secrets、target confirmations 与 remote-write authorization 只存在于 protected production Environment/canonical wrappers。Linux 通过 `LINUX_DEPLOY_SSH_KEY` 与 `LINUX_DEPLOY_KNOWN_HOSTS` 连接固定主机 `47.103.131.158:52222`，严格校验已核实的 host key；本路径部署身份为 root，配置新凭据必须获得相应授权。禁止复用操作员个人私钥。runtime secrets 保留在服务器 `/etc/rivalhub-production/production.env`，不复制到 CI；安装权限及文件位置见 [standby.md](./standby.md)。
 
@@ -105,18 +104,18 @@ active `education-evidence` business copy 继续是 7 天 retention；encrypted 
 
 ## 5. 并发与重试
 
-Release workflow 使用 `rivalhub-release-lineage` group，配置 `queue: max` 与 `cancel-in-progress: false`，保持 release 与 release 的 previous/candidate lineage 串行。`production_migration` job，以及 `requiresSchedulerProvision=true` 时的 `finalize` job，与 `recovery-backup.yml` 共享 `rivalhub-production-state-serialization`；不需要这些 production mutation 的 application-only release 不会因 daily backup 排队。`finalize` 在 fresh path 执行 exact candidate smoke → routing → conditional scheduler → GitHub Release，在 same-tag resume 中跳过 smoke/routing，但仍按 capability 重新 provision/verify scheduler 后才 publish。
+Release workflow 使用 `rivalhub-release-lineage` group，串行处理 release 与 release 的 previous/candidate lineage。`production_migration` 与 `recovery-backup.yml` 共享 `rivalhub-production-state-serialization`。没有数据库迁移的应用发布可以与日常备份并行。`finalize` 在 fresh path 执行候选 smoke、routing 和 GitHub Release。在 same-tag resume 中只继续发布阶段。
 
 从 `main` 发起 `workflow_dispatch`，用 `tag` 指定已存在的 immutable release tag。Preflight 验证 tag commit 属于 `main`，将它冻结为 `RELEASE_SHA`。CI prerequisite 与各阶段的脚本、依赖和构建输入都使用该 SHA。根据 canonical Production identity 选择恢复方式：
 
 - canonical Production 仍是 previous release：不填写 `previous_release_tag` / `previous_release_commit`，按 fresh path 重新执行完整 release；
-- canonical Production 已经是当前 candidate：必须填写首次 run 冻结的 previous pair，进入 `resume`，跳过已完成的 pre-promotion mutation，只重新执行 scheduler 与 GitHub Release 等 post-promotion steps。
+- canonical Production 已经是当前 candidate：必须填写首次 run 冻结的 previous pair，进入 `resume`，跳过已完成的 pre-promotion mutation，只重新执行 GitHub Release 发布阶段。
 
 不得移动 tag、手工 patch production DB、用未经验证的 local build 覆盖 production，或绕过 failed hard gate。
 
 ## 6. Cold-start 配置 read-back
 
-Recovery acceptance 还要人工确认 Supabase plan/physical backup/PITR、Auth/API keys、Realtime、required DB extensions/settings、Storage config、GitHub Environment/secrets/vars、R2 30d lifecycle/lock/private domains 和 scheduler pg_cron/pg_net/Vault names。只记录 presence/owner/capability/retention，不记录 secret value、PII、signed URL 或 dump。Supabase database backup 不包含 Storage objects，provider clone/restore 后必须单独重建这些配置。
+Recovery acceptance 还要人工确认 Supabase plan/physical backup/PITR、Auth/API keys、Realtime、required DB extensions/settings、Storage config、GitHub Environment/secrets/vars、R2 30d lifecycle/lock/private domains 和进程内调度开关。只记录 presence/owner/capability/retention，不记录 secret value、PII、signed URL 或 dump。Supabase database backup 不包含 Storage objects，provider clone/restore 后必须单独重建这些配置。
 
 PostgreSQL TLS contract 由 `src/db/postgres-connection.ts` 统一维护，详见 `../deployment.md`；Hosted recovery/backup 只使用现代 `SUPABASE_SECRET_KEY`，不接受 legacy fallback；loopback Local Supabase adapter 保持独立。offline fetch 复用标准 R2 credential；该 credential 本身可能具备写权限，但 fetch path 只暴露 `HEAD/GET`，不调用 R2 write API，也不读取 DB、deploy 或 age private-key credential。
 
@@ -127,7 +126,7 @@ PostgreSQL TLS contract 由 `src/db/postgres-connection.ts` 统一维护，详�
 - tag、实际 release commit、production deployment identity 对齐；
 - previous Production tag/SHA 已冻结并校验，migration compatibility、routing 与 release notes 使用同一 baseline；
 - Release Plan 要求的 DB-only 或 full checkpoint 已完成并通过 R2 HEAD/real GET/hash read-back；application-only、metadata-only、普通 source/migration 发布与普通 forward-compatible migration 不机械创建 full checkpoint；
-- Release Plan 要求的 PG17 rehearsal、production migration/verify、scheduler provision/verify 均已通过。Linux 应用 smoke 与 canonical identity read-back 均已通过；
+- Release Plan 要求的 PG17 rehearsal、production migration/verify 均已通过。Linux 应用 smoke 与 canonical identity read-back 均已通过；
 - GitHub Release notes 使用真实 previous Production → current Production delta，failed intermediate tag 不被表述为曾上线；
 - Linux 的包、SSH 主机身份、主机 smoke 与恢复事务均已验证；
 - 需要 production acceptance 的 Issue 具备真实 evidence 后再关闭。

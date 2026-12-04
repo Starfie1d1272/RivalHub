@@ -8,7 +8,7 @@ const analysis = (): Pick<Analysis, "meta" | "operations"> => ({
   meta: { capturedAt: now, from: now - 86400000, oldest: now, batches: 1, bytes: 1, truncated: false, validUntil: now + 1, totalReports: 1, uniqueEvents: 1, selected: 1, latest: now, partial: false },
   operations: [{ key: "auth.loginWithPassword", label: "login", start: 3, success: 1, rejected: 1, unknown: 1, pending: 0, completion: 100, n: 0, mean: null, p50: null, p75: null, p95: null, max: null }],
 });
-const job = { jobKey: "match-time-auto-award", label: "job", status: "normal", primaryTriggeredAt: new Date(now).toISOString(), dispatchRequestedAt: null, endpointSucceededAt: null, businessTransitionAt: null, watchdogSucceededAt: null, manualSucceededAt: null, failureAt: null } satisfies SchedulerHealthView;
+const job = { jobKey: "match-time-auto-award", label: "job", status: "normal", scheduledStartedAt: new Date(now).toISOString(), scheduledSucceededAt: new Date(now).toISOString(), businessTransitionAt: null, manualSucceededAt: null, failureAt: null } satisfies SchedulerHealthView;
 
 describe("service health evidence", () => {
   it("distinguishes empty, closed, unknown and pending samples", () => {
@@ -35,11 +35,10 @@ describe("service health evidence", () => {
     }
     for (const status of ["unavailable", "unconfigured"] as const) expect(serviceHealth({ status }, null, now).every(item => item.status === "未核验")).toBe(true);
   });
-  it("uses scheduler freshness and flags unconfirmed dispatch", () => {
+  it("distinguishes healthy, degraded and missing scheduler evidence", () => {
     const telemetry = { status: "ready", data: analysis() } as const;
     expect(serviceHealth(telemetry, [job], now)[3].status).toBe("正常");
     expect(serviceHealth(telemetry, [{ ...job, status: "degraded" }], now)[3].status).toBe("需要关注");
-    expect(serviceHealth(telemetry, [{ ...job, primaryTriggeredAt: null }], now)[3].status).toBe("未核验");
-    expect(serviceHealth(telemetry, [{ ...job, dispatchRequestedAt: job.primaryTriggeredAt }], now)[3].status).toBe("需要关注");
+    expect(serviceHealth(telemetry, [{ ...job, scheduledStartedAt: null }], now)[3].status).toBe("未核验");
   });
 });

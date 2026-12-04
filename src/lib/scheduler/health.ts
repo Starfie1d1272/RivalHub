@@ -1,31 +1,12 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { scheduledJobHealth } from "@/db/schema";
 import { classifyError } from "@/lib/observability/errors";
 import { captureException } from "@/lib/observability/server";
-import type { SchedulerJobDefinition, SchedulerJobKey, SchedulerSource } from "./definitions";
-import { isPrimaryHealthHealthy } from "./health-contract";
+import type { SchedulerJobKey, SchedulerSource } from "./definitions";
 
 export type SchedulerHealthRecord = typeof scheduledJobHealth.$inferSelect;
-
-/** Primary health treats idle checks as healthy and only requires endpoint success for requested dispatches. */
-export function isPrimaryHealthy(
-  record:
-    | Pick<
-        SchedulerHealthRecord,
-        | "lastPrimaryTriggeredAt"
-        | "lastPrimaryDispatchRequestedAt"
-        | "lastPrimaryEndpointSucceededAt"
-      >
-    | null
-    | undefined,
-  definition: Pick<SchedulerJobDefinition, "staleAfterMs">,
-  now = new Date(),
-): boolean {
-  return isPrimaryHealthHealthy(record ?? null, definition, now);
-}
 
 const databaseConfigured = (): boolean => Boolean(process.env.DATABASE_URL?.trim());
 
@@ -33,22 +14,6 @@ const databaseConfigured = (): boolean => Boolean(process.env.DATABASE_URL?.trim
  * Health is intentionally best effort. A missing/temporarily unavailable
  * health table must never turn a canonical business cron into a second failure.
  */
-export async function readSchedulerHealth(
-  jobKey: SchedulerJobKey,
-): Promise<SchedulerHealthRecord | null> {
-  if (!databaseConfigured()) return null;
-  try {
-    return (
-      (await db.query.scheduledJobHealth.findFirst({
-        where: eq(scheduledJobHealth.jobKey, jobKey),
-      })) ?? null
-    );
-  } catch (error) {
-    recordHealthStorageFailure("read", jobKey, error);
-    return null;
-  }
-}
-
 export async function readAllSchedulerHealth(): Promise<SchedulerHealthRecord[]> {
   if (!databaseConfigured()) return [];
   try {
@@ -64,7 +29,7 @@ export async function markEndpointStarted(
   source: SchedulerSource,
   at = new Date(),
 ): Promise<void> {
-  if (source !== "supabase-primary") return;
+  if (source !== "in-process") return;
   await updateHealth(jobKey, { lastPrimaryEndpointStartedAt: at, updatedAt: at }, "endpoint_start");
 }
 
@@ -75,11 +40,9 @@ export async function markJobSucceeded(
 ): Promise<void> {
   const values = {
     updatedAt: at,
-    ...(source === "supabase-primary" ? { lastPrimaryEndpointSucceededAt: at } : {}),
-    ...(source === "github-watchdog" ? { lastWatchdogSucceededAt: at } : {}),
-    ...(["github-manual", "super-admin-manual"].includes(source)
-      ? { lastManualSucceededAt: at }
-      : {}),
+    ...(source === "in-process"
+      ? { lastPrimaryEndpointSucceededAt: at }
+      : { lastManualSucceededAt: at }),
   };
   await updateHealth(jobKey, values, "job_success");
 }

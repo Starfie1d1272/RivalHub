@@ -117,7 +117,7 @@ Cloudflare 默认的 `Default Multipart Abort Rule` 只清理 incomplete multipa
 
 所有 `daily`、`pre-release`、`manual`、`release-db` 产物均归属于 `production/` 前缀，30 天内由 Cloudflare R2 bucket lock 保护不可被覆盖或删除，30 天后由 lifecycle 规则自动清理。字段与 API payload 以 [Cloudflare R2 Lifecycle API](https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/lifecycle/)、[Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) 和 [Bucket Lock API](https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/locks/) 为准。
 
-`recovery-backup.yml` 与 release workflow 中真正执行 production migration/scheduler mutation 的 job 共享 `rivalhub-production-state-serialization` concurrency group（`queue: max`、`cancel-in-progress: false`），确保 backup dump 与 production state mutation 不发生竞态。Release workflow 使用独立的 `rivalhub-release-lineage` workflow-level group，让 release 与 release 保持 lineage 串行；只有 `production_migration`，以及 `requiresSchedulerProvision=true` 时的 `finalize` job，进入 production-state serialization，因此 application-only release 不因 daily backup 的 lock 排队。candidate build、PG17 rehearsal 和 checkpoint 也不持有该 backup lock。
+`recovery-backup.yml` 与 Release 的 `production_migration` job 共享 `rivalhub-production-state-serialization` concurrency group（`queue: max`、`cancel-in-progress: false`），确保备份与 production migration 不并发。Release 自身使用独立的 `rivalhub-release-lineage` 保持版本谱系串行。
 
 ## Backup 命令与失败语义
 
@@ -247,7 +247,7 @@ Verifier 分为两层：
 | Supabase | project/plan；physical backup/PITR capability 与 retention；Auth settings/API keys；Realtime settings；required DB extensions/settings；Storage bucket/config；Edge Functions/triggers/policies |
 | Cloudflare R2 | account/bucket identity；30d lifecycle/lock；managed/custom domain disabled；标准 S3 credentials presence |
 | GitHub | `production` Environment；required secrets/vars presence；release/recovery workflow permissions；`rivalhub-release-lineage` 与 `rivalhub-production-state-serialization` concurrency groups |
-| Scheduler | pg_cron/pg_net capability；named schedules；Vault secret names；provision/verify owner |
+| Scheduler | 进程内调度开关、启动补跑、自动与人工执行的健康记录 |
 
 Supabase database backup 不包含 Storage objects；clone/restore 还需人工重建上述 Storage/Auth/Realtime/extension/provider 配置。没有 provider read-back 时，不能把 automatic backup、PITR、scheduler 或 cutover 写成已可用；R2 logical snapshot 也不能代替 provider physical backup。
 

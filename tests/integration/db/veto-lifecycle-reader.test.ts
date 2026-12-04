@@ -16,8 +16,6 @@ import { projectVetoRoomView } from "@/lib/matches/veto-room/read-model";
 import { readVetoRoomCore, readVetoRoomSnapshot, reconcileVetoRoom, resolveVetoAppeal, rewindVetoRoom, submitVetoAppeal } from "@/lib/matches/veto-room/service";
 import { runMatchVetoScheduledJob } from "@/lib/scheduler/runners";
 import { createLocalPool } from "./harness/database";
-import { dispatchCommand } from "../../../scripts/db/scheduler";
-import { getSchedulerJobDefinition } from "@/lib/scheduler/definitions";
 import { seedFixture, NOW } from "./harness/mizar";
 
 // Real default build + PG locks/facts: publication cannot authorize recovery,
@@ -55,7 +53,7 @@ describe("veto lifecycle shipped reader1/publisher0", () => {
       try {
         await client.query("BEGIN");
         try {
-          expect((await client.query(dispatchCommand(getSchedulerJobDefinition("resolve-match-veto-timeouts")!))).rows[0].dispatch_rivalhub_scheduler_job).not.toBeNull();
+          expect((await client.query("SELECT public.dispatch_rivalhub_scheduler_job('resolve-match-veto-timeouts', $1::boolean)", [false])).rows[0].dispatch_rivalhub_scheduler_job).not.toBeNull();
         } catch (error) {
           expect(["0A000", "22023"]).toContain((error as { code: string }).code);
           expect((error as Error).message).toMatch(/^scheduler (vault|credentials|HTTP extension) (is|are) unavailable$/);
@@ -96,8 +94,8 @@ describe("veto lifecycle shipped reader1/publisher0", () => {
     try {
       expect((await pool.query("SELECT public.scheduler_job_is_due('resolve-match-veto-timeouts') AS due")).rows[0].due).toBe(false);
       expect((await pool.query("SELECT public.scheduler_job_is_due('resolve-match-veto-timeouts', false) AS due")).rows[0].due).toBe(false);
-      const command = dispatchCommand(getSchedulerJobDefinition("resolve-match-veto-timeouts")!);
-      for (let tick = 0; tick < 3; tick++) expect((await pool.query(command)).rows[0].dispatch_rivalhub_scheduler_job).toBeNull();
+      const command = "SELECT public.dispatch_rivalhub_scheduler_job('resolve-match-veto-timeouts', $1::boolean)";
+      for (let tick = 0; tick < 3; tick++) expect((await pool.query(command, [false])).rows[0].dispatch_rivalhub_scheduler_job).toBeNull();
       const health = (await pool.query("SELECT last_primary_triggered_at, last_primary_dispatch_requested_at, last_primary_endpoint_succeeded_at FROM scheduled_job_health WHERE job_key='resolve-match-veto-timeouts'")).rows[0];
       expect(health.last_primary_triggered_at).not.toBeNull();
       expect(health.last_primary_dispatch_requested_at).toBeNull();

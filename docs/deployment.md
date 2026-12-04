@@ -35,7 +35,7 @@ Production 对外提供 public、no-store 的 `/api/system/release` read-back en
 
 Hosted 公开客户端仅读取现代 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`；服务端特权客户端仅读取现代 `SUPABASE_SECRET_KEY`，缺失或 key 类型不匹配时拒绝启动。secret 只能留在服务端，不能配置到任何 `NEXT_PUBLIC_*` 变量。Local Supabase adapter 将官方工具输出的 JWT-shaped keys 映射到这两个变量，仅在 loopback URL 下接受。`public-config.ts` 在请求时读取应用 origin、Supabase 公开 origin/key、Turnstile site key 和邮件重发间隔。页面只向客户端传递这些公开字段。
 
-新版 API key 是 opaque credential，不能当作用户 JWT 放入 `Authorization: Bearer`；SDK 负责 API key 传输，已认证请求使用真实用户 access token。`SUPABASE_JWT_SECRET`（自定义 Realtime JWT 签名）和 `CRON_SECRET`（调度认证）保持独立，不用 API key 替代。本地验证和恢复入口覆盖或清除继承的 hosted keys，始终使用已校验目标自己的凭据。
+新版 API key 是 opaque credential，不能当作用户 JWT 放入 `Authorization: Bearer`；SDK 负责 API key 传输，已认证请求使用真实用户 access token。`SUPABASE_JWT_SECRET`（自定义 Realtime JWT 签名）独立于 API key。本地验证和恢复入口覆盖或清除继承的 hosted keys，始终使用已校验目标自己的凭据。
 
 代码兼容不等于完成生产轮换。目标环境应先配置新 key，重新构建并验证 Auth、Storage、Realtime 和定时任务，再决定撤销旧 key；正式切换遵循 release procedure。
 
@@ -66,19 +66,13 @@ RLS、GRANT、trigger、policy、backfill 和 custom SQL 都进入 active migrat
 
 ## Scheduler boundary
 
-业务关键定时任务由 `src/lib/scheduler/definitions.ts` 维护唯一 registry：它拥有稳定 job key（Route Handler 路径由 job key 推导）、primary UTC cron 和 watchdog stale threshold。教育凭证清理的产品时间是北京时间每日 06:00，持久化为 UTC `0 22 * * *`；不要在 GitHub workflow、Vercel 配置或页面复制另一份 schedule。
+单个 Node.js 生产进程通过 Next.js instrumentation 启动调度循环。`src/lib/scheduler/definitions.ts` 维护 9 个任务的 UTC cron 和各自的健康窗口。任务在启动时根据 `scheduled_job_health` 补跑最近一次已到期但尚无成功记录的执行，随后在 UTC 分钟边界调度。教育凭证清理每天北京时间 06:00 执行。
 
-Production primary 使用 Supabase `pg_cron` + `pg_net`：`public.dispatch_rivalhub_scheduler_job(text)` 只接受安全的 route segment、写入有界的 `scheduled_job_health.last_primary_triggered_at`，再从 Vault 读取固定名称的调度 base URL/credential 并异步调用现有 `/api/cron/<job-key>` endpoint。哪些 job 实际被创建由受保护的 TypeScript registry/provisioning command 唯一决定；领域 transition 仍由现有 TypeScript owner 执行，数据库函数不实现业务规则。
+调度器使用进程内生成的凭据，经 `127.0.0.1:$PORT` 访问 `/api/cron/<job-key>`，在 Next.js 请求上下文中调用现有 runner 并执行缓存失效。超级管理员可在后台手动执行同一 runner，写入审计记录。自动和人工执行共享进程内的任务级互斥。
 
-Veto closure 的 SQL admission 与应用使用同一不可变 lifecycle publisher 能力：旧单参数 due/dispatch 入口默认不调度 closure repair；该任务的 named cron command 明确传入 contract 的 publisher 能力，provision/verify 校验精确命令。publisher0 下，仅已开赛 pending 不再触发 HTTP、candidate SELECT 或 dispatch/endpoint health 写入；普通 BP timeout 与 start coordination 仍由原 due 条件触发，空闲 tick 保留 primary heartbeat。publisher1 才启用 closure repair 分支。改变 lifecycle contract 必须重新 provision scheduler；后续 catalog generation 迁移只推进普通 due owner 的目录门槛，不得重新引入绕过 lifecycle 参数的 closure 分支。
+隔离恢复或演练时可设置 `RIVALHUB_SCHEDULER_ENABLED=0` 暂停自动运行。由旧 Supabase 实例切换前，停止旧部署的调度入口和数据库中的 RivalHub 命名任务，排空执行中的任务后再启动新实例。启动后检查管理员设置中自动运行的开始及成功时间，并核对任务日志。
 
-`.github/workflows/cron.yml` 每 5 分钟检查 primary health，并保留人工 dispatch fallback。可信 main operator SHA 上的 controller 先通过 canonical `/api/system/release` 冻结实际 Production identity，验证 immutable tag/commit 一致且属于 operator 的 main ancestry，再在独立 checkout 读取该 exact deployed SHA 的 scheduler registry 与 health contract；controller/runtime/dependencies 始终保留在 operator checkout。手动运行和健康读取失败都只调用这份已部署 registry 的全部任务，不从较新的 main 推导生产能力、不在 YAML 复制任务清单。身份或 source 验证失败直接阻止调用；每个任务前重新回读 identity，发布切换时中止并等待下一次重新规划。单个 endpoint 失败保留失败状态，同时继续尝试其它已规划的任务，不把 404 当作成功。
-
-请求携带 `X-RivalHub-Cron-Source`；primary trigger 在 stale threshold 内且没有尚未成功执行的 dispatch 时，watchdog 返回 no-op，否则执行 canonical runner。健康查询只读并有连接/查询超时。缺少该 header 的旧调用按 `legacy` 执行，未知 source fail closed。浏览器不直连健康表、Data API 或 Realtime。
-
-参与者在报名页看到“已到开放时间但 canonical opening fact 尚未落库”时，页面只触发一次受保护的 recovery Server Action；真正的 `registrationOpenedAt` 物化、重读和后续报名写入仍在同一 transaction owner 中完成。GET/RSC 本身不执行 mutation。
-
-Release workflow 在 deployment smoke 成功后，使用受保护 production environment 执行 `pnpm db:production:scheduler:provision` 和 `pnpm db:production:scheduler:verify`：前者通过 named schedule upsert 幂等收敛 Vault secret 与 `cron.job`，后者实际调用 dispatch，并在有界窗口内等到 fresh primary trigger、endpoint success 与分钟级 job 成功证据，再发布 GitHub Release。普通本地命令不 provision production scheduler。
+参与者在报名页看到“已到开放时间但 canonical opening fact 尚未落库”时，页面只触发一次受保护的 recovery Server Action。真正的 `registrationOpenedAt` 物化、重读和后续报名写入仍在同一 transaction owner 中完成。GET/RSC 本身不执行 mutation。
 
 ## Operations
 

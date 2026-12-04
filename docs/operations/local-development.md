@@ -96,6 +96,6 @@ pnpm db:local:stop -- --project-id rivalhub-scratch-<id>
 
 ## Scheduler and registration recovery
 
-本地不启动或 provision production `pg_cron`，也不把本地 workflow 当作 production scheduler evidence。active migration 在 plain PostgreSQL 上会对可用 extension 做条件处理；Local Supabase provider verification 会在回滚事务内用真实 Vault 与 pg_net 实际调用 dispatch helper，并确认 primary health 写入，不留下探针凭据或请求。production named jobs、真实 endpoint success 与 cadence 仍由受保护 release workflow 的 `db:production:scheduler:*` 命令验证。
+调度循环只在 Node.js 生产运行时自动启动。运行 standalone 演练时可以用 `RIVALHUB_SCHEDULER_ENABLED=0` 暂停自动任务。
 
-调度 registry 的 pure contract、watchdog fresh/stale 分支、source 校验和 health projection 使用 unit tests 验证；真实 database lock、RLS、migration replay 和 HTTP dispatch 仍按 [`../testing.md`](../testing.md) 的对应层级执行。参与者报名的 due-opening recovery 只在 transaction 内 materialize opening fact，页面 GET 不承担此副作用。
+调度单测覆盖 UTC 时序、启动补跑、回环认证与自动和人工执行互斥。真实锁、RLS、迁移回放与 Next.js 请求上下文按 [测试分层](../testing.md) 核验。

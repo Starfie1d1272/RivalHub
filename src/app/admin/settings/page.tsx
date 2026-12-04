@@ -21,12 +21,6 @@ const ENV_VARS = [
     required: false,
   },
   {
-    key: "CRON_SECRET",
-    label: "定时任务服务凭据",
-    description: "用于生产环境业务定时任务；只展示是否配置，不展示凭据值。",
-    required: false,
-  },
-  {
     key: "SILICONFLOW_API_KEY",
     label: "SiliconFlow OCR API Key",
     description: "用于玩家数据截图 OCR 识别。已配置只表示存在，凭据有效性与账号权限尚未核验。",

@@ -19,12 +19,10 @@ export interface ReleasePlan {
   migrationChanged: boolean;
   migrationRisk: ReleasePlanMigrationRisk;
   storageMutationChanged: boolean;
-  schedulerChanged: boolean;
   requiresMigrationRehearsal: boolean;
   requiresProductionMigration: boolean;
   requiresDbCheckpoint: boolean;
   requiresFullCheckpoint: boolean;
-  requiresSchedulerProvision: boolean;
 }
 
 export interface BuildReleasePlanOptions {
@@ -36,29 +34,6 @@ export interface BuildReleasePlanOptions {
 }
 
 const RELEASE_TIME_CAPABILITIES_PATH = "scripts/release/release-time-capabilities.json";
-const RELEASE_SCHEDULER_PATHS = new Set([
-  "src/lib/matches/veto-room/lifecycle-contract.json",
-  "src/lib/scheduler/definitions.ts",
-  "src/lib/cron-auth.ts",
-  "scripts/db/scheduler.ts",
-  "scripts/db/production-environment.ts",
-  "src/lib/runtime/official-deployment-profile.mjs",
-  "scripts/db/verification-contract.ts",
-  ".github/workflows/cron.yml",
-]);
-const SCHEDULER_RUNTIME_PATHS = new Set([
-  "src/actions/scheduler.ts",
-  "src/lib/scheduler/admin.ts",
-  "src/lib/scheduler/execution.ts",
-  "src/lib/scheduler/health.ts",
-  "src/lib/scheduler/runners.ts",
-]);
-const AMBIGUOUS_SCHEDULER_PATH_PREFIXES = [
-  "src/lib/scheduler/",
-  "src/lib/cron-",
-  "scripts/db/scheduler",
-];
-
 export function buildReleasePlan(options: BuildReleasePlanOptions = {}): ReleasePlan {
   const cwd = options.cwd ?? process.cwd();
   const releaseSha = resolveCommit(
@@ -88,12 +63,6 @@ export function buildReleasePlan(options: BuildReleasePlanOptions = {}): Release
     ? resolveMigrationRisk(cwd, releaseSha, entries, migrationPaths, options.migrationContents)
     : "none";
   const storageMutationChanged = readReleaseTimeStorageMutationCapability(cwd, releaseSha);
-  const schedulerChanged = changedPaths.some(isReleaseSchedulerPath)
-    || migrationPaths.some((path) => {
-      if (!path.endsWith(".sql")) return false;
-      const text = migrationText(cwd, releaseSha, path, options.migrationContents);
-      return text === undefined || isSchedulerMigration(text);
-    });
   return {
     releaseSha,
     previousReleaseCommit,
@@ -101,22 +70,12 @@ export function buildReleasePlan(options: BuildReleasePlanOptions = {}): Release
     migrationChanged,
     migrationRisk,
     storageMutationChanged,
-    schedulerChanged,
     requiresMigrationRehearsal: migrationChanged,
     requiresProductionMigration: migrationChanged,
     requiresDbCheckpoint: migrationRisk === "irreversible",
     requiresFullCheckpoint: storageMutationChanged,
-    requiresSchedulerProvision: schedulerChanged,
   };
 }
-
-export function isReleaseSchedulerPath(path: string): boolean {
-  if (RELEASE_SCHEDULER_PATHS.has(path) || SCHEDULER_RUNTIME_PATHS.has(path)) {
-    return RELEASE_SCHEDULER_PATHS.has(path);
-  }
-  return AMBIGUOUS_SCHEDULER_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
-}
-
 
 function readReleaseTimeStorageMutationCapability(
   cwd: string,
@@ -142,10 +101,6 @@ function readReleaseTimeStorageMutationCapability(
     // downgrade a release that may write existing Production Storage objects.
     return true;
   }
-}
-
-function isSchedulerMigration(sql: string): boolean {
-  return /(?:pg_(?:cron|net)|cron\.(?:job|schedule|unschedule)|vault\.(?:create_secret|update_secret)|dispatch_rivalhub_scheduler_job|scheduled_job_health|rivalhub_(?:scheduler_base_url|cron_secret))/i.test(sql);
 }
 
 function resolveMigrationRisk(

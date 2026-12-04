@@ -88,8 +88,8 @@ Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身�
 
 ## Secrets
 
-- `SUPABASE_SECRET_KEY`、`ADMIN_SESSION_SECRET`、`CRON_SECRET`、Turnstile secret 等只在服务端使用；Hosted 不接受 legacy API key fallback。`CRON_SECRET` 是 provider-neutral 的 endpoint credential；Supabase primary 另从 Vault 的 `rivalhub_scheduler_base_url` 与 `rivalhub_cron_secret` 读取同一受保护凭据，GitHub watchdog 只从 protected secret 注入。
-- `X-RivalHub-Cron-Source` 只用于 primary/watchdog/manual/legacy execution 分支与健康投影，不替代 `Authorization: Bearer CRON_SECRET`；缺失 header 兼容 legacy，未知值拒绝。
+- `SUPABASE_SECRET_KEY`、`ADMIN_SESSION_SECRET` 和 Turnstile secret 只在服务端使用。Hosted 不接受 legacy API key fallback。
+- `/api/cron/<job-key>` 仅接受调度循环生成的进程内 bearer 凭据。超级管理员通过受保护的 Server Action 手动执行，系统记录执行审计。
 - `scheduled_job_health` 是 server-only 的有界当前投影，默认 RLS deny 且撤销 `anon`/`authenticated` grants；不提供浏览器 Data API 或 Realtime surface。
 - secret 不进入 `NEXT_PUBLIC_*`、Client props、Issue/PR、fixture 或日志。
 - Preview persona password 是公开的 disposable fixture credential，不属于 secret contract；具体账号和统一密码由 [`operations/preview-mirror.md`](./operations/preview-mirror.md) 维护。

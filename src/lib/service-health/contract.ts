@@ -13,13 +13,6 @@ type Telemetry =
   | { status: "ready"; data: Pick<Analysis, "meta" | "operations"> }
   | { status: "unconfigured" | "unavailable" };
 
-export function hasUnconfirmedDispatch(job: SchedulerHealthView): boolean {
-  return Boolean(
-    job.dispatchRequestedAt &&
-    (!job.endpointSucceededAt || job.endpointSucceededAt < job.dispatchRequestedAt),
-  );
-}
-
 /** Only bounded aggregate counts cross this presentation boundary. */
 export function serviceHealth(
   telemetry: Telemetry,
@@ -76,26 +69,23 @@ export function serviceHealth(
       action: "在产品遥测中按操作和版本查看；结果待确认时先核对业务事实与回执日志，不要直接重放。",
     };
   });
-  const missing = !jobs || jobs.length === 0 || jobs.some((job) => !job.primaryTriggeredAt);
+  const missing = !jobs || jobs.length === 0 || jobs.some((job) => !job.scheduledStartedAt);
   const unhealthy = jobs?.filter((job) => job.status !== "normal").length ?? 0;
-  const pendingDispatch = jobs?.some(hasUnconfirmedDispatch) ?? false;
   const degraded =
-    jobs?.some((job) => job.primaryTriggeredAt && job.status === "degraded") ?? false;
+    jobs?.some((job) => job.scheduledStartedAt && job.status === "degraded") ?? false;
   const scheduler: HealthItem = {
     label: "定时任务",
-    status: pendingDispatch || degraded ? "需要关注" : missing ? "未核验" : "正常",
+    status: degraded ? "需要关注" : missing ? "未核验" : "正常",
     source: "scheduler 当前健康投影；各任务使用自身的新鲜度窗口",
     coverage: jobs
-      ? `${jobs.filter((job) => job.primaryTriggeredAt).length} / ${jobs.length} 个任务有主调度记录；${unhealthy} 个未通过现有健康判定`
+      ? `${jobs.filter((job) => job.scheduledStartedAt).length} / ${jobs.length} 个任务有自动运行记录；${unhealthy} 个未通过现有健康判定`
       : "读取失败",
-    reason: pendingDispatch
-      ? "存在尚未确认成功的派发请求。"
-      : degraded
-        ? "现有健康判定发现调度记录异常或过期。"
-        : missing
-          ? "部分记录缺失或读取失败。"
-          : "全部主调度记录通过现有健康判定。",
-    action: "查看下方定时任务健康与运行日志，核对主调度、派发和业务状态。",
+    reason: degraded
+      ? "部分任务的自动运行尚未成功或成功记录已过期。"
+      : missing
+        ? "部分记录缺失或读取失败。"
+        : "全部任务的自动运行记录均在新鲜度窗口内。",
+    action: "查看下方定时任务健康与运行日志，核对自动运行、人工执行和业务状态。",
   };
   return [
     ...journeys,

@@ -157,13 +157,13 @@ logEvent({
 
 默认首发后台补齐仅将名单资格 owner 的 `VALIDATION_FAILED` 视为正常等待；数据库、冻结事实缺失与其他系统异常由 `match.default_lineup.failure` 保留脱敏 cause/SQLSTATE 和排查编号。批次继续处理其他比赛及时间提议，先刷新已提交比赛，再将补齐系统失败交给 scheduler 健康 owner；后续提议读取失败也必须携带已提交比赛列表，由 runner 在报告原始故障前刷新；人工提示明确首发已保存，先核对首发与排期，不能指望重复运行修补丢失的页面失效。异常对象及内部目标列表不进入公开摘要。管理员先在比赛工作台核对已保存首发，超级管理员按编号排查服务，恢复后从 `/admin/settings` 定时任务健康的既有人工入口运行一次。仍未满足名单资格时按工作台提示处理；补齐复用原事务、资格 owner 和已有名单跳过规则，不能据故障自行造名单或绕过资格。
 
-Scheduler 的 `scheduled_job_health` 只保存有界 current projection，不是 runtime log 或 execution ledger。primary trigger、primary endpoint start/success、watchdog fallback/manual success、最近业务推进和最近失败分别由 shared scheduler owner 更新；fresh watchdog no-op 不写 projection。失败只保存稳定 source/code/classification，不保存 raw error、URL、Authorization 或 Vault secret。`jobKey`、`source` 等 safeContext 仍必须经过 allowlist。
+Scheduler 的 `scheduled_job_health` 保存自动开始与成功、人工成功、最近业务推进及失败。自动健康按各任务的新鲜度窗口和最近自动执行是否成功判定，异常原因以结构化日志为准。
 
 ## 服务健康与证据覆盖
 
 超级管理员在 `/admin/settings` 查看六组当前证据。认证、个人及团队报名提交、赛果更正使用产品遥测过去 24 小时的客户端 operation 聚合。来源不可用、未配置或窗口不完整、截断、过期时显示未核验；完整窗口没有调用显示暂无样本。未知结果显示需要关注，先核对业务事实与回执日志，不直接重放；只有待定结果时显示待确认，无法据此判断超时。成功或预期拒绝闭合的客户端样本显示正常，仅说明当前窗口的样本结果覆盖，不代表整体生产健康；拒绝不等于故障。进一步按版本和操作查看 `/admin/telemetry` 与 runtime logs，不以这些计数推算失败率或告警阈值。
 
-定时任务使用现有 scheduler 投影和各任务的 freshness 判定；缺记录或读取失败显示未核验，有主调度记录但判定 degraded 或派发未确认成功显示需要关注。检查主调度、派发和业务状态。完整性与依赖及备份保障不由本页自动读取，显示未核验；按运维记录核对 production 结构化日志与审计事实、公共资源真实 GET、可信 full backup 验证和 provider 控制台。外部告警未配置，应用不提供外部告警投递。
+定时任务使用现有 scheduler 投影和各任务的 freshness 判定；缺记录或读取失败显示未核验，有自动执行记录且最近一次执行尚未成功或已过期时显示需要关注。检查自动执行、人工结果和业务状态。完整性与依赖及备份保障不由本页自动读取，显示未核验；按运维记录核对 production 结构化日志与审计事实、公共资源真实 GET、可信 full backup 验证和 provider 控制台。外部告警未配置，应用不提供外部告警投递。
 
 ## 故障信号与验收
 

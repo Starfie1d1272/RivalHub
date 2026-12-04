@@ -1,23 +1,12 @@
 import "server-only";
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
-
 import { NextResponse } from "next/server";
+import { validateCronAuth } from "@/lib/cron-auth";
+import { AppError, ErrorCode } from "@/lib/errors";
+import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { captureException } from "@/lib/observability/server";
-import {
-  getSchedulerJobDefinition,
-  getSchedulerRoute,
-  isSchedulerSource,
-  type SchedulerJobKey,
-  type SchedulerSource,
-} from "./definitions";
-import {
-  markBusinessTransition,
-  markEndpointStarted,
-  markJobFailed,
-  markJobSucceeded,
-  isPrimaryHealthy,
-  readSchedulerHealth,
-} from "./health";
+import { getSchedulerRoute, type SchedulerJobKey, type SchedulerSource } from "./definitions";
+import { markBusinessTransition, markEndpointStarted, markJobFailed, markJobSucceeded } from "./health";
+import { runningSchedulerJobs } from "./runtime";
 
 export interface SchedulerRunnerResult<T> {
   result: T;
@@ -25,94 +14,53 @@ export interface SchedulerRunnerResult<T> {
   businessTransitions: number;
 }
 
-export interface SchedulerExecutionResult<T> {
-  source: SchedulerSource;
-  skipped: boolean;
-  skipReason?: "primary_fresh";
-  result?: T;
-  businessTransitions: number;
-}
-
 export async function executeScheduledJob<T>(
   request: Request,
   jobKey: SchedulerJobKey,
   runner: () => Promise<SchedulerRunnerResult<T>>,
-): Promise<SchedulerExecutionResult<T> | Response> {
-  const source = parseSchedulerSource(request);
-  if (source instanceof Response) return source;
+): Promise<SchedulerRunnerResult<T> | Response> {
+  const authError = validateCronAuth(request);
+  if (authError) return authError;
 
-  return withDbTrafficSource(`scheduler.${jobKey}`, () =>
-    executeScheduledJobCore({ jobKey, source, runner }),
-  );
+  return executeScheduledJobCore(jobKey, "in-process", runner)
+    ?? NextResponse.json({ error: "Scheduler job is already running" }, { status: 409 });
 }
 
-/** Shared runner used by the super-admin break-glass action. */
 export async function executeScheduledJobManually<T>(
   jobKey: SchedulerJobKey,
   runner: () => Promise<SchedulerRunnerResult<T>>,
-): Promise<SchedulerExecutionResult<T>> {
-  return withDbTrafficSource(`scheduler.${jobKey}`, () =>
-    executeScheduledJobCore({ jobKey, source: "super-admin-manual", runner }),
-  );
+): Promise<SchedulerRunnerResult<T>> {
+  const run = executeScheduledJobCore(jobKey, "super-admin-manual", runner);
+  if (!run) throw new AppError(ErrorCode.VALIDATION_FAILED, "定时任务正在运行，请稍后再试。");
+  return run;
 }
 
-async function executeScheduledJobCore<T>(input: {
-  jobKey: SchedulerJobKey;
-  source: SchedulerSource;
-  runner: () => Promise<SchedulerRunnerResult<T>>;
-}): Promise<SchedulerExecutionResult<T>> {
-  const definition = getSchedulerJobDefinition(input.jobKey);
-  if (!definition) {
-    // This is a programmer/configuration invariant, not an untrusted request
-    // error. The public route never reaches this branch with a typed key.
-    throw new Error("Unknown scheduler job definition");
-  }
-
-  const now = new Date();
-  if (input.source === "github-watchdog") {
-    const health = await readSchedulerHealth(input.jobKey);
-    if (isPrimaryHealthy(health, definition, now)) {
-      return {
-        source: input.source,
-        skipped: true,
-        skipReason: "primary_fresh",
-        businessTransitions: 0,
-      };
+function executeScheduledJobCore<T>(
+  jobKey: SchedulerJobKey,
+  source: SchedulerSource,
+  runner: () => Promise<SchedulerRunnerResult<T>>,
+): Promise<SchedulerRunnerResult<T>> | null {
+  if (runningSchedulerJobs.has(jobKey)) return null;
+  runningSchedulerJobs.add(jobKey);
+  return withDbTrafficSource(`scheduler.${jobKey}`, async () => {
+    try {
+      await markEndpointStarted(jobKey, source);
+      const { result, businessTransitions: count } = await runner();
+      const businessTransitions = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+      await markJobSucceeded(jobKey, source);
+      await markBusinessTransition(jobKey, businessTransitions);
+      return { result, businessTransitions };
+    } catch (error) {
+      await markJobFailed(jobKey, source, error);
+      captureException("scheduler.job.failure", error, {
+        scope: "scheduler",
+        operation: "job.execute",
+        route: getSchedulerRoute(jobKey),
+        safeContext: { jobKey, source },
+      });
+      throw error;
+    } finally {
+      runningSchedulerJobs.delete(jobKey);
     }
-  }
-
-  await markEndpointStarted(input.jobKey, input.source, now);
-  try {
-    const run = await input.runner();
-    const businessTransitions = normalizeTransitionCount(run.businessTransitions);
-    await markJobSucceeded(input.jobKey, input.source, new Date());
-    await markBusinessTransition(input.jobKey, businessTransitions, new Date());
-    return {
-      source: input.source,
-      skipped: false,
-      result: run.result,
-      businessTransitions,
-    };
-  } catch (error) {
-    await markJobFailed(input.jobKey, input.source, error, new Date());
-    captureException("scheduler.job.failure", error, {
-      scope: "scheduler",
-      operation: "job.execute",
-      route: getSchedulerRoute(input.jobKey),
-      safeContext: { jobKey: input.jobKey, source: input.source },
-    });
-    throw error;
-  }
-}
-
-function parseSchedulerSource(request: Request): SchedulerSource | Response {
-  const value = request.headers.get("x-rivalhub-cron-source");
-  if (value === null || value.trim() === "") return "legacy";
-  const source = value.trim();
-  if (isSchedulerSource(source)) return source;
-  return NextResponse.json({ error: "Invalid scheduler source" }, { status: 400 });
-}
-
-function normalizeTransitionCount(value: number): number {
-  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  });
 }

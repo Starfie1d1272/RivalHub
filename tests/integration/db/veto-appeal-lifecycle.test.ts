@@ -18,8 +18,6 @@ import { seedFixture, NOW } from "./harness/mizar";
 import { createLocalPool } from "./harness/database";
 import { runMatchVetoScheduledJob } from "@/lib/scheduler/runners";
 import { canPublishVetoAppealClosure } from "@/lib/matches/veto-room/lifecycle-publication";
-import { dispatchCommand } from "../../../scripts/db/scheduler";
-import { getSchedulerJobDefinition } from "@/lib/scheduler/definitions";
 
 // Real match locks, enum/check constraints, scheduler SQL and outbox behavior
 // cannot be proven by a resolver mock or a UI test.
@@ -127,9 +125,8 @@ describe("BP appeal gameplay lifecycle", () => {
       expect(await reconcileVetoRoom(f.matchId)).toBe("idempotent");
       expect((await appeals(f))[0]!.status).toBe("closed");
       expect(await due()).toBe(false);
-      const command = dispatchCommand(getSchedulerJobDefinition("resolve-match-veto-timeouts")!);
-      expect(command).toContain(", true)");
-      expect((await pool.query(command)).rows[0].dispatch_rivalhub_scheduler_job).toBeNull();
+      const command = "SELECT public.dispatch_rivalhub_scheduler_job('resolve-match-veto-timeouts', $1::boolean)";
+      expect((await pool.query(command, [canPublishVetoAppealClosure()])).rows[0].dispatch_rivalhub_scheduler_job).toBeNull();
     } finally { await pool.end(); }
   });
 

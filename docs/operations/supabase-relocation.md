@@ -1,5 +1,7 @@
 # Supabase 新组织迁库 SOP
 
+本文适用于使用 Supabase 调度的历史版本。单机自托管迁移使用 [当前调度合同](../deployment.md#scheduler-boundary)。
+
 面向 RivalHub 实际的 Supabase 跨组织迁库工作流。目标是**低中断、零数据丢失、可回退**，同时砍掉重复备份、跨海超时等待和阻塞主流程的冗余校验。
 
 > 本地已有凭据默认位于 `~/.config/rivalhub/credentials/`（含 DB 密码、SMTP、服务器部署私钥 `github-linux-deploy.key`），复用时不输出密钥值。

@@ -49,7 +49,6 @@ jobs:
       ci_run_id: ${{ steps.candidate_ci.outputs.ci_run_id }}
       ci_run_attempt: ${{ steps.candidate_ci.outputs.ci_run_attempt }}
       ci_head_sha: ${{ steps.candidate_ci.outputs.ci_head_sha }}
-      requires_scheduler_provision: ${{ steps.plan.outputs.requiresSchedulerProvision }}
       requires_migration_rehearsal: ${{ steps.plan.outputs.requiresMigrationRehearsal }}
       requires_production_migration: ${{ steps.plan.outputs.requiresProductionMigration }}
       checkpoint_kind: ${{ steps.checkpoint_kind.outputs.kind }}
@@ -391,10 +390,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: production
-    concurrency:
-      group: ${{ needs.preflight.outputs.requires_scheduler_provision == 'true' && 'rivalhub-production-state-serialization' || format('rivalhub-release-post-promotion-{0}', github.run_id) }}
-      queue: max
-      cancel-in-progress: false
     permissions:
       actions: read
       contents: write
@@ -412,7 +407,6 @@ jobs:
       RIVALHUB_PREVIOUS_RELEASE_COMMIT: ${{ needs.preflight.outputs.previous_release_commit }}
       RELEASE_MODE: ${{ needs.preflight.outputs.release_mode }}
       RIVALHUB_RELEASE_MODE: ${{ needs.preflight.outputs.release_mode }}
-      REQUIRES_SCHEDULER_PROVISION: ${{ needs.preflight.outputs.requires_scheduler_provision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -459,22 +453,6 @@ jobs:
           LINUX_DEPLOY_SSH_KEY: ${{ secrets.LINUX_DEPLOY_SSH_KEY }}
           LINUX_DEPLOY_KNOWN_HOSTS: ${{ vars.LINUX_DEPLOY_KNOWN_HOSTS }}
         run: pnpm exec tsx scripts/release/linux-routing.ts --read-installed-evidence
-
-      - name: 配置并验证 production scheduler
-        timeout-minutes: 10
-        id: scheduler
-        if: env.REQUIRES_SCHEDULER_PROVISION == 'true'
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: |
-          if [[ -z "$CRON_SECRET" || "$CRON_SECRET" == "[SENSITIVE]" ]]; then
-            echo "GitHub production Environment secret CRON_SECRET 未设置。" >&2
-            exit 1
-          fi
-          export RIVALHUB_SCHEDULER_BASE_URL="$(node --input-type=module -e 'import { OFFICIAL_PRODUCTION } from "./src/lib/runtime/official-deployment-profile.mjs"; process.stdout.write(OFFICIAL_PRODUCTION.origin)')"
-          RIVALHUB_ALLOW_REMOTE_DB_WRITE=production pnpm db:production:scheduler:provision
-          pnpm db:production:scheduler:verify
 
       - name: Prepare release evidence
         if: steps.existing_release.outputs.immutable != 'true'
@@ -525,16 +503,14 @@ jobs:
               "${RELEASE_FLAGS[@]}"
           fi
 
-      - name: Record promotion, scheduler and publication results
+      - name: Record promotion and publication results
         if: always()
         env:
           PROMOTION: ${{ steps.promotion.outcome }}
-          SCHEDULER: ${{ steps.scheduler.outcome }}
           PUBLICATION: ${{ steps.publish.outcome }}
         run: |
           {
             echo "### Release stage status"
             echo "- Promotion ($RELEASE_MODE): ${PROMOTION:-unavailable}"
-            echo "- Scheduler: ${SCHEDULER:-unavailable}"
             echo "- GitHub Release: ${PUBLICATION:-unavailable}"
           } >> "$GITHUB_STEP_SUMMARY"

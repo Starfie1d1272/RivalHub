@@ -51,7 +51,6 @@ const evidence = {
     exactCandidateCiAttempt: Number(env.RIVALHUB_RELEASE_CI_RUN_ATTEMPT),
   },
   promotion: env.RELEASE_MODE === "fresh" ? "verified" : "verified_existing",
-  scheduler: env.REQUIRES_SCHEDULER_PROVISION === "true" ? "verified" : "not_required",
   dependencies: { lockfileSha256: digest("pnpm-lock.yaml") },
   migration: {
     rehearsal: env.RIVALHUB_MIGRATION_REHEARSAL,
