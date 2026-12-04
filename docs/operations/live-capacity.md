@@ -14,7 +14,7 @@
 
 每个获准请求仍在事务中重新验证 installation → match → active source，包括比赛状态、session、authority revision、generation、epoch、reliable sequence floor、identity/lineup、队伍映射及能力字段。入口票据不授予任何权限。**广播仍在原 installation/match/source share locks 内完成**：LIVE 先持锁则撤销/交接/人工结果等待广播返回；mutation 先持锁则本帧在锁预算后丢弃或重新验证新事实。不把发送移出事务，也不通过 Promise.race 提前放开锁。
 
-生产接收链在跨区数据库下须控制 SQL 往返数。HTTP 外层只校验凭据格式并生成 hash；LIVE owner 在每帧的 installation 共享锁查询中按 hash 验证有效凭据，设备与赛事 scope 均从该受锁事实派生，payload 赛事必须匹配。两个事务超时设置与 advisory 准入合并为一条 SELECT；随后一个带 MATERIALIZED 依赖的语句按 installation → match → source 顺序获取共享锁，只投影授权所需字段。observed-lineup 的当前地图匹配与有效名单身份也在这条语句内读取，名单条件复用 effective roster owner。JSON 投影没有日期字段，保持 pg 对布尔值/整数/JSON 的原生解码。正常 HTTP 路径到完成锁内验证包含 BEGIN 与两条语句，共三轮 SQL 往返；COMMIT/发送在验证之后。不缓存授权，不放宽 500ms 过期预算；冷建连接、队列或单语句仍可使本帧过期，后续新帧重新检查。
+生产接收链在跨区数据库下须控制 SQL 往返数。HTTP 外层只校验凭据格式并生成 hash；LIVE owner 在每帧的 installation 共享锁查询中按 hash 验证有效凭据，设备与赛事 scope 均从该受锁事实派生，payload 赛事必须匹配。进入共享连接池前，已超过 500 ms 的帧直接丢弃。同场只允许一帧在途，全进程最多允许 4 个 LIVE 事务。两个事务超时设置与 advisory 准入合并为一条 SELECT；随后一个带 MATERIALIZED 依赖的语句按 installation → match → source 顺序获取共享锁，只投影授权所需字段。observed-lineup 的当前地图匹配与有效名单身份也在这条语句内读取，名单条件复用 effective roster owner。JSON 投影没有日期字段，保持 pg 对布尔值/整数/JSON 的原生解码。正常 HTTP 路径到完成锁内验证包含 BEGIN 与两条语句，共三轮 SQL 往返；COMMIT/发送在验证之后。不缓存授权，不放宽 500ms 过期预算；冷建连接、队列或单语句仍可使本帧过期，后续新帧重新检查。
 
 `mizar.live.outcome_window` 保留 accepted/frame_expired/contended/delivery_dropped/broadcast_unavailable/rejected/error 七类结果，范围仍是进入 ingest 的调用，平均完整 ingest 耗时包含事务结束/清理。单独的 `mizar.live.stage_window` 记录 HTTP LIVE received、获得两级准入且 revision 语法合法的 admitted、锁内全部授权通过的 authorized、SDK 返回成功的 send_success、过期 expired、入口或需求准入拒绝 capacity、数据库争用 contended，以及发送阶段 timeout/transport/未知失败的 unknown_send。阶段是可重叠的里程碑，不是互斥结果；例如 send_success 后事务结果仍可能未知。received 包含后续凭据语法或协议拒绝，不能与原 ingest 分母混用。
 

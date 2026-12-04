@@ -25,6 +25,15 @@ function findSource({ scope, value }: Reference): Source | null {
 }
 
 async function migrate() {
+  const target = URL.parse(process.env.DATABASE_URL?.trim() ?? "");
+  if (!target?.hostname || !["postgres:", "postgresql:"].includes(target.protocol)) {
+    throw new Error("Asset migration target requires a valid PostgreSQL DATABASE_URL.");
+  }
+  const host = target.hostname.toLowerCase().replace(/\.$/, "");
+  if (/(^|\.)supabase\.(co|com)$/.test(host)) {
+    throw new Error("Asset migration target cannot be a hosted Supabase database.");
+  }
+
   const sourceUrl = requireSupabaseOrigin(process.env.RIVALHUB_ASSET_SOURCE_URL);
   const key = process.env.RIVALHUB_ASSET_SOURCE_SECRET_KEY?.trim();
   if (!key) throw new Error("RIVALHUB_ASSET_SOURCE_SECRET_KEY is required");
@@ -124,7 +133,7 @@ if (process.argv.includes("--help")) {
   void migrate().then((summary) => console.log(JSON.stringify(summary))).catch((error: unknown) => {
     // Driver errors can include bound parameters such as credentials or private bytes.
     const message = error instanceof Error ? error.message : "";
-    console.error(/^(Cannot read source object|Invalid legacy reference|Concurrent reference change) at /.test(message)
+    console.error(/^(?:(?:Cannot read source object|Invalid legacy reference|Concurrent reference change) at |Asset migration target )/.test(message)
       ? message
       : "Asset migration failed. Target transaction rolled back or commit status requires read-back.");
     process.exitCode = 1;

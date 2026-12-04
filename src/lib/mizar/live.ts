@@ -27,6 +27,12 @@ import { isLineupMismatchOnly } from "./lineup-display";
 
 // One producer cadence interval; requests delayed beyond it are disposable.
 const LIVE_FRAME_BUDGET_MS = 500;
+const MAX_LIVE_TRANSACTIONS = 4;
+
+const key = Symbol.for("rivalhub.mizar-live-in-flight");
+const globals = globalThis as typeof globalThis & { [key]?: Set<string> };
+const nodeProcess = process as NodeJS.Process & { [key]?: Set<string> };
+const liveInFlight = (globals[key] ??= nodeProcess[key] ??= new Set());
 
 /** Keep the source and publication fences held through the synchronous snapshot write. */
 export async function ingestMizarLive(
@@ -39,8 +45,24 @@ export async function ingestMizarLive(
   if (snapshot.cursor.liveSessionId === null)
     throw new AppError(ErrorCode.FORBIDDEN, "制播数据不属于当前连接。");
   const finishResource = beginRuntimeResource("mizar.live");
+  const matchKey = snapshot.matchId.toLowerCase();
+  let admitted = false;
   let outcome: LiveIngestOutcome = "error";
   try {
+    const elapsed = performance.now() - receivedAt;
+    if (elapsed > LIVE_FRAME_BUDGET_MS) {
+      outcome = "frame_expired";
+      recordLiveIngestStage("expired", elapsed);
+      return { accepted: false, reason: "frame_expired" };
+    }
+    if (liveInFlight.has(matchKey) || liveInFlight.size >= MAX_LIVE_TRANSACTIONS) {
+      outcome = "contended";
+      recordLiveIngestStage("contended", elapsed);
+      return { accepted: false, reason: "contended" };
+    }
+    liveInFlight.add(matchKey);
+    admitted = true;
+
     const result = await db.transaction(async (tx) => {
       // No stale frame may sit in the shared pool and later become fresh again.
       if (performance.now() - receivedAt > LIVE_FRAME_BUDGET_MS)
@@ -183,6 +205,7 @@ export async function ingestMizarLive(
     if (error instanceof AppError) outcome = "rejected";
     throw error;
   } finally {
+    if (admitted) liveInFlight.delete(matchKey);
     try {
       recordLiveIngestOutcome(outcome, performance.now() - receivedAt);
     } finally {

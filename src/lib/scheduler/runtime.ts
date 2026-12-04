@@ -15,6 +15,7 @@ const state = (globals[key] ??= nodeProcess[key] ??= {
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+const MAX_RETRIES = 3;
 
 export function isSchedulerAuthorization(value: string | null): boolean {
   return state.started && value !== null && /^Bearer [a-f0-9]{64}$/.test(value)
@@ -60,7 +61,7 @@ async function runScheduler(startupDelayMs: number): Promise<void> {
   const byKey = new Map((await readAllSchedulerHealth()).map((record) => [record.jobKey, record]));
   const port = process.env.PORT || "3000";
   const dispatching = new Set<SchedulerJobKey>();
-  const retry = new Set<SchedulerJobKey>();
+  const retriesRemaining = new Map<SchedulerJobKey, number>();
 
   const tick = (previousTick?: number) => {
     const now = Date.now();
@@ -71,28 +72,32 @@ async function runScheduler(startupDelayMs: number): Promise<void> {
         record?.lastManualSucceededAt?.getTime() ?? 0,
       );
       const since = previousTick ?? lastSuccess;
-      if (latestScheduledMinute(primaryCron, now) <= since && !retry.has(jobKey)) continue;
+      const pendingRetries = retriesRemaining.get(jobKey) ?? 0;
+      if (latestScheduledMinute(primaryCron, now) <= since && pendingRetries === 0) continue;
       if (dispatching.has(jobKey) || state.running.has(jobKey)) continue;
       dispatching.add(jobKey);
       const route = getSchedulerRoute(jobKey);
       void (async () => {
+        let status: number | undefined;
         try {
           const response = await fetch(`http://127.0.0.1:${port}${route}`, {
             headers: { authorization: `Bearer ${state.token}` },
             redirect: "error",
             signal: AbortSignal.timeout(120_000),
           });
-          retry.delete(jobKey);
+          status = response.status;
           await response.arrayBuffer();
-          if (!response.ok && response.status !== 409) {
-            throw new Error(`Scheduler endpoint returned HTTP ${response.status}`);
+          if (!response.ok && status !== 409) {
+            throw new Error(`Scheduler endpoint returned HTTP ${status}`);
           }
+          retriesRemaining.delete(jobKey);
         } catch (error) {
-          if (!state.running.has(jobKey) && (
-            error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")
-          )) {
-            retry.add(jobKey);
-          }
+          const networkFailure = error instanceof TypeError ||
+            (error instanceof Error && error.name === "TimeoutError");
+          const retryable = (status !== undefined && status >= 500) ||
+            (networkFailure && (status === undefined || status < 400 || status === 409));
+          const nextRetries = pendingRetries === 0 ? MAX_RETRIES : pendingRetries - 1;
+          retriesRemaining.set(jobKey, retryable ? nextRetries : 0);
           captureException("scheduler.dispatch.failure", error, {
             scope: "scheduler",
             operation: "job.dispatch",

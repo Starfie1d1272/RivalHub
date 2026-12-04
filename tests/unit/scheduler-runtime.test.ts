@@ -25,6 +25,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  const schedulerKey = Symbol.for("rivalhub.scheduler");
+  Reflect.deleteProperty(globalThis, schedulerKey);
+  Reflect.deleteProperty(process, schedulerKey);
 });
 
 describe("in-process scheduler", () => {
@@ -90,5 +93,46 @@ describe("in-process scheduler", () => {
       "/api/cron/resolve-match-veto-timeouts",
       "/api/cron/reconcile-predictions",
     ]);
+  });
+  it("retries infrequent dispatches after server and network failures with a bounded budget", async () => {
+    vi.resetModules();
+    const { startScheduler } = await import("@/lib/scheduler/runtime");
+    vi.useFakeTimers();
+    const now = Date.parse("2026-12-05T00:07:30Z");
+    vi.setSystemTime(now);
+    const daily = "cleanup-education-evidence";
+    const sixHourly = "refresh-steam-profiles";
+    health.readAllSchedulerHealth.mockResolvedValue(
+      SCHEDULER_JOB_DEFINITIONS.filter(({ key }) => key !== daily && key !== sixHourly).map(({ key }) => ({
+        jobKey: key,
+        lastPrimaryEndpointSucceededAt: new Date(now - 1_000),
+      })),
+    );
+    const dailyResponse = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockRejectedValueOnce(new DOMException("request timed out", "TimeoutError"))
+      .mockResolvedValue(new Response(null, { status: 503 }));
+    const sixHourlyResponse = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValue(new Response(null, { status: 409 }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith(daily)) return dailyResponse();
+      if (url.endsWith(sixHourly)) return sixHourlyResponse();
+      return new Response(null, { status: 204 });
+    }));
+
+    startScheduler(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dailyResponse).toHaveBeenCalledTimes(1);
+    expect(sixHourlyResponse).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(29_998);
+    expect(dailyResponse).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dailyResponse).toHaveBeenCalledTimes(2);
+    expect(sixHourlyResponse).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(dailyResponse).toHaveBeenCalledTimes(4);
+    expect(sixHourlyResponse).toHaveBeenCalledTimes(2);
   });
 });

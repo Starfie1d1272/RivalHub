@@ -75,7 +75,7 @@ Issue #806 的 `0073_careless_pretty_boy` 是明确的未开放功能清理例�
 ## 旧 Storage 资产切换
 
 1. 停止会向源 Storage 或目标数据库写入的应用，完成业务数据导入，并在目标库应用 `0117_stored_assets`。
-2. 将 `DATABASE_URL` 指向目标 PostgreSQL，设置源项目的 `RIVALHUB_ASSET_SOURCE_URL` 和 `RIVALHUB_ASSET_SOURCE_SECRET_KEY`，运行 `pnpm db:migrate-stored-assets --apply`。
+2. 将 `DATABASE_URL` 指向自托管 PostgreSQL。脚本拒绝 Supabase 托管数据库域名。设置源项目的 `RIVALHUB_ASSET_SOURCE_URL` 和 `RIVALHUB_ASSET_SOURCE_SECRET_KEY`，运行 `pnpm db:migrate-stored-assets --apply`。
 3. 核对输出的对象和引用计数，再用新版应用打开代表性队标、赛事 Logo、群二维码和私有教育材料。确认二维码撤回后旧路径返回 404。
 
 脚本先只读扫描业务引用，在事务外下载并验证图片。每个源对象只下载一次，外部图片链接和原 Storage 对象保留。目标库在一个短事务内写入附件，并仅切换仍保留原值的引用。若引用并发变更或被删除，整批写入回滚。源对象缺失或验证失败时不会写入目标库。核对数据后可重跑，脚本会跳过已迁引用。备份与还原目标库时，`stored_assets` 与业务引用一起导出和恢复。

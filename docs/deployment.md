@@ -85,7 +85,7 @@ docker compose up -d
 
 单个 Node.js 生产进程通过 Next.js instrumentation 启动调度循环。`src/lib/scheduler/definitions.ts` 维护 9 个任务的 UTC cron 和各自的健康窗口。任务在启动时根据 `scheduled_job_health` 补跑最近一次已到期但尚无成功记录的执行，随后在 UTC 分钟边界调度。教育凭证清理每天北京时间 06:00 执行。
 
-调度器使用进程内生成的凭据，经 `127.0.0.1:$PORT` 访问 `/api/cron/<job-key>`，在 Next.js 请求上下文中调用现有 runner 并执行缓存失效。超级管理员可在后台手动执行同一 runner，写入审计记录。自动和人工执行共享进程内的任务级互斥。
+调度器使用进程内生成的凭据，经 `127.0.0.1:$PORT` 访问 `/api/cron/<job-key>`，在 Next.js 请求上下文中调用现有 runner 并执行缓存失效。超级管理员可在后台手动执行同一 runner，写入审计记录。自动和人工执行共享进程内的任务级互斥。自动派发遇到 HTTP 5xx、连接失败或超时，在接下来的分钟 tick 最多重试 3 次。
 
 隔离恢复或演练时可设置 `RIVALHUB_SCHEDULER_ENABLED=0` 暂停自动运行。由旧 Supabase 实例切换前，停止旧部署的调度入口和数据库中的 RivalHub 命名任务，排空执行中的任务后再启动新实例。启动后检查管理员设置中自动运行的开始及成功时间，并核对任务日志。
 
