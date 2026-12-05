@@ -1,70 +1,53 @@
 # RivalHub 文档
 
-本目录只维护当前有效、需要人类理解的产品与工程知识。实时进度看 GitHub Issues / PRs；精确实现以 code、schema、active migrations 和 tests 为准。
+这里汇总 RivalHub 的自托管指南、运维手册以及核心架构文档。日常任务进度看 GitHub Issues / PRs，具体实现细节以代码、数据库 Schema 和测试为准。
 
-## 按任务进入
+## 部署与运维
 
-从 [项目首页](../README.md) 了解产品和开发入口，从 [自托管部署](deployment.md) 安装单机 Compose 实例。下表按维护任务定位现行契约。
-
-| 任务 | 文档 |
+| 文档 | 适用场景 |
 | --- | --- |
-| 第一次了解项目 | [`../README.md`](../README.md) |
-| 独立产品重设计前了解现状 | [2026-10-17 产品事实基线](product-baseline/2026-10-17/README.md)（固定 commit 快照，产品事实与实现索引分开） |
-| 开发、PR、Changeset | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
-| 系统边界与代码分层 | [`architecture.md`](./architecture.md) |
-| 从业务入口定位 command、read model、数据表和测试 | [领域 Owner 导航](./domain-ownership.md) |
-| 核心领域实体与事实 ownership | [`domain-model.md`](./domain-model.md) |
-| 账号、报名、赛事与比赛生命周期 | [`workflows.md`](./workflows.md) |
-| 本地认证、权限与数据库访问 | [`auth-and-permissions.md`](./auth-and-permissions.md) |
-| 数据分类、保留、删除与恢复语义 | [`security/data-lifecycle.md`](./security/data-lifecycle.md) |
-| 测试证据与 CI | [`testing.md`](./testing.md)、[`operations/ci.md`](./operations/ci.md) |
-| 部署支持范围与环境边界 | [`deployment.md`](./deployment.md) |
-| 本地开发、迁移与 OCI 发布 | [`operations/`](./operations/) |
-| Production 灾难恢复、备份与 Restore 演练 | [`operations/disaster-recovery.md`](./operations/disaster-recovery.md) |
-| UI 与交互 contract | [`ui-system.md`](./ui-system.md) |
-| UI 技术审计、浅色评估与重构规划 | [2026-11-09 冻结台账](ui-audit/2026-11-09-findings.md) · [首轮审计快照](ui-audit/2026-11-09-audit.md) |
-| 长期产品方向 | [`roadmap.md`](./roadmap.md) |
-| NJU Major 正式政策 | [`rules/nju-major.md`](./rules/nju-major.md) |
-| 重要决策及其理由 | [`decisions/`](./decisions/) |
+| [`getting-started-self-hosting.md`](./getting-started-self-hosting.md) | 零基础高校办赛者：从买服务器、域名、发信邮箱到上线建赛的保姆级教程 |
+| [`deployment.md`](./deployment.md) | 单机 Docker Compose 首次安装、复用宿主机 Caddy、日常升级与旧库切换 |
+| [`operations/disaster-recovery.md`](./operations/disaster-recovery.md) | 每日加密备份（R2 / 本地）与空卷恢复演练 |
+| [`operations/release.md`](./operations/release.md) | 打 Tag 发版、OCI 镜像与 GitHub Release 自动构建、版本回退 |
+| [`operations/local-development.md`](./operations/local-development.md) | 本地开发环境初始化、PG 17 集成测试与 E2E 测试 |
+| [`operations/database-migrations.md`](./operations/database-migrations.md) | Drizzle 迁移编写、风险检查与迁移世代说明 |
+| [`operations/major-referee-guide.md`](./operations/major-referee-guide.md) | 裁判与赛事管理员赛务操作手册 |
 
-## Authority
+## 产品与工程架构
 
-一种事实只保留一个完整 owner：
-
-| 内容 | Authority |
+| 文档 | 内容 |
 | --- | --- |
-| 当前实现、字段、约束、枚举 | code / schema / active migrations / tests |
-| 稳定架构、领域和交互边界 | 对应 active technical doc + code/tests |
-| 正式赛事政策 | [`rules/`](./rules/) |
-| 重要设计决策与 rationale | [`decisions/`](./decisions/) |
-| 当前工作、优先级、未完成设计 | GitHub Issues / labels / PRs |
-| 已发布版本 | Changesets / `CHANGELOG.md` / Git tag 与 GHCR digest |
-| 历史设计和运维手册 | [历史版本 tag](https://github.com/Starfie1d1272/RivalHub/tree/v2.27.3) |
+| [`../README.md`](../README.md) | 项目简介与快速开始 |
+| [`architecture.md`](./architecture.md) | 系统边界与代码分层 |
+| [`domain-model.md`](./domain-model.md) | 核心领域实体与数据归属 |
+| [`domain-ownership.md`](./domain-ownership.md) | 按业务入口定位命令、读模型、数据表与测试 |
+| [`workflows.md`](./workflows.md) | 账号、报名、赛事与比赛全生命周期 |
+| [`auth-and-permissions.md`](./auth-and-permissions.md) | 本地认证、会话与权限模型 |
+| [`ui-system.md`](./ui-system.md) | UI 设计体系与交互约定 |
+| [`security/data-lifecycle.md`](./security/data-lifecycle.md) | 数据分类、保留策略与删除语义 |
+| [`testing.md`](./testing.md) · [`operations/ci.md`](./operations/ci.md) | 测试策略与 CI 门禁 |
+| [`rules/nju-major.md`](./rules/nju-major.md) | NJU Major 赛事规则 |
+| [`decisions/`](./decisions/) | 重要架构与产品设计决策记录 |
+| [`roadmap.md`](./roadmap.md) | 后续演进方向 |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | 开发规范与提交流程 |
 
+## 其余运维专项手册
 
-## 维护原则
+位于 [`operations/`](./operations/)，按需查阅：
 
-1. **One fact, one owner.** 其它文档链接 owner，不复制同一规则、数字或状态。
-2. **Current docs describe current state.** 已被替代的设计、实施过程和历史验收进入 Git/Issue/archive，不在正文继续追加“后来又……”的补丁。
-3. **不要手抄高频变化事实。** 版本号、Issue 状态、表/migration/test 数量、当前目录内容等能从机器事实获得时不建立第二份手工清单。
-4. **改 contract 就重写相关段落。** 优先把旧解释替换成新的终态，而不是在后面继续追加例外说明。
-5. **代码与文档同 PR 收敛。** 变更稳定 boundary、workflow、policy 或 operation 时同步更新其 canonical doc；纯实现细节不要求写文档。
-6. **核心文档保持可完整阅读。** `architecture`、`domain-model`、`workflows`、`ui-system` 只保存跨模块理解所需知识；具体文件定位使用 repository search/IDE。
+- [`observability.md`](./operations/observability.md) — 日志、健康检查与运行观测
+- [`cache-invalidation.md`](./operations/cache-invalidation.md) — 缓存失效机制
+- [`statistics-projections.md`](./operations/statistics-projections.md) — 统计投影与回填
+- [`spectator-predictions.md`](./operations/spectator-predictions.md) — 观赛预测与积分竞猜运维
+- [`steam-profile-migration.md`](./operations/steam-profile-migration.md) — Steam 资料迁移与回填
 
-如果 active doc 与 code/schema/migration/tests 冲突，应在同一变更中收敛为一个事实源，不保留“两套都可能对”的说明。
+> 历史基线快照（[`product-baseline/`](./product-baseline/2026-10-17/README.md)、[`ui-audit/`](./ui-audit/2026-11-09-audit.md)）仅作归档参考；旧版 Supabase / Vercel 托管架构的脚本与文档保留在 Git tag [`v2.27.3`](https://github.com/Starfie1d1272/RivalHub/tree/v2.27.3)。
 
-## Operations
+<a name="authority"></a>
 
-`operations/` 按任务选择对应 runbook，不需要线性通读整个目录。执行 release / tag / deploy / production mutation 时，必须先完整阅读 [`release.md`](./operations/release.md)。
+## 文档维护约定
 
-- [`local-development.md`](./operations/local-development.md)
-- [`ci.md`](./operations/ci.md)
-- [`observability.md`](./operations/observability.md)
-- [`cache-invalidation.md`](./operations/cache-invalidation.md)
-- [`database-migrations.md`](./operations/database-migrations.md)
-- [`steam-profile-migration.md`](./operations/steam-profile-migration.md)
-- [`statistics-projections.md`](./operations/statistics-projections.md)
-- [`release.md`](./operations/release.md)
-- [`disaster-recovery.md`](./operations/disaster-recovery.md)
-- [`major-referee-guide.md`](./operations/major-referee-guide.md)
-- [`spectator-predictions.md`](./operations/spectator-predictions.md)
+- **一份事实只在一处维护**：避免在多篇文档里重复抄写同一规则或数字，改用链接指向主文档。
+- **只写当前状态**：架构或流程变更后直接重写对应段落，不在正文里叠补丁；历史过程留给 Git 与 Changelog。
+- **代码与文档同步更新**：修改稳定边界、运维流程或权限模型时，在同一 PR 中同步更新对应文档。
