@@ -10,4 +10,4 @@
 | Dependency review | PR 检查依赖变更的漏洞级别 |
 | `ci-gate` | 静态与 PostgreSQL 作业均成功，PR 还需通过 dependency review |
 
-[`oci-release.yml`](../../.github/workflows/oci-release.yml) 在固定版本上复用门禁，再验证 Compose 新装、受限角色、Caddy 和备份恢复。实际生产验收见 [发布](release.md)。
+[`oci-release.yml`](../../.github/workflows/oci-release.yml) 在固定版本上复用门禁，再验证 Compose 新装、受限角色、Caddy 和备份恢复。PR 改动部署或迁移入口时，静态作业也运行同一套 Compose 冒烟。实际生产验收见 [发布](release.md)。

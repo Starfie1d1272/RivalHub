@@ -1,16 +1,63 @@
 # 单机 Compose 备份与恢复
 
-## 备份
+## 生成备份
 
-在 Compose 主机从实例目录运行 `bash scripts/ops/backup.sh`，由宿主机每天调度。脚本通过 `pg_dump -Fc` 捕获一致的 PostgreSQL 数据及迁移账本，加入实例非密配置和镜像身份，用 age 公钥加密后上传至私有 R2 bucket。用 `bash scripts/ops/backup.sh /path/to/new.tar.age` 生成同格式的本地密文。
+1. **准备存储和密钥。** 宿主机安装 Docker Compose、age、OpenSSL 和 AWS CLI。按 [环境示例](../../.env.example) 为备份进程配置私有 R2 bucket、AWS 凭据和 `RIVALHUB_BACKUP_RECIPIENT`。age 私钥和实例密钥另行离线保管。
+2. **在实例目录运行脚本。** 将第一个命令加入宿主机的每日调度。第二个命令可在当前目录生成一个新的本地密文，用于隔离恢复演练。
 
-主机需要 Docker Compose、age、OpenSSL 和 AWS CLI。R2 账户、bucket、凭据和 `RIVALHUB_BACKUP_RECIPIENT` 见 [环境示例](../../.env.example)。备份脚本按 `RIVALHUB_BACKUP_RETENTION_DAYS` 清理自己命名的对象，默认 21 天。age 私钥与实例 secret 另行离线保存。定期核对上传与过期清理，然后在隔离项目验证实际可恢复性。
+   ```sh
+   bash scripts/ops/backup.sh
+   bash scripts/ops/backup.sh "./rivalhub-$(date -u +%Y%m%dT%H%M%SZ).tar.age"
+   ```
+
+   备份包括 `pg_dump -Fc` 数据库快照、迁移账本、实例非密配置和镜像身份。脚本只清理自身命名规则内的 R2 对象，保留期由 `RIVALHUB_BACKUP_RETENTION_DAYS` 设置，默认 21 天。
+3. **验收可恢复性。** 定期核对对象上传和保留期，并执行下面的隔离恢复，记录快照时间、版本和验证结果。
 
 ## 恢复
 
-1. 创建新 Compose 项目和卷，配置隔离域名、凭据和 `RIVALHUB_SCHEDULER_ENABLED=0`。只启动 PostgreSQL。
-2. 设置 `RIVALHUB_BACKUP_KEY_FILE`。执行 `bash scripts/ops/restore.sh <本地密文或R2对象键> <新建元数据目录>`。脚本验证 age 密文，检查目标库为空，用单事务恢复数据库和迁移账本。
-3. 依照 `version.txt` 固定镜像，核对 `instance.json` 并从离线记录补齐 secret。轮换会话密钥。按脚本输出清除旧的邮件证明和待注册记录，重核备份之后的账号、管理员和设备撤销。
-4. 隔离启动，核对 HTTP、release identity、账号、比赛、图片和私有凭证的保留规则。确认要接受的备份时间点，再切换流量。启用 scheduler 后核对一次实际成功执行。
+1. **准备隔离实例。** 使用新目录、不同 Compose 项目名和新卷。配置隔离域名、数据库口令及 `RIVALHUB_SCHEDULER_ENABLED=0`。保持应用停止，只启动 PostgreSQL。若原实例仍在同一主机上监听 80/443，隔离验证使用独立主机或独立端口。
 
-全库备份恢复会先加载表和数据，再安装触发器及外键，历史行不会作为新的赛事动作执行。如果单独移动旧版本的业务数据，按 [数据库迁移](database-migrations.md) 的世代切换边界处理。
+   ```sh
+   export COMPOSE_PROJECT_NAME=rivalhub-restore
+   docker compose up -d --wait postgres
+   ```
+
+2. **导入密文。** 将示例路径替换为离线密钥和备份路径。第一个脚本参数也接受受控 R2 对象键，第二个参数必须是尚未创建的目录。
+
+   ```sh
+   export RIVALHUB_BACKUP_KEY_FILE=/secure/rivalhub-backup.agekey
+   bash scripts/ops/restore.sh /secure/rivalhub-backup.tar.age ./restored-metadata
+   cat ./restored-metadata/version.txt
+   ```
+
+   脚本验证完整密文，确认目标库为空，然后在一个事务内恢复数据库和原迁移账本。全库恢复会先加载表和历史数据，再安装触发器及外键。
+
+3. **隔离旧凭据和会话。** 根据 `version.txt` 固定镜像，核对 `instance.json`，从离线记录补齐密钥。在 `.env` 中设置新的 `ADMIN_SESSION_SECRET`。应用仍停止时执行以下 SQL，防止旧邮件链接或待注册记录恢复有效。
+
+   ```sh
+   docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rivalhub -d rivalhub <<'SQL'
+   BEGIN;
+   DELETE FROM public.auth_email_tokens;
+   DELETE FROM public.auth_pending_signups;
+   UPDATE public.identity_link_requests
+   SET status = 'cancelled', completed_at = now()
+   WHERE status = 'pending';
+   COMMIT;
+
+   SELECT
+     (SELECT count(*) FROM public.auth_email_tokens) AS email_tokens,
+     (SELECT count(*) FROM public.auth_pending_signups) AS pending_signups,
+     (SELECT count(*) FROM public.identity_link_requests WHERE status = 'pending') AS pending_links;
+   SQL
+   ```
+
+   三个计数均应为零。根据备份后的变更记录重新处理账号、管理员和设备撤销。
+
+4. **启动、验证和接流量。** 用备份对应的镜像先启动隔离实例，按 [安装验收](../deployment.md#首次安装) 核对 HTTP 和版本，再检查账号、比赛、图片及私有材料保留。确认接受的恢复时间点后切流。把 `RIVALHUB_SCHEDULER_ENABLED` 改回 `1`，刷新应用容器并核对一次实际成功执行。
+
+   ```sh
+   docker compose pull
+   docker compose up -d --no-build --wait
+   ```
+
+旧系统的业务数据转换依照 [迁移世代](database-migrations.md#迁移世代) 演练，恢复脚本适用于本手册生成的全库归档。

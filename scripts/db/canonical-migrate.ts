@@ -2,7 +2,9 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { postgresConnection } from "../../src/db/postgres-connection";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { sql } from "drizzle-orm";
 import { isMigrationLedgerPrefix, readMigrationLedger } from "./migration-ledger";
@@ -62,5 +64,14 @@ export async function migrateCanonicalDatabase(database: NodePgDatabase, migrati
     for (const prefix of prefixes) await migrate(database, { migrationsFolder: prefix });
   } finally {
     if (staging) rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+export async function migratePostgres(databaseUrl: string, migrationsFolder: string): Promise<void> {
+  const pool = new Pool({ ...postgresConnection(databaseUrl), max: 1, connectionTimeoutMillis: 10_000 });
+  try {
+    await migrateCanonicalDatabase(drizzle(pool), migrationsFolder);
+  } finally {
+    await pool.end();
   }
 }

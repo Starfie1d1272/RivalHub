@@ -45,6 +45,24 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       - run: pnpm test
+      - name: Smoke self-hosted image on deployment changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RELEASE_TAG: v0.0.0-pr
+          RELEASE_SHA: ${{ github.sha }}
+          RIVALHUB_IMAGE: rivalhub:pr-smoke
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- Dockerfile compose.yaml Caddyfile .dockerignore \
+            drizzle/migrations scripts/ops scripts/ci/oci-smoke.sh scripts/db/canonical-migrate.ts \
+            scripts/db/self-hosted-migrate.ts .github/workflows/ci.yml .github/workflows/oci-release.yml; then
+            exit 0
+          fi
+          sudo apt-get update -q
+          sudo apt-get install -y age
+          docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
+            --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" -t "$RIVALHUB_IMAGE" .
+          bash scripts/ci/oci-smoke.sh
 
   postgres:
     name: PG 17 integration / ${{ matrix.shard }}

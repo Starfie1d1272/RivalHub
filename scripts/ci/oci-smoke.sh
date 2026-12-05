@@ -2,7 +2,6 @@
 set -euo pipefail
 umask 077
 
-migration_image="${1:?Provide the migration image built from the dependencies stage}"
 : "${RIVALHUB_IMAGE:?Provide the candidate runtime image}"
 : "${RELEASE_TAG:?Provide the expected release tag}"
 : "${RELEASE_SHA:?Provide the expected release commit}"
@@ -41,8 +40,7 @@ check_http() {
 }
 
 docker compose up -d --wait --wait-timeout 60 postgres
-docker run --rm --network "${COMPOSE_PROJECT_NAME}_database" -e RIVALHUB_DB_PASSWORD \
-  "$migration_image" pnpm exec tsx scripts/db/canonical-migrate-cli.ts scripts/db/self-hosted.config.ts drizzle/migrations
+docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs
 test "$(sql "SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb) FROM pg_roles WHERE rolname = current_user")" = t
 test "$(sql 'SELECT count(*) FROM public.competitive_platforms')" -gt 0
 sql 'UPDATE public.lineup_population_state SET last_transaction_id = 23' >/dev/null

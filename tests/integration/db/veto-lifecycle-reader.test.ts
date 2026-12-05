@@ -13,6 +13,7 @@ import { recordCanonicalMapResultInTx } from "@/lib/matches/results";
 import { closeVetoAppealsAfterGameplayInTx, VETO_APPEAL_CLOSURE_NOTE } from "@/lib/matches/veto-room/appeal-lifecycle";
 import { canPublishVetoAppealClosure } from "@/lib/matches/veto-room/lifecycle-publication";
 import { projectVetoRoomView } from "@/lib/matches/veto-room/read-model";
+import * as vetoRoom from "@/lib/matches/veto-room/service";
 import { readVetoRoomCore, readVetoRoomSnapshot, reconcileVetoRoom, resolveVetoAppeal, rewindVetoRoom, submitVetoAppeal } from "@/lib/matches/veto-room/service";
 import { runMatchVetoScheduledJob } from "@/lib/scheduler/runners";
 import { seedFixture, NOW } from "./harness/mizar";
@@ -55,9 +56,17 @@ describe("veto lifecycle shipped reader1/publisher0", () => {
     await db.insert(schema.matchVetoSessions).values(previousRooms.map(matchId => ({ matchId })));
     expect((await db.select().from(schema.matchVetoInvalidations).where(gt(schema.matchVetoInvalidations.generation, schema.matchVetoInvalidations.publishedGeneration))).length).toBeGreaterThan(50);
     await deliverExistingFixtureVetoInvalidations();
-    expect(await runMatchVetoScheduledJob()).toMatchObject({ result: { changed: 0 } });
-    await flushProjectionAcknowledgements();
-    expect(await runMatchVetoScheduledJob()).toMatchObject({ result: { processed: 0, changed: 0 } });
+    // The worker may still contain other matches with legitimate scheduled work.
+    const reconcile = vi.spyOn(vetoRoom, "reconcileVetoRoom");
+    try {
+      await runMatchVetoScheduledJob();
+      await flushProjectionAcknowledgements();
+      await runMatchVetoScheduledJob();
+      await flushProjectionAcknowledgements();
+      expect(reconcile).not.toHaveBeenCalledWith(f.matchId);
+    } finally {
+      reconcile.mockRestore();
+    }
     expect(await rows(f)).toEqual(original);
     const room = await view(f);
     expect(room.permissions.canRewind).toBe(false);

@@ -46,7 +46,8 @@
     "telemetry:measure": "tsx scripts/telemetry/measure.mjs",
     "telemetry:query": "tsx scripts/telemetry/query.ts",
     "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,css}\" --ignore-unknown",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,js,jsx,css}\" --ignore-unknown"
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,js,jsx,css}\" --ignore-unknown",
+    "build:migrate": "esbuild scripts/db/self-hosted-migrate.ts --bundle --platform=node --format=cjs --external:pg --outfile=.next/standalone/migrate.cjs"
   },
   "dependencies": {
     "@cs2-toolkit/assets": "0.1.0",
@@ -104,6 +105,7 @@
     "@types/three": "^0.187.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "0.28.2",
     "eslint": "^10.16.0",
     "eslint-config-next": "16.4.6",
     "jsdom": "^31.0.1",

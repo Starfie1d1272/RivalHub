@@ -1,6 +1,6 @@
 # Keep the default in sync with .nvmrc.
 ARG NODE_VERSION=26.14.0
-FROM node:${NODE_VERSION}-bookworm-slim AS dependencies
+FROM node:${NODE_VERSION}-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 RIVALHUB_STANDALONE=1
 
@@ -13,10 +13,9 @@ RUN test "$(node --version)" = "v$(cat .nvmrc)" \
 
 COPY . .
 
-FROM dependencies AS build
 ARG RIVALHUB_RELEASE_TAG
 ARG RIVALHUB_RELEASE_COMMIT
-RUN pnpm build
+RUN pnpm build && pnpm build:migrate
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 WORKDIR /app
@@ -24,6 +23,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/drizzle/migrations ./drizzle/migrations
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \

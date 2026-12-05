@@ -97,10 +97,10 @@ no occurrence arrays. Previous application writes are caught by the existing
 bounded repair job and the read-only coverage command.
 
 For existing projections, use `pnpm db:stats-projections:backfill` only for
-reducer rebuilds. The separate transport operation runs through the same target
-and write-confirmation checks: use `pnpm exec tsx scripts/db/production-stats-projections.ts transport-backfill`
-with optional `--apply`, `--limit N` and `--cursor <nextCursor>`. Local runs use
-`pnpm exec tsx scripts/db/run-server-cli.ts scripts/db/stats-projections.ts transport-backfill`.
+reducer rebuilds. For transport sidecars, use
+`pnpm exec tsx scripts/db/run-server-cli.ts scripts/db/stats-projections.ts transport-backfill`
+with optional `--apply`, `--limit N` and `--cursor <nextCursor>`. Run from the
+matching source in an operator environment connected to the intended instance.
 Dry-run reads only metadata, presence and sizes; `already` means presence, not
 verified integrity. Apply independently verifies each existing reducer version,
 checks existing sidecars, round-trips new ones and commits one map per transaction.
@@ -112,9 +112,11 @@ Oversized, busy or incompressible maps retain legacy facts. Equivalent sidecar w
 do not invalidate public caches. Deploy compatible readers before applying; rollback
 to the old application can retain sidecars because legacy performance remains intact.
 
-Production commands are `db:production:stats-projections:backfill` and
-`db:production:stats-projections:coverage`. The wrapper requires the normal
-production target checks and, for `--apply`,
+Use `pnpm db:stats-projections:backfill` and `pnpm db:stats-projections:coverage`
+for backfill and read-back. Set `DATABASE_URL` and `RIVALHUB_DB_TARGET=local`
+for an isolated loopback database. For protected production runs, set
+`RIVALHUB_DB_TARGET=production` and `RIVALHUB_PROTECTED_READ_ONLY_TARGET=production`
+for inspection. Apply requires `RIVALHUB_PROTECTED_WRITE_TARGET=production` and
 `RIVALHUB_STATS_PROJECTION_WRITE_CONFIRM=I_UNDERSTAND_STATS_PROJECTION_WRITE`.
 The registered repair job checks missing current-version projections periodically,
 including writes made by the previous application during release cutover. Its SQL

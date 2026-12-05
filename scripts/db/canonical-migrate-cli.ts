@@ -1,9 +1,6 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Pool } from "pg";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { postgresConnection } from "../../src/db/postgres-connection";
-import { migrateCanonicalDatabase } from "./canonical-migrate";
+import { migratePostgres } from "./canonical-migrate";
 
 /** Protected wrappers validate the target before invoking this child process. */
 async function main(): Promise<void> {
@@ -13,12 +10,7 @@ async function main(): Promise<void> {
   if (config?.dialect !== "postgresql" || typeof config?.dbCredentials?.url !== "string") {
     throw new Error("Canonical migration requires a PostgreSQL URL config.");
   }
-  const pool = new Pool({ ...postgresConnection(config.dbCredentials.url), max: 1 });
-  try {
-    await migrateCanonicalDatabase(drizzle(pool), resolve(migrationsFolder));
-  } finally {
-    await pool.end();
-  }
+  await migratePostgres(config.dbCredentials.url, resolve(migrationsFolder));
 }
 
 main().catch((error: unknown) => {

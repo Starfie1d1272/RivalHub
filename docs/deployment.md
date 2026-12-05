@@ -1,44 +1,80 @@
 # RivalHub 自托管
 
-RivalHub 在一台主机运行三个 Compose 服务。Caddy 接收公网 80/443 并管理 TLS。单个 Next.js standalone 进程服务页面、认证、Mizar/DAK 和定时任务。PostgreSQL 17 保存全部业务数据，包括附件字节、本地认证和 Demo 数据。PostgreSQL 只在内部网络可达。一个数据库卷保存业务数据，Caddy 的两个卷保存证书和配置状态。
+单机部署运行 Caddy、RivalHub 和 PostgreSQL 17。Caddy 在 80/443 提供 HTTPS，RivalHub 运行单个 Next.js 进程，PostgreSQL 在内部网络保存业务数据、认证凭据和附件。业务数据使用一个卷，Caddy 用两个卷保存证书与配置状态。
 
 ## 首次安装
 
-1. 获取与 OCI 镜像对应的源码版本。安装支持 `docker compose up --wait` 的 Docker Compose，配置域名 DNS 和入站端口。
-2. 将 [`.env.example`](../.env.example) 复制为 `.env`，设置域名、独立的数据库管理员和应用口令、会话密钥。三项密钥分别用 `openssl rand -hex 32` 生成。设置 `RIVALHUB_OWNER_EMAIL`，并配置 SMTP 供确认邮箱和重置密码。
-3. 设置 `RIVALHUB_IMAGE` 为 [发布流程](operations/release.md) 给出的 `ghcr.io/...@sha256:...`，将 `RIVALHUB_PULL_POLICY` 设为 `always`。GHCR 私有包需先登录。使用本地构建时，沿用示例的 `build` 设置。
-4. 启动 PostgreSQL，由初始化脚本将数据库和 `public` schema 的所有权交给受限的 `rivalhub` 登录角色。新装执行下方迁移。恢复备份时按 [恢复手册](operations/disaster-recovery.md) 将备份还原到空库，备份已含迁移账本。
+1. **准备主机和实例目录。** 安装 Docker 与支持 `up --wait` 的 Compose，配置域名 DNS 和入站 80/443。将发布 commit 对应的 `compose.yaml`、`Caddyfile`、`.env.example` 和 `scripts/ops/` 放进实例目录，保留相对路径。
 
-```sh
-docker compose up -d --wait postgres
-docker build --target dependencies -t rivalhub-migrate:local .
-RIVALHUB_DB_PASSWORD="$(docker compose exec -T postgres printenv RIVALHUB_DB_PASSWORD)" \
-  docker run --rm --network rivalhub_database -e RIVALHUB_DB_PASSWORD rivalhub-migrate:local \
-  pnpm exec tsx scripts/db/canonical-migrate-cli.ts scripts/db/self-hosted.config.ts drizzle/migrations
-docker compose up -d --no-build --wait
-```
+2. **配置实例。** 从示例创建仅当前用户可读的 `.env`，用密码管理器或 `openssl rand -hex 32` 分别生成 `POSTGRES_PASSWORD`、`RIVALHUB_DB_PASSWORD` 和 `ADMIN_SESSION_SECRET`。填写域名、`RIVALHUB_OWNER_EMAIL` 以及用于邮箱确认和找回密码的 SMTP 设置。
 
-本地构建改用 `docker compose up -d --build --wait`。自定义项目名时，迁移容器使用 `<project>_database`。升级前先备份、检查迁移风险，然后用候选镜像对应的源码运行迁移。迁移不兼容旧应用时，先停止应用并安排停机窗口。
+   ```sh
+   umask 077
+   cp -n .env.example .env
+   ```
 
-通过 Caddy 访问 `/api/health` 确认 HTTP 存活。逐项验证登录与邮件、比赛页面、资产读取和管理员任务健康。启用发布标记的镜像可通过 `/api/system/release` 核对构建时的 tag 和 commit。
+   将 `RIVALHUB_IMAGE` 设为 [发布记录](operations/release.md) 中的完整 `ghcr.io/...@sha256:...`，将 `RIVALHUB_PULL_POLICY` 设为 `always`。如镜像私有，先登录拥有读取权限的 GHCR 账号。
 
-## 环境隔离
+3. **初始化数据库，再从发布镜像执行迁移。** PostgreSQL 首次启动时创建受限的 `rivalhub` 登录角色，并将数据库与 `public` schema 的所有权交给它。一次性容器使用 Compose 提供的 `DATABASE_URL` 和镜像内的迁移链。
 
-本地和 CI 使用独立 PostgreSQL，生产使用独立 Compose 项目、数据卷和凭据。数据库工具使用 [共享连接策略](../src/db/postgres-connection.ts)。仅 loopback 或 Compose 内部的 `postgres` 主机允许明文，外部数据库连接校验 TLS 和主机身份。远程写入工具需要显式声明目标、确认连接地址并开启对应目标的写入授权。
+   ```sh
+   docker compose pull
+   docker compose up -d --wait postgres
+   docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs
+   docker compose up -d --no-build --wait
+   ```
 
-SMTP 负责账号邮件。R2 保存异地密文备份。Steam、OCR、Turnstile 和 Cloudflare Worker/D1 产品遥测按实例需要启用，配置见 `.env.example`。
+   主机只需拉取镜像。开发者需要从源码验证本地镜像时可用 `docker compose build rivalhub`，然后仍用同一条 `node /app/migrate.cjs` 命令。已有备份的实例从 [空卷恢复](operations/disaster-recovery.md#恢复) 开始。
+
+4. **验证实例。** 将下方域名替换为实际域名。核对版本响应中的 tag 和 commit，再登录检查邮件、比赛页面、资产读取，以及管理员设置里的任务状态。
+
+   ```sh
+   origin=https://match.example.org
+   curl --fail --silent --show-error "$origin/api/health"
+   curl --fail --silent --show-error "$origin/api/system/release"
+   ```
+
+## 升级
+
+1. 阅读目标版本的迁移要求，备份当前实例并记录当前镜像 digest。对旧应用不兼容的迁移，先进入维护窗口并停止服务写入。
+2. 把目标 digest 写入 `.env`，保持 PostgreSQL 运行。迁移完成后再启动候选应用。
+
+   ```sh
+   docker compose pull rivalhub
+   docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs
+   docker compose up -d --no-build --wait
+   ```
+
+3. 按首次安装的验收步骤回读版本和业务路径。迁移失败时保留日志并参考 [迁移账本规则](operations/database-migrations.md) 和 [发布回退](operations/release.md#3-部署与回退)。
 
 ## 从 Supabase 切换
 
-旧账本与新 Baseline 分属两个安装世代。经独立获批的切换将兼容的业务数据导入已准备的新库，停掉源实例的写入和定时任务，并在目标停服期间运行两个一次性迁移。
+1. **冻结源端。** 在批准的切换窗口停止旧实例的写入口和定时任务，待在途写入完成后保留数据库和附件备份。目标实例从独立空卷开始，先设置 `RIVALHUB_SCHEDULER_ENABLED=0`，只启动 PostgreSQL 并执行镜像迁移。
+2. **导入业务数据。** 执行事先在隔离环境演练过的导入方案，明确列映射、内置目录冲突和触发器执行顺序。保留业务主键与外键，沿用目标库的 Baseline 账本。参见 [迁移世代](operations/database-migrations.md#迁移世代)。
+3. **迁移附件和认证。** 在有受控源、目标连接的运维终端，从发布对应源码运行一次性命令。通过安全方式注入目标库的 `DATABASE_URL`、附件源的 `RIVALHUB_ASSET_SOURCE_URL` 与 `RIVALHUB_ASSET_SOURCE_SECRET_KEY`，以及只读认证源的 `RIVALHUB_AUTH_SOURCE_DATABASE_URL`。认证 dry run 出现冲突时先核对源数据。
 
-- `pnpm db:migrate-stored-assets --apply` 导入历史对象，重建业务引用。
-- `pnpm db:migrate-auth-identities --dry-run` 对账。冲突归零后执行 `pnpm db:migrate-auth-identities --apply`，核对回读的 `verified` 与 `expected`。
+   ```sh
+   pnpm db:migrate-stored-assets --apply
+   pnpm db:migrate-auth-identities --dry-run
+   ```
 
-一次性迁移的参数和输入以 [附件脚本](../scripts/db/migrate-stored-assets.ts) 与 [认证脚本](../scripts/db/migrate-auth-identities.ts) 为准。切换时轮换 `ADMIN_SESSION_SECRET`，确认至少一个现有账号可登录、邮件和附件可读。已确认的活跃账号可沿用原密码。未确认邮箱的活跃账号走邮件找回。封禁、软删除或缺少可用邮箱的账号按迁移摘要核对撤销状态。
+   冲突归零后执行并核对回读的 `verified` 与 `expected`。
 
-## 定时任务
+   ```sh
+   pnpm db:migrate-auth-identities --apply
+   ```
 
-`src/lib/scheduler/definitions.ts` 拥有 UTC 时刻表和健康窗口。单个 Node 进程启动后，根据 `scheduled_job_health` 补跑最近一次缺失执行。自动任务经过进程内凭据和 loopback 请求调用现有 runner。超级管理员手动执行同一 runner，并写入审计。隔离恢复和演练用 `RIVALHUB_SCHEDULER_ENABLED=0`。
+4. **轮换密钥并隔离验收。** 在目标 `.env` 中设置新的 `ADMIN_SESSION_SECRET`，启动应用，按下表核对业务。完成后切换流量，恢复自动任务并回查首次成功执行。
 
-继续阅读 [发布](operations/release.md)、[数据库迁移](operations/database-migrations.md)、[备份恢复](operations/disaster-recovery.md) 和 [本地开发](operations/local-development.md)。
+   | 验收项 | 核对内容 |
+   | --- | --- |
+   | 版本和业务 | 版本身份与发布记录一致，赛事、比赛、名单及历史结果可读 |
+   | 账号与邮件 | 已确认的活跃账号可使用原密码登录，未确认账号可走邮件找回，封禁或软删除账号按迁移摘要保持撤销 |
+   | 附件 | 历史公开图可读取，教育凭证仍受超级管理员权限保护 |
+   | Mizar / DAK 与任务 | 用实际设备验证接入和赛事范围，切流后查看定时任务成功记录 |
+
+## 运行与配置边界
+
+生产、本地和 CI 各用独立数据库、卷与凭据。数据库连接沿用 [共享 TLS 策略](../src/db/postgres-connection.ts)。明文用于 loopback 和 Compose 内部的 `postgres`，外部数据库校验 TLS 和主机身份。SMTP 用于认证邮件，R2 保存异地密文。Steam、OCR、Turnstile 和产品遥测的配置见 [环境示例](../.env.example)。
+
+UTC 时刻表与健康窗口由 [调度定义](../src/lib/scheduler/definitions.ts) 管理。应用启动时根据 `scheduled_job_health` 补跑最近一次缺失执行。自动和超级管理员手动执行共用 runner，手动操作写入审计。隔离演练可设置 `RIVALHUB_SCHEDULER_ENABLED=0`。

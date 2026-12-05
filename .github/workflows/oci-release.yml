@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.source.outputs.sha }}
-      - name: Build runtime image and migration stage
+      - name: Build runtime image
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${RELEASE_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
@@ -61,13 +61,12 @@ jobs:
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.revision="$RELEASE_SHA" \
             -t "$image" .
-          docker build --target dependencies -t rivalhub-migrate:ci .
           echo "RIVALHUB_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Smoke clean install and encrypted recovery
         run: |
           sudo apt-get update -q
           sudo apt-get install -y age
-          bash scripts/ci/oci-smoke.sh rivalhub-migrate:ci
+          bash scripts/ci/oci-smoke.sh
       - name: Push verified image and record its digest
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
