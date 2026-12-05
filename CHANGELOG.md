@@ -33,6 +33,12 @@ RivalHub 2.28 完成面向单机自托管的全面基础设施重构：彻底脱
 
 - `drizzle/migrations/` 收敛为纯净 PostgreSQL 17 基线 `0000_baseline.sql`，旧版 Drizzle 账本不直接衔接新链；全新自托管实例直接通过发布镜像执行迁移，旧版 Supabase 生产实例按 [从旧版 Supabase 切换](docs/deployment.md#从旧版-supabase-切换) 完成隔离演练与数据导入。
 
+## [2.28.1]
+
+### Patch Changes
+
+- Mizar LIVE 接收不再因比赛状态、字段新鲜度或选手掉线整帧返回 403：仅数据源与权威修订不匹配保持 403，其余情况以 `delivery_dropped` 丢弃，并按固定原因在 60 秒窗口聚合计数；服务端接收时间成为过期判断与心跳排序的唯一依据，雷达与回合历史按字段局部降级。自托管运维同时补充 CI 构建检查、按目标 Tag 提交校验 OCI 发布版本、容器日志轮转，以及备份的 `.env` 白名单解析与可选实例前缀。
+
 ## [2.27.3]
 
 ### Added
@@ -3815,6 +3821,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.28.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.0...v2.28.1
 [2.28.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.3...v2.28.0
 [2.27.3]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.2...v2.27.3
 [2.27.2]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.1...v2.27.2
