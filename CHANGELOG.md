@@ -5,6 +5,34 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.28.0]
+
+RivalHub 2.28 完成面向单机自托管的全面基础设施重构：彻底脱离对 Supabase 与 Vercel 的托管依赖，收敛为 Caddy + Next.js + PostgreSQL 17 单机 Docker Compose 架构，并通过 GHCR 自动发布内置数据库迁移的预构建镜像。
+
+### Added
+
+- **单机 Docker Compose 自托管与 OCI 镜像发布**：新增预构建 `linux/amd64` 镜像（内置 `/app/migrate.cjs` 迁移入口），部署主机零构建拉取即用；提供 `compose.host-caddy.yaml` 支持复用宿主机已有 Caddy，并透传客户端 IP 维持认证限流。
+- **内置定时任务调度器**：应用进程内置全量定时任务，重启后自动补跑最近缺失执行；管理员后台可查看自动与手动任务状态并直接触发。
+- **加密备份与空卷恢复**：新增基于 `age` 非对称加密的 Cloudflare R2 / 本地全库备份与空卷恢复脚本；恢复后自动撤销待确认邮件链接、待验证注册与待确认身份绑定。
+- **一次性迁库工具**：提供附件迁移（`pnpm db:migrate-stored-assets`）与认证凭据迁移（`pnpm db:migrate-auth-identities`），支持旧版 Supabase 实例平滑切换至自托管 PostgreSQL 17。
+
+### Changed
+
+- **本地认证与标准 SMTP 发信**：账号认证迁至本地 PostgreSQL 并切换为标准 SMTP 发信（兼容 QQ/163/Resend 等任意 SMTP 服务），新增实例级认证请求与发信限额保护。
+- **数据库一体化附件存储**：图片与私有附件迁入 PostgreSQL `stored_assets`，移除对外部对象存储的运行时依赖。
+- **Mizar 实时赛况通道简化**：LIVE 画面改为应用内内存快照与 HTTP 轮询，移除外部 Realtime 依赖，并拒绝越过 Reliable 边界的迟到帧。
+- **运行时与文档升级**：应用运行时升级至 Node.js 26 LTS 并同步更新兼容依赖，`/api/health` 实时反映 PostgreSQL 就绪状态；清理旧版 Supabase / Vercel / Standby 发布脚本与文档（归档于 `v2.27.3`），全面重写 README、界面预览与自托管部署文档。
+
+### Fixed
+
+- 并发升级时串行执行数据库迁移，避免迁移竞态。
+- 注册冷却期内重复提交保留原验证链接与密码，避免先收到的确认邮件失效。
+- 修复推送新版本标签时 CI 规则校验遇到全零 `BASE_SHA` 报错的问题。
+
+### Migration
+
+- `drizzle/migrations/` 收敛为纯净 PostgreSQL 17 基线 `0000_baseline.sql`，旧版 Drizzle 账本不直接衔接新链；全新自托管实例直接通过发布镜像执行迁移，旧版 Supabase 生产实例按 [从旧版 Supabase 切换](docs/deployment.md#从旧版-supabase-切换) 完成隔离演练与数据导入。
+
 ## [2.27.3]
 
 ### Added
@@ -3787,6 +3815,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.28.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.3...v2.28.0
 [2.27.3]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.2...v2.27.3
 [2.27.2]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.1...v2.27.2
 [2.27.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.0...v2.27.1
