@@ -10,9 +10,5 @@
     "playwright.config.ts",
     "playwright.production.config.ts"
   ],
-  "exclude": [
-    "node_modules",
-    ".next",
-    "scripts"
-  ]
+  "exclude": ["node_modules", ".next", "scripts"]
 }

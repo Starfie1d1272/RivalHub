@@ -129,10 +129,10 @@ RivalHub 通过 Docker Compose 在单台 Linux 主机（`linux/amd64`）上运�
 
 ## 内置赛制
 
-| 赛事体系 | 参赛方式 | 典型流程 |
-| --- | --- | --- |
-| **Rivals** | 个人报名 | 资格审核 → 队长投票 → 蛇形选秀 → 循环赛 → 双败淘汰 |
-| **Major** | 长期 Team 组队报名 | 成员确认 → 资格审核 → 赛前冻结 → Play-in / 三阶段 Swiss → 淘汰赛 |
+| 赛事体系   | 参赛方式           | 典型流程                                                         |
+| ---------- | ------------------ | ---------------------------------------------------------------- |
+| **Rivals** | 个人报名           | 资格审核 → 队长投票 → 蛇形选秀 → 循环赛 → 双败淘汰               |
+| **Major**  | 长期 Team 组队报名 | 成员确认 → 资格审核 → 赛前冻结 → Play-in / 三阶段 Swiss → 淘汰赛 |
 
 ## 本地开发
 
@@ -149,14 +149,14 @@ pnpm dev:local
 
 ## 文档
 
-| 文档 | 内容 |
-| --- | --- |
+| 文档                                                                             | 内容                                                 |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | [`docs/getting-started-self-hosting.md`](./docs/getting-started-self-hosting.md) | 零基础高校办赛自托管教程（服务器、域名、发信与上线） |
-| [`docs/deployment.md`](./docs/deployment.md) | 自托管安装、复用宿主机 Caddy、升级与迁移切换 |
-| [`docs/operations/disaster-recovery.md`](./docs/operations/disaster-recovery.md) | 加密备份与空卷恢复 |
-| [`docs/operations/release.md`](./docs/operations/release.md) | OCI 镜像发布与回退流程 |
-| [`docs/README.md`](./docs/README.md) | 完整文档导航（架构、领域模型、工作流与运维手册） |
-| [`CONTRIBUTING.md`](./CONTRIBUTING.md) | 开发约定与提交流程 |
+| [`docs/deployment.md`](./docs/deployment.md)                                     | 自托管安装、复用宿主机 Caddy、升级与迁移切换         |
+| [`docs/operations/disaster-recovery.md`](./docs/operations/disaster-recovery.md) | 加密备份与空卷恢复                                   |
+| [`docs/operations/release.md`](./docs/operations/release.md)                     | OCI 镜像发布与回退流程                               |
+| [`docs/README.md`](./docs/README.md)                                             | 完整文档导航（架构、领域模型、工作流与运维手册）     |
+| [`CONTRIBUTING.md`](./CONTRIBUTING.md)                                           | 开发约定与提交流程                                   |
 
 ## 安全
 

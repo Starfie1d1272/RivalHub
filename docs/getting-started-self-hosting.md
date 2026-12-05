@@ -94,19 +94,19 @@
 
    文件里虽然有很多配置项，但**首次上线只需要改下面这 11 项，其余（Steam、OCR、Turnstile、R2 备份等）全部保持默认留空即可**：
 
-   | 配置项 | 填写内容 | 示例 |
-   | --- | --- | --- |
-   | `RIVALHUB_DOMAIN` | 你的网站域名（不带 `https://` 和末尾 `/`） | `match.example.org` |
-   | `POSTGRES_PASSWORD` | 第 1 串随机字符串（数据库管理员密码，仅首次建库内部使用） | `openssl rand -hex 32` 输出 |
-   | `RIVALHUB_DB_PASSWORD` | 第 2 串随机字符串（应用专用数据库密码） | `openssl rand -hex 32` 输出 |
-   | `ADMIN_SESSION_SECRET` | 第 3 串随机字符串（浏览器登录态加密密钥） | `openssl rand -hex 32` 输出 |
-   | `RIVALHUB_OWNER_EMAIL` | 你的邮箱（首个注册此邮箱并验证的账号自动成为超级管理员） | `you@example.edu.cn` |
-   | `SMTP_HOST` | 邮箱 SMTP 服务器地址 | QQ 填 `smtp.qq.com`；163 填 `smtp.163.com` |
-   | `SMTP_PORT` | SMTP 端口（SSL 常用 `465`，STARTTLS 常用 `587`） | `465` |
-   | `SMTP_SECURE` | `465` 填 `true`，`587` 填 `false` | `true` |
-   | `SMTP_USER` | 发信邮箱账号 | `you@qq.com` |
-   | `SMTP_PASS` | 邮箱后台生成的 **SMTP 授权码**（非登录密码） | 16 位授权码 |
-   | `SMTP_FROM` | 发件人邮箱（QQ / 163 需与 `SMTP_USER` 相同） | `you@qq.com` |
+   | 配置项                 | 填写内容                                                  | 示例                                       |
+   | ---------------------- | --------------------------------------------------------- | ------------------------------------------ |
+   | `RIVALHUB_DOMAIN`      | 你的网站域名（不带 `https://` 和末尾 `/`）                | `match.example.org`                        |
+   | `POSTGRES_PASSWORD`    | 第 1 串随机字符串（数据库管理员密码，仅首次建库内部使用） | `openssl rand -hex 32` 输出                |
+   | `RIVALHUB_DB_PASSWORD` | 第 2 串随机字符串（应用专用数据库密码）                   | `openssl rand -hex 32` 输出                |
+   | `ADMIN_SESSION_SECRET` | 第 3 串随机字符串（浏览器登录态加密密钥）                 | `openssl rand -hex 32` 输出                |
+   | `RIVALHUB_OWNER_EMAIL` | 你的邮箱（首个注册此邮箱并验证的账号自动成为超级管理员）  | `you@example.edu.cn`                       |
+   | `SMTP_HOST`            | 邮箱 SMTP 服务器地址                                      | QQ 填 `smtp.qq.com`；163 填 `smtp.163.com` |
+   | `SMTP_PORT`            | SMTP 端口（SSL 常用 `465`，STARTTLS 常用 `587`）          | `465`                                      |
+   | `SMTP_SECURE`          | `465` 填 `true`，`587` 填 `false`                         | `true`                                     |
+   | `SMTP_USER`            | 发信邮箱账号                                              | `you@qq.com`                               |
+   | `SMTP_PASS`            | 邮箱后台生成的 **SMTP 授权码**（非登录密码）              | 16 位授权码                                |
+   | `SMTP_FROM`            | 发件人邮箱（QQ / 163 需与 `SMTP_USER` 相同）              | `you@qq.com`                               |
 
 ## 第四步：启动网站并验证
 

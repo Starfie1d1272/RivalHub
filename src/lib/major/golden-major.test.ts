@@ -70,8 +70,7 @@ function simulateSwissStage(
         round: round as MajorSwissRound,
         entryAId: pairing.higherSeedTeamId,
         entryBId: pairing.lowerSeedTeamId,
-        winnerId:
-          rng() < 0.5 ? pairing.higherSeedTeamId : pairing.lowerSeedTeamId,
+        winnerId: rng() < 0.5 ? pairing.higherSeedTeamId : pairing.lowerSeedTeamId,
       });
     }
   }
@@ -131,30 +130,28 @@ function createPlayoffMatches(
     matchId: "playoff-third-place",
     round: "third_place",
     slot: 1,
-    entryAId: semifinals[0].winnerId === semifinals[0].entryAId
-      ? semifinals[0].entryBId
-      : semifinals[0].entryAId,
-    entryBId: semifinals[1].winnerId === semifinals[1].entryAId
-      ? semifinals[1].entryBId
-      : semifinals[1].entryAId,
-    winnerId: semifinals[0].winnerId === semifinals[0].entryAId
-      ? semifinals[0].entryBId
-      : semifinals[0].entryAId,
+    entryAId:
+      semifinals[0].winnerId === semifinals[0].entryAId
+        ? semifinals[0].entryBId
+        : semifinals[0].entryAId,
+    entryBId:
+      semifinals[1].winnerId === semifinals[1].entryAId
+        ? semifinals[1].entryBId
+        : semifinals[1].entryAId,
+    winnerId:
+      semifinals[0].winnerId === semifinals[0].entryAId
+        ? semifinals[0].entryBId
+        : semifinals[0].entryAId,
   };
 
-  return [
-    ...quarterfinals,
-    ...semifinals,
-    ...(hasThirdPlaceMatch ? [thirdPlace] : []),
-    final,
-  ];
+  return [...quarterfinals, ...semifinals, ...(hasThirdPlaceMatch ? [thirdPlace] : []), final];
 }
 
 function createGoldenMajor(hasThirdPlaceMatch = false): GoldenMajor {
-  const tournamentTeams: MajorTournamentSeededTeam[] = Array.from(
-    { length: 32 },
-    (_, index) => ({ teamId: `team-${index + 1}`, tournamentSeed: index + 1 }),
-  );
+  const tournamentTeams: MajorTournamentSeededTeam[] = Array.from({ length: 32 }, (_, index) => ({
+    teamId: `team-${index + 1}`,
+    tournamentSeed: index + 1,
+  }));
 
   const stage1 = simulateSwissStage(
     "stage1",
@@ -218,7 +215,9 @@ function expectPlacementGroups(
   ranges: readonly (readonly [number, number])[],
 ): void {
   expect(placements.map(({ from, to }) => [from, to])).toEqual(ranges);
-  expect(placements.every((group) => group.entryIds.length === group.to - group.from + 1)).toBe(true);
+  expect(placements.every((group) => group.entryIds.length === group.to - group.from + 1)).toBe(
+    true,
+  );
   expect(new Set(placements.flatMap((group) => group.entryIds)).size).toBe(32);
   expect(placements.flatMap((group) => group.entryIds)).toHaveLength(32);
   expect(placements.every((group) => !("rank" in group))).toBe(true);
@@ -239,9 +238,13 @@ function expectSwissEliminationGroups(
     const placement = placements.find(
       (group) => group.from === ranges[index][0] && group.to === ranges[index][1],
     )!;
-    expect(new Set(placement.entryIds)).toEqual(new Set(
-      projection.eliminated.filter((team) => team.wins === wins && team.losses === 3).map((team) => team.teamId),
-    ));
+    expect(new Set(placement.entryIds)).toEqual(
+      new Set(
+        projection.eliminated
+          .filter((team) => team.wins === wins && team.losses === 3)
+          .map((team) => team.teamId),
+      ),
+    );
   }
 }
 
@@ -262,12 +265,35 @@ describe("golden 32-team Major domain simulation", () => {
     ).toBe(106);
 
     expectPlacementGroups(placements, [
-      [1, 1], [2, 2], [3, 4], [5, 8], [9, 11], [12, 14], [15, 16],
-      [17, 19], [20, 22], [23, 24], [25, 27], [28, 30], [31, 32],
+      [1, 1],
+      [2, 2],
+      [3, 4],
+      [5, 8],
+      [9, 11],
+      [12, 14],
+      [15, 16],
+      [17, 19],
+      [20, 22],
+      [23, 24],
+      [25, 27],
+      [28, 30],
+      [31, 32],
     ]);
-    expectSwissEliminationGroups(major, placements, "stage3", [[9, 11], [12, 14], [15, 16]]);
-    expectSwissEliminationGroups(major, placements, "stage2", [[17, 19], [20, 22], [23, 24]]);
-    expectSwissEliminationGroups(major, placements, "stage1", [[25, 27], [28, 30], [31, 32]]);
+    expectSwissEliminationGroups(major, placements, "stage3", [
+      [9, 11],
+      [12, 14],
+      [15, 16],
+    ]);
+    expectSwissEliminationGroups(major, placements, "stage2", [
+      [17, 19],
+      [20, 22],
+      [23, 24],
+    ]);
+    expectSwissEliminationGroups(major, placements, "stage1", [
+      [25, 27],
+      [28, 30],
+      [31, 32],
+    ]);
     for (const group of placements) {
       const seeds = group.entryIds.map(
         (teamId) => major.tournamentTeams.find((team) => team.teamId === teamId)!.tournamentSeed,
@@ -276,12 +302,13 @@ describe("golden 32-team Major domain simulation", () => {
     }
   });
 
-
   it("fails closed when a completed stage is incomplete", () => {
     const major = createGoldenMajor();
     expect(() =>
-      buildPlacements({ ...major, stage2: { ...major.stage2, matches: major.stage2.matches.slice(0, -1) } }),
+      buildPlacements({
+        ...major,
+        stage2: { ...major.stage2, matches: major.stage2.matches.slice(0, -1) },
+      }),
     ).toThrow(/incomplete/);
   });
-
 });

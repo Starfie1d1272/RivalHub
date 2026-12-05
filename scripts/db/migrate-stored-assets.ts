@@ -2,13 +2,24 @@ import { createClient } from "@supabase/supabase-js";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, closeDatabasePool } from "../../src/db/client-runtime";
-import { detectSupportedImage, prepareStoredImage, type StoredImage } from "../../src/lib/assets/image";
+import {
+  detectSupportedImage,
+  prepareStoredImage,
+  type StoredImage,
+} from "../../src/lib/assets/image";
 import { insertStoredAssetInTx } from "../../src/lib/assets/storage";
 import { parsePublicAssetPath } from "../../src/lib/assets-reference";
 import { requireHttpOrigin } from "../../src/lib/runtime/public-config";
 import { legacyPublicStorageReference } from "./legacy-storage-reference";
 
-type Scope = "teams" | "competition_entries" | "seasons" | "community_groups" | "education_verifications" | "side_a" | "side_b";
+type Scope =
+  | "teams"
+  | "competition_entries"
+  | "seasons"
+  | "community_groups"
+  | "education_verifications"
+  | "side_a"
+  | "side_b";
 type Reference = { scope: Scope; id: string; value: string };
 type Source = Pick<StoredImage, "kind" | "visibility"> & { path: string };
 
@@ -34,12 +45,18 @@ async function migrate() {
     throw new Error("Asset migration target cannot be a hosted Supabase database.");
   }
 
-  const sourceUrl = requireHttpOrigin(process.env.RIVALHUB_ASSET_SOURCE_URL, "RIVALHUB_ASSET_SOURCE_URL");
+  const sourceUrl = requireHttpOrigin(
+    process.env.RIVALHUB_ASSET_SOURCE_URL,
+    "RIVALHUB_ASSET_SOURCE_URL",
+  );
   const key = process.env.RIVALHUB_ASSET_SOURCE_SECRET_KEY?.trim();
   if (!key) throw new Error("RIVALHUB_ASSET_SOURCE_SECRET_KEY is required");
   const source = createClient(sourceUrl, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, redirect: "error", signal: AbortSignal.timeout(20_000) }) },
+    global: {
+      fetch: (input, init) =>
+        fetch(input, { ...init, redirect: "error", signal: AbortSignal.timeout(20_000) }),
+    },
   });
 
   const { rows } = await db.execute<Reference>(sql`
@@ -66,11 +83,14 @@ async function migrate() {
       const sourceIdentity = JSON.stringify([locator.kind, locator.path]);
       let bytes = downloads.get(sourceIdentity);
       if (!bytes) {
-        if (locator.path.split("/").some((part) => !part || part === "." || part === ".." || /[\\%?#\p{Cc}]/u.test(part)))
+        if (
+          locator.path
+            .split("/")
+            .some((part) => !part || part === "." || part === ".." || /[\\%?#\p{Cc}]/u.test(part))
+        )
           throw new Error(`Invalid legacy reference at ${row.scope} ${row.id}`);
         const { data, error } = await source.storage.from(locator.kind).download(locator.path);
-        if (error || !data)
-          throw new Error(`Cannot read source object at ${row.scope} ${row.id}`);
+        if (error || !data) throw new Error(`Cannot read source object at ${row.scope} ${row.id}`);
         bytes = Buffer.from(await data.arrayBuffer());
         downloads.set(sourceIdentity, bytes);
       }
@@ -96,7 +116,8 @@ async function migrate() {
         case "teams":
         case "competition_entries":
         case "seasons":
-          result = await tx.execute(sql`UPDATE ${sql.identifier(row.scope)} SET logo_url = ${asset.path}
+          result =
+            await tx.execute(sql`UPDATE ${sql.identifier(row.scope)} SET logo_url = ${asset.path}
             WHERE ${unchanged} AND logo_url = ${row.value}`);
           break;
         case "community_groups":
@@ -104,7 +125,8 @@ async function migrate() {
             WHERE ${unchanged} AND qr_image_path = ${row.value}`);
           break;
         case "education_verifications":
-          result = await tx.execute(sql`UPDATE education_verifications SET evidence_object_key = ${asset.id}
+          result =
+            await tx.execute(sql`UPDATE education_verifications SET evidence_object_key = ${asset.id}
             WHERE ${unchanged} AND evidence_object_key = ${row.value}`);
           break;
         case "side_a":
@@ -118,24 +140,35 @@ async function migrate() {
         }
       }
       if (result.rowCount !== 1)
-        throw new Error(`Concurrent reference change at ${row.scope} ${row.id}; asset migration rolled back. Review the target and retry.`);
+        throw new Error(
+          `Concurrent reference change at ${row.scope} ${row.id}; asset migration rolled back. Review the target and retry.`,
+        );
     }
     return { storedAssets: assets.size, updatedReferences: references.length };
   });
 }
 
 if (process.argv.includes("--help")) {
-  console.log("pnpm db:migrate-stored-assets --apply (DATABASE_URL, RIVALHUB_ASSET_SOURCE_URL, RIVALHUB_ASSET_SOURCE_SECRET_KEY)");
+  console.log(
+    "pnpm db:migrate-stored-assets --apply (DATABASE_URL, RIVALHUB_ASSET_SOURCE_URL, RIVALHUB_ASSET_SOURCE_SECRET_KEY)",
+  );
 } else if (!process.argv.includes("--apply")) {
   console.error("Use --apply to migrate legacy asset references in DATABASE_URL.");
   process.exitCode = 1;
 } else {
-  void migrate().then((summary) => console.log(JSON.stringify(summary))).catch((error: unknown) => {
-    // Driver errors can include bound parameters such as credentials or private bytes.
-    const message = error instanceof Error ? error.message : "";
-    console.error(/^(?:(?:Cannot read source object|Invalid legacy reference|Concurrent reference change) at |Asset migration target )/.test(message)
-      ? message
-      : "Asset migration failed. Target transaction rolled back or commit status requires read-back.");
-    process.exitCode = 1;
-  }).finally(closeDatabasePool);
+  void migrate()
+    .then((summary) => console.log(JSON.stringify(summary)))
+    .catch((error: unknown) => {
+      // Driver errors can include bound parameters such as credentials or private bytes.
+      const message = error instanceof Error ? error.message : "";
+      console.error(
+        /^(?:(?:Cannot read source object|Invalid legacy reference|Concurrent reference change) at |Asset migration target )/.test(
+          message,
+        )
+          ? message
+          : "Asset migration failed. Target transaction rolled back or commit status requires read-back.",
+      );
+      process.exitCode = 1;
+    })
+    .finally(closeDatabasePool);
 }

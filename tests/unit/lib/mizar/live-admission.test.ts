@@ -14,11 +14,16 @@ vi.mock("@/lib/observability/server", () => ({
 }));
 
 function ingest(matchId: string, ageMs = 0) {
-  return ingestMizarLive("test-credential", {
-    ...snapshot,
-    matchId,
-    cursor: { ...snapshot.cursor, liveSessionId: "live-session" },
-  }, 1, performance.now() - ageMs);
+  return ingestMizarLive(
+    "test-credential",
+    {
+      ...snapshot,
+      matchId,
+      cursor: { ...snapshot.cursor, liveSessionId: "live-session" },
+    },
+    1,
+    performance.now() - ageMs,
+  );
 }
 
 type Authority = {
@@ -84,7 +89,10 @@ beforeEach(() => {
 });
 
 it("drops an expired frame before requesting a connection", async () => {
-  await expect(ingest("match-1", 501)).resolves.toEqual({ accepted: false, reason: "frame_expired" });
+  await expect(ingest("match-1", 501)).resolves.toEqual({
+    accepted: false,
+    reason: "frame_expired",
+  });
   expect(transaction).not.toHaveBeenCalled();
 });
 
@@ -110,12 +118,14 @@ it("admits only one frame per match and four transactions total, releasing slots
 });
 
 it("keeps source authority failures at 403", async () => {
-  replyWith(authority({
-    source: {
-      ...authority().source!,
-      producerInstanceId: "another-producer",
-    },
-  }));
+  replyWith(
+    authority({
+      source: {
+        ...authority().source!,
+        producerInstanceId: "another-producer",
+      },
+    }),
+  );
   await expect(ingest("match-1")).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(storeLiveSnapshot).not.toHaveBeenCalled();
 
@@ -125,12 +135,14 @@ it("keeps source authority failures at 403", async () => {
 });
 
 it("drops an inapplicable match as 200 and records the concrete reason", async () => {
-  replyWith(authority({
-    match: {
-      ...authority().match!,
-      status: "completed",
-    },
-  }));
+  replyWith(
+    authority({
+      match: {
+        ...authority().match!,
+        status: "completed",
+      },
+    }),
+  );
   await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
   expect(recordLiveDropReason).toHaveBeenCalledWith("match_not_in_progress");
 });

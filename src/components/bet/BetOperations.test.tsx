@@ -17,8 +17,28 @@ vi.mock("@/actions/bet", () => ({ operateBet: vi.fn() }));
 // missing SSR → hydration → first confirmation boundary without writing money.
 it("keeps the SSR entry disabled and handles the first hydrated click without submitting", async () => {
   const user = userEvent.setup();
-  const data: BetBoardDTO = { seasonId: "season", enabled: false, paused: false, joined: false, balance: "0", debt: "0", profit: "0", rank: null, leaderboard: [], records: [], markets: [], matches: [] };
-  const board = <BetOperations data={data} slug="test" pending={false} query={{ q: "", state: "", category: "", stage: "", page: 1 }} />;
+  const data: BetBoardDTO = {
+    seasonId: "season",
+    enabled: false,
+    paused: false,
+    joined: false,
+    balance: "0",
+    debt: "0",
+    profit: "0",
+    rank: null,
+    leaderboard: [],
+    records: [],
+    markets: [],
+    matches: [],
+  };
+  const board = (
+    <BetOperations
+      data={data}
+      slug="test"
+      pending={false}
+      query={{ q: "", state: "", category: "", stage: "", page: 1 }}
+    />
+  );
   const container = document.createElement("div");
   container.innerHTML = renderToString(board);
   document.body.appendChild(container);

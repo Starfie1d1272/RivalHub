@@ -44,16 +44,9 @@ describe("Major spectator simulation and independent Pick'Em", () => {
     const m = stages[0]!.matches[0]!;
     const changed = replaceSimulationChoice(base, choices, "stage1", m, m.b);
     expect(JSON.stringify(choices)).toBe(frozen);
-    expect(Object.keys(changed).every((k) => k.startsWith("stage1/r1-"))).toBe(
-      true,
-    );
-    expect(
-      simulateMajor(base, changed)[0]!.matches.find((f) => f.key === m.key)
-        ?.winner,
-    ).toBe(m.b);
-    expect(simulateMajor(base, {})[0]!.matches.every((f) => !f.winner)).toBe(
-      true,
-    );
+    expect(Object.keys(changed).every((k) => k.startsWith("stage1/r1-"))).toBe(true);
+    expect(simulateMajor(base, changed)[0]!.matches.find((f) => f.key === m.key)?.winner).toBe(m.b);
+    expect(simulateMajor(base, {})[0]!.matches.every((f) => !f.winner)).toBe(true);
   });
 });
 
@@ -75,9 +68,7 @@ describe("integer pool conservation", () => {
       distributePool(
         [
           { accountId: "a", optionId: "A", stake: B(1) },
-          ...positions.map((p) =>
-            p.accountId === "a" ? { ...p, stake: B(1) } : p,
-          ),
+          ...positions.map((p) => (p.accountId === "a" ? { ...p, stake: B(1) } : p)),
         ],
         ["A"],
       ),
@@ -112,9 +103,7 @@ describe("integer pool conservation", () => {
         ["A"],
       ),
     ).toThrow();
-    expect(() =>
-      distributePool([{ accountId: "a", optionId: "A", stake: B(0) }], ["A"]),
-    ).toThrow();
+    expect(() => distributePool([{ accountId: "a", optionId: "A", stake: B(0) }], ["A"])).toThrow();
   });
 });
 
@@ -135,10 +124,9 @@ it("resolves N options and multiple winners without creating a provider settleme
     resolved.winningOptionIds,
   );
   expect([...payout.values()]).toEqual([B(4), B(0), B(6)]);
-  expect(
-    resolveMarketOptions(options, { state: "pending", revision: "unconfirmed" })
-      .state,
-  ).toBe("pending");
+  expect(resolveMarketOptions(options, { state: "pending", revision: "unconfirmed" }).state).toBe(
+    "pending",
+  );
   expect(() =>
     resolveMarketOptions(options, {
       state: "confirmed",
@@ -153,20 +141,47 @@ describe("automatic Pick’Em lifecycle", () => {
     const base = baseline();
     const now = new Date("2026-10-07T00:00:00Z");
     const contest = { stageKey: "stage1", deadline: null, lockedAt: null };
-    expect(pickEmWindowState(base, contest, now)).toEqual({ deadline: null, locked: false, deadlineTentative: false });
-    base.matches = [{ id: "m", stageKey: "stage1", key: "r1-1", round: 1,
-      a: "team17", b: "team25", winner: null, scoreA: null, scoreB: null,
-      format: "bo1", status: "scheduled", scheduledAt: "2026-10-07T02:00:00Z" }];
+    expect(pickEmWindowState(base, contest, now)).toEqual({
+      deadline: null,
+      locked: false,
+      deadlineTentative: false,
+    });
+    base.matches = [
+      {
+        id: "m",
+        stageKey: "stage1",
+        key: "r1-1",
+        round: 1,
+        a: "team17",
+        b: "team25",
+        winner: null,
+        scoreA: null,
+        scoreB: null,
+        format: "bo1",
+        status: "scheduled",
+        scheduledAt: "2026-10-07T02:00:00Z",
+      },
+    ];
     expect(pickEmWindowState(base, contest, now).deadlineTentative).toBe(true);
     const first = base.matches[0]!;
-    base.matches = Array.from({ length: 8 }, (_, i) => ({ ...first, id: `m${i}`, key: `r1-${i + 1}` }));
+    base.matches = Array.from({ length: 8 }, (_, i) => ({
+      ...first,
+      id: `m${i}`,
+      key: `r1-${i + 1}`,
+    }));
     expect(pickEmWindowState(base, contest, now).deadlineTentative).toBe(false);
     base.matches[7]!.scheduledAt = null;
     expect(pickEmWindowState(base, contest, now).deadlineTentative).toBe(true);
     const early = new Date("2026-10-07T01:00:00Z");
-    expect(pickEmWindowState(base, { ...contest, deadline: early }, now).deadline?.toISOString()).toBe("2026-10-07T02:00:00.000Z");
+    expect(
+      pickEmWindowState(base, { ...contest, deadline: early }, now).deadline?.toISOString(),
+    ).toBe("2026-10-07T02:00:00.000Z");
     const elapsed = new Date("2026-10-06T23:00:00Z");
-    expect(pickEmWindowState(base, { ...contest, deadline: elapsed }, now)).toEqual({ deadline: elapsed, locked: true, deadlineTentative: false });
+    expect(pickEmWindowState(base, { ...contest, deadline: elapsed }, now)).toEqual({
+      deadline: elapsed,
+      locked: true,
+      deadlineTentative: false,
+    });
     base.matches[0]!.status = "in_progress";
     expect(pickEmWindowState(base, contest, now).locked).toBe(true);
   });

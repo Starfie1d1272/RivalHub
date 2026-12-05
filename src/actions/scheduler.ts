@@ -8,10 +8,7 @@ import { db } from "@/db/client";
 import { actionError, failValidation } from "@/lib/action-utils";
 import { auditActorId, requireSuperAdmin } from "@/lib/auth/session";
 import { executeScheduledJobManually } from "@/lib/scheduler/execution";
-import {
-  SCHEDULER_JOB_KEYS,
-  type SchedulerJobKey,
-} from "@/lib/scheduler/definitions";
+import { SCHEDULER_JOB_KEYS, type SchedulerJobKey } from "@/lib/scheduler/definitions";
 import { runSchedulerJobByKey } from "@/lib/scheduler/runners";
 import { fail, ok, type ActionResult } from "@/types/action";
 import {

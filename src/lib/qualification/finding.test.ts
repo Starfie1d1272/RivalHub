@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { qualificationFindingCoveredByApproval, type QualificationFinding } from "./finding";
 
 const finding = (external: number, home = 28, limit = 3): QualificationFinding => ({
-  code: "external_strength_gap", message: "strength gap", waivable: true,
-  metadata: { strongestExternalStars: external, strongestHomeStars: home, externalStrengthMaxStarGap: limit },
+  code: "external_strength_gap",
+  message: "strength gap",
+  waivable: true,
+  metadata: {
+    strongestExternalStars: external,
+    strongestHomeStars: home,
+    externalStrengthMaxStarGap: limit,
+  },
 });
 
 describe("approved external strength limits", () => {
@@ -19,6 +25,8 @@ describe("approved external strength limits", () => {
     expect(qualificationFindingCoveredByApproval(finding(37), finding(33, 28, 2))).toBe(false);
     expect(qualificationFindingCoveredByApproval(null, finding(33))).toBe(false);
     expect(qualificationFindingCoveredByApproval(finding(Number.NaN), finding(33))).toBe(false);
-    expect(qualificationFindingCoveredByApproval({ ...finding(37), waivable: false }, finding(33))).toBe(false);
+    expect(
+      qualificationFindingCoveredByApproval({ ...finding(37), waivable: false }, finding(33)),
+    ).toBe(false);
   });
 });

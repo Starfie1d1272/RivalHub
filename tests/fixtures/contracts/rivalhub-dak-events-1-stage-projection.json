@@ -60,9 +60,30 @@
           "matchFormat": "bo3",
           "finalFormat": "bo5",
           "bracketNodes": [
-            { "id": "0", "label": "半决赛 1", "round": 1, "lane": "single", "nextWinNodeId": "2", "nextLossNodeId": null },
-            { "id": "1", "label": "半决赛 2", "round": 1, "lane": "single", "nextWinNodeId": "2", "nextLossNodeId": null },
-            { "id": "2", "label": "决赛", "round": 2, "lane": "single", "nextWinNodeId": null, "nextLossNodeId": null }
+            {
+              "id": "0",
+              "label": "半决赛 1",
+              "round": 1,
+              "lane": "single",
+              "nextWinNodeId": "2",
+              "nextLossNodeId": null
+            },
+            {
+              "id": "1",
+              "label": "半决赛 2",
+              "round": 1,
+              "lane": "single",
+              "nextWinNodeId": "2",
+              "nextLossNodeId": null
+            },
+            {
+              "id": "2",
+              "label": "决赛",
+              "round": 2,
+              "lane": "single",
+              "nextWinNodeId": null,
+              "nextLossNodeId": null
+            }
           ]
         }
       ],

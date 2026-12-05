@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { Client } from "pg";
 import { localDatabaseUrl } from "./database";
 
-function localReplayDatabaseUrl(prefix: string): { maintenanceUrl: string; databaseUrl: string; databaseName: string } {
+function localReplayDatabaseUrl(prefix: string): {
+  maintenanceUrl: string;
+  databaseUrl: string;
+  databaseName: string;
+} {
   const configured = localDatabaseUrl();
   const databaseName = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   const maintenance = new URL(configured);
@@ -14,7 +18,10 @@ function localReplayDatabaseUrl(prefix: string): { maintenanceUrl: string; datab
   return { maintenanceUrl: maintenance.toString(), databaseUrl: database.toString(), databaseName };
 }
 
-export async function withScratchDatabase<T>(prefix: string, work: (client: Client) => Promise<T>): Promise<T> {
+export async function withScratchDatabase<T>(
+  prefix: string,
+  work: (client: Client) => Promise<T>,
+): Promise<T> {
   const urls = localReplayDatabaseUrl(prefix);
   const admin = new Client({ connectionString: urls.maintenanceUrl, ssl: false });
   await admin.connect();
@@ -41,7 +48,9 @@ export async function replayMigration(client: Client, migrationName: string): Pr
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
-    throw new Error(`${migrationName} 回放失败：${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `${migrationName} 回放失败：${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 

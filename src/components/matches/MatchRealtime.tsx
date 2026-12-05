@@ -89,11 +89,11 @@ export function MatchRealtimeSurface({
               ? freshness === "fresh"
                 ? "● 实时"
                 : "实时数据暂时中断"
-                : phase === "awaiting_gameplay"
-                  ? "等待正式对局"
-                  : phase === "inter_map"
-                    ? "图间休息"
-                    : presentLiveConnection(state.connection)}
+              : phase === "awaiting_gameplay"
+                ? "等待正式对局"
+                : phase === "inter_map"
+                  ? "图间休息"
+                  : presentLiveConnection(state.connection)}
           </span>
         )}
       </div>

@@ -16,19 +16,19 @@ Fresh deployment 的 owner bootstrap 只通过 `RIVALHUB_OWNER_EMAIL`：当尚�
 
 `users.role` 只有 `user` 与 `super_admin`；赛季管理员由 `season_admin_grants` 表达，不是第三个全局 role。
 
-| Guard | Scope |
-| --- | --- |
-| `requireAuth()` | 当前登录用户允许的 participant 操作 |
-| `requireSeasonAdmin(seasonId)` | 指定赛季授权 |
-| `requireAdmin()` | super admin 或至少一个 season grant |
-| `requireSuperAdmin()` | 全局高权限操作 |
+| Guard                          | Scope                               |
+| ------------------------------ | ----------------------------------- |
+| `requireAuth()`                | 当前登录用户允许的 participant 操作 |
+| `requireSeasonAdmin(seasonId)` | 指定赛季授权                        |
+| `requireAdmin()`               | super admin 或至少一个 season grant |
+| `requireSuperAdmin()`          | 全局高权限操作                      |
 
-| 能力 | 普通用户 | Season admin | Super admin |
-| --- | ---: | ---: | ---: |
-| 账户、报名、Team 等参与者操作 | ✓ | ✓ | ✓ |
-| 管理获授权赛事的报名、比赛、纪律与赛后 | — | ✓ | ✓ |
-| 创建/配置赛事、管理全局用户/机构/邀请码 | — | — | ✓ |
-| 查询全局 audit | — | — | ✓ |
+| 能力                                    | 普通用户 | Season admin | Super admin |
+| --------------------------------------- | -------: | -----------: | ----------: |
+| 账户、报名、Team 等参与者操作           |        ✓ |            ✓ |           ✓ |
+| 管理获授权赛事的报名、比赛、纪律与赛后  |        — |            ✓ |           ✓ |
+| 创建/配置赛事、管理全局用户/机构/邀请码 |        — |            — |           ✓ |
+| 查询全局 audit                          |        — |            — |           ✓ |
 
 解说自助认领和取消使用同一赛事管理资格：本届 season grant 或全局 `super_admin` 均可；超级管理员无需额外的本届授权。解说名单的数据库约束同步校验当前角色/授权，每场最多两人，已提交名单仍需先撤销提交才能更改。
 
@@ -48,13 +48,13 @@ Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身�
 
 `rivalhub-session` 保存最小身份信息和随机 session id；每个请求必须同时命中未过期的 `application_sessions` 注册记录及 active user。有效期 30 天，旧版本没有 session id 的 cookie 一律要求重新登录。读取不沿 merged alias 继承身份；当前邮箱、role 和 season grants 从数据库读取，权限撤销仍独立于登录撤销生效。React cache 只复用当前请求的认证快照，不跨请求缓存。canonical `getUserSession` 在 cookie 解密前等待 `connection()`：启用 Partial Prefetching 时 `cookies()` 可在 session App Shell 预渲染中解析，但解密的过期时钟及后续认证状态必须在真实请求阶段运行。公开壳与 public cache 继续独立；不缓存 session 过期结论，也不依赖父 layout 的等待来约束并行渲染的子页面。
 
-| 操作 | 会话结果 |
-| --- | --- |
-| 主动退出 | 删除当前注册记录；复制的同一 cookie 也失效，其它登录保留 |
-| 改密、找回、撤销备用登录凭据 | 撤销该 canonical user 的全部应用会话，要求重新登录 |
-| 账号归并 | 双方全部旧会话失效；重新证明凭据后才能登录保留账号 |
-| 管理员强制退出 | 经 `revokeUserSessions`、`requireSuperAdmin` 与 audit 撤销目标的全部应用会话 |
-| 修改角色、赛季授权、领取邀请码 | 后续请求读取最新权限，不补发登录会话 |
+| 操作                           | 会话结果                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| 主动退出                       | 删除当前注册记录；复制的同一 cookie 也失效，其它登录保留                     |
+| 改密、找回、撤销备用登录凭据   | 撤销该 canonical user 的全部应用会话，要求重新登录                           |
+| 账号归并                       | 双方全部旧会话失效；重新证明凭据后才能登录保留账号                           |
+| 管理员强制退出                 | 经 `revokeUserSessions`、`requireSuperAdmin` 与 audit 撤销目标的全部应用会话 |
+| 修改角色、赛季授权、领取邀请码 | 后续请求读取最新权限，不补发登录会话                                         |
 
 撤销备用邮箱前，确认窗口展示所选邮箱及该账号的全设备退出影响。旧应用会话在下一次服务端校验时失效。事务已完成但当前页面尚未退出时，界面提示用保留的邮箱重新登录。撤销结果尚未确认时，先核对绑定状态再继续。
 

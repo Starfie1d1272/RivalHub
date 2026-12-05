@@ -268,10 +268,7 @@ describe("MatchRadar", () => {
 
   it("degrades to unavailable message when manifest fails", async () => {
     const projection = makeProjection();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: false, status: 503 }),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
     render(
       <MatchRadar
         snapshot={projection}

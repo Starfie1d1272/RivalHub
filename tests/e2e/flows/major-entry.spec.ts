@@ -44,7 +44,9 @@ test("队长可以登录、建立队伍并发起本届 Major 报名", async ({ p
   await expect(workspace).toBeVisible();
 
   // 每个 scenario 的报名页都没有既有 Entry，创建动作必须发生。
-  await assertPageResponse(await page.goto(`/${scenario.slug}/register`, { waitUntil: "domcontentloaded" }));
+  await assertPageResponse(
+    await page.goto(`/${scenario.slug}/register`, { waitUntil: "domcontentloaded" }),
+  );
   const startEntryButton = page.getByRole("button", { name: "开始报名" });
   const entryChecklist = page.getByText("3 · 报名检查");
   await expect(startEntryButton).toBeVisible();
@@ -66,7 +68,10 @@ test("队长可以登录、建立队伍并发起本届 Major 报名", async ({ p
   await expect(page.getByRole("link", { name: "继续报名", exact: true })).toBeVisible();
 });
 
-function account(scenario: E2EFixtureCredentials, key: E2EFixtureCredentials["accounts"][number]["key"]): E2EFixtureCredentials["accounts"][number] {
+function account(
+  scenario: E2EFixtureCredentials,
+  key: E2EFixtureCredentials["accounts"][number]["key"],
+): E2EFixtureCredentials["accounts"][number] {
   const value = scenario.accounts.find((candidate) => candidate.key === key);
   if (!value) throw new Error(`E2E scenario ${scenario.scenarioId} 缺少 ${key} 账号。`);
   return value;

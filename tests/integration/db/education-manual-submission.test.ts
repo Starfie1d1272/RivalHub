@@ -15,7 +15,8 @@ vi.mock("@/db/client", async (importOriginal) => {
     ...original,
     db: new Proxy(original.db, {
       get(target, property) {
-        if (property !== "transaction" || !connection.loseNextCommit) return Reflect.get(target, property);
+        if (property !== "transaction" || !connection.loseNextCommit)
+          return Reflect.get(target, property);
         const loseCommit: typeof target.transaction = async (callback, config) => {
           connection.loseNextCommit = false;
           await target.transaction(callback, config);
@@ -55,19 +56,31 @@ describe("manual education verification PostgreSQL workflow", () => {
     const session = { userId, email };
 
     try {
-      const institution = await pool.query<{ id: string }>("SELECT id FROM institutions ORDER BY id LIMIT 1");
+      const institution = await pool.query<{ id: string }>(
+        "SELECT id FROM institutions ORDER BY id LIMIT 1",
+      );
       if (!institution.rows[0]) throw new Error("Local fixture 需要高校目录记录。");
       const institutionId = institution.rows[0].id;
-      await pool.query("INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())", [userId, email]);
+      await pool.query("INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())", [
+        userId,
+        email,
+      ]);
       requireAuthMock.mockResolvedValue(session);
 
       const concurrent = await Promise.all([
         submitAdmissionNoticeEducation(manualForm(institutionId)),
         submitAdmissionNoticeEducation(manualForm(institutionId)),
       ]);
-      expect(concurrent.map((result) => result.success ? result.data : result.error.code).sort()).toEqual(["already_pending", "created"]);
+      expect(
+        concurrent.map((result) => (result.success ? result.data : result.error.code)).sort(),
+      ).toEqual(["already_pending", "created"]);
 
-      const first = await pool.query<{ id: string; evidence_object_key: string; evidence_code: string | null; status: string }>(
+      const first = await pool.query<{
+        id: string;
+        evidence_object_key: string;
+        evidence_code: string | null;
+        status: string;
+      }>(
         `SELECT id, evidence_object_key, evidence_code, status::text AS status
          FROM education_verifications WHERE user_id = $1`,
         [userId],
@@ -77,8 +90,13 @@ describe("manual education verification PostgreSQL workflow", () => {
       expect(first.rows[0]?.evidence_object_key).not.toContain(email);
       expect(first.rows[0]?.evidence_object_key).not.toContain("original-name-with-pii");
 
-      const asset = await pool.query("SELECT kind, visibility, bytes FROM stored_assets WHERE id = $1", [first.rows[0]!.evidence_object_key]);
-      expect(asset.rows).toEqual([{ kind: "education-evidence", visibility: "private", bytes: Buffer.from(PNG_SIGNATURE) }]);
+      const asset = await pool.query(
+        "SELECT kind, visibility, bytes FROM stored_assets WHERE id = $1",
+        [first.rows[0]!.evidence_object_key],
+      );
+      expect(asset.rows).toEqual([
+        { kind: "education-evidence", visibility: "private", bytes: Buffer.from(PNG_SIGNATURE) },
+      ]);
 
       const audit = await pool.query<{ meta: Record<string, unknown> }>(
         "SELECT meta FROM audit_logs WHERE actor_id = $1 AND action = 'education_verification.submit' AND target_id = $2",
@@ -91,7 +109,10 @@ describe("manual education verification PostgreSQL workflow", () => {
         "UPDATE education_verifications SET status = 'rejected', reviewed_by = 'local-admin', reviewed_at = now(), review_note = '材料不清晰' WHERE id = $1",
         [first.rows[0]!.id],
       );
-      await expect(submitAdmissionNoticeEducation(manualForm(institutionId))).resolves.toEqual({ success: true, data: "created" });
+      await expect(submitAdmissionNoticeEducation(manualForm(institutionId))).resolves.toEqual({
+        success: true,
+        data: "created",
+      });
 
       const second = await pool.query<{ id: string; status: string }>(
         "SELECT id, status::text AS status FROM education_verifications WHERE user_id = $1 ORDER BY created_at, id",
@@ -104,11 +125,23 @@ describe("manual education verification PostgreSQL workflow", () => {
         "UPDATE education_verifications SET status = 'approved', reviewed_by = 'local-admin', reviewed_at = now() WHERE id = $1",
         [second.rows[1]!.id],
       );
-      await expect(submitAdmissionNoticeEducation(manualForm(institutionId))).resolves.toEqual({ success: true, data: "already_approved" });
+      await expect(submitAdmissionNoticeEducation(manualForm(institutionId))).resolves.toEqual({
+        success: true,
+        data: "already_approved",
+      });
     } finally {
       await pool.query("DELETE FROM audit_logs WHERE actor_id = $1", [userId]).catch(() => {});
-      const removed = await pool.query("DELETE FROM education_verifications WHERE user_id = $1 RETURNING evidence_object_key", [userId]).catch(() => null);
-      await pool.query("DELETE FROM stored_assets WHERE id::text = ANY($1::text[])", [removed?.rows.map(row => row.evidence_object_key) ?? []]).catch(() => {});
+      const removed = await pool
+        .query(
+          "DELETE FROM education_verifications WHERE user_id = $1 RETURNING evidence_object_key",
+          [userId],
+        )
+        .catch(() => null);
+      await pool
+        .query("DELETE FROM stored_assets WHERE id::text = ANY($1::text[])", [
+          removed?.rows.map((row) => row.evidence_object_key) ?? [],
+        ])
+        .catch(() => {});
       await pool.query("DELETE FROM users WHERE id = $1", [userId]).catch(() => {});
       await pool.end();
     }
@@ -120,19 +153,41 @@ describe("manual education verification PostgreSQL workflow", () => {
     const email = `education-manual-failure-${userId}@local.test`;
 
     try {
-      const institution = await pool.query<{ id: string }>("SELECT id FROM institutions ORDER BY id LIMIT 1");
+      const institution = await pool.query<{ id: string }>(
+        "SELECT id FROM institutions ORDER BY id LIMIT 1",
+      );
       if (!institution.rows[0]) throw new Error("Local fixture 需要高校目录记录。");
-      await pool.query("INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())", [userId, email]);
+      await pool.query("INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())", [
+        userId,
+        email,
+      ]);
       requireAuthMock.mockResolvedValue({ userId, email });
       connection.loseNextCommit = true;
-      await expect(submitAdmissionNoticeEducation(manualForm(institution.rows[0].id))).resolves.toEqual({
-        success: true, data: "created",
+      await expect(
+        submitAdmissionNoticeEducation(manualForm(institution.rows[0].id)),
+      ).resolves.toEqual({
+        success: true,
+        data: "created",
       });
-      await expect(pool.query("SELECT count(*)::text AS count FROM education_verifications WHERE user_id = $1", [userId])).resolves.toMatchObject({ rows: [{ count: "1" }] });
+      await expect(
+        pool.query(
+          "SELECT count(*)::text AS count FROM education_verifications WHERE user_id = $1",
+          [userId],
+        ),
+      ).resolves.toMatchObject({ rows: [{ count: "1" }] });
     } finally {
       await pool.query("DELETE FROM audit_logs WHERE actor_id = $1", [userId]).catch(() => {});
-      const removed = await pool.query("DELETE FROM education_verifications WHERE user_id = $1 RETURNING evidence_object_key", [userId]).catch(() => null);
-      await pool.query("DELETE FROM stored_assets WHERE id::text = ANY($1::text[])", [removed?.rows.map(row => row.evidence_object_key) ?? []]).catch(() => {});
+      const removed = await pool
+        .query(
+          "DELETE FROM education_verifications WHERE user_id = $1 RETURNING evidence_object_key",
+          [userId],
+        )
+        .catch(() => null);
+      await pool
+        .query("DELETE FROM stored_assets WHERE id::text = ANY($1::text[])", [
+          removed?.rows.map((row) => row.evidence_object_key) ?? [],
+        ])
+        .catch(() => {});
       await pool.query("DELETE FROM users WHERE id = $1", [userId]).catch(() => {});
       await pool.end();
     }

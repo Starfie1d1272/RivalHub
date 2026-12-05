@@ -35,17 +35,21 @@ export function UserSessionControl({ userId }: { userId: string }) {
           <DialogTitle>退出该用户的所有登录</DialogTitle>
           <DialogDescription>用户需要重新登录。</DialogDescription>
         </DialogHeader>
-        <Button type="button" disabled={pending} onClick={() => {
-          startTransition(async () => {
-            const result = await revokeUserSessions({ userId });
-            if (!result.success) {
-              toast.error(result.error.message);
-              return;
-            }
-            toast.success("已退出该用户的所有登录");
-            setOpen(false);
-          });
-        }}>
+        <Button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            startTransition(async () => {
+              const result = await revokeUserSessions({ userId });
+              if (!result.success) {
+                toast.error(result.error.message);
+                return;
+              }
+              toast.success("已退出该用户的所有登录");
+              setOpen(false);
+            });
+          }}
+        >
           {pending ? "处理中…" : "确认退出所有登录"}
         </Button>
       </DialogContent>

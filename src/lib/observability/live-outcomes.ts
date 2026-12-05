@@ -11,13 +11,7 @@ const OUTCOMES = [
   "error",
 ] as const;
 export type LiveIngestOutcome = (typeof OUTCOMES)[number];
-const STAGES = [
-  "received",
-  "authorized",
-  "published",
-  "expired",
-  "contended",
-] as const;
+const STAGES = ["received", "authorized", "published", "expired", "contended"] as const;
 type LiveIngestStage = (typeof STAGES)[number];
 const DROP_REASONS = [
   "match_not_in_progress",

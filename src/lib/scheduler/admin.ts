@@ -25,7 +25,9 @@ export async function getSchedulerHealthView(now = new Date()): Promise<Schedule
     return {
       jobKey: definition.key,
       label: definition.label,
-      status: isScheduledRunHealthy(startedAt, succeededAt, definition, now) ? "normal" : "degraded",
+      status: isScheduledRunHealthy(startedAt, succeededAt, definition, now)
+        ? "normal"
+        : "degraded",
       scheduledStartedAt: startedAt?.toISOString() ?? null,
       scheduledSucceededAt: succeededAt?.toISOString() ?? null,
       businessTransitionAt: record?.lastBusinessTransitionAt?.toISOString() ?? null,

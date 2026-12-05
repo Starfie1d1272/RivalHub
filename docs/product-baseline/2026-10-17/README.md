@@ -2,16 +2,16 @@
 
 本资料包供后续独立产品重设计了解现状使用，记录启动核验时 `Starfie1d1272/RivalHub` 最新 `main` 的产品事实。它不是新版方案，也不把已有页面、导航、组件或技术选型规定为未来设计要求。
 
-| 基线项 | 记录 |
-| --- | --- |
-| 仓库 | `Starfie1d1272/RivalHub` |
-| 基线分支 | 远端 `main` |
-| 完整 commit | `4ca5f800c44ea2611f82e18fcbede2077e3cdafc` |
-| commit 时间 | 2026-10-17 17:16:46 UTC |
-| commit 标题 | `docs(agents): 明确自主执行与任务交付边界 (#974)` |
-| 核验方式 | 2026-10-17 UTC 执行 `git fetch origin main`，`git rev-parse origin/main` 与 `git ls-remote origin refs/heads/main` 返回相同 SHA；从该 SHA 建立文档分支 |
-| 证据范围 | 本基线的政策、活跃文档、路由、操作入口、领域实现、schema、active migrations 和已有测试源码 |
-| 未采集 | 生产用户数据、真实使用分析、访谈、在线版本与服务商配置、现场设备验收；未执行产品运行测试 |
+| 基线项      | 记录                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 仓库        | `Starfie1d1272/RivalHub`                                                                                                                               |
+| 基线分支    | 远端 `main`                                                                                                                                            |
+| 完整 commit | `4ca5f800c44ea2611f82e18fcbede2077e3cdafc`                                                                                                             |
+| commit 时间 | 2026-10-17 17:16:46 UTC                                                                                                                                |
+| commit 标题 | `docs(agents): 明确自主执行与任务交付边界 (#974)`                                                                                                      |
+| 核验方式    | 2026-10-17 UTC 执行 `git fetch origin main`，`git rev-parse origin/main` 与 `git ls-remote origin refs/heads/main` 返回相同 SHA；从该 SHA 建立文档分支 |
+| 证据范围    | 本基线的政策、活跃文档、路由、操作入口、领域实现、schema、active migrations 和已有测试源码                                                             |
+| 未采集      | 生产用户数据、真实使用分析、访谈、在线版本与服务商配置、现场设备验收；未执行产品运行测试                                                               |
 
 阅读顺序：
 

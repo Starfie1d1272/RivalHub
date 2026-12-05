@@ -56,22 +56,22 @@ v1 的 page/operation/error/ready/NAV_COMMIT 携带随机 navigationId、构建�
 
 ## 数据字段与身份
 
-| 字段 | 来源/约束 |
-| --- | --- |
-| id / at | 随机事件 UUID / 客户端 UTC 毫秒；接收只允许过去 15 分钟、未来 1 分钟 |
-| session | 同标签页随机 UUID；30 分钟不活跃更新，sessionStorage 被禁用时内存降级；与鉴权 session/cookie 无关 |
-| account | 服务端 HMAC(`rivalhub-product-account-v1:` + 内部 userId)，仅接收端批次字段；匿名为 null，不接收浏览器声称的 userId |
-| role | Header 授权快照：anonymous/user/season_admin/super_admin；队长/代表不是全局授权角色，通过路由/操作区分，不猜测其权限 |
-| release / environment | 签名票据中的构建 commit 与 preview/production；生产需检查 release 不是 unknown |
-| route / scene / eventId | 路由模板、canonical 赛事模板 major/rivals/other（无赛事为 site）、公开赛事 UUID；未加载对应 layout 时可能是 site |
-| kind / navigation / filters | page/filter/operation/error/performance/ready；navigate/history/reload；明确允许的类别/selected |
-| operation / variant / phase | 注册表中的动作名或固定未分类标记、固定子类型、start/success/rejected/unknown；分析与历史筛选接受该标记，采集端不能直接提交它 |
-| operationId / durationMs / outcome | 单次调用关联；操作或性能指标最多一小时的整数毫秒耗时；applied/stale/noop（存在时） |
-| metricName / score | 仅 performance 事件；固定指标名；CLS 使用无单位 score，其他指标使用 durationMs |
-| client | 可选设备/浏览器/系统/文档来源固定分类；无原始 UA、版本、URL 或推广参数 |
-| errorCode / requestId | 已知错误枚举或固定未知分类、既有 UUID；不保存 message/stack/cause |
-| received / expires / bytes | 接收 UTC、批内最早事件 at + 七天、未压缩事件 JSON UTF-8 字节数（预算口径） |
-| events_gzip / summary | 原始事件 gzip BLOB；同批七天到期的无身份计数投影，后者不是已批准的长期汇总 |
+| 字段                               | 来源/约束                                                                                                                    |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| id / at                            | 随机事件 UUID / 客户端 UTC 毫秒；接收只允许过去 15 分钟、未来 1 分钟                                                         |
+| session                            | 同标签页随机 UUID；30 分钟不活跃更新，sessionStorage 被禁用时内存降级；与鉴权 session/cookie 无关                            |
+| account                            | 服务端 HMAC(`rivalhub-product-account-v1:` + 内部 userId)，仅接收端批次字段；匿名为 null，不接收浏览器声称的 userId          |
+| role                               | Header 授权快照：anonymous/user/season_admin/super_admin；队长/代表不是全局授权角色，通过路由/操作区分，不猜测其权限         |
+| release / environment              | 签名票据中的构建 commit 与 preview/production；生产需检查 release 不是 unknown                                               |
+| route / scene / eventId            | 路由模板、canonical 赛事模板 major/rivals/other（无赛事为 site）、公开赛事 UUID；未加载对应 layout 时可能是 site             |
+| kind / navigation / filters        | page/filter/operation/error/performance/ready；navigate/history/reload；明确允许的类别/selected                              |
+| operation / variant / phase        | 注册表中的动作名或固定未分类标记、固定子类型、start/success/rejected/unknown；分析与历史筛选接受该标记，采集端不能直接提交它 |
+| operationId / durationMs / outcome | 单次调用关联；操作或性能指标最多一小时的整数毫秒耗时；applied/stale/noop（存在时）                                           |
+| metricName / score                 | 仅 performance 事件；固定指标名；CLS 使用无单位 score，其他指标使用 durationMs                                               |
+| client                             | 可选设备/浏览器/系统/文档来源固定分类；无原始 UA、版本、URL 或推广参数                                                       |
+| errorCode / requestId              | 已知错误枚举或固定未知分类、既有 UUID；不保存 message/stack/cause                                                            |
+| received / expires / bytes         | 接收 UTC、批内最早事件 at + 七天、未压缩事件 JSON UTF-8 字节数（预算口径）                                                   |
+| events_gzip / summary              | 原始事件 gzip BLOB；同批七天到期的无身份计数投影，后者不是已批准的长期汇总                                                   |
 
 票据是仅接收可用的签名 envelope，最长 24 小时；不授予业务或查询权限，不写入 D1/日志/sessionStorage。浏览器不持有签名密钥、账号 HMAC 密钥或查询凭据。常规 Header 重渲染或约 20 小时的低频自动续签可更新票据。隐藏页面不续签，重新可见时检查；续签网络等待最多五秒，超时/暂时故障保留状态并最多每小时重试。真正过期且无法续签时才暂停入队，恢复后继续；过期期间和隐藏页离线丢失不补造。身份切换会忽略旧续签响应，旧账号待完成动作不会进入新账号；同身份续签保持诊断会话和队列，未 ACK 批次仍使用原票据/批次 ID。角色是签发时快照，不用遥测做权限判断。
 
@@ -237,15 +237,15 @@ pnpm dlx wrangler@4.151.1 deploy --dry-run \
 
 所有值经批准后在受控终端生成/注入，不出现在参数、PR、构建日志或聊天中；每个环境各自生成三份至少 32 字节随机密钥。Worker secret 文件使用忽略目录和 0600 权限，注入后安全删除；不能复用 Mizar、应用会话或其他服务的密钥。
 
-| 用途 | Worker | Compose 应用环境 | 受控运维终端 |
-| --- | --- | --- | --- |
-| 接收票据验签 | secret `SIGNING_KEY` | Secret `PRODUCT_TELEMETRY_SIGNING_KEY`，与该 Worker 相同 | 不需要 |
-| RivalHub 账号 HMAC | 不需要 | Secret `PRODUCT_TELEMETRY_ACCOUNT_KEY` | 仅账号定位时使用同值 |
-| 运维查询授权 | secret `ADMIN_KEY` | 不配置到浏览器 | 运维使用 `PRODUCT_TELEMETRY_ADMIN_KEY` |
-| 网站面板查询 | 独立 secret `DASHBOARD_KEY` | 服务端 `PRODUCT_TELEMETRY_ADMIN_KEY`，与 DASHBOARD_KEY 相同 | 不需要 |
-| 接收 URL | 路径 `/v1/batches` | Config `PRODUCT_TELEMETRY_ENDPOINT=https://<worker>.<subdomain>.workers.dev/v1/batches` | 同 URL |
-| 允许的网站 | `ALLOWED_ORIGIN` | Config `PRODUCT_TELEMETRY_ORIGIN`，必须与 Worker 相同 | 同 origin |
-| 开关 | `ACCEPTING`、`RETENTION_APPROVED`、`SUMMARY_RETENTION_DAYS` | Config `PRODUCT_TELEMETRY_ENABLED=0`，经开流量许可后才为 `1` | 不需要 |
+| 用途               | Worker                                                      | Compose 应用环境                                                                        | 受控运维终端                           |
+| ------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------- |
+| 接收票据验签       | secret `SIGNING_KEY`                                        | Secret `PRODUCT_TELEMETRY_SIGNING_KEY`，与该 Worker 相同                                | 不需要                                 |
+| RivalHub 账号 HMAC | 不需要                                                      | Secret `PRODUCT_TELEMETRY_ACCOUNT_KEY`                                                  | 仅账号定位时使用同值                   |
+| 运维查询授权       | secret `ADMIN_KEY`                                          | 不配置到浏览器                                                                          | 运维使用 `PRODUCT_TELEMETRY_ADMIN_KEY` |
+| 网站面板查询       | 独立 secret `DASHBOARD_KEY`                                 | 服务端 `PRODUCT_TELEMETRY_ADMIN_KEY`，与 DASHBOARD_KEY 相同                             | 不需要                                 |
+| 接收 URL           | 路径 `/v1/batches`                                          | Config `PRODUCT_TELEMETRY_ENDPOINT=https://<worker>.<subdomain>.workers.dev/v1/batches` | 同 URL                                 |
+| 允许的网站         | `ALLOWED_ORIGIN`                                            | Config `PRODUCT_TELEMETRY_ORIGIN`，必须与 Worker 相同                                   | 同 origin                              |
+| 开关               | `ACCEPTING`、`RETENTION_APPROVED`、`SUMMARY_RETENTION_DAYS` | Config `PRODUCT_TELEMETRY_ENABLED=0`，经开流量许可后才为 `1`                            | 不需要                                 |
 
 Provider 权限与上表运行时密钥不同。先复用已有获批的访问；若需要新建 token，先明确到期时间、账户范围和用途并获批。读取资源需要 D1 Read / Workers Scripts Read；创建独立库、应用 schema 和部署所需的 D1 Edit / Workers Scripts Edit 可能覆盖账户内多项资源，不能声称按名称便自动隔离。若平台权限不能限到两个目标，由 owner 执行相应命令或明确批准账户范围；不因此索要 Global API Key、Zone、R2 或业务数据库权限。Compose 应用变量由对应实例的维护者管理。
 

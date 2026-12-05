@@ -27,7 +27,10 @@ export interface CurrentUserAuthorization extends UserSession {
   seasonIds: string[];
 }
 
-type SessionPayload = Partial<UserSession> & { sessionId?: string; credentialId?: string } & Record<string, unknown>;
+type SessionPayload = Partial<UserSession> & { sessionId?: string; credentialId?: string } & Record<
+    string,
+    unknown
+  >;
 const USER_SESSION_COOKIE_NAME = "rivalhub-session";
 
 function userSessionOptions() {

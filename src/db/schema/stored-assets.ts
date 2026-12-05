@@ -18,15 +18,24 @@ export const storedAssets = pgTable(
   },
   (asset) => [
     check("stored_assets_hash", sql`${asset.contentHash} = encode(sha256(${asset.bytes}), 'hex')`),
-    check("stored_assets_visibility", sql`
+    check(
+      "stored_assets_visibility",
+      sql`
       (${asset.kind} = 'team-logos' AND ${asset.visibility} = 'immutable') OR
       (${asset.kind} = 'season-public-assets' AND ${asset.visibility} IN ('immutable', 'revocable')) OR
       (${asset.kind} = 'education-evidence' AND ${asset.visibility} = 'private')
-    `),
-    check("stored_assets_image_type", sql`${asset.contentType} IN ('image/jpeg', 'image/png', 'image/webp')`),
-    check("stored_assets_size", sql`
+    `,
+    ),
+    check(
+      "stored_assets_image_type",
+      sql`${asset.contentType} IN ('image/jpeg', 'image/png', 'image/webp')`,
+    ),
+    check(
+      "stored_assets_size",
+      sql`
       octet_length(${asset.bytes}) BETWEEN 1 AND
         CASE WHEN ${asset.kind} = 'education-evidence' THEN 5242880 ELSE 1048576 END
-    `),
+    `,
+    ),
   ],
 ).enableRLS();

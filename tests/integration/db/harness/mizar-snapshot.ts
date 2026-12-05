@@ -3,10 +3,7 @@ import type { Fixture } from "./mizar";
 
 const fixtureWire = JSON.parse(
   readFileSync(
-    new URL(
-      "../../../fixtures/contracts/mizar-live-snapshot-v1.radar.json",
-      import.meta.url,
-    ),
+    new URL("../../../fixtures/contracts/mizar-live-snapshot-v1.radar.json", import.meta.url),
     "utf8",
   ),
 );

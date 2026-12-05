@@ -13,20 +13,78 @@ import { historyBounds } from "@/lib/telemetry/history-contract";
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/telemetry/ContentReady", () => ({ ContentReady: () => null }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 const range = { from: Date.parse("2026-10-20T00:00:00Z"), to: Date.parse("2026-10-25T00:00:00Z") };
 function fixture(): LongWindowSummary {
-  return { generatedAt: range.to, validUntil: range.to + 60000, completionBasis: "observed_not_matured",
-    requestedRange: range, effectiveRange: range, coveredRanges: [range], source: "history+tail+raw_edges",
-    coverage: { status: "partial", segments: [{ ...range, source: "raw_edge", status: "partial", reason: "budget" }], pendingTailBatches: 1, tailBudgetTruncated: false, metricGroupsTruncated: false, rawBudgetTruncated: true, retentionUnknown: false, seriesOmitted: true },
-    counts: { views: 13, operations: 3, success: 2, rejected: 0, unknown: 1, pending: 0, taskStarts: 3, taskComplete: 2, taskExposure: null, errors: 0 },
-    distinctSessions: null, distinctAccounts: null, metrics: [], unsupportedDimensions: [] };
+  return {
+    generatedAt: range.to,
+    validUntil: range.to + 60000,
+    completionBasis: "observed_not_matured",
+    requestedRange: range,
+    effectiveRange: range,
+    coveredRanges: [range],
+    source: "history+tail+raw_edges",
+    coverage: {
+      status: "partial",
+      segments: [{ ...range, source: "raw_edge", status: "partial", reason: "budget" }],
+      pendingTailBatches: 1,
+      tailBudgetTruncated: false,
+      metricGroupsTruncated: false,
+      rawBudgetTruncated: true,
+      retentionUnknown: false,
+      seriesOmitted: true,
+    },
+    counts: {
+      views: 13,
+      operations: 3,
+      success: 2,
+      rejected: 0,
+      unknown: 1,
+      pending: 0,
+      taskStarts: 3,
+      taskComplete: 2,
+      taskExposure: null,
+      errors: 0,
+    },
+    distinctSessions: null,
+    distinctAccounts: null,
+    metrics: [],
+    unsupportedDimensions: [],
+  };
 }
-function metric(kind: "task" | "ready", version = 1, basis?: string): LongWindowSummary["metrics"][number] {
+function metric(
+  kind: "task" | "ready",
+  version = 1,
+  basis?: string,
+): LongWindowSummary["metrics"][number] {
   const name = kind === "task" ? "login" : "bet:form";
-  const distribution = { n: 0, sum: 0, min: null, max: null, counts: historyBounds(name).map(() => 0).concat(0) };
-  return { kind, name, phase: kind === "ready" ? "" : "complete", release: "fixture", measurementVersion: 1, definitionVersion: version, navigationType: "hard", basis,
-    duration: distribution, active: distribution, elapsedCensored: true, activeCensored: true, reports: 4 };
+  const distribution = {
+    n: 0,
+    sum: 0,
+    min: null,
+    max: null,
+    counts: historyBounds(name)
+      .map(() => 0)
+      .concat(0),
+  };
+  return {
+    kind,
+    name,
+    phase: kind === "ready" ? "" : "complete",
+    release: "fixture",
+    measurementVersion: 1,
+    definitionVersion: version,
+    navigationType: "hard",
+    basis,
+    duration: distribution,
+    active: distribution,
+    elapsedCensored: true,
+    activeCensored: true,
+    reports: 4,
+  };
 }
 it("keeps unsupported filters from displaying unfiltered counts, and explains partial coverage and nulls", () => {
   const data = fixture();
@@ -36,13 +94,28 @@ it("keeps unsupported filters from displaying unfiltered counts, and explains pa
   expect(screen.getByText(/原始边界 · 部分覆盖/)).toBeInTheDocument();
   expect(screen.getAllByText("跨段无法可靠去重")).toHaveLength(2);
   expect(screen.getAllByText("未提供").length).toBeGreaterThan(0);
-  rerender(<LongWindowAnalysis data={{ ...data, coverage: { ...data.coverage, status: "unsupported" }, unsupportedDimensions: ["browser"] }} />);
+  rerender(
+    <LongWindowAnalysis
+      data={{
+        ...data,
+        coverage: { ...data.coverage, status: "unsupported" },
+        unsupportedDimensions: ["browser"],
+      }}
+    />,
+  );
   expect(screen.getByText(/不支持的筛选：浏览器/)).toBeInTheDocument();
   expect(screen.queryByText("页面访问")).not.toBeInTheDocument();
 });
 it("separates definition versions and ready bases, and never renders censored empty durations as zero", async () => {
-  const user = userEvent.setup(); const data = fixture();
-  data.metrics = [metric("task", 0), metric("task", 1), metric("task", 2), metric("ready", 0), metric("ready", 0, "demand")];
+  const user = userEvent.setup();
+  const data = fixture();
+  data.metrics = [
+    metric("task", 0),
+    metric("task", 1),
+    metric("task", 2),
+    metric("ready", 0),
+    metric("ready", 0, "demand"),
+  ];
   render(<LongWindowAnalysis data={data} />);
   await user.click(screen.getByText("查看全部统计组与分位数口径"));
   const rows = screen.getAllByRole("row").slice(1);
@@ -58,14 +131,28 @@ it("separates definition versions and ready bases, and never renders censored em
 });
 it("preserves exact query filters when navigating long-window views and custom dates", async () => {
   const user = userEvent.setup();
-  const filters = { ...analysisDefaults, eventId: "11111111-1111-4111-8111-111111111111", role: "super_admin", from: "2026-10-20T00:00:00Z", to: "2026-10-25T00:00:00Z" };
-  render(<TelemetryLongWindowDashboard data={fixture()} filters={filters} events={[]} view="tasks" />);
+  const filters = {
+    ...analysisDefaults,
+    eventId: "11111111-1111-4111-8111-111111111111",
+    role: "super_admin",
+    from: "2026-10-20T00:00:00Z",
+    to: "2026-10-25T00:00:00Z",
+  };
+  render(
+    <TelemetryLongWindowDashboard data={fixture()} filters={filters} events={[]} view="tasks" />,
+  );
   await user.click(screen.getByText(/更多筛选与自定义日期/));
   expect(screen.getByLabelText("赛事").textContent).toContain("所选赛事（目录未提供）");
-  const href = new URL(screen.getByRole("link", { name: "页面体验" }).getAttribute("href")!, "http://local");
+  const href = new URL(
+    screen.getByRole("link", { name: "页面体验" }).getAttribute("href")!,
+    "http://local",
+  );
   expect(href.searchParams.get("from")).toBe(filters.from);
   expect(href.searchParams.get("role")).toBe("super_admin");
-  const diagnostic = new URL(screen.getByRole("link", { name: "有界明细分析" }).getAttribute("href")!, "http://local");
+  const diagnostic = new URL(
+    screen.getByRole("link", { name: "有界明细分析" }).getAttribute("href")!,
+    "http://local",
+  );
   expect(diagnostic.searchParams.get("analysisMode")).toBe("bounded");
   await user.type(screen.getByLabelText("版本精确值"), "fixture-build");
   await user.click(screen.getByRole("button", { name: "应用版本" }));
@@ -76,24 +163,54 @@ it("preserves exact query filters when navigating long-window views and custom d
   expect(request.searchParams.get("eventId")).toBe(filters.eventId);
 });
 
-it.each(["Asia/Shanghai", "America/Los_Angeles"])("hydrates the long-window snapshot in %s without recovery", async timezone => {
-  const original = process.env.TZ;
-  const data = fixture(); data.metrics = [metric("task", 2), metric("ready", 0, "demand")];
-  const view = <TelemetryLongWindowDashboard data={data} filters={analysisDefaults} events={[]} view="overview" />;
-  process.env.TZ = "UTC";
-  const host = document.createElement("div"); host.innerHTML = renderToString(view); document.body.append(host);
-  process.env.TZ = timezone;
-  const recovered: unknown[] = [];
-  const root = hydrateRoot(host, view, { onRecoverableError: error => recovered.push(error) });
-  try { await act(async () => {}); expect(recovered).toEqual([]); }
-  finally { await act(async () => root.unmount()); host.remove(); if (original === undefined) delete process.env.TZ; else process.env.TZ = original; }
-});
+it.each(["Asia/Shanghai", "America/Los_Angeles"])(
+  "hydrates the long-window snapshot in %s without recovery",
+  async (timezone) => {
+    const original = process.env.TZ;
+    const data = fixture();
+    data.metrics = [metric("task", 2), metric("ready", 0, "demand")];
+    const view = (
+      <TelemetryLongWindowDashboard
+        data={data}
+        filters={analysisDefaults}
+        events={[]}
+        view="overview"
+      />
+    );
+    process.env.TZ = "UTC";
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(view);
+    document.body.append(host);
+    process.env.TZ = timezone;
+    const recovered: unknown[] = [];
+    const root = hydrateRoot(host, view, { onRecoverableError: (error) => recovered.push(error) });
+    try {
+      await act(async () => {});
+      expect(recovered).toEqual([]);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
+    }
+  },
+);
 
 it("uses the provider's merged bucket counts while preserving maximum observations", async () => {
-  const user = userEvent.setup(); const data = fixture(); const row = metric("task", 2);
+  const user = userEvent.setup();
+  const data = fixture();
+  const row = metric("task", 2);
   const bounds = historyBounds(row.name);
-  row.elapsedCensored = false; row.activeCensored = false;
-  row.duration = { ...row.duration, n: 3, sum: bounds[0]! + 2 * bounds[1]!, min: bounds[0]!, max: bounds[1]!, counts: row.duration.counts.map((_, i) => i === 0 ? 1 : i === 1 ? 2 : 0) };
+  row.elapsedCensored = false;
+  row.activeCensored = false;
+  row.duration = {
+    ...row.duration,
+    n: 3,
+    sum: bounds[0]! + 2 * bounds[1]!,
+    min: bounds[0]!,
+    max: bounds[1]!,
+    counts: row.duration.counts.map((_, i) => (i === 0 ? 1 : i === 1 ? 2 : 0)),
+  };
   data.metrics = [row];
   render(<LongWindowAnalysis data={data} />);
   await user.click(screen.getByText("查看分布数据"));
@@ -107,23 +224,46 @@ it("uses the provider's merged bucket counts while preserving maximum observatio
 // Captured from the actual Worker/D1 read after seeding with canonical history.sample
 // dimensions. This protects the wire representation (ready name=module:phase).
 it("renders actual provider ready/operation group labels and measurement details", async () => {
-  const user = userEvent.setup(); const data = SummarySchema.parse(providerFixture);
+  const user = userEvent.setup();
+  const data = SummarySchema.parse(providerFixture);
   render(<LongWindowAnalysis data={data} />);
   await user.click(screen.getByText("查看全部统计组与分位数口径"));
-  const demand = screen.getAllByRole("row").find(row => row.textContent?.includes("从需求触发开始"))!;
+  const demand = screen
+    .getAllByRole("row")
+    .find((row) => row.textContent?.includes("从需求触发开始"))!;
   expect(within(demand).getByRole("button").textContent).toContain("竞猜 · 表单可操作");
   expect(screen.getByText(/已观测到确认的任务数，不是成熟窗口完成率/)).toBeInTheDocument();
-  for (const label of ["附属定义未关联/未知", "附属定义 v1", "附属定义 v2"]) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
-  const ops = screen.getAllByRole("row").filter(row => within(row).queryByText("附属定义 v2"));
+  for (const label of ["附属定义未关联/未知", "附属定义 v1", "附属定义 v2"])
+    expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+  const ops = screen.getAllByRole("row").filter((row) => within(row).queryByText("附属定义 v2"));
   await user.click(screen.getByText("统计组口径与版本"));
   const titles = [];
-  for (const row of ops) { await user.click(within(row).getByRole("button")); titles.push(screen.getAllByText(/附属定义 v2/).map(h => h.textContent).find(t => t?.includes("测量"))); }
-  expect(titles.some(t => t?.includes("测量版本未知"))).toBe(true);
-  expect(titles.some(t => t?.includes("测量 v1"))).toBe(true);
+  for (const row of ops) {
+    await user.click(within(row).getByRole("button"));
+    titles.push(
+      screen
+        .getAllByText(/附属定义 v2/)
+        .map((h) => h.textContent)
+        .find((t) => t?.includes("测量")),
+    );
+  }
+  expect(titles.some((t) => t?.includes("测量版本未知"))).toBe(true);
+  expect(titles.some((t) => t?.includes("测量 v1"))).toBe(true);
 });
-it.each([["ticketRelease", "票据签发版本"], ["eventIdMissing", "未关联赛事"]])("explains the provider unsupported dimension %s", (dimension, label) => {
+it.each([
+  ["ticketRelease", "票据签发版本"],
+  ["eventIdMissing", "未关联赛事"],
+])("explains the provider unsupported dimension %s", (dimension, label) => {
   const data = SummarySchema.parse(providerFixture);
-  render(<LongWindowAnalysis data={{ ...data, coverage: { ...data.coverage, status: "unsupported" }, unsupportedDimensions: [dimension] }} />);
+  render(
+    <LongWindowAnalysis
+      data={{
+        ...data,
+        coverage: { ...data.coverage, status: "unsupported" },
+        unsupportedDimensions: [dimension],
+      }}
+    />,
+  );
   expect(screen.getByText(`不支持的筛选：${label}。`, { exact: false })).toBeInTheDocument();
   expect(screen.queryByText("页面访问")).not.toBeInTheDocument();
 });

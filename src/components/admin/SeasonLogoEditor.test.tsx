@@ -12,8 +12,13 @@ vi.mock("@/actions/season-public-info", () => ({
   uploadSeasonLogo: vi.fn().mockResolvedValue({ success: true, data: { logoUrl: "/fixture.png" } }),
   removeSeasonLogo: vi.fn(),
 }));
-vi.mock("@/lib/telemetry/client", () => ({ observeAction: (_: string, action: unknown) => action }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+vi.mock("@/lib/telemetry/client", () => ({
+  observeAction: (_: string, action: unknown) => action,
+}));
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 // A visible SSR file input must not accept a selection before onChange exists.
 it("disables SSR upload, then handles the first invalid and valid selections after hydration", async () => {

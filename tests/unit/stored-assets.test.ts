@@ -8,8 +8,12 @@ import { GET as evidenceGet } from "@/app/admin/education-verifications/[id]/evi
 const mocks = vi.hoisted(() => ({ readPublic: vi.fn(), viewer: vi.fn(), readEvidence: vi.fn() }));
 vi.mock("@/lib/assets/storage", () => ({ readPublicStoredAsset: mocks.readPublic }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUserAuthorization: mocks.viewer }));
-vi.mock("@/lib/education/evidence-access", () => ({ readManualEducationEvidence: mocks.readEvidence }));
-vi.mock("@/lib/observability/route", () => ({ withRouteObservability: (_request: Request, _path: string, run: () => unknown) => run() }));
+vi.mock("@/lib/education/evidence-access", () => ({
+  readManualEducationEvidence: mocks.readEvidence,
+}));
+vi.mock("@/lib/observability/route", () => ({
+  withRouteObservability: (_request: Request, _path: string, run: () => unknown) => run(),
+}));
 
 const id = "40000000-0000-4000-8000-000000000001";
 const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -24,12 +28,21 @@ beforeEach(() => vi.resetAllMocks());
 
 it("accepts only image signatures and bounds sizes before persistence", () => {
   expect(image.contentHash).toMatch(/^[a-f0-9]{64}$/);
-  expect(() => prepareStoredImage("team-logos", "immutable", Buffer.from("<svg/>"), "image/png")).toThrow();
-  expect(() => prepareStoredImage("team-logos", "immutable", Buffer.concat([bytes, Buffer.alloc(1_048_576)]), "image/png")).toThrow();
+  expect(() =>
+    prepareStoredImage("team-logos", "immutable", Buffer.from("<svg/>"), "image/png"),
+  ).toThrow();
+  expect(() =>
+    prepareStoredImage(
+      "team-logos",
+      "immutable",
+      Buffer.concat([bytes, Buffer.alloc(1_048_576)]),
+      "image/png",
+    ),
+  ).toThrow();
 });
 
 it("looks up the exact version and applies visibility-specific caching", async () => {
-  mocks.readPublic.mockImplementation((_id, hash) => hash === image.contentHash ? image : null);
+  mocks.readPublic.mockImplementation((_id, hash) => (hash === image.contentHash ? image : null));
   expect((await readPublic("invalid")).status).toBe(404);
   expect(mocks.readPublic).not.toHaveBeenCalled();
   expect((await readPublic("f".repeat(64))).status).toBe(404);

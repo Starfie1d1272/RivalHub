@@ -4,7 +4,7 @@ trustPolicy: no-downgrade
 trustPolicyExcludePrune: true
 trustPolicyExclude:
   # Next.js still requires the 3.x resolver. Retire when it adopts a trusted release.
-  - 'eslint-import-resolver-typescript@3.10.1'
+  - "eslint-import-resolver-typescript@3.10.1"
 blockExoticSubdeps: true
 verifyDepsBeforeRun: error
 allowBuilds:
@@ -16,16 +16,16 @@ allowBuilds:
 overrides:
   # Miniflare pins these development-only dependencies below their security fixes.
   # Remove each override when Miniflare adopts the corresponding patched version.
-  'miniflare@4.20260730.0>undici': 7.30.1
-  'miniflare@4.20260730.0>sharp': 0.35.5
-  'miniflare@4.20260730.0>ws': 8.23.1
+  "miniflare@4.20260730.0>undici": 7.30.1
+  "miniflare@4.20260730.0>sharp": 0.35.5
+  "miniflare@4.20260730.0>ws": 8.23.1
   # GHSA-w5hq-g745-h8pq: brackets-manager@1.9.1 -> uuid@9.0.1（< 11.1.1 patched floor）。
   # path: .>brackets-manager>uuid；brackets-manager 1.11.1 仍声明 uuid ^9.0.0，
   # 上游生态尚未迁移，无法通过升级 owner 自然解决。uuid 11.1.1 保留 CJS 出口
   # （dist/cjs），brackets-manager 的 require('uuid') 与 v4 API 兼容，经 bracket /
   # single-elim / double-elim / round-robin 全量格式测试验证。
   # 退出条件：brackets-manager 发布依赖 uuid >= 11 的版本后，移除本 override。
-  'uuid@9.0.1': 11.1.1
+  "uuid@9.0.1": 11.1.1
   # GHSA-67mh-4wv8-2f99: drizzle-kit 经 @esbuild-kit/core-utils pin
   # esbuild ~0.18.20，声明范围无法到达 patched floor（>= 0.25.0）。
   # 对该精确实例收敛到 0.28.2：esbuild transform/加载 API 兼容，已通过
@@ -33,8 +33,8 @@ overrides:
   # Local integration smoke 验证。advisory 攻击面（dev server 未授权访问）
   # 仅在 esbuild serve 场景可达，drizzle-kit 不使用该场景。
   # 退出条件：drizzle-kit 移除 @esbuild-kit 或升级其 esbuild 范围后移除。
-  'esbuild@0.18.20': 0.28.2
+  "esbuild@0.18.20": 0.28.2
 # Persist DAK-owned sufficient accumulators without duplicating metric formulas.
 # Exit: upstream publishes this projection contract; see patches/README.md.
 patchedDependencies:
-  '@cs2dak/tournament@1.1.1': patches/@cs2dak__tournament@1.1.1.patch
+  "@cs2dak/tournament@1.1.1": patches/@cs2dak__tournament@1.1.1.patch

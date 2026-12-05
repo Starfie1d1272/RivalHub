@@ -1,8 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
-import { isDeploymentUpdateRequired, preserveLoginUpdateEmail, takeLoginUpdateEmail } from "@/lib/auth/login-update-draft";
+import {
+  isDeploymentUpdateRequired,
+  preserveLoginUpdateEmail,
+  takeLoginUpdateEmail,
+} from "@/lib/auth/login-update-draft";
 
-afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
+afterEach(() => {
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+});
 
 it("uses Next's official identity and leaves transport or unknown errors unclassified", () => {
   expect(isDeploymentUpdateRequired(new UnrecognizedActionError("fixture"))).toBe(true);
@@ -29,13 +36,18 @@ it("fails closed for corrupt or unavailable storage", () => {
   sessionStorage.setItem(key, "not-json");
   expect(takeLoginUpdateEmail()).toBeNull();
   expect(sessionStorage.getItem(key)).toBeNull();
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("fixture unavailable"); });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("fixture unavailable");
+  });
   expect(preserveLoginUpdateEmail("local@example.test")).toBe(false);
 });
 
-it.each(["", "x".repeat(255)])("invalidates a previous email when the replacement is empty or too long", email => {
-  expect(preserveLoginUpdateEmail("previous@example.test")).toBe(true);
-  expect(preserveLoginUpdateEmail(email)).toBe(email === "");
-  expect(takeLoginUpdateEmail()).toBeNull();
-  expect(sessionStorage.length).toBe(0);
-});
+it.each(["", "x".repeat(255)])(
+  "invalidates a previous email when the replacement is empty or too long",
+  (email) => {
+    expect(preserveLoginUpdateEmail("previous@example.test")).toBe(true);
+    expect(preserveLoginUpdateEmail(email)).toBe(email === "");
+    expect(takeLoginUpdateEmail()).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  },
+);

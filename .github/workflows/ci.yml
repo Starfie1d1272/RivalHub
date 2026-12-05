@@ -39,6 +39,7 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm type-check
       - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm architecture:check
       - run: pnpm db:check
         env:

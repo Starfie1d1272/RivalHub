@@ -5,13 +5,23 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db/client";
-import { authCredentials, authEmailTokens, identityLinkRequests, userMergeAuthorizations } from "@/db/schema";
+import {
+  authCredentials,
+  authEmailTokens,
+  identityLinkRequests,
+  userMergeAuthorizations,
+} from "@/db/schema";
 import { actionError } from "@/lib/action-utils";
 import { authenticationError } from "@/lib/auth/action-error";
 import { readCredentialByEmail } from "@/lib/auth/credentials";
 import { beginAuthentication, assertFreshAuthenticationInTx } from "@/lib/auth/session-registry";
 import { secondaryEmailLinkProofSchema } from "@/lib/auth/email-token-format";
-import { consumeEmailTokenInTx, issueEmailTokenInTx, invalidEmailToken, lockAuthEmail } from "@/lib/auth/email-tokens";
+import {
+  consumeEmailTokenInTx,
+  issueEmailTokenInTx,
+  invalidEmailToken,
+  lockAuthEmail,
+} from "@/lib/auth/email-tokens";
 import { sendAuthEmail } from "@/lib/auth/mail";
 import { destroyUserSession, requireAuth } from "@/lib/auth/session";
 import {
@@ -36,7 +46,9 @@ export async function requestSecondaryEmailIdentity(
   emailInput: string,
   returnTo?: string | null,
 ): Promise<ActionResult<void>> {
-  const parsed = emailSchema.safeParse(typeof emailInput === "string" ? emailInput.trim() : emailInput);
+  const parsed = emailSchema.safeParse(
+    typeof emailInput === "string" ? emailInput.trim() : emailInput,
+  );
   if (!parsed.success)
     return fail({ code: ErrorCode.VALIDATION_FAILED, message: "请输入有效的邮箱地址。" });
   try {
@@ -47,31 +59,51 @@ export async function requestSecondaryEmailIdentity(
     const request = await db.transaction(async (tx) => {
       await lockAuthEmail(tx, email);
       await assertFreshAuthenticationInTx(tx, session.userId, startedAt);
-      const [pending] = await tx.select({ id: identityLinkRequests.id }).from(identityLinkRequests)
-        .where(and(
-          eq(identityLinkRequests.userId, session.userId),
-          eq(identityLinkRequests.normalizedEmail, email),
-          eq(identityLinkRequests.status, "pending"),
-          gt(identityLinkRequests.expiresAt, sql`clock_timestamp()`),
-        ));
+      const [pending] = await tx
+        .select({ id: identityLinkRequests.id })
+        .from(identityLinkRequests)
+        .where(
+          and(
+            eq(identityLinkRequests.userId, session.userId),
+            eq(identityLinkRequests.normalizedEmail, email),
+            eq(identityLinkRequests.status, "pending"),
+            gt(identityLinkRequests.expiresAt, sql`clock_timestamp()`),
+          ),
+        );
       if (pending) return null;
-      const delivery = await issueEmailTokenInTx(tx, {
-        email, purpose: "link_identity", userId: session.userId,
-      }, token);
+      const delivery = await issueEmailTokenInTx(
+        tx,
+        {
+          email,
+          purpose: "link_identity",
+          userId: session.userId,
+        },
+        token,
+      );
       if (!delivery)
         throw new AppError(ErrorCode.EMAIL_SEND_RATE_LIMITED, "邮件发送过于频繁，请稍后再试。");
-      await tx.update(identityLinkRequests)
+      await tx
+        .update(identityLinkRequests)
         .set({ status: "cancelled", completedAt: sql`clock_timestamp()` })
-        .where(and(
-          eq(identityLinkRequests.userId, session.userId),
-          eq(identityLinkRequests.normalizedEmail, email),
-          eq(identityLinkRequests.status, "pending"),
-        ));
-      const [created] = await tx.insert(identityLinkRequests).values({
-        userId: session.userId, normalizedEmail: email,
-        stateTokenHash: hashIdentityLinkState(token), expiresAt: delivery.expiresAt,
-      }).returning({ id: identityLinkRequests.id });
-      await tx.update(authEmailTokens).set({ linkRequestId: created!.id })
+        .where(
+          and(
+            eq(identityLinkRequests.userId, session.userId),
+            eq(identityLinkRequests.normalizedEmail, email),
+            eq(identityLinkRequests.status, "pending"),
+          ),
+        );
+      const [created] = await tx
+        .insert(identityLinkRequests)
+        .values({
+          userId: session.userId,
+          normalizedEmail: email,
+          stateTokenHash: hashIdentityLinkState(token),
+          expiresAt: delivery.expiresAt,
+        })
+        .returning({ id: identityLinkRequests.id });
+      await tx
+        .update(authEmailTokens)
+        .set({ linkRequestId: created!.id })
         .where(eq(authEmailTokens.id, delivery.id));
       return created!;
     });
@@ -83,9 +115,12 @@ export async function requestSecondaryEmailIdentity(
       });
 
     const target = safeRegistrationReturnPath(returnTo);
-    if (!await sendAuthEmail("link_identity", email, token, {
-      request: request.id, ...(target ? { returnTo: target } : {}),
-    }))
+    if (
+      !(await sendAuthEmail("link_identity", email, token, {
+        request: request.id,
+        ...(target ? { returnTo: target } : {}),
+      }))
+    )
       return fail({
         code: ErrorCode.INTERNAL_ERROR,
         message: "验证邮件投递结果尚未确认，请先检查邮箱。",
@@ -111,14 +146,21 @@ export async function confirmSecondaryEmailIdentity(input: {
       const proof = await consumeEmailTokenInTx(tx, "link_identity", parsed.data.token);
       if (proof.linkRequestId !== parsed.data.requestId) throw invalidEmailToken();
       if (proof.userId !== session.userId)
-        throw new AppError(ErrorCode.FORBIDDEN, "请退出当前账号，登录发起绑定的 RivalHub 账号，再从邮件重新打开此链接。");
+        throw new AppError(
+          ErrorCode.FORBIDDEN,
+          "请退出当前账号，登录发起绑定的 RivalHub 账号，再从邮件重新打开此链接。",
+        );
 
       let credential = await readCredentialByEmail(tx, proof.email);
       if (credential?.status === "revoked") throw invalidEmailToken();
       if (!credential) {
-        [credential] = await tx.insert(authCredentials).values({
-          email: proof.email, emailConfirmedAt: proof.consumedAt,
-        }).returning();
+        [credential] = await tx
+          .insert(authCredentials)
+          .values({
+            email: proof.email,
+            emailConfirmedAt: proof.consumedAt,
+          })
+          .returning();
       }
       const result = await completeSecondaryIdentityLinkInTx(tx, {
         requestId: parsed.data.requestId,
@@ -130,19 +172,24 @@ export async function confirmSecondaryEmailIdentity(input: {
       });
       let ownerId = session.userId;
       if (result.kind === "merge_required") {
-        const [authorization] = await tx.select({ ownerId: userMergeAuthorizations.counterpartyUserId })
-          .from(userMergeAuthorizations).where(eq(userMergeAuthorizations.id, result.authorizationId));
+        const [authorization] = await tx
+          .select({ ownerId: userMergeAuthorizations.counterpartyUserId })
+          .from(userMergeAuthorizations)
+          .where(eq(userMergeAuthorizations.id, result.authorizationId));
         if (!authorization) throw invalidEmailToken();
         ownerId = authorization.ownerId;
       }
-      if (credential!.userId && await resolveCanonicalUserId(tx, credential!.userId) !== ownerId)
+      if (credential!.userId && (await resolveCanonicalUserId(tx, credential!.userId)) !== ownerId)
         throw invalidEmailToken();
-      await tx.update(authCredentials).set({
-        emailConfirmedAt: credential!.emailConfirmedAt ?? proof.consumedAt,
-        passwordHash: credential!.emailConfirmedAt ? credential!.passwordHash : null,
-        userId: ownerId,
-        updatedAt: sql`clock_timestamp()`,
-      }).where(eq(authCredentials.id, credential!.id));
+      await tx
+        .update(authCredentials)
+        .set({
+          emailConfirmedAt: credential!.emailConfirmedAt ?? proof.consumedAt,
+          passwordHash: credential!.emailConfirmedAt ? credential!.passwordHash : null,
+          userId: ownerId,
+          updatedAt: sql`clock_timestamp()`,
+        })
+        .where(eq(authCredentials.id, credential!.id));
       return result;
     });
     revalidatePath("/settings/education");

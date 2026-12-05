@@ -210,7 +210,12 @@ export async function uploadCommunityGroupQr(
   if (file.size > LOGO_MAX_BYTES) return failValidation("二维码图片不能超过 1 MB。 ");
   try {
     const admin = await requireAdmin();
-    const image = prepareStoredImage("season-public-assets", "revocable", Buffer.from(await file.arrayBuffer()), file.type);
+    const image = prepareStoredImage(
+      "season-public-assets",
+      "revocable",
+      Buffer.from(await file.arrayBuffer()),
+      file.type,
+    );
     const group = await db.transaction((tx) =>
       replaceCommunityGroupQrInTx(tx, context(admin), groupId, image),
     );
@@ -349,8 +354,15 @@ export async function uploadSeasonLogo(
   if (file.size > LOGO_MAX_BYTES) return failValidation("赛事 Logo 不能超过 1 MB。");
   try {
     const admin = await requireAdmin();
-    const image = prepareStoredImage("season-public-assets", "immutable", Buffer.from(await file.arrayBuffer()), file.type);
-    const updated = await db.transaction((tx) => replaceSeasonLogoInTx(tx, context(admin), seasonId, image));
+    const image = prepareStoredImage(
+      "season-public-assets",
+      "immutable",
+      Buffer.from(await file.arrayBuffer()),
+      file.type,
+    );
+    const updated = await db.transaction((tx) =>
+      replaceSeasonLogoInTx(tx, context(admin), seasonId, image),
+    );
     revalidateSeasonLogo(seasonId, updated.slug);
     return ok({ logoUrl: updated.logoUrl! });
   } catch (error) {

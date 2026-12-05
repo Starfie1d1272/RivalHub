@@ -1133,9 +1133,6 @@
       }
     }
   ],
-  "mapPool": [
-    "de_dust2",
-    "de_nuke"
-  ],
+  "mapPool": ["de_dust2", "de_nuke"],
   "support": null
 }

@@ -18,11 +18,7 @@
           "minLength": 1
         }
       },
-      "required": [
-        "contractVersion",
-        "semanticProfile",
-        "analysisVersion"
-      ],
+      "required": ["contractVersion", "semanticProfile", "analysisVersion"],
       "additionalProperties": false
     },
     "target": {
@@ -164,12 +160,7 @@
               "maximum": 9007199254740991
             }
           },
-          "required": [
-            "ok",
-            "issueCount",
-            "errorCount",
-            "warningCount"
-          ],
+          "required": ["ok", "issueCount", "errorCount", "warningCount"],
           "additionalProperties": false
         },
         "capabilities": {
@@ -177,67 +168,35 @@
           "properties": {
             "playerStats": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             },
             "rounds": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             },
             "economy": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             },
             "richKills": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             },
             "damages": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             },
             "bombs": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             },
             "utility": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             },
             "clutches": {
               "type": "string",
-              "enum": [
-                "available",
-                "partial",
-                "missing"
-              ]
+              "enum": ["available", "partial", "missing"]
             }
           },
           "required": [
@@ -253,10 +212,7 @@
           "additionalProperties": false
         }
       },
-      "required": [
-        "qa",
-        "capabilities"
-      ],
+      "required": ["qa", "capabilities"],
       "additionalProperties": false
     },
     "participants": {
@@ -275,10 +231,7 @@
           },
           "observedTeamKey": {
             "type": "string",
-            "enum": [
-              "teamA",
-              "teamB"
-            ]
+            "enum": ["teamA", "teamB"]
           },
           "resolution": {
             "oneOf": [
@@ -305,11 +258,7 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                   }
                 },
-                "required": [
-                  "status",
-                  "userId",
-                  "entryId"
-                ],
+                "required": ["status", "userId", "entryId"],
                 "additionalProperties": false
               },
               {
@@ -320,9 +269,7 @@
                     "const": "unresolved"
                   }
                 },
-                "required": [
-                  "status"
-                ],
+                "required": ["status"],
                 "additionalProperties": false
               },
               {
@@ -348,20 +295,13 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                   }
                 },
-                "required": [
-                  "status"
-                ],
+                "required": ["status"],
                 "additionalProperties": false
               }
             ]
           }
         },
-        "required": [
-          "steamId64",
-          "nameSnapshot",
-          "observedTeamKey",
-          "resolution"
-        ],
+        "required": ["steamId64", "nameSnapshot", "observedTeamKey", "resolution"],
         "additionalProperties": false
       }
     },
@@ -386,10 +326,7 @@
               },
               "phase": {
                 "type": "string",
-                "enum": [
-                  "regulation",
-                  "overtime"
-                ]
+                "enum": ["regulation", "overtime"]
               },
               "startTick": {
                 "type": "integer",
@@ -408,17 +345,11 @@
               },
               "teamASide": {
                 "type": "string",
-                "enum": [
-                  "t",
-                  "ct"
-                ]
+                "enum": ["t", "ct"]
               },
               "teamBSide": {
                 "type": "string",
-                "enum": [
-                  "t",
-                  "ct"
-                ]
+                "enum": ["t", "ct"]
               },
               "teamAScoreBefore": {
                 "type": "integer",
@@ -432,37 +363,19 @@
               },
               "teamAEconomy": {
                 "type": "string",
-                "enum": [
-                  "pistol",
-                  "eco",
-                  "semi",
-                  "force",
-                  "full"
-                ]
+                "enum": ["pistol", "eco", "semi", "force", "full"]
               },
               "teamBEconomy": {
                 "type": "string",
-                "enum": [
-                  "pistol",
-                  "eco",
-                  "semi",
-                  "force",
-                  "full"
-                ]
+                "enum": ["pistol", "eco", "semi", "force", "full"]
               },
               "winnerTeamKey": {
                 "type": "string",
-                "enum": [
-                  "teamA",
-                  "teamB"
-                ]
+                "enum": ["teamA", "teamB"]
               },
               "winnerSide": {
                 "type": "string",
-                "enum": [
-                  "t",
-                  "ct"
-                ]
+                "enum": ["t", "ct"]
               },
               "endReason": {
                 "type": "string",
@@ -569,10 +482,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": [
-                      "a",
-                      "b"
-                    ]
+                    "enum": ["a", "b"]
                   },
                   {
                     "type": "null"
@@ -591,22 +501,12 @@
                 ]
               }
             },
-            "required": [
-              "roundSeq",
-              "tick",
-              "type",
-              "site",
-              "actorSteamId64"
-            ],
+            "required": ["roundSeq", "tick", "type", "site", "actorSteamId64"],
             "additionalProperties": false
           }
         }
       },
-      "required": [
-        "rounds",
-        "kills",
-        "objectives"
-      ],
+      "required": ["rounds", "kills", "objectives"],
       "additionalProperties": false
     },
     "semanticFacts": {
@@ -629,17 +529,11 @@
               },
               "teamKey": {
                 "type": "string",
-                "enum": [
-                  "teamA",
-                  "teamB"
-                ]
+                "enum": ["teamA", "teamB"]
               },
               "side": {
                 "type": "string",
-                "enum": [
-                  "t",
-                  "ct"
-                ]
+                "enum": ["t", "ct"]
               },
               "survived": {
                 "type": "boolean"
@@ -681,11 +575,7 @@
               },
               "openingDuel": {
                 "type": "string",
-                "enum": [
-                  "none",
-                  "won",
-                  "lost"
-                ]
+                "enum": ["none", "won", "lost"]
               },
               "kast": {
                 "type": "boolean"
@@ -694,13 +584,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": [
-                      "pistol",
-                      "eco",
-                      "semi",
-                      "force",
-                      "full"
-                    ]
+                    "enum": ["pistol", "eco", "semi", "force", "full"]
                   },
                   {
                     "type": "null"
@@ -733,10 +617,7 @@
                         "type": "boolean"
                       }
                     },
-                    "required": [
-                      "opponentCount",
-                      "won"
-                    ],
+                    "required": ["opponentCount", "won"],
                     "additionalProperties": false
                   },
                   {
@@ -848,23 +729,11 @@
             "properties": {
               "lowEconomy": {
                 "type": "string",
-                "enum": [
-                  "pistol",
-                  "eco",
-                  "semi",
-                  "force",
-                  "full"
-                ]
+                "enum": ["pistol", "eco", "semi", "force", "full"]
               },
               "highEconomy": {
                 "type": "string",
-                "enum": [
-                  "pistol",
-                  "eco",
-                  "semi",
-                  "force",
-                  "full"
-                ]
+                "enum": ["pistol", "eco", "semi", "force", "full"]
               },
               "rounds": {
                 "type": "integer",
@@ -877,12 +746,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": [
-              "lowEconomy",
-              "highEconomy",
-              "rounds",
-              "lowEconomyWins"
-            ],
+            "required": ["lowEconomy", "highEconomy", "rounds", "lowEconomyWins"],
             "additionalProperties": false
           }
         },
@@ -895,10 +759,7 @@
             "properties": {
               "teamKey": {
                 "type": "string",
-                "enum": [
-                  "teamA",
-                  "teamB"
-                ]
+                "enum": ["teamA", "teamB"]
               },
               "pistol": {
                 "type": "object",
@@ -914,10 +775,7 @@
                     "maximum": 9007199254740991
                   }
                 },
-                "required": [
-                  "opportunities",
-                  "wins"
-                ],
+                "required": ["opportunities", "wins"],
                 "additionalProperties": false
               },
               "round2": {
@@ -937,10 +795,7 @@
                         "maximum": 9007199254740991
                       }
                     },
-                    "required": [
-                      "opportunities",
-                      "wins"
-                    ],
+                    "required": ["opportunities", "wins"],
                     "additionalProperties": false
                   },
                   "break": {
@@ -957,17 +812,11 @@
                         "maximum": 9007199254740991
                       }
                     },
-                    "required": [
-                      "opportunities",
-                      "wins"
-                    ],
+                    "required": ["opportunities", "wins"],
                     "additionalProperties": false
                   }
                 },
-                "required": [
-                  "conversion",
-                  "break"
-                ],
+                "required": ["conversion", "break"],
                 "additionalProperties": false
               },
               "ecoSemiUpset": {
@@ -984,10 +833,7 @@
                     "maximum": 9007199254740991
                   }
                 },
-                "required": [
-                  "opportunities",
-                  "wins"
-                ],
+                "required": ["opportunities", "wins"],
                 "additionalProperties": false
               },
               "manAdvantage": {
@@ -999,12 +845,7 @@
                   "properties": {
                     "advantage": {
                       "type": "string",
-                      "enum": [
-                        "5v4",
-                        "4v5",
-                        "5v3",
-                        "3v5"
-                      ]
+                      "enum": ["5v4", "4v5", "5v3", "3v5"]
                     },
                     "opportunities": {
                       "type": "integer",
@@ -1017,31 +858,17 @@
                       "maximum": 9007199254740991
                     }
                   },
-                  "required": [
-                    "advantage",
-                    "opportunities",
-                    "wins"
-                  ],
+                  "required": ["advantage", "opportunities", "wins"],
                   "additionalProperties": false
                 }
               }
             },
-            "required": [
-              "teamKey",
-              "pistol",
-              "round2",
-              "ecoSemiUpset",
-              "manAdvantage"
-            ],
+            "required": ["teamKey", "pistol", "round2", "ecoSemiUpset", "manAdvantage"],
             "additionalProperties": false
           }
         }
       },
-      "required": [
-        "playerRounds",
-        "economyMatrix",
-        "teamConversions"
-      ],
+      "required": ["playerRounds", "economyMatrix", "teamConversions"],
       "additionalProperties": false
     },
     "summaries": {
@@ -1059,10 +886,7 @@
               },
               "teamKey": {
                 "type": "string",
-                "enum": [
-                  "teamA",
-                  "teamB"
-                ]
+                "enum": ["teamA", "teamB"]
               },
               "rounds": {
                 "type": "integer",
@@ -1192,12 +1016,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": [
-              "steamId64",
-              "weapon",
-              "kills",
-              "headshotKills"
-            ],
+            "required": ["steamId64", "weapon", "kills", "headshotKills"],
             "additionalProperties": false
           }
         },
@@ -1210,10 +1029,7 @@
             "properties": {
               "teamKey": {
                 "type": "string",
-                "enum": [
-                  "teamA",
-                  "teamB"
-                ]
+                "enum": ["teamA", "teamB"]
               },
               "rounds": {
                 "type": "integer",
@@ -1259,11 +1075,7 @@
           }
         }
       },
-      "required": [
-        "playerMaps",
-        "playerWeapons",
-        "teamMaps"
-      ],
+      "required": ["playerMaps", "playerWeapons", "teamMaps"],
       "additionalProperties": false
     },
     "extensions": {
@@ -1303,10 +1115,7 @@
                           },
                           "severity": {
                             "type": "string",
-                            "enum": [
-                              "error",
-                              "warning"
-                            ]
+                            "enum": ["error", "warning"]
                           },
                           "path": {
                             "anyOf": [
@@ -1327,12 +1136,7 @@
                             "maxLength": 320
                           }
                         },
-                        "required": [
-                          "code",
-                          "severity",
-                          "path",
-                          "message"
-                        ],
+                        "required": ["code", "severity", "path", "message"],
                         "additionalProperties": false
                       }
                     },
@@ -1342,10 +1146,7 @@
                       "maximum": 9007199254740991
                     }
                   },
-                  "required": [
-                    "issues",
-                    "omittedIssueCount"
-                  ],
+                  "required": ["issues", "omittedIssueCount"],
                   "additionalProperties": false
                 },
                 "richKills": {
@@ -1385,11 +1186,7 @@
                   "additionalProperties": false
                 }
               },
-              "required": [
-                "version",
-                "qa",
-                "richKills"
-              ],
+              "required": ["version", "qa", "richKills"],
               "additionalProperties": false
             }
           },

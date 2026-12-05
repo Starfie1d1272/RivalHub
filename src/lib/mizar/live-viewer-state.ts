@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { liveSnapshotV1Schema } from "./protocol";
 import { hasObservedLineup } from "./lineup-display";
-import { isNewerLiveProjection, PUBLIC_LIVE_MAX_BYTES, type PublicLiveMatchProjection } from "./live-projection";
+import {
+  isNewerLiveProjection,
+  PUBLIC_LIVE_MAX_BYTES,
+  type PublicLiveMatchProjection,
+} from "./live-projection";
 
 const wire = liveSnapshotV1Schema.shape;
 const ordinal = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);

@@ -141,7 +141,14 @@ export async function ingestMizarLive(
         CASE WHEN ${lineupMismatchOnly}
           THEN COALESCE((SELECT jsonb_object_agg("steam64", "userId") FROM roster), '{}'::jsonb)
           ELSE '{}'::jsonb END AS identities`);
-      const { installationId, match, source, publicMatch, mapCompleted, identities: identityRows } = authority.rows[0]!;
+      const {
+        installationId,
+        match,
+        source,
+        publicMatch,
+        mapCompleted,
+        identities: identityRows,
+      } = authority.rows[0]!;
       if (!installationId) throw new AppError(ErrorCode.FORBIDDEN, "制播设备连接已撤销。");
       // Authentication and source authority are the only 403 boundaries. A
       // live frame that cannot contribute data is dropped with 200 so Mizar

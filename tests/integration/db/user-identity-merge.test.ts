@@ -1,4 +1,8 @@
-import { beginAuthentication, issueApplicationSessionInTx, readApplicationSession } from "../../../src/lib/auth/session-registry";
+import {
+  beginAuthentication,
+  issueApplicationSessionInTx,
+  readApplicationSession,
+} from "../../../src/lib/auth/session-registry";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -6,9 +10,15 @@ import type { TxDb } from "../../../src/db/client";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../../src/db/schema";
 import { MAX_CAPTAIN_VOTES } from "../../../src/lib/captains/rules";
-import { completeSecondaryIdentityLinkInTx, hashIdentityLinkState } from "../../../src/lib/identity/linking";
+import {
+  completeSecondaryIdentityLinkInTx,
+  hashIdentityLinkState,
+} from "../../../src/lib/identity/linking";
 import { buildUserMergePreflight, executeUserMergeInTx } from "../../../src/lib/identity/merge";
-import { loadSelfServiceMergeAuthorization, selectSelfServiceMergePair } from "../../../src/lib/identity/self-service";
+import {
+  loadSelfServiceMergeAuthorization,
+  selectSelfServiceMergePair,
+} from "../../../src/lib/identity/self-service";
 import { createLocalPool } from "./harness/database";
 
 describe("canonical user identity merge PostgreSQL invariants", () => {
@@ -17,11 +27,20 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
     const ids = { canonical: randomUUID(), merged: randomUUID(), admin: randomUUID() };
     const database = drizzle(pool, { schema });
     try {
-      const institution = await pool.query<{ id: string }>("SELECT id FROM institutions ORDER BY id LIMIT 1");
+      const institution = await pool.query<{ id: string }>(
+        "SELECT id FROM institutions ORDER BY id LIMIT 1",
+      );
       if (!institution.rows[0]) throw new Error("Local fixture 需要高校目录记录。");
       await pool.query(
         "INSERT INTO users (id, email, display_name, qq, role) VALUES ($1, $2, 'Selected profile', 'selected-qq', 'user'), ($3, $4, 'Loser profile', 'loser-qq', 'user'), ($5, $6, 'Merge admin', 'admin-qq', 'super_admin')",
-        [ids.canonical, `canonical-${ids.canonical}@local.test`, ids.merged, `merged-${ids.merged}@local.test`, ids.admin, `merge-admin-${ids.admin}@local.test`],
+        [
+          ids.canonical,
+          `canonical-${ids.canonical}@local.test`,
+          ids.merged,
+          `merged-${ids.merged}@local.test`,
+          ids.admin,
+          `merge-admin-${ids.admin}@local.test`,
+        ],
       );
       await pool.query(
         "INSERT INTO education_verifications (user_id, institution_id, academic_status, evidence_type, status, reviewed_by, reviewed_at) VALUES ($1, $2, 'enrolled', 'institutional_email', 'approved', 'system:local-test', now())",
@@ -37,44 +56,118 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
       );
 
       const proof = await beginAuthentication(database);
-      const canonicalSession = await database.transaction(tx => issueApplicationSessionInTx(tx, ids.canonical, proof));
-      const mergedSession = await database.transaction(tx => issueApplicationSessionInTx(tx, ids.merged, proof));
-      const preflight = await buildUserMergePreflight(database, {
-        canonicalUserId: ids.canonical,
-        mergedUserId: ids.merged,
-      }, { evidenceClass: "super_admin_review" });
+      const canonicalSession = await database.transaction((tx) =>
+        issueApplicationSessionInTx(tx, ids.canonical, proof),
+      );
+      const mergedSession = await database.transaction((tx) =>
+        issueApplicationSessionInTx(tx, ids.merged, proof),
+      );
+      const preflight = await buildUserMergePreflight(
+        database,
+        {
+          canonicalUserId: ids.canonical,
+          mergedUserId: ids.merged,
+        },
+        { evidenceClass: "super_admin_review" },
+      );
       expect(preflight.executable).toBe(true);
-      expect(preflight.items).toEqual(expect.arrayContaining([
-        expect.objectContaining({ key: "reference:education_verifications.user_id", category: "AUTOMATIC", label: "教育认证记录" }),
-        expect.objectContaining({ key: "competitive:loser-profile", category: "AUTOMATIC", label: "待归并竞技资料" }),
-        expect.objectContaining({ key: "profile:canonical", category: "PRESERVE", label: "保留账号资料" }),
-      ]));
+      expect(preflight.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            key: "reference:education_verifications.user_id",
+            category: "AUTOMATIC",
+            label: "教育认证记录",
+          }),
+          expect.objectContaining({
+            key: "competitive:loser-profile",
+            category: "AUTOMATIC",
+            label: "待归并竞技资料",
+          }),
+          expect.objectContaining({
+            key: "profile:canonical",
+            category: "PRESERVE",
+            label: "保留账号资料",
+          }),
+        ]),
+      );
 
-      await database.transaction((tx) => executeUserMergeInTx(tx, {
-        canonicalUserId: ids.canonical,
-        mergedUserId: ids.merged,
-        actorUserId: ids.admin,
-        expectedFingerprint: preflight.fingerprint,
-        evidenceClass: "super_admin_review",
-        reason: "local PostgreSQL merge invariant test",
-      }));
+      await database.transaction((tx) =>
+        executeUserMergeInTx(tx, {
+          canonicalUserId: ids.canonical,
+          mergedUserId: ids.merged,
+          actorUserId: ids.admin,
+          expectedFingerprint: preflight.fingerprint,
+          evidenceClass: "super_admin_review",
+          reason: "local PostgreSQL merge invariant test",
+        }),
+      );
 
       expect(await readApplicationSession(database, canonicalSession, ids.canonical)).toBeNull();
       expect(await readApplicationSession(database, mergedSession, ids.merged)).toBeNull();
       expect(await readApplicationSession(database, mergedSession, ids.canonical)).toBeNull();
-      await expect(database.transaction(tx => issueApplicationSessionInTx(tx, ids.canonical, proof))).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-      await expect(pool.query("SELECT count(*)::text AS count FROM education_verifications WHERE user_id = $1", [ids.canonical])).resolves.toMatchObject({ rows: [{ count: "1" }] });
-      await expect(pool.query("SELECT count(*)::text AS count FROM competitive_rank_facts WHERE user_id = $1", [ids.canonical])).resolves.toMatchObject({ rows: [{ count: "0" }] });
-      await expect(pool.query("SELECT display_name, qq FROM users WHERE id = $1", [ids.canonical])).resolves.toMatchObject({ rows: [{ display_name: "Selected profile", qq: "selected-qq" }] });
-      await expect(pool.query("SELECT status::text, merged_into_user_id FROM users WHERE id = $1", [ids.merged])).resolves.toMatchObject({ rows: [{ status: "merged", merged_into_user_id: ids.canonical }] });
-      await expect(pool.query("SELECT canonical_user_id, merged_user_id FROM user_merge_ledger WHERE merged_user_id = $1", [ids.merged])).resolves.toMatchObject({ rows: [{ canonical_user_id: ids.canonical, merged_user_id: ids.merged }] });
-      await expect(pool.query("SELECT actor_id FROM audit_logs WHERE action = 'local.identity.history' AND target_id = $1", [ids.merged])).resolves.toMatchObject({ rows: [{ actor_id: ids.merged }] });
+      await expect(
+        database.transaction((tx) => issueApplicationSessionInTx(tx, ids.canonical, proof)),
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      await expect(
+        pool.query(
+          "SELECT count(*)::text AS count FROM education_verifications WHERE user_id = $1",
+          [ids.canonical],
+        ),
+      ).resolves.toMatchObject({ rows: [{ count: "1" }] });
+      await expect(
+        pool.query(
+          "SELECT count(*)::text AS count FROM competitive_rank_facts WHERE user_id = $1",
+          [ids.canonical],
+        ),
+      ).resolves.toMatchObject({ rows: [{ count: "0" }] });
+      await expect(
+        pool.query("SELECT display_name, qq FROM users WHERE id = $1", [ids.canonical]),
+      ).resolves.toMatchObject({ rows: [{ display_name: "Selected profile", qq: "selected-qq" }] });
+      await expect(
+        pool.query("SELECT status::text, merged_into_user_id FROM users WHERE id = $1", [
+          ids.merged,
+        ]),
+      ).resolves.toMatchObject({
+        rows: [{ status: "merged", merged_into_user_id: ids.canonical }],
+      });
+      await expect(
+        pool.query(
+          "SELECT canonical_user_id, merged_user_id FROM user_merge_ledger WHERE merged_user_id = $1",
+          [ids.merged],
+        ),
+      ).resolves.toMatchObject({
+        rows: [{ canonical_user_id: ids.canonical, merged_user_id: ids.merged }],
+      });
+      await expect(
+        pool.query(
+          "SELECT actor_id FROM audit_logs WHERE action = 'local.identity.history' AND target_id = $1",
+          [ids.merged],
+        ),
+      ).resolves.toMatchObject({ rows: [{ actor_id: ids.merged }] });
     } finally {
-      await pool.query("DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[])", [[ids.canonical, ids.merged, ids.admin]]).catch(() => {});
-      await pool.query("DELETE FROM user_merge_ledger WHERE merged_user_id = $1", [ids.merged]).catch(() => {});
-      await pool.query("DELETE FROM education_verifications WHERE user_id = ANY($1::uuid[])", [[ids.canonical, ids.merged]]).catch(() => {});
-      await pool.query("DELETE FROM competitive_rank_facts WHERE user_id = ANY($1::uuid[])", [[ids.canonical, ids.merged]]).catch(() => {});
-      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [[ids.canonical, ids.merged, ids.admin]]).catch(() => {});
+      await pool
+        .query("DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[])", [
+          [ids.canonical, ids.merged, ids.admin],
+        ])
+        .catch(() => {});
+      await pool
+        .query("DELETE FROM user_merge_ledger WHERE merged_user_id = $1", [ids.merged])
+        .catch(() => {});
+      await pool
+        .query("DELETE FROM education_verifications WHERE user_id = ANY($1::uuid[])", [
+          [ids.canonical, ids.merged],
+        ])
+        .catch(() => {});
+      await pool
+        .query("DELETE FROM competitive_rank_facts WHERE user_id = ANY($1::uuid[])", [
+          [ids.canonical, ids.merged],
+        ])
+        .catch(() => {});
+      await pool
+        .query("DELETE FROM users WHERE id = ANY($1::uuid[])", [
+          [ids.canonical, ids.merged, ids.admin],
+        ])
+        .catch(() => {});
       await pool.end();
     }
   });
@@ -114,22 +207,71 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
     try {
       try {
         await database.transaction(async (tx) => {
-          for (const seasonId of [ids.seasonOne, ids.seasonTwo, ids.seasonThree]) await insertTestSeason(tx, seasonId);
+          for (const seasonId of [ids.seasonOne, ids.seasonTwo, ids.seasonThree])
+            await insertTestSeason(tx, seasonId);
           for (const [userId, label] of [
             [ids.canonical, "canonical"],
             [ids.merged, "merged"],
             [ids.captain, "captain"],
             [ids.candidate, "candidate"],
             [ids.admin, "admin"],
-          ] as const) await insertTestUser(tx, userId, `${label}-${userId}@local.test`, label === "admin" ? "super_admin" : "user");
+          ] as const)
+            await insertTestUser(
+              tx,
+              userId,
+              `${label}-${userId}@local.test`,
+              label === "admin" ? "super_admin" : "user",
+            );
 
-          await insertTestRegistration(tx, ids.canonicalRegistrationOne, ids.canonical, ids.seasonOne, "approved");
-          await insertTestRegistration(tx, ids.mergedRegistrationOne, ids.merged, ids.seasonOne, "approved");
-          await insertTestRegistration(tx, ids.canonicalRegistrationTwo, ids.canonical, ids.seasonTwo, "approved");
-          await insertTestRegistration(tx, ids.mergedRegistrationTwo, ids.merged, ids.seasonTwo, "approved");
-          await insertTestRegistration(tx, ids.mergedRegistrationThree, ids.merged, ids.seasonThree, "approved");
-          await insertTestRegistration(tx, ids.captainRegistration, ids.captain, ids.seasonOne, "approved");
-          await insertTestRegistration(tx, ids.candidateRegistration, ids.candidate, ids.seasonOne, "approved");
+          await insertTestRegistration(
+            tx,
+            ids.canonicalRegistrationOne,
+            ids.canonical,
+            ids.seasonOne,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.mergedRegistrationOne,
+            ids.merged,
+            ids.seasonOne,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.canonicalRegistrationTwo,
+            ids.canonical,
+            ids.seasonTwo,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.mergedRegistrationTwo,
+            ids.merged,
+            ids.seasonTwo,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.mergedRegistrationThree,
+            ids.merged,
+            ids.seasonThree,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.captainRegistration,
+            ids.captain,
+            ids.seasonOne,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.candidateRegistration,
+            ids.candidate,
+            ids.seasonOne,
+            "approved",
+          );
 
           await insertTestEntry(tx, {
             entryId: ids.entryOne,
@@ -161,15 +303,27 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
               (${ids.voteMergedCandidate}, ${ids.captainRegistration}, ${ids.mergedRegistrationOne}, now() - interval '1 second')
           `);
 
-          const preflight = await buildUserMergePreflight(tx, {
-            canonicalUserId: ids.canonical,
-            mergedUserId: ids.merged,
-          }, { evidenceClass: "super_admin_review" });
+          const preflight = await buildUserMergePreflight(
+            tx,
+            {
+              canonicalUserId: ids.canonical,
+              mergedUserId: ids.merged,
+            },
+            { evidenceClass: "super_admin_review" },
+          );
           expect(preflight.executable).toBe(true);
-          expect(preflight.items).not.toEqual(expect.arrayContaining([
-            expect.objectContaining({ key: "registration:draft-pick-conflict", category: "BLOCKER" }),
-            expect.objectContaining({ key: "registration:captain-self-vote", category: "BLOCKER" }),
-          ]));
+          expect(preflight.items).not.toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                key: "registration:draft-pick-conflict",
+                category: "BLOCKER",
+              }),
+              expect.objectContaining({
+                key: "registration:captain-self-vote",
+                category: "BLOCKER",
+              }),
+            ]),
+          );
 
           await executeUserMergeInTx(tx, {
             canonicalUserId: ids.canonical,
@@ -180,18 +334,65 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
             reason: "season registration foreign-key invariant test",
           });
 
-          await expect(tx.execute(sql`SELECT source_registration_id FROM competition_entries WHERE id = ${ids.entryOne}`)).resolves.toMatchObject({ rows: [{ source_registration_id: ids.canonicalRegistrationOne }] });
-          await expect(tx.execute(sql`SELECT source_registration_id FROM competition_entries WHERE id = ${ids.entryTwo}`)).resolves.toMatchObject({ rows: [{ source_registration_id: ids.canonicalRegistrationTwo }] });
-          await expect(tx.execute(sql`SELECT registration_id FROM draft_picks WHERE id = ${ids.draftPickCanonical}`)).resolves.toMatchObject({ rows: [{ registration_id: ids.canonicalRegistrationOne }] });
-          await expect(tx.execute(sql`SELECT count(*)::int AS count FROM draft_picks WHERE id = ${ids.draftPickMergedEquivalent}`)).resolves.toMatchObject({ rows: [{ count: 0 }] });
-          await expect(tx.execute(sql`SELECT registration_id FROM draft_picks WHERE id = ${ids.draftPickMergedOnly}`)).resolves.toMatchObject({ rows: [{ registration_id: ids.canonicalRegistrationTwo }] });
-          await expect(tx.execute(sql`SELECT user_id FROM season_registrations WHERE id = ${ids.mergedRegistrationThree}`)).resolves.toMatchObject({ rows: [{ user_id: ids.canonical }] });
-          await expect(tx.execute(sql`SELECT count(*)::int AS count FROM season_registrations WHERE user_id = ${ids.merged}`)).resolves.toMatchObject({ rows: [{ count: 0 }] });
-          await expect(tx.execute(sql`SELECT voter_registration_id, candidate_registration_id FROM captain_votes ORDER BY created_at, id`)).resolves.toMatchObject({ rows: [
-            { voter_registration_id: ids.canonicalRegistrationOne, candidate_registration_id: ids.candidateRegistration },
-            { voter_registration_id: ids.canonicalRegistrationOne, candidate_registration_id: ids.captainRegistration },
-            { voter_registration_id: ids.captainRegistration, candidate_registration_id: ids.canonicalRegistrationOne },
-          ] });
+          await expect(
+            tx.execute(
+              sql`SELECT source_registration_id FROM competition_entries WHERE id = ${ids.entryOne}`,
+            ),
+          ).resolves.toMatchObject({
+            rows: [{ source_registration_id: ids.canonicalRegistrationOne }],
+          });
+          await expect(
+            tx.execute(
+              sql`SELECT source_registration_id FROM competition_entries WHERE id = ${ids.entryTwo}`,
+            ),
+          ).resolves.toMatchObject({
+            rows: [{ source_registration_id: ids.canonicalRegistrationTwo }],
+          });
+          await expect(
+            tx.execute(
+              sql`SELECT registration_id FROM draft_picks WHERE id = ${ids.draftPickCanonical}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ registration_id: ids.canonicalRegistrationOne }] });
+          await expect(
+            tx.execute(
+              sql`SELECT count(*)::int AS count FROM draft_picks WHERE id = ${ids.draftPickMergedEquivalent}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ count: 0 }] });
+          await expect(
+            tx.execute(
+              sql`SELECT registration_id FROM draft_picks WHERE id = ${ids.draftPickMergedOnly}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ registration_id: ids.canonicalRegistrationTwo }] });
+          await expect(
+            tx.execute(
+              sql`SELECT user_id FROM season_registrations WHERE id = ${ids.mergedRegistrationThree}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ user_id: ids.canonical }] });
+          await expect(
+            tx.execute(
+              sql`SELECT count(*)::int AS count FROM season_registrations WHERE user_id = ${ids.merged}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ count: 0 }] });
+          await expect(
+            tx.execute(
+              sql`SELECT voter_registration_id, candidate_registration_id FROM captain_votes ORDER BY created_at, id`,
+            ),
+          ).resolves.toMatchObject({
+            rows: [
+              {
+                voter_registration_id: ids.canonicalRegistrationOne,
+                candidate_registration_id: ids.candidateRegistration,
+              },
+              {
+                voter_registration_id: ids.canonicalRegistrationOne,
+                candidate_registration_id: ids.captainRegistration,
+              },
+              {
+                voter_registration_id: ids.captainRegistration,
+                candidate_registration_id: ids.canonicalRegistrationOne,
+              },
+            ],
+          });
 
           throw rollbackFixture;
         });
@@ -235,10 +436,34 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
           await insertTestUser(tx, ids.merged, `merged-${ids.merged}@local.test`);
           await insertTestUser(tx, ids.other, `other-${ids.other}@local.test`);
           await insertTestUser(tx, ids.admin, `admin-${ids.admin}@local.test`, "super_admin");
-          await insertTestRegistration(tx, ids.canonicalRegistration, ids.canonical, ids.seasonOne, "approved");
-          await insertTestRegistration(tx, ids.mergedRegistration, ids.merged, ids.seasonOne, "approved");
-          await insertTestRegistration(tx, ids.mergedPendingRegistration, ids.merged, ids.seasonTwo, "pending");
-          await insertTestRegistration(tx, ids.otherRegistration, ids.other, ids.seasonTwo, "approved");
+          await insertTestRegistration(
+            tx,
+            ids.canonicalRegistration,
+            ids.canonical,
+            ids.seasonOne,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.mergedRegistration,
+            ids.merged,
+            ids.seasonOne,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.mergedPendingRegistration,
+            ids.merged,
+            ids.seasonTwo,
+            "pending",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.otherRegistration,
+            ids.other,
+            ids.seasonTwo,
+            "approved",
+          );
           await insertTestEntry(tx, {
             entryId: ids.entry,
             revisionId: ids.revision,
@@ -260,17 +485,39 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
               (${ids.pendingCandidateVote}, ${ids.otherRegistration}, ${ids.mergedPendingRegistration})
           `);
 
-          const preflight = await buildUserMergePreflight(tx, {
-            canonicalUserId: ids.canonical,
-            mergedUserId: ids.merged,
-          }, { evidenceClass: "super_admin_review" });
+          const preflight = await buildUserMergePreflight(
+            tx,
+            {
+              canonicalUserId: ids.canonical,
+              mergedUserId: ids.merged,
+            },
+            { evidenceClass: "super_admin_review" },
+          );
           expect(preflight.executable).toBe(false);
-          expect(preflight.items).toEqual(expect.arrayContaining([
-            expect.objectContaining({ key: "registration:draft-pick-conflict", category: "BLOCKER", count: 1 }),
-            expect.objectContaining({ key: "registration:captain-self-vote", category: "BLOCKER", count: 1 }),
-            expect.objectContaining({ key: "registration:captain-voter-reference-blocker", category: "BLOCKER", count: 1 }),
-            expect.objectContaining({ key: "registration:captain-candidate-reference-blocker", category: "BLOCKER", count: 1 }),
-          ]));
+          expect(preflight.items).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                key: "registration:draft-pick-conflict",
+                category: "BLOCKER",
+                count: 1,
+              }),
+              expect.objectContaining({
+                key: "registration:captain-self-vote",
+                category: "BLOCKER",
+                count: 1,
+              }),
+              expect.objectContaining({
+                key: "registration:captain-voter-reference-blocker",
+                category: "BLOCKER",
+                count: 1,
+              }),
+              expect.objectContaining({
+                key: "registration:captain-candidate-reference-blocker",
+                category: "BLOCKER",
+                count: 1,
+              }),
+            ]),
+          );
 
           throw rollbackFixture;
         });
@@ -307,41 +554,81 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
           for (const [index, userId] of ids.candidateUsers.entries()) {
             await insertTestUser(tx, userId, `candidate-${index}-${userId}@local.test`);
           }
-          await insertTestRegistration(tx, ids.canonicalRegistration, ids.canonical, ids.season, "approved");
-          await insertTestRegistration(tx, ids.mergedRegistration, ids.merged, ids.season, "approved");
+          await insertTestRegistration(
+            tx,
+            ids.canonicalRegistration,
+            ids.canonical,
+            ids.season,
+            "approved",
+          );
+          await insertTestRegistration(
+            tx,
+            ids.mergedRegistration,
+            ids.merged,
+            ids.season,
+            "approved",
+          );
           for (const [index, registrationId] of ids.candidateRegistrations.entries()) {
-            await insertTestRegistration(tx, registrationId, ids.candidateUsers[index]!, ids.season, "approved");
+            await insertTestRegistration(
+              tx,
+              registrationId,
+              ids.candidateUsers[index]!,
+              ids.season,
+              "approved",
+            );
           }
 
-          const voteValues = ids.candidateRegistrations.map((candidateRegistrationId, index) => sql`(
+          const voteValues = ids.candidateRegistrations.map(
+            (candidateRegistrationId, index) => sql`(
             ${ids.voteIds[index]!},
             ${index < MAX_CAPTAIN_VOTES ? ids.canonicalRegistration : ids.mergedRegistration},
             ${candidateRegistrationId}
-          )`);
+          )`,
+          );
           await tx.execute(sql`
             INSERT INTO captain_votes (id, voter_registration_id, candidate_registration_id)
             VALUES ${sql.join(voteValues, sql`, `)}
           `);
 
-          const preflight = await buildUserMergePreflight(tx, {
-            canonicalUserId: ids.canonical,
-            mergedUserId: ids.merged,
-          }, { evidenceClass: "super_admin_review" });
+          const preflight = await buildUserMergePreflight(
+            tx,
+            {
+              canonicalUserId: ids.canonical,
+              mergedUserId: ids.merged,
+            },
+            { evidenceClass: "super_admin_review" },
+          );
           expect(preflight.executable).toBe(false);
-          expect(preflight.items).toEqual(expect.arrayContaining([
-            expect.objectContaining({ key: "registration:captain-vote-limit-conflict", category: "BLOCKER", count: 1 }),
-          ]));
+          expect(preflight.items).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                key: "registration:captain-vote-limit-conflict",
+                category: "BLOCKER",
+                count: 1,
+              }),
+            ]),
+          );
 
-          await expect(executeUserMergeInTx(tx, {
-            canonicalUserId: ids.canonical,
-            mergedUserId: ids.merged,
-            actorUserId: ids.admin,
-            expectedFingerprint: preflight.fingerprint,
-            evidenceClass: "super_admin_review",
-            reason: "captain vote limit merge invariant test",
-          })).rejects.toThrow("存在未解决冲突");
-          await expect(tx.execute(sql`SELECT status::text, merged_into_user_id FROM users WHERE id = ${ids.merged}`)).resolves.toMatchObject({ rows: [{ status: "active", merged_into_user_id: null }] });
-          await expect(tx.execute(sql`SELECT count(*)::int AS count FROM captain_votes WHERE voter_registration_id IN (${ids.canonicalRegistration}, ${ids.mergedRegistration})`)).resolves.toMatchObject({ rows: [{ count: MAX_CAPTAIN_VOTES + 1 }] });
+          await expect(
+            executeUserMergeInTx(tx, {
+              canonicalUserId: ids.canonical,
+              mergedUserId: ids.merged,
+              actorUserId: ids.admin,
+              expectedFingerprint: preflight.fingerprint,
+              evidenceClass: "super_admin_review",
+              reason: "captain vote limit merge invariant test",
+            }),
+          ).rejects.toThrow("存在未解决冲突");
+          await expect(
+            tx.execute(
+              sql`SELECT status::text, merged_into_user_id FROM users WHERE id = ${ids.merged}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ status: "active", merged_into_user_id: null }] });
+          await expect(
+            tx.execute(
+              sql`SELECT count(*)::int AS count FROM captain_votes WHERE voter_registration_id IN (${ids.canonicalRegistration}, ${ids.mergedRegistration})`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ count: MAX_CAPTAIN_VOTES + 1 }] });
 
           throw rollbackFixture;
         });
@@ -403,18 +690,33 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
             VALUES (${ids.canonicalRosterMember}, ${ids.revision}, ${ids.canonicalParticipant}, ${ids.canonical}, true)
           `);
 
-          const preflight = await buildUserMergePreflight(tx, {
-            canonicalUserId: ids.canonical,
-            mergedUserId: ids.merged,
-          }, { evidenceClass: "super_admin_review" });
+          const preflight = await buildUserMergePreflight(
+            tx,
+            {
+              canonicalUserId: ids.canonical,
+              mergedUserId: ids.merged,
+            },
+            { evidenceClass: "super_admin_review" },
+          );
 
           expect(preflight.executable).toBe(true);
-          expect(preflight.items).toEqual(expect.arrayContaining([
-            expect.objectContaining({ key: "competition:participant-dedupe", category: "AUTOMATIC", count: 1 }),
-          ]));
-          expect(preflight.items).not.toEqual(expect.arrayContaining([
-            expect.objectContaining({ key: "competition:approved-or-frozen-duplicate", category: "BLOCKER" }),
-          ]));
+          expect(preflight.items).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                key: "competition:participant-dedupe",
+                category: "AUTOMATIC",
+                count: 1,
+              }),
+            ]),
+          );
+          expect(preflight.items).not.toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                key: "competition:approved-or-frozen-duplicate",
+                category: "BLOCKER",
+              }),
+            ]),
+          );
 
           await executeUserMergeInTx(tx, {
             canonicalUserId: ids.canonical,
@@ -425,8 +727,16 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
             reason: "withdrawn approved-entry participant regression test",
           });
 
-          await expect(tx.execute(sql`SELECT count(*)::int AS count FROM competition_entry_participants WHERE id = ${ids.mergedParticipant}`)).resolves.toMatchObject({ rows: [{ count: 0 }] });
-          await expect(tx.execute(sql`SELECT user_id FROM competition_entry_roster_members WHERE id = ${ids.canonicalRosterMember}`)).resolves.toMatchObject({ rows: [{ user_id: ids.canonical }] });
+          await expect(
+            tx.execute(
+              sql`SELECT count(*)::int AS count FROM competition_entry_participants WHERE id = ${ids.mergedParticipant}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ count: 0 }] });
+          await expect(
+            tx.execute(
+              sql`SELECT user_id FROM competition_entry_roster_members WHERE id = ${ids.canonicalRosterMember}`,
+            ),
+          ).resolves.toMatchObject({ rows: [{ user_id: ids.canonical }] });
 
           throw rollbackFixture;
         });
@@ -489,20 +799,26 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
               (${ids.mergedRosterMember}, ${ids.revision}, ${ids.mergedParticipant}, ${ids.merged}, false)
           `);
 
-          const preflight = await buildUserMergePreflight(tx, {
-            canonicalUserId: ids.canonical,
-            mergedUserId: ids.merged,
-          }, { evidenceClass: "super_admin_review" });
+          const preflight = await buildUserMergePreflight(
+            tx,
+            {
+              canonicalUserId: ids.canonical,
+              mergedUserId: ids.merged,
+            },
+            { evidenceClass: "super_admin_review" },
+          );
 
           expect(preflight.executable).toBe(false);
-          expect(preflight.items).toEqual(expect.arrayContaining([
-            expect.objectContaining({
-              key: "competition:approved-or-frozen-duplicate",
-              category: "BLOCKER",
-              label: "赛事名单",
-              count: 1,
-            }),
-          ]));
+          expect(preflight.items).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                key: "competition:approved-or-frozen-duplicate",
+                category: "BLOCKER",
+                label: "赛事名单",
+                count: 1,
+              }),
+            ]),
+          );
 
           throw rollbackFixture;
         });
@@ -598,16 +914,28 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
             VALUES (${ids.matchRoster}, ${ids.historicalMember}, true)
           `);
 
-          const preflight = await buildUserMergePreflight(tx, {
-            canonicalUserId: ids.canonical,
-            mergedUserId: ids.merged,
-          }, { evidenceClass: "super_admin_review" });
+          const preflight = await buildUserMergePreflight(
+            tx,
+            {
+              canonicalUserId: ids.canonical,
+              mergedUserId: ids.merged,
+            },
+            { evidenceClass: "super_admin_review" },
+          );
 
           expect(preflight.executable).toBe(true);
-          expect(preflight.items).not.toEqual(expect.arrayContaining([
-            expect.objectContaining({ key: "competition:confirmed-different-entry", category: "BLOCKER" }),
-            expect.objectContaining({ key: "competition:approved-or-frozen-duplicate", category: "BLOCKER" }),
-          ]));
+          expect(preflight.items).not.toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                key: "competition:confirmed-different-entry",
+                category: "BLOCKER",
+              }),
+              expect.objectContaining({
+                key: "competition:approved-or-frozen-duplicate",
+                category: "BLOCKER",
+              }),
+            ]),
+          );
 
           await executeUserMergeInTx(tx, {
             canonicalUserId: ids.canonical,
@@ -618,20 +946,36 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
             reason: "preserve historical EventRoster member during identity merge",
           });
 
-          await expect(tx.execute(sql`
+          await expect(
+            tx.execute(sql`
             SELECT id, user_id, participant_id, is_current
             FROM event_roster_members
             WHERE event_roster_id = ${ids.eventRoster}
             ORDER BY is_current DESC
-          `)).resolves.toMatchObject({ rows: [
-            { id: ids.currentMember, user_id: ids.canonical, participant_id: ids.participant, is_current: true },
-            { id: ids.historicalMember, user_id: ids.canonical, participant_id: null, is_current: false },
-          ] });
-          await expect(tx.execute(sql`
+          `),
+          ).resolves.toMatchObject({
+            rows: [
+              {
+                id: ids.currentMember,
+                user_id: ids.canonical,
+                participant_id: ids.participant,
+                is_current: true,
+              },
+              {
+                id: ids.historicalMember,
+                user_id: ids.canonical,
+                participant_id: null,
+                is_current: false,
+              },
+            ],
+          });
+          await expect(
+            tx.execute(sql`
             SELECT event_roster_member_id
             FROM match_roster_players
             WHERE roster_id = ${ids.matchRoster}
-          `)).resolves.toMatchObject({ rows: [{ event_roster_member_id: ids.historicalMember }] });
+          `),
+          ).resolves.toMatchObject({ rows: [{ event_roster_member_id: ids.historicalMember }] });
 
           throw rollbackFixture;
         });
@@ -645,7 +989,14 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
 
   it("turns an unverified historical counterparty identity into usable OTP proof before self-service merge", async () => {
     const pool = createLocalPool();
-    const ids = { current: randomUUID(), counterparty: randomUUID(), auth: randomUUID(), request: randomUUID(), emailIdentity: randomUUID(), authIdentity: randomUUID() };
+    const ids = {
+      current: randomUUID(),
+      counterparty: randomUUID(),
+      auth: randomUUID(),
+      request: randomUUID(),
+      emailIdentity: randomUUID(),
+      authIdentity: randomUUID(),
+    };
     const email = `counterparty-${ids.counterparty}@local.test`;
     const stateToken = `state-${ids.request}-${randomUUID()}`;
     const verifiedAt = new Date("2026-09-07T10:00:00.000Z");
@@ -676,15 +1027,27 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
             verifiedAt,
           });
           expect(outcome.kind).toBe("merge_required");
-          if (outcome.kind !== "merge_required") throw new Error("OTP proof should require self-service merge");
+          if (outcome.kind !== "merge_required")
+            throw new Error("OTP proof should require self-service merge");
 
-          const proofResult = await tx.execute(sql`SELECT id, verified_at, provenance FROM user_identities WHERE id = ${ids.emailIdentity}`);
-          expect(proofResult.rows).toMatchObject([{ id: ids.emailIdentity, provenance: "user_verified_link" }]);
-          expect(new Date(String(proofResult.rows[0]?.verified_at)).toISOString()).toBe(verifiedAt.toISOString());
-          const authorization = await loadSelfServiceMergeAuthorization(tx, { authorizationId: outcome.authorizationId, actorUserId: ids.current });
+          const proofResult = await tx.execute(
+            sql`SELECT id, verified_at, provenance FROM user_identities WHERE id = ${ids.emailIdentity}`,
+          );
+          expect(proofResult.rows).toMatchObject([
+            { id: ids.emailIdentity, provenance: "user_verified_link" },
+          ]);
+          expect(new Date(String(proofResult.rows[0]?.verified_at)).toISOString()).toBe(
+            verifiedAt.toISOString(),
+          );
+          const authorization = await loadSelfServiceMergeAuthorization(tx, {
+            authorizationId: outcome.authorizationId,
+            actorUserId: ids.current,
+          });
           expect(authorization.counterpartyUserId).toBe(ids.counterparty);
           const pair = selectSelfServiceMergePair(authorization, ids.current);
-          const preflight = await buildUserMergePreflight(tx, pair, { evidenceClass: "dual_identity_control" });
+          const preflight = await buildUserMergePreflight(tx, pair, {
+            evidenceClass: "dual_identity_control",
+          });
           expect(preflight.executable).toBe(true);
           await executeUserMergeInTx(tx, {
             ...pair,
@@ -694,7 +1057,13 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
             reason: "OTP proof integration invariant test",
             authorizationId: authorization.id,
           });
-          await expect(tx.execute(sql`SELECT status::text, merged_into_user_id FROM users WHERE id = ${ids.counterparty}`)).resolves.toMatchObject({ rows: [{ status: "merged", merged_into_user_id: ids.current }] });
+          await expect(
+            tx.execute(
+              sql`SELECT status::text, merged_into_user_id FROM users WHERE id = ${ids.counterparty}`,
+            ),
+          ).resolves.toMatchObject({
+            rows: [{ status: "merged", merged_into_user_id: ids.current }],
+          });
 
           throw rollbackFixture;
         });
@@ -708,14 +1077,27 @@ describe("canonical user identity merge PostgreSQL invariants", () => {
 });
 
 async function insertTestSeason(tx: TxDb, seasonId: string): Promise<void> {
-  await tx.execute(sql`INSERT INTO seasons (id, slug, name, kind) VALUES (${seasonId}, ${`identity-merge-${seasonId}`}, 'Identity merge fixture', 'custom')`);
+  await tx.execute(
+    sql`INSERT INTO seasons (id, slug, name, kind) VALUES (${seasonId}, ${`identity-merge-${seasonId}`}, 'Identity merge fixture', 'custom')`,
+  );
 }
 
-async function insertTestUser(tx: TxDb, userId: string, email: string, role: "user" | "super_admin" = "user"): Promise<void> {
+async function insertTestUser(
+  tx: TxDb,
+  userId: string,
+  email: string,
+  role: "user" | "super_admin" = "user",
+): Promise<void> {
   await tx.execute(sql`INSERT INTO users (id, email, role) VALUES (${userId}, ${email}, ${role})`);
 }
 
-async function insertTestRegistration(tx: TxDb, registrationId: string, userId: string, seasonId: string, status: "pending" | "approved"): Promise<void> {
+async function insertTestRegistration(
+  tx: TxDb,
+  registrationId: string,
+  userId: string,
+  seasonId: string,
+  status: "pending" | "approved",
+): Promise<void> {
   await tx.execute(sql`
     INSERT INTO season_registrations (
       id, user_id, season_id, primary_position, secondary_position, peak_rank, peak_rank_season,
@@ -727,13 +1109,16 @@ async function insertTestRegistration(tx: TxDb, registrationId: string, userId: 
   `);
 }
 
-async function insertTestEntry(tx: TxDb, input: {
-  entryId: string;
-  revisionId: string;
-  seasonId: string;
-  sourceRegistrationId: string | null;
-  representativeUserId: string;
-}): Promise<void> {
+async function insertTestEntry(
+  tx: TxDb,
+  input: {
+    entryId: string;
+    revisionId: string;
+    seasonId: string;
+    sourceRegistrationId: string | null;
+    representativeUserId: string;
+  },
+): Promise<void> {
   await tx.execute(sql`
     INSERT INTO competition_entries (
       id, competition_id, source, source_registration_id, name, representative_user_id, current_roster_revision_id

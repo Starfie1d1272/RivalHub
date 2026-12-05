@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@/db/schema";
-import { createMajorDefaultCapabilities, createMajor24Capabilities } from "@/lib/competition/templates";
+import {
+  createMajorDefaultCapabilities,
+  createMajor24Capabilities,
+} from "@/lib/competition/templates";
 import { makeMajorRunSnapshotV4 } from "@/lib/major/run-snapshot";
 import { loadBaseline } from "@/lib/predictions/baseline";
 import { simulateMajor } from "@/lib/predictions/simulator";
@@ -20,7 +23,11 @@ export type Fixture = {
   runId: string;
   matchIds: string[];
 };
-export async function predictionCapacityFixture(work: (f: Fixture) => Promise<void>, capacity: 24 | 32 = 32, initializePredictions = true) {
+export async function predictionCapacityFixture(
+  work: (f: Fixture) => Promise<void>,
+  capacity: 24 | 32 = 32,
+  initializePredictions = true,
+) {
   await withScratchDatabase("prediction_test", async (client) => {
     for (const file of migrationFiles((name) => /^\d{4}_.*\.sql$/.test(name)))
       await replayMigration(client, file);
@@ -153,16 +160,12 @@ export async function predictionCapacityFixture(work: (f: Fixture) => Promise<vo
         )
         .returning({ id: schema.matches.id });
       if (initializePredictions) {
-      await db.transaction((tx) =>
-        syncAutomaticPickEmInTx(tx, seasonId),
-      );
-      await Promise.all(
-        [userId, otherId].map((id) =>
-          db.transaction((tx) =>
-            joinPredictionsInTx(tx, { seasonId, userId: id }),
+        await db.transaction((tx) => syncAutomaticPickEmInTx(tx, seasonId));
+        await Promise.all(
+          [userId, otherId].map((id) =>
+            db.transaction((tx) => joinPredictionsInTx(tx, { seasonId, userId: id })),
           ),
-        ),
-      );
+        );
       }
       await work({
         db,

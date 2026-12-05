@@ -6,21 +6,23 @@ import type { ArchitectureViolation } from "./check";
 const ownerDirectories = {
   identity: "identity auth competitive discipline education",
   definition: "seasons competition",
-  participation: "captains competition-entries draft event-rosters participants qualification registration registrations teams",
+  participation:
+    "captains competition-entries draft event-rosters participants qualification registration registrations teams",
   tournament: "bracket competition-qualification formats major swiss",
   match: "match-rosters matches",
   statistics: "demo-evidence demo-integration stats",
   mizar: "mizar",
   spectator: "bet free-predictions predictions",
   workflow: "admin match-corrections postevent postmatch",
-  support: "announcements assets audit cache community-awards config data db feedback home integrations my observability ocr players presence production recruitment release runtime scheduler season-public-info service-health telemetry utils validators",
+  support:
+    "announcements assets audit cache community-awards config data db feedback home integrations my observability ocr players presence production recruitment release runtime scheduler season-public-info service-health telemetry utils validators",
 };
 
 type Owner = keyof typeof ownerDirectories;
 
 const ownersByDirectory = new Map(
-  (Object.keys(ownerDirectories) as Owner[]).flatMap(owner =>
-    ownerDirectories[owner].split(" ").map(directory => [directory, owner] as const),
+  (Object.keys(ownerDirectories) as Owner[]).flatMap((owner) =>
+    ownerDirectories[owner].split(" ").map((directory) => [directory, owner] as const),
   ),
 );
 
@@ -31,12 +33,39 @@ const allowedDependencies: Readonly<Record<Owner, readonly Owner[]>> = {
   tournament: ["identity", "definition", "participation", "match"],
   match: ["identity", "definition", "participation", "tournament"],
   statistics: ["identity", "definition", "participation", "tournament", "match"],
-  mizar: ["identity", "definition", "participation", "tournament", "match", "statistics", "spectator"],
+  mizar: [
+    "identity",
+    "definition",
+    "participation",
+    "tournament",
+    "match",
+    "statistics",
+    "spectator",
+  ],
   spectator: ["identity", "definition", "participation", "tournament", "match"],
-  workflow: ["identity", "definition", "participation", "tournament", "match", "statistics", "mizar", "spectator"],
+  workflow: [
+    "identity",
+    "definition",
+    "participation",
+    "tournament",
+    "match",
+    "statistics",
+    "mizar",
+    "spectator",
+  ],
   // Support includes product read models and infrastructure adapters. Concrete
   // module cycles through them are still checked.
-  support: ["identity", "definition", "participation", "tournament", "match", "statistics", "mizar", "spectator", "workflow"],
+  support: [
+    "identity",
+    "definition",
+    "participation",
+    "tournament",
+    "match",
+    "statistics",
+    "mizar",
+    "spectator",
+    "workflow",
+  ],
 };
 
 const workflowModules = new Set([
@@ -142,24 +171,42 @@ export function checkDomainDependencies(
 ): DomainReport {
   const exceptions = new Map<string, ArchitectureViolation>();
   if (useExceptions) {
-    const groups: Exception[] = JSON.parse(readFileSync(new URL("./domain-exceptions.json", import.meta.url), "utf8"));
+    const groups: Exception[] = JSON.parse(
+      readFileSync(new URL("./domain-exceptions.json", import.meta.url), "utf8"),
+    );
     for (const { rule, owner, reason, exit, edges } of groups) {
-      if (!["ARCH_DOMAIN_DEPENDENCY", "ARCH_RUNTIME_CYCLE"].includes(rule)
-        || !owner.trim() || !reason.trim() || !exit.trim() || edges.length === 0) {
-        throw new Error("Each domain exception group needs a supported rule, owner, reason, exit and exact edges.");
+      if (
+        !["ARCH_DOMAIN_DEPENDENCY", "ARCH_RUNTIME_CYCLE"].includes(rule) ||
+        !owner.trim() ||
+        !reason.trim() ||
+        !exit.trim() ||
+        edges.length === 0
+      ) {
+        throw new Error(
+          "Each domain exception group needs a supported rule, owner, reason, exit and exact edges.",
+        );
       }
       for (const [file, target] of edges) {
         const key = exceptionKey(rule, file, target);
         if (exceptions.has(key)) throw new Error(`Duplicate architecture exception: ${key}`);
         exceptions.set(key, {
-          ruleId: "ARCH_STALE_EXCEPTION", file, target, message: `移除已失效的 ${rule} 例外（${owner}）。`,
+          ruleId: "ARCH_STALE_EXCEPTION",
+          file,
+          target,
+          message: `移除已失效的 ${rule} 例外（${owner}）。`,
         });
       }
     }
   }
   const exceptionCount = exceptions.size;
-  const reportUnlessApproved = (ruleId: GovernedRule, file: string, target: string, message: string) => {
-    if (!exceptions.delete(exceptionKey(ruleId, file, target))) report({ ruleId, file, target, message });
+  const reportUnlessApproved = (
+    ruleId: GovernedRule,
+    file: string,
+    target: string,
+    message: string,
+  ) => {
+    if (!exceptions.delete(exceptionKey(ruleId, file, target)))
+      report({ ruleId, file, target, message });
   };
 
   const runtimeGraph = new Map<string, Set<string>>();
@@ -177,23 +224,46 @@ export function checkDomainDependencies(
     }
     if (valueContracts.has(file)) {
       for (const target of module.externalRuntime) {
-        report({ ruleId: "ARCH_SCHEMA_CONTRACT", file, target, message: "共享值契约不能引入外部运行时实现。" });
+        report({
+          ruleId: "ARCH_SCHEMA_CONTRACT",
+          file,
+          target,
+          message: "共享值契约不能引入外部运行时实现。",
+        });
       }
     }
-    const targets = new Set(module.edges.filter(edge => edge.kind === "runtime").map(edge => edge.target));
+    const targets = new Set(
+      module.edges.filter((edge) => edge.kind === "runtime").map((edge) => edge.target),
+    );
     runtimeGraph.set(file, targets);
-    typeOnlyEdges += new Set(module.edges.filter(edge => edge.kind === "type" && !targets.has(edge.target))
-      .map(edge => edge.target)).size;
-    actionProxyEdges += new Set(module.edges.filter(edge => edge.kind === "proxy").map(edge => edge.target)).size;
+    typeOnlyEdges += new Set(
+      module.edges
+        .filter((edge) => edge.kind === "type" && !targets.has(edge.target))
+        .map((edge) => edge.target),
+    ).size;
+    actionProxyEdges += new Set(
+      module.edges.filter((edge) => edge.kind === "proxy").map((edge) => edge.target),
+    ).size;
     for (const target of targets) {
       if (module.serverOnly || modules.get(target)?.serverOnly) serverEdges++;
       else sharedRuntimeEdges++;
       if (file.startsWith("src/db/schema/") && target.startsWith("src/lib/")) {
         if (schemaValueContracts.has(target)) schemaValueEdges++;
-        else report({ ruleId: "ARCH_SCHEMA_CONTRACT", file, target, message: "Schema 运行时只依赖已声明的值契约。" });
+        else
+          report({
+            ruleId: "ARCH_SCHEMA_CONTRACT",
+            file,
+            target,
+            message: "Schema 运行时只依赖已声明的值契约。",
+          });
       }
       if (valueContracts.has(file) && !valueContracts.has(target)) {
-        report({ ruleId: "ARCH_SCHEMA_CONTRACT", file, target, message: "共享值契约不能引入运行时实现。" });
+        report({
+          ruleId: "ARCH_SCHEMA_CONTRACT",
+          file,
+          target,
+          message: "共享值契约不能引入运行时实现。",
+        });
       }
       if (!from || valueContracts.has(target)) continue;
       const to = ownerOf(target);
@@ -204,7 +274,12 @@ export function checkDomainDependencies(
       owners.add(to);
       ownerGraph.set(from, owners);
       if (to !== "support" && !allowedDependencies[from].includes(to)) {
-        reportUnlessApproved("ARCH_DOMAIN_DEPENDENCY", file, target, `依赖 ${direction} 超出 owner 允许范围。`);
+        reportUnlessApproved(
+          "ARCH_DOMAIN_DEPENDENCY",
+          file,
+          target,
+          `依赖 ${direction} 超出 owner 允许范围。`,
+        );
       }
     }
   }

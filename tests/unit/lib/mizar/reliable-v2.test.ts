@@ -175,25 +175,23 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
   });
 
   it("accepts a LIVE frame immediately for a newly claimed session with unknown health", async () => {
-    mocks.tx.execute
-      .mockResolvedValueOnce({ rows: [{ acquired: true }] })
-      .mockResolvedValueOnce({
-        rows: [
-          {
+    mocks.tx.execute.mockResolvedValueOnce({ rows: [{ acquired: true }] }).mockResolvedValueOnce({
+      rows: [
+        {
+          installationId,
+          match: { id: matchId, status: "in_progress", format: "bo3", entryAId, entryBId },
+          source: {
             installationId,
-            match: { id: matchId, status: "in_progress", format: "bo3", entryAId, entryBId },
-            source: {
-              installationId,
-              authorityRevision: 1,
-              producerInstanceId: "prod-1",
-              liveSessionId: "live-1",
-              leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
-            },
-            publicMatch: true,
-            identities: {},
+            authorityRevision: 1,
+            producerInstanceId: "prod-1",
+            liveSessionId: "live-1",
+            leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
           },
-        ],
-      });
+          publicMatch: true,
+          identities: {},
+        },
+      ],
+    });
 
     const snapshot = {
       schemaVersion: "mizar.live-snapshot.v1",
@@ -211,7 +209,14 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
       format: "bo3",
       series: { scoreA: 0, scoreB: 0, currentMapOrder: 1 },
       roundHistory: null,
-      map: { mapId: null, name: "de_ancient", phase: "live", roundNumber: 1, scoreCT: 4, scoreT: 2 },
+      map: {
+        mapId: null,
+        name: "de_ancient",
+        phase: "live",
+        roundNumber: 1,
+        scoreCT: 4,
+        scoreT: 2,
+      },
       roundPhase: "live",
       clock: null,
       teams: { ct: { entryId: entryAId, name: "A" }, t: { entryId: entryBId, name: "B" } },
@@ -291,7 +296,9 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
       .mockReturnValueOnce(selectChain([baseSession()]))
       .mockReturnValueOnce(selectChain([]))
       .mockReturnValueOnce(
-        selectChain([{ id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null }]),
+        selectChain([
+          { id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null },
+        ]),
       )
       .mockReturnValueOnce(selectChain(registeredRows));
 
@@ -331,10 +338,12 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
         ]),
       }),
     );
-    const provisionalCall = setMock.mock.calls.find(
-      (call) => Array.isArray((call[0] as { provisionalPlayers?: unknown }).provisionalPlayers),
+    const provisionalCall = setMock.mock.calls.find((call) =>
+      Array.isArray((call[0] as { provisionalPlayers?: unknown }).provisionalPlayers),
     );
-    expect((provisionalCall?.[0] as { provisionalPlayers: unknown[] }).provisionalPlayers).toHaveLength(10);
+    expect(
+      (provisionalCall?.[0] as { provisionalPlayers: unknown[] }).provisionalPlayers,
+    ).toHaveLength(10);
   });
 
   it("preserves LINEUP_REVIEW_REQUIRED from Map 1 when Map 2 finishes normally, and late Map 1 end does not overwrite gameplay phase", async () => {
@@ -390,7 +399,9 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
       .mockReturnValueOnce(selectChain([baseSession()]))
       .mockReturnValueOnce(selectChain([]))
       .mockReturnValueOnce(
-        selectChain([{ id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null }]),
+        selectChain([
+          { id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null },
+        ]),
       )
       .mockReturnValueOnce(selectChain(registeredRows));
 
@@ -409,7 +420,9 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
       .mockReturnValueOnce(selectChain([baseSession()]))
       .mockReturnValueOnce(selectChain([]))
       .mockReturnValueOnce(
-        selectChain([{ id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null }]),
+        selectChain([
+          { id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null },
+        ]),
       );
 
     const res = await ingestMizarReliableV2(
@@ -499,7 +512,9 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
       .mockReturnValueOnce(selectChain([]))
       .mockReturnValueOnce(selectChain([]))
       .mockReturnValueOnce(
-        selectChain([{ id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null }]),
+        selectChain([
+          { id: mapId, matchId, mapOrder: 1, mapName: "de_ancient", completedAt: null },
+        ]),
       );
 
     const res = await ingestMizarReliableV2(installationId, competitionId, baseEvent());

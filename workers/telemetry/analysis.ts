@@ -9,11 +9,7 @@ import {
   type AnalysisFilters,
   analysisWindow,
 } from "../../src/lib/telemetry/analysis-query";
-import {
-  LIMITS,
-  validEvent,
-  type StoredTelemetryEvent,
-} from "../../src/lib/telemetry/protocol";
+import { LIMITS, validEvent, type StoredTelemetryEvent } from "../../src/lib/telemetry/protocol";
 import { sample } from "./history";
 import { decompressEvents } from "./storage";
 import type { Database } from "./index";
@@ -57,30 +53,20 @@ export async function readAnalysisSnapshot(
   const readTo = followups ? Math.min(now, window.to + 86400000 + LIMITS.ageMs) : window.to;
   const ticketRelease = filters.releaseBasis === "ticket" ? filters.release : "";
   const base = `SELECT ticket,id,received,expires,bytes FROM batches WHERE environment='production' AND expires>? AND received>=? AND received<=? AND (?='' OR release=?) ORDER BY received DESC,ticket DESC,id DESC LIMIT ?`;
-  const args = [
-    now,
-    from,
-    readTo,
-    ticketRelease,
-    ticketRelease,
-    batchLimit + 1,
-  ];
+  const args = [now, from, readTo, ticketRelease, ticketRelease, batchLimit + 1];
   const results = (await db.batch([
-    db
-      .prepare(`SELECT count(*) AS n,sum(bytes) AS bytes FROM (${base})`)
-      .bind(...args),
+    db.prepare(`SELECT count(*) AS n,sum(bytes) AS bytes FROM (${base})`).bind(...args),
     db
       .prepare(
         `WITH selected AS (SELECT *,sum(bytes) OVER (ORDER BY received DESC,ticket DESC,id DESC) AS accumulated,row_number() OVER (ORDER BY received DESC,ticket DESC,id DESC) AS rn FROM (${base})) SELECT b.ticket,b.id,b.received,b.expires,b.bytes,b.account,b.session,b.role,b.release,b.summary,b.events_gzip FROM selected s JOIN batches b ON b.ticket=s.ticket AND b.id=s.id WHERE s.rn<=? AND s.accumulated<=? ORDER BY b.received,b.ticket,b.id`,
       )
       .bind(...args, batchLimit, byteLimit),
     db.prepare("SELECT day,batches,bytes FROM usage ORDER BY day DESC LIMIT 8"),
+    db.prepare("SELECT count(*) AS expiredBatches FROM batches WHERE expires<=?").bind(now),
     db
       .prepare(
-        "SELECT count(*) AS expiredBatches FROM batches WHERE expires<=?",
+        "SELECT release FROM batches WHERE environment='production' AND expires>? AND received>=? AND received<=? ORDER BY received DESC,ticket DESC,id DESC LIMIT ?",
       )
-      .bind(now),
-    db.prepare("SELECT release FROM batches WHERE environment='production' AND expires>? AND received>=? AND received<=? ORDER BY received DESC,ticket DESC,id DESC LIMIT ?")
       .bind(now, from, window.to, batchLimit + 1),
   ])) as Array<{ results: unknown[] }>;
   const meta = results[0].results[0] as { n: number; bytes: number | null };
@@ -92,8 +78,7 @@ export async function readAnalysisSnapshot(
   for (const b of batches) {
     const body = await decompressEvents(b.events_gzip);
     decodedBytes += new TextEncoder().encode(body).byteLength;
-    if (decodedBytes > byteLimit)
-      throw new Error("Telemetry analysis exceeds byte budget");
+    if (decodedBytes > byteLimit) throw new Error("Telemetry analysis exceeds byte budget");
     const raw: unknown = JSON.parse(body);
     if (
       !Array.isArray(raw) ||
@@ -104,11 +89,7 @@ export async function readAnalysisSnapshot(
     const summary: unknown = JSON.parse(b.summary);
     if (!Array.isArray(summary)) throw new Error("Invalid telemetry summary");
     for (const row of summary)
-      if (
-        Array.isArray(row) &&
-        row[2] === "performance" &&
-        typeof row[11] === "string"
-      )
+      if (Array.isArray(row) && row[2] === "performance" && typeof row[11] === "string")
         metricIds.add(row[11]);
     let alias = aliases.get(b.session);
     if (!alias) {
@@ -118,7 +99,9 @@ export async function readAnalysisSnapshot(
     for (const e of raw as StoredTelemetryEvent[])
       events.push({
         ...e,
-        ...(historyKeys && (e.kind === "ready" || e.kind === "performance") ? { historyKey: (await sample(e, b)).key } : {}),
+        ...(historyKeys && (e.kind === "ready" || e.kind === "performance")
+          ? { historyKey: (await sample(e, b)).key }
+          : {}),
         session: alias,
         account: b.account,
         role: b.role,
@@ -130,29 +113,36 @@ export async function readAnalysisSnapshot(
   }
   const validUntil = Math.min(now + 60000, ...batches.map((b) => b.expires));
   return {
-      capturedAt: now,
-      batches: batches.length,
-      bytes: batches.reduce((n, b) => n + b.bytes, 0),
-      oldest: batches.length ? batches[0].received : now,
-      events,
-      metricIds: [...metricIds],
-      usage: {
-        budget,
-        usage: results[2].results as {
-          day: string;
-          batches: number;
-          bytes: number;
-        }[],
-        expiredBatches: (results[3].results[0] as { expiredBatches: number })
-          .expiredBatches,
-      },
-      truncated: meta.n > batches.length,
-      validUntil,
-      ticketReleases: (results[4].results as { release: string }[]).slice(0, batchLimit).map(r => r.release),
-      releaseDirectoryTruncated: results[4].results.length > batchLimit || meta.n > batches.length,
-    };
+    capturedAt: now,
+    batches: batches.length,
+    bytes: batches.reduce((n, b) => n + b.bytes, 0),
+    oldest: batches.length ? batches[0].received : now,
+    events,
+    metricIds: [...metricIds],
+    usage: {
+      budget,
+      usage: results[2].results as {
+        day: string;
+        batches: number;
+        bytes: number;
+      }[],
+      expiredBatches: (results[3].results[0] as { expiredBatches: number }).expiredBatches,
+    },
+    truncated: meta.n > batches.length,
+    validUntil,
+    ticketReleases: (results[4].results as { release: string }[])
+      .slice(0, batchLimit)
+      .map((r) => r.release),
+    releaseDirectoryTruncated: results[4].results.length > batchLimit || meta.n > batches.length,
+  };
 }
 
-export async function analysis(db: Database, filters: AnalysisFilters, session: string, now: number, budget: { batches: number; bytes: number }) {
+export async function analysis(
+  db: Database,
+  filters: AnalysisFilters,
+  session: string,
+  now: number,
+  budget: { batches: number; bytes: number },
+) {
   return analyzeTelemetry(await readAnalysisSnapshot(db, filters, now, budget), filters, session);
 }

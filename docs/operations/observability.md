@@ -67,17 +67,17 @@ LIVE 与可靠事件分别在 canonical ingest 的解析/基本 scope 检查通�
 
 事件由 `logEvent()` 产生，`captureException()` 只用于非预期、依赖、数据库、安全或 invariant 失败。所有事件至少包含：
 
-| 字段 | 说明 |
-| --- | --- |
-| `level` | `debug`、`info`、`warn`、`error`、`fatal` |
-| `event` | 稳定的 machine event key，例如 `db.query.failure` |
-| `scope` / `operation` | owner 和具体 operation，不放用户输入 |
-| `errorClass` | `expected`、`application`、`dependency`、`database`、`security`、`invariant` |
-| `errorCode` / `retryable` | 稳定错误分类与是否可重试 |
-| `route` / `requestId` | 路由模板和请求关联 ID；不放 query string |
+| 字段                                     | 说明                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| `level`                                  | `debug`、`info`、`warn`、`error`、`fatal`                                           |
+| `event`                                  | 稳定的 machine event key，例如 `db.query.failure`                                   |
+| `scope` / `operation`                    | owner 和具体 operation，不放用户输入                                                |
+| `errorClass`                             | `expected`、`application`、`dependency`、`database`、`security`、`invariant`        |
+| `errorCode` / `retryable`                | 稳定错误分类与是否可重试                                                            |
+| `route` / `requestId`                    | 路由模板和请求关联 ID；不放 query string                                            |
 | `release` / `deployment` / `environment` | commit（CLI deployment 无 commit metadata 时回退为 deployment）、部署标识与运行环境 |
-| `durationMs` | 有边界的 operation duration |
-| `safeContext` | 仅 allowlist 中的低敏诊断字段 |
+| `durationMs`                             | 有边界的 operation duration                                                         |
+| `safeContext`                            | 仅 allowlist 中的低敏诊断字段                                                       |
 
 预期业务结果必须继续通过 `ActionResult` 返回。例如权限不足、重复报名、验证码拒绝、重复邀请和 rate limit 都不是 exception capture 告警；可以按需记录为 `expected` 事件，但不应制造 5xx 噪音。
 

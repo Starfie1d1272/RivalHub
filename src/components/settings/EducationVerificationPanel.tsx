@@ -16,10 +16,7 @@ import { Checklist, Panel, StatusBanner } from "@/components/rivalhub";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  SUPPORTED_IMAGE_TYPES,
-  EDUCATION_EVIDENCE_MAX_BYTES,
-} from "@/lib/config/upload-limits";
+import { SUPPORTED_IMAGE_TYPES, EDUCATION_EVIDENCE_MAX_BYTES } from "@/lib/config/upload-limits";
 import type { ActionResult } from "@/types/action";
 import { withRegistrationReturnPath } from "@/lib/registrations/return-path";
 import {

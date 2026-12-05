@@ -371,9 +371,7 @@
     "radar": {
       "mapName": "de_ancient",
       "calibrationRevision": "cs2-overview/2026-09-16",
-      "layers": [
-        "single"
-      ],
+      "layers": ["single"],
       "activeLayer": "single",
       "players": [
         {

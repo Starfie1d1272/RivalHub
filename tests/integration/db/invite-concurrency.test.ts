@@ -32,7 +32,14 @@ describe("admin invite claim command", () => {
       );
       await pool.query(
         `INSERT INTO users (id, email, role) VALUES ($1, $2, 'user'), ($3, $4, 'user'), ($5, $6, 'user')`,
-        [creatorId, `creator-${creatorId}@local.test`, claimantIds[0], claimantEmails[0], claimantIds[1], claimantEmails[1]],
+        [
+          creatorId,
+          `creator-${creatorId}@local.test`,
+          claimantIds[0],
+          claimantEmails[0],
+          claimantIds[1],
+          claimantEmails[1],
+        ],
       );
       await pool.query(
         `INSERT INTO admin_invites (id, code, created_by, role, season_id, max_uses, is_active)
@@ -41,12 +48,8 @@ describe("admin invite claim command", () => {
       );
 
       const claim = (userId: string) =>
-        appDb.transaction((tx) =>
-          claimAdminInviteInTx(tx, { code: inviteCode, userId }),
-        );
-      const results = await Promise.allSettled(
-        claimantIds.map((userId) => claim(userId)),
-      );
+        appDb.transaction((tx) => claimAdminInviteInTx(tx, { code: inviteCode, userId }));
+      const results = await Promise.allSettled(claimantIds.map((userId) => claim(userId)));
 
       expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
       expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
@@ -91,10 +94,12 @@ describe("admin invite claim command", () => {
         [globalInviteId, globalInviteCode, creatorId],
       );
       await expect(
-        appDb.transaction((tx) => claimAdminInviteInTx(tx, {
-          code: globalInviteCode,
-          userId: globalClaimantId,
-        })),
+        appDb.transaction((tx) =>
+          claimAdminInviteInTx(tx, {
+            code: globalInviteCode,
+            userId: globalClaimantId,
+          }),
+        ),
       ).resolves.toMatchObject({ role: "super_admin", userId: globalClaimantId });
       const globalUser = await pool.query<{ role: string }>(
         `SELECT role::text FROM users WHERE id = $1`,
@@ -110,16 +115,20 @@ describe("admin invite claim command", () => {
         [duplicateInviteId, duplicateCode, creatorId, seasonId],
       );
       await expect(
-        appDb.transaction((tx) => claimAdminInviteInTx(tx, {
-          code: duplicateCode,
-          userId: claimantIds[0],
-        })),
+        appDb.transaction((tx) =>
+          claimAdminInviteInTx(tx, {
+            code: duplicateCode,
+            userId: claimantIds[0],
+          }),
+        ),
       ).resolves.toMatchObject({ role: "season_admin", userId: claimantIds[0] });
       await expect(
-        appDb.transaction((tx) => claimAdminInviteInTx(tx, {
-          code: duplicateCode,
-          userId: claimantIds[0],
-        })),
+        appDb.transaction((tx) =>
+          claimAdminInviteInTx(tx, {
+            code: duplicateCode,
+            userId: claimantIds[0],
+          }),
+        ),
       ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
 
       const duplicateClaims = await pool.query<{ count: string }>(
@@ -129,8 +138,12 @@ describe("admin invite claim command", () => {
       expect(duplicateClaims.rows[0]?.count).toBe("1");
     } finally {
       await pool.query("DELETE FROM audit_logs WHERE target_id = ANY($1::text[])", [claimantIds]);
-      await pool.query("DELETE FROM admin_invites WHERE id = ANY($1::uuid[])", [[inviteId, globalInviteId, duplicateInviteId].filter(Boolean)]);
-      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [[creatorId, ...claimantIds]]);
+      await pool.query("DELETE FROM admin_invites WHERE id = ANY($1::uuid[])", [
+        [inviteId, globalInviteId, duplicateInviteId].filter(Boolean),
+      ]);
+      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [
+        [creatorId, ...claimantIds],
+      ]);
       await pool.query("DELETE FROM seasons WHERE id = $1", [seasonId]);
       await pool.end();
     }

@@ -29,7 +29,12 @@ describe("process presence", () => {
   it("shares an in-flight checkpoint and retries failed persistence", async () => {
     const state = new PresenceState();
     let reject!: (error: Error) => void;
-    const persist = vi.fn(() => new Promise<boolean>((_, r) => { reject = r; }));
+    const persist = vi.fn(
+      () =>
+        new Promise<boolean>((_, r) => {
+          reject = r;
+        }),
+    );
     const first = state.touch("one", 0, persist);
     const second = state.touch("one", 1, persist);
     expect(persist).toHaveBeenCalledTimes(1);

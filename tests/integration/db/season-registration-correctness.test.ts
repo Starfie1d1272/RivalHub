@@ -12,11 +12,11 @@ import { toCSTDateTimeInput } from "../../../src/lib/utils/date";
 import { createLocalPool } from "./harness/database";
 
 vi.mock("@/lib/auth/session", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/lib/auth/session")>(),
+  ...(await importOriginal<typeof import("@/lib/auth/session")>()),
   requireSuperAdmin: async () => ({ userId: "fixture-admin" }),
 }));
 vi.mock("next/cache", async (importOriginal) => ({
-  ...await importOriginal<typeof import("next/cache")>(),
+  ...(await importOriginal<typeof import("next/cache")>()),
   revalidatePath: vi.fn(),
   updateTag: vi.fn(),
 }));
@@ -53,38 +53,59 @@ function seasonValues(
 describe("season registration correctness PostgreSQL", () => {
   it.each([
     ["单位置个人报名", { registrationMode: "solo", positions: ["anchor"] }, "至少需要两个位置"],
-    ["三张图的 BP 图池", {
-      registrationConfig: {
-        ...CUSTOM_TEMPLATE.registrationConfig,
-        mapPool: CUSTOM_TEMPLATE.registrationConfig.mapPool.slice(0, 3),
+    [
+      "三张图的 BP 图池",
+      {
+        registrationConfig: {
+          ...CUSTOM_TEMPLATE.registrationConfig,
+          mapPool: CUSTOM_TEMPLATE.registrationConfig.mapPool.slice(0, 3),
+        },
       },
-    }, "七张不重复地图"],
+      "七张不重复地图",
+    ],
   ] satisfies Array<[string, Partial<typeof schema.seasons.$inferInsert>, string]>)(
     "拒绝发布无法执行的自定义赛事配置：%s",
     async (_label, invalidConfig, message) => {
       const pool = createLocalPool();
       const database = drizzle(pool, { schema });
       const seasonId = randomUUID();
-      const readSeason = () => database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) });
-      const publishSaved = async () => publishSeason({
-        seasonId, expectedVersion: getSeasonConfirmationVersion((await readSeason())!),
-      });
+      const readSeason = () =>
+        database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) });
+      const publishSaved = async () =>
+        publishSeason({
+          seasonId,
+          expectedVersion: getSeasonConfirmationVersion((await readSeason())!),
+        });
       try {
-        await database.insert(schema.seasons).values(seasonValues(seasonId, {
-          status: "draft",
-          stagePlan: [{ key: "group", name: "循环赛", type: "round_robin", teamCount: 2, matchFormat: "bo1", advanceTiers: [] }],
-          ...invalidConfig,
-        }));
+        await database.insert(schema.seasons).values(
+          seasonValues(seasonId, {
+            status: "draft",
+            stagePlan: [
+              {
+                key: "group",
+                name: "循环赛",
+                type: "round_robin",
+                teamCount: 2,
+                matchFormat: "bo1",
+                advanceTiers: [],
+              },
+            ],
+            ...invalidConfig,
+          }),
+        );
         await expect(publishSaved()).resolves.toMatchObject({
           success: false,
           error: { code: "VALIDATION_FAILED", message: expect.stringContaining(message) },
         });
         expect((await readSeason())?.status).toBe("draft");
 
-        await database.update(schema.seasons).set({
-          positions: CUSTOM_TEMPLATE.positions,
-          registrationConfig: CUSTOM_TEMPLATE.registrationConfig,
-        }).where(eq(schema.seasons.id, seasonId));
+        await database
+          .update(schema.seasons)
+          .set({
+            positions: CUSTOM_TEMPLATE.positions,
+            registrationConfig: CUSTOM_TEMPLATE.registrationConfig,
+          })
+          .where(eq(schema.seasons.id, seasonId));
         await expect(publishSaved()).resolves.toMatchObject({ success: true });
       } finally {
         await pool.query("DELETE FROM seasons WHERE id=$1", [seasonId]);
@@ -104,54 +125,92 @@ describe("season registration correctness PostgreSQL", () => {
     try {
       const dueId = randomUUID();
       seasonIds.push(dueId);
-      await database.insert(schema.seasons).values(seasonValues(dueId, { registrationOpensAt: planned }));
-      const dueResult = await database.transaction((tx) => openSeasonRegistrationInTx(tx, {
-        seasonId: dueId,
-        actorId: "issue-638-test",
-        now: transition,
-        mode: "scheduled",
-      }));
+      await database
+        .insert(schema.seasons)
+        .values(seasonValues(dueId, { registrationOpensAt: planned }));
+      const dueResult = await database.transaction((tx) =>
+        openSeasonRegistrationInTx(tx, {
+          seasonId: dueId,
+          actorId: "issue-638-test",
+          now: transition,
+          mode: "scheduled",
+        }),
+      );
       expect(dueResult.opened).toBe(true);
-      const dueRow = await database.query.seasons.findFirst({ where: eq(schema.seasons.id, dueId) });
-      expect(dueRow).toMatchObject({ registrationOpensAt: planned, registrationOpenedAt: transition });
+      const dueRow = await database.query.seasons.findFirst({
+        where: eq(schema.seasons.id, dueId),
+      });
+      expect(dueRow).toMatchObject({
+        registrationOpensAt: planned,
+        registrationOpenedAt: transition,
+      });
 
       const unscheduledId = randomUUID();
       seasonIds.push(unscheduledId);
-      const [unscheduled] = await database.insert(schema.seasons).values(seasonValues(unscheduledId)).returning();
-      const immediateResult = await database.transaction((tx) => openSeasonRegistrationInTx(tx, {
-        seasonId: unscheduledId,
-        actorId: "issue-638-test",
-        now: transition,
-        mode: "explicit_immediate",
-        expectedVersion: getSeasonConfirmationVersion(unscheduled),
-      }));
+      const [unscheduled] = await database
+        .insert(schema.seasons)
+        .values(seasonValues(unscheduledId))
+        .returning();
+      const immediateResult = await database.transaction((tx) =>
+        openSeasonRegistrationInTx(tx, {
+          seasonId: unscheduledId,
+          actorId: "issue-638-test",
+          now: transition,
+          mode: "explicit_immediate",
+          expectedVersion: getSeasonConfirmationVersion(unscheduled),
+        }),
+      );
       expect(immediateResult.opened).toBe(true);
-      const immediateRow = await database.query.seasons.findFirst({ where: eq(schema.seasons.id, unscheduledId) });
-      expect(immediateRow).toMatchObject({ registrationOpensAt: transition, registrationOpenedAt: transition });
+      const immediateRow = await database.query.seasons.findFirst({
+        where: eq(schema.seasons.id, unscheduledId),
+      });
+      expect(immediateRow).toMatchObject({
+        registrationOpensAt: transition,
+        registrationOpenedAt: transition,
+      });
 
       const futureId = randomUUID();
       seasonIds.push(futureId);
-      const [scheduled] = await database.insert(schema.seasons).values(seasonValues(futureId, { registrationOpensAt: future })).returning();
-      await expect(database.transaction((tx) => openSeasonRegistrationInTx(tx, {
-        seasonId: futureId,
-        actorId: "issue-638-test",
-        now: transition,
-        mode: "explicit_immediate",
-        expectedVersion: getSeasonConfirmationVersion(scheduled),
-      }))).rejects.toThrow("如需提前开放");
-      const untouchedFuture = await database.query.seasons.findFirst({ where: eq(schema.seasons.id, futureId) });
-      expect(untouchedFuture).toMatchObject({ registrationOpensAt: future, registrationOpenedAt: null });
+      const [scheduled] = await database
+        .insert(schema.seasons)
+        .values(seasonValues(futureId, { registrationOpensAt: future }))
+        .returning();
+      await expect(
+        database.transaction((tx) =>
+          openSeasonRegistrationInTx(tx, {
+            seasonId: futureId,
+            actorId: "issue-638-test",
+            now: transition,
+            mode: "explicit_immediate",
+            expectedVersion: getSeasonConfirmationVersion(scheduled),
+          }),
+        ),
+      ).rejects.toThrow("如需提前开放");
+      const untouchedFuture = await database.query.seasons.findFirst({
+        where: eq(schema.seasons.id, futureId),
+      });
+      expect(untouchedFuture).toMatchObject({
+        registrationOpensAt: future,
+        registrationOpenedAt: null,
+      });
 
-      const earlyResult = await database.transaction((tx) => openSeasonRegistrationInTx(tx, {
-        seasonId: futureId,
-        actorId: "issue-638-test",
-        now: transition,
-        mode: "explicit_early_force",
-        expectedVersion: getSeasonConfirmationVersion(scheduled),
-      }));
+      const earlyResult = await database.transaction((tx) =>
+        openSeasonRegistrationInTx(tx, {
+          seasonId: futureId,
+          actorId: "issue-638-test",
+          now: transition,
+          mode: "explicit_early_force",
+          expectedVersion: getSeasonConfirmationVersion(scheduled),
+        }),
+      );
       expect(earlyResult.opened).toBe(true);
-      const earlyRow = await database.query.seasons.findFirst({ where: eq(schema.seasons.id, futureId) });
-      expect(earlyRow).toMatchObject({ registrationOpensAt: transition, registrationOpenedAt: transition });
+      const earlyRow = await database.query.seasons.findFirst({
+        where: eq(schema.seasons.id, futureId),
+      });
+      expect(earlyRow).toMatchObject({
+        registrationOpensAt: transition,
+        registrationOpenedAt: transition,
+      });
     } finally {
       await pool.query("DELETE FROM seasons WHERE id = ANY($1::uuid[])", [seasonIds]);
       await pool.end();
@@ -164,30 +223,46 @@ describe("season registration correctness PostgreSQL", () => {
     const seasonId = randomUUID();
     const schedule = new Date(Date.now() + 86_400_000);
     const nextSchedule = new Date(schedule.getTime() + 86_400_000);
-    const readSeason = () => database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) });
-    const readActions = async () => (await pool.query<{ action: string }>(
-      "SELECT action FROM audit_logs WHERE season_id=$1 ORDER BY created_at", [seasonId],
-    )).rows.map(({ action }) => action);
+    const readSeason = () =>
+      database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) });
+    const readActions = async () =>
+      (
+        await pool.query<{ action: string }>(
+          "SELECT action FROM audit_logs WHERE season_id=$1 ORDER BY created_at",
+          [seasonId],
+        )
+      ).rows.map(({ action }) => action);
 
     try {
-      await database.insert(schema.seasons).values(seasonValues(seasonId, {
-        name: "Saved draft",
-        status: "draft",
-        competitionTemplate: "rivals",
-        kind: "Rivals",
-        registrationOpensAt: schedule,
-      }));
+      await database.insert(schema.seasons).values(
+        seasonValues(seasonId, {
+          name: "Saved draft",
+          status: "draft",
+          competitionTemplate: "rivals",
+          kind: "Rivals",
+          registrationOpensAt: schedule,
+        }),
+      );
       const preview = getSeasonConfirmationVersion((await readSeason())!);
       const writer = await pool.connect();
       try {
         await writer.query("BEGIN");
         await writer.query("UPDATE seasons SET name='Changed draft' WHERE id=$1", [seasonId]);
-        const [{ pid }] = (await writer.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows;
+        const [{ pid }] = (await writer.query<{ pid: number }>("SELECT pg_backend_pid() AS pid"))
+          .rows;
         const publishing = publishSeason({ seasonId, expectedVersion: preview });
-        await expect.poll(async () => {
-          const waiting = await pool.query("SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", [pid]);
-          return waiting.rowCount;
-        }, { timeout: 2000, interval: 10 }).toBe(1);
+        await expect
+          .poll(
+            async () => {
+              const waiting = await pool.query(
+                "SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))",
+                [pid],
+              );
+              return waiting.rowCount;
+            },
+            { timeout: 2000, interval: 10 },
+          )
+          .toBe(1);
         await writer.query("COMMIT");
         await expect(publishing).resolves.toMatchObject({
           success: false,
@@ -201,25 +276,40 @@ describe("season registration correctness PostgreSQL", () => {
       expect(await readActions()).toEqual([]);
 
       const savedDraft = (await readSeason())!;
-      await expect(publishSeason({
-        seasonId,
-        expectedVersion: getSeasonConfirmationVersion(savedDraft),
-      })).resolves.toMatchObject({ success: true });
+      await expect(
+        publishSeason({
+          seasonId,
+          expectedVersion: getSeasonConfirmationVersion(savedDraft),
+        }),
+      ).resolves.toMatchObject({ success: true });
       const openPreview = getSeasonConfirmationVersion((await readSeason())!);
       // These changes leave updated_at unchanged to check the saved facts themselves.
-      await database.update(schema.seasons).set({ registrationOpensAt: nextSchedule }).where(eq(schema.seasons.id, seasonId));
-      await expect(openSeasonRegistration({
-        seasonId, expectedVersion: openPreview, mode: "early_force",
-      })).resolves.toMatchObject({ success: false, error: { code: "SEASON_CONFIGURATION_CHANGED" } });
+      await database
+        .update(schema.seasons)
+        .set({ registrationOpensAt: nextSchedule })
+        .where(eq(schema.seasons.id, seasonId));
+      await expect(
+        openSeasonRegistration({
+          seasonId,
+          expectedVersion: openPreview,
+          mode: "early_force",
+        }),
+      ).resolves.toMatchObject({ success: false, error: { code: "SEASON_CONFIGURATION_CHANGED" } });
       const beforeOpen = (await readSeason())!;
       expect(beforeOpen).toMatchObject({
-        status: "registration", registrationOpensAt: nextSchedule, registrationOpenedAt: null,
+        status: "registration",
+        registrationOpensAt: nextSchedule,
+        registrationOpenedAt: null,
       });
       expect(await readActions()).toEqual(["season.publish"]);
 
-      await expect(openSeasonRegistration({
-        seasonId, expectedVersion: getSeasonConfirmationVersion(beforeOpen), mode: "early_force",
-      })).resolves.toMatchObject({ success: true });
+      await expect(
+        openSeasonRegistration({
+          seasonId,
+          expectedVersion: getSeasonConfirmationVersion(beforeOpen),
+          mode: "early_force",
+        }),
+      ).resolves.toMatchObject({ success: true });
       const opened = (await readSeason())!;
       expect(opened.registrationOpenedAt).toBeInstanceOf(Date);
       expect(opened.registrationOpensAt).toEqual(opened.registrationOpenedAt);
@@ -241,13 +331,17 @@ describe("season registration correctness PostgreSQL", () => {
     const nextClose = new Date("2026-09-18T08:00:00.000Z");
 
     try {
-      await database.insert(schema.seasons).values(seasonValues(seasonId, {
-        registrationOpensAt: opened,
-        registrationOpenedAt: opened,
-        registrationClosesAt: currentClose,
-        rosterChangeClosesAt: currentRoster,
-      }));
-      const persisted = await database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) });
+      await database.insert(schema.seasons).values(
+        seasonValues(seasonId, {
+          registrationOpensAt: opened,
+          registrationOpenedAt: opened,
+          registrationClosesAt: currentClose,
+          rosterChangeClosesAt: currentRoster,
+        }),
+      );
+      const persisted = await database.query.seasons.findFirst({
+        where: eq(schema.seasons.id, seasonId),
+      });
       if (!persisted) throw new Error("Issue 638 fixture 缺少持久化赛季记录。");
 
       const parsed = seasonUpdatePayloadSchema.parse({
@@ -276,11 +370,18 @@ describe("season registration correctness PostgreSQL", () => {
       });
       expect(parsed.registrationOpensAt).toBe("2026-09-08T16:00");
 
-      await expect(updateSeason({ ...parsed, registrationClosesAt: "2026-02-31T20:30" })).resolves.toMatchObject({
-        success: false, error: { code: "VALIDATION_FAILED" },
+      await expect(
+        updateSeason({ ...parsed, registrationClosesAt: "2026-02-31T20:30" }),
+      ).resolves.toMatchObject({
+        success: false,
+        error: { code: "VALIDATION_FAILED" },
       });
-      expect(await database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) })).toMatchObject({
-        registrationOpensAt: opened, registrationClosesAt: currentClose, rosterChangeClosesAt: currentRoster,
+      expect(
+        await database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) }),
+      ).toMatchObject({
+        registrationOpensAt: opened,
+        registrationClosesAt: currentClose,
+        rosterChangeClosesAt: currentRoster,
       });
 
       const plan = planSeasonUpdate(persisted, parsed);
@@ -288,11 +389,14 @@ describe("season registration correctness PostgreSQL", () => {
       expect(plan.set.registrationClosesAt).toEqual(nextClose);
       expect(plan.set.rosterChangeClosesAt).toEqual(currentRoster);
       expect(plan.set).not.toHaveProperty("teamRegistrationConfig");
-      expect(planSeasonUpdate(persisted, { ...parsed, registrationOpensAt: "invalid" }).set)
-        .not.toHaveProperty("registrationOpensAt");
+      expect(
+        planSeasonUpdate(persisted, { ...parsed, registrationOpensAt: "invalid" }).set,
+      ).not.toHaveProperty("registrationOpensAt");
 
       await database.update(schema.seasons).set(plan.set).where(eq(schema.seasons.id, seasonId));
-      const reloaded = await database.query.seasons.findFirst({ where: eq(schema.seasons.id, seasonId) });
+      const reloaded = await database.query.seasons.findFirst({
+        where: eq(schema.seasons.id, seasonId),
+      });
       expect(reloaded).toMatchObject({
         registrationOpensAt: opened,
         registrationOpenedAt: opened,

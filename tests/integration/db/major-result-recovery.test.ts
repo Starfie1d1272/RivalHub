@@ -108,9 +108,10 @@ async function prepareFixture(
 
     const userIds = Array.from({ length: 32 }, () => randomUUID());
     for (let i = 0; i < userIds.length; i += 1) {
-      await client.query(`INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())`, [
-        userIds[i], `g2-${i}-${seasonId}@local.test`,
-      ]);
+      await client.query(
+        `INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())`,
+        [userIds[i], `g2-${i}-${seasonId}@local.test`],
+      );
     }
     // Entrant identity is the CompetitionEntry; this suite drives stage/match
     // runtimes directly, so rosters are not materialized here.
@@ -157,15 +158,25 @@ async function prepareFixture(
     for (const stageKey of stageKeys) {
       const ruleSnapshot = {
         version: 4,
-        rosterRules: { minTeamSize: capabilities.minTeamSize, maxTeamSize: capabilities.maxTeamSize, starterCount: capabilities.starterCount },
+        rosterRules: {
+          minTeamSize: capabilities.minTeamSize,
+          maxTeamSize: capabilities.maxTeamSize,
+          starterCount: capabilities.starterCount,
+        },
         affiliationRules: [],
         competitiveProfile: null,
         frozenCompetitiveFacts: [],
         runOptions: {},
         stagePlan: capabilities.stagePlan.map((stage) => ({
-          key: stage.key, name: stage.name, type: stage.type, teamCount: stage.teamCount,
-          matchFormat: stage.matchFormat!, finalFormat: stage.finalFormat ?? null,
-          advanceTiers: stage.advanceTiers, entrySeeds: stage.entrySeeds ?? null, seeds: stage.seeds ?? null,
+          key: stage.key,
+          name: stage.name,
+          type: stage.type,
+          teamCount: stage.teamCount,
+          matchFormat: stage.matchFormat!,
+          finalFormat: stage.finalFormat ?? null,
+          advanceTiers: stage.advanceTiers,
+          entrySeeds: stage.entrySeeds ?? null,
+          seeds: stage.seeds ?? null,
         })),
       };
       const run = await client.query<{ id: string }>(
@@ -223,20 +234,25 @@ async function preparePlayoffFixture(pool: Pool, label: string): Promise<Playoff
        WHERE season_id = $1 ORDER BY id LIMIT 8`,
       [fixture.seasonId],
     );
-    if (entrants.rows.length !== 8) throw new Error("playoff recovery fixture 必须有 8 支淘汰赛队伍。 ");
+    if (entrants.rows.length !== 8)
+      throw new Error("playoff recovery fixture 必须有 8 支淘汰赛队伍。 ");
     const entryIds = entrants.rows.map((row) => row.competition_entry_id);
-    await client.query(
-      `UPDATE major_stage_runs SET rule_snapshot = $2::jsonb WHERE id = $1`,
-      [playoffRun.runId, JSON.stringify({
+    await client.query(`UPDATE major_stage_runs SET rule_snapshot = $2::jsonb WHERE id = $1`, [
+      playoffRun.runId,
+      JSON.stringify({
         version: 4,
         stagePlan: frozenStages,
-        rosterRules: { minTeamSize: capabilities.minTeamSize, maxTeamSize: capabilities.maxTeamSize, starterCount: capabilities.starterCount },
+        rosterRules: {
+          minTeamSize: capabilities.minTeamSize,
+          maxTeamSize: capabilities.maxTeamSize,
+          starterCount: capabilities.starterCount,
+        },
         affiliationRules: [],
         competitiveProfile: null,
         frozenCompetitiveFacts: [],
         runOptions: { hasThirdPlaceMatch: true },
-      })],
-    );
+      }),
+    ]);
     for (let index = 0; index < entryIds.length; index += 1) {
       await client.query(
         `INSERT INTO major_stage_entrants (stage_run_id, season_id, tournament_entrant_id, stage_seed)
@@ -335,7 +351,7 @@ async function generateAndInsertRound1(pool: Pool, fixture: RecoveryFixture): Pr
       finalizedRound: 0,
       stageMatchFormat: "bo1",
     });
-    expect(pairings.length === 8,  "engine 必须给出 8 场首轮对阵").toBe(true);
+    expect(pairings.length === 8, "engine 必须给出 8 场首轮对阵").toBe(true);
 
     const ids: string[] = [];
     for (let index = 0; index < pairings.length; index += 1) {
@@ -347,8 +363,12 @@ async function generateAndInsertRound1(pool: Pool, fixture: RecoveryFixture): Pr
          ) VALUES ($1, $2, $3, 'stage1', 1, $4, 'scheduled', 'major_stage', $5, $6)
          RETURNING id`,
         [
-          fixture.seasonId, pairing.higherSeedTeamId, pairing.lowerSeedTeamId,
-          pairing.format, run.runId, `r1-${index + 1}`,
+          fixture.seasonId,
+          pairing.higherSeedTeamId,
+          pairing.lowerSeedTeamId,
+          pairing.format,
+          run.runId,
+          `r1-${index + 1}`,
         ],
       );
       ids.push(inserted.rows[0]!.id);
@@ -387,7 +407,11 @@ async function finishRound1Matches(
   }
 }
 
-async function countManagedMatches(client: PoolClient, runId: string, round: number): Promise<number> {
+async function countManagedMatches(
+  client: PoolClient,
+  runId: string,
+  round: number,
+): Promise<number> {
   const result = await client.query<{ count: string }>(
     `SELECT COUNT(*)::text AS count FROM matches WHERE major_stage_run_id = $1 AND round = $2 AND ownership = 'major_stage'`,
     [runId, round],
@@ -403,7 +427,10 @@ async function auditCount(client: PoolClient, action: string, targetId: string):
   return Number(result.rows[0]?.count ?? "0");
 }
 
-async function getMatchFact(client: PoolClient, matchId: string): Promise<{ scoreA: number; scoreB: number; isForfeit: boolean }> {
+async function getMatchFact(
+  client: PoolClient,
+  matchId: string,
+): Promise<{ scoreA: number; scoreB: number; isForfeit: boolean }> {
   const row = await client.query<{ score_a: number; score_b: number; is_forfeit: boolean }>(
     `SELECT score_a, score_b, is_forfeit FROM matches WHERE id = $1`,
     [matchId],
@@ -417,7 +444,9 @@ async function getMatchFact(client: PoolClient, matchId: string): Promise<{ scor
 
 async function getFinalizedRound(client: PoolClient, runId: string): Promise<number> {
   const row = await client.query<{ finalized_round: number }>(
-    `SELECT finalized_round FROM major_stage_runs WHERE id = $1`, [runId]);
+    `SELECT finalized_round FROM major_stage_runs WHERE id = $1`,
+    [runId],
+  );
   return row.rows[0]!.finalized_round;
 }
 
@@ -428,16 +457,33 @@ async function cleanupFixture(pool: Pool, fixture: RecoveryFixture): Promise<voi
     await client.query("DELETE FROM audit_logs WHERE season_id = $1", [fixture.seasonId]);
     await client.query("DELETE FROM matches WHERE season_id = $1", [fixture.seasonId]);
     await client.query("DELETE FROM major_final_results WHERE season_id = $1", [fixture.seasonId]);
-    await client.query(`DELETE FROM major_stage_entrants e USING major_stage_runs r
-      WHERE e.stage_run_id = r.id AND r.season_id = $1`, [fixture.seasonId]);
+    await client.query(
+      `DELETE FROM major_stage_entrants e USING major_stage_runs r
+      WHERE e.stage_run_id = r.id AND r.season_id = $1`,
+      [fixture.seasonId],
+    );
     await client.query("DELETE FROM major_stage_runs WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM major_tournament_seeds WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [fixture.seasonId]);
+    await client.query("DELETE FROM major_tournament_seeds WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
+    await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
+    await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
     await client.query("SET LOCAL session_replication_role = replica");
-    await client.query("DELETE FROM competition_entry_roster_revisions WHERE entry_id IN (SELECT id FROM competition_entries WHERE competition_id = $1)", [fixture.seasonId]);
-    await client.query("DELETE FROM competition_entry_representative_changes WHERE entry_id IN (SELECT id FROM competition_entries WHERE competition_id = $1)", [fixture.seasonId]);
-    await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [fixture.seasonId]);
+    await client.query(
+      "DELETE FROM competition_entry_roster_revisions WHERE entry_id IN (SELECT id FROM competition_entries WHERE competition_id = $1)",
+      [fixture.seasonId],
+    );
+    await client.query(
+      "DELETE FROM competition_entry_representative_changes WHERE entry_id IN (SELECT id FROM competition_entries WHERE competition_id = $1)",
+      [fixture.seasonId],
+    );
+    await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [
+      fixture.seasonId,
+    ]);
     await client.query(`DELETE FROM users WHERE email LIKE '%' || $1 || '%'`, [fixture.seasonId]);
     await client.query("DELETE FROM seasons WHERE id = $1", [fixture.seasonId]);
     await client.query("COMMIT");
@@ -461,12 +507,17 @@ async function main(): Promise<void> {
       fixtures.push(fixture);
       const semifinalId = fixture.semifinalMatchIds[0]!;
 
-      const plan = await database.transaction((tx) => planResultCorrectionInTx(tx, {
-        matchId: semifinalId,
-        proposal: { scoreA: 1, scoreB: 2 },
-      }));
-      expect(plan.winnerChanges,  "A 计划必须识别半决赛胜者变更").toBe(true);
-      expect(plan.impacts.filter((impact) => impact.kind === "downstream_match").length === 2,  "A 影响清单必须包含决赛和季军赛").toBe(true);
+      const plan = await database.transaction((tx) =>
+        planResultCorrectionInTx(tx, {
+          matchId: semifinalId,
+          proposal: { scoreA: 1, scoreB: 2 },
+        }),
+      );
+      expect(plan.winnerChanges, "A 计划必须识别半决赛胜者变更").toBe(true);
+      expect(
+        plan.impacts.filter((impact) => impact.kind === "downstream_match").length === 2,
+        "A 影响清单必须包含决赛和季军赛",
+      ).toBe(true);
       expect(
         plan.impacts
           .filter((impact) => impact.kind === "downstream_match")
@@ -474,24 +525,37 @@ async function main(): Promise<void> {
         "A 下游比赛必须仍未开始",
       ).toBe(true);
 
-      const applied = await database.transaction((tx) => applyResultCorrectionInTx(tx, {
-        matchId: semifinalId,
-        proposal: { scoreA: 1, scoreB: 2 },
-        actorId: ACTOR,
-        confirmRecovery: true,
-      }));
-      expect(applied.invalidatedDownstreamMatches.length === 2,  "A 必须同时作废决赛和季军赛").toBe(true);
-      expect(applied.winnerChanged,  "A 必须落库胜者变更").toBe(true);
+      const applied = await database.transaction((tx) =>
+        applyResultCorrectionInTx(tx, {
+          matchId: semifinalId,
+          proposal: { scoreA: 1, scoreB: 2 },
+          actorId: ACTOR,
+          confirmRecovery: true,
+        }),
+      );
+      expect(applied.invalidatedDownstreamMatches.length === 2, "A 必须同时作废决赛和季军赛").toBe(
+        true,
+      );
+      expect(applied.winnerChanged, "A 必须落库胜者变更").toBe(true);
 
-      const rebuilt = await database.transaction((tx) => finalizeMajorPlayoffRoundInTransaction(tx, {
-        seasonId: fixture.seasonId,
-        stageRunId: fixture.playoffRunId,
-        expectedRound: "semifinal",
-        actorId: ACTOR,
-      }));
-      expect(rebuilt.createdNextRound === 2 && !rebuilt.alreadyFinalized,  "A 现有 playoff runtime 必须重建两场后续比赛").toBe(true);
+      const rebuilt = await database.transaction((tx) =>
+        finalizeMajorPlayoffRoundInTransaction(tx, {
+          seasonId: fixture.seasonId,
+          stageRunId: fixture.playoffRunId,
+          expectedRound: "semifinal",
+          actorId: ACTOR,
+        }),
+      );
+      expect(
+        rebuilt.createdNextRound === 2 && !rebuilt.alreadyFinalized,
+        "A 现有 playoff runtime 必须重建两场后续比赛",
+      ).toBe(true);
 
-      const rebuiltRows = await pool.query<{ entry_round: string; entry_a_id: string; entry_b_id: string }>(
+      const rebuiltRows = await pool.query<{
+        entry_round: string;
+        entry_a_id: string;
+        entry_b_id: string;
+      }>(
         `SELECT entry_round, entry_a_id, entry_b_id FROM matches
          WHERE major_stage_run_id = $1 AND entry_round IN ('final', 'third_place')
          ORDER BY entry_round`,
@@ -500,13 +564,15 @@ async function main(): Promise<void> {
       const byRound = new Map(rebuiltRows.rows.map((row) => [row.entry_round, row]));
       const finalRow = byRound.get("final");
       const thirdRow = byRound.get("third_place");
-      expect(Boolean(finalRow && thirdRow),  "A 重建后必须保留决赛与季军赛").toBe(true);
+      expect(Boolean(finalRow && thirdRow), "A 重建后必须保留决赛与季军赛").toBe(true);
       expect(
-        finalRow!.entry_a_id === fixture.entryIds[3] && finalRow!.entry_b_id === fixture.entryIds[1],
+        finalRow!.entry_a_id === fixture.entryIds[3] &&
+          finalRow!.entry_b_id === fixture.entryIds[1],
         "A 决赛必须使用更正后的半决赛胜者",
       ).toBe(true);
       expect(
-        thirdRow!.entry_a_id === fixture.entryIds[0] && thirdRow!.entry_b_id === fixture.entryIds[2],
+        thirdRow!.entry_a_id === fixture.entryIds[0] &&
+          thirdRow!.entry_b_id === fixture.entryIds[2],
         "A 季军赛必须使用更正后的半决赛负者",
       ).toBe(true);
     }
@@ -526,12 +592,15 @@ async function main(): Promise<void> {
         client.release();
       }
       await expectAppError(
-        () => database.transaction((tx) => applyResultCorrectionInTx(tx, {
-          matchId: semifinalId,
-          proposal: { scoreA: 1, scoreB: 2 },
-          actorId: ACTOR,
-          confirmRecovery: true,
-        })),
+        () =>
+          database.transaction((tx) =>
+            applyResultCorrectionInTx(tx, {
+              matchId: semifinalId,
+              proposal: { scoreA: 1, scoreB: 2 },
+              actorId: ACTOR,
+              confirmRecovery: true,
+            }),
+          ),
         ErrorCode.VALIDATION_FAILED,
         "已经开始或完成",
         "B 决赛已开始时必须硬阻断",
@@ -551,12 +620,15 @@ async function main(): Promise<void> {
         resetClient.release();
       }
       await expectAppError(
-        () => database.transaction((tx) => applyResultCorrectionInTx(tx, {
-          matchId: semifinalId,
-          proposal: { scoreA: 1, scoreB: 2 },
-          actorId: ACTOR,
-          confirmRecovery: true,
-        })),
+        () =>
+          database.transaction((tx) =>
+            applyResultCorrectionInTx(tx, {
+              matchId: semifinalId,
+              proposal: { scoreA: 1, scoreB: 2 },
+              actorId: ACTOR,
+              confirmRecovery: true,
+            }),
+          ),
         ErrorCode.VALIDATION_FAILED,
         "已经开始或完成",
         "C 季军赛已完成时必须硬阻断",
@@ -569,10 +641,10 @@ async function main(): Promise<void> {
       fixtures.push(fixture);
       const client = await pool.connect();
       try {
-        await client.query(
-          `DELETE FROM matches WHERE id IN ($1, $2)`,
-          [fixture.finalMatchId, fixture.thirdPlaceMatchId],
-        );
+        await client.query(`DELETE FROM matches WHERE id IN ($1, $2)`, [
+          fixture.finalMatchId,
+          fixture.thirdPlaceMatchId,
+        ]);
         await client.query(
           `UPDATE matches SET status = 'scheduled', score_a = NULL, score_b = NULL, completed_at = NULL, updated_at = now()
            WHERE id = $1`,
@@ -588,39 +660,58 @@ async function main(): Promise<void> {
       }
 
       const qfId = fixture.quarterfinalMatchIds[0]!;
-      const plan = await database.transaction((tx) => planResultCorrectionInTx(tx, {
-        matchId: qfId,
-        proposal: { scoreA: 1, scoreB: 2 },
-      }));
+      const plan = await database.transaction((tx) =>
+        planResultCorrectionInTx(tx, {
+          matchId: qfId,
+          proposal: { scoreA: 1, scoreB: 2 },
+        }),
+      );
       const downstream = plan.impacts.filter((impact) => impact.kind === "downstream_match");
-      expect(downstream.length === 1,  "D 影响清单只能包含受影响的一场半决赛").toBe(true);
-      expect(downstream[0]!.managedKey === "sf-1",  "D 影响清单必须指向 qf-1 所属的 sf-1").toBe(true);
+      expect(downstream.length === 1, "D 影响清单只能包含受影响的一场半决赛").toBe(true);
+      expect(downstream[0]!.managedKey === "sf-1", "D 影响清单必须指向 qf-1 所属的 sf-1").toBe(
+        true,
+      );
 
-      const applied = await database.transaction((tx) => applyResultCorrectionInTx(tx, {
-        matchId: qfId,
-        proposal: { scoreA: 1, scoreB: 2 },
-        actorId: ACTOR,
-        confirmRecovery: true,
-      }));
-      expect(applied.invalidatedDownstreamMatches.length === 1,  "D 只能作废受影响的半决赛").toBe(true);
+      const applied = await database.transaction((tx) =>
+        applyResultCorrectionInTx(tx, {
+          matchId: qfId,
+          proposal: { scoreA: 1, scoreB: 2 },
+          actorId: ACTOR,
+          confirmRecovery: true,
+        }),
+      );
+      expect(applied.invalidatedDownstreamMatches.length === 1, "D 只能作废受影响的半决赛").toBe(
+        true,
+      );
 
-      const rebuilt = await database.transaction((tx) => finalizeMajorPlayoffRoundInTransaction(tx, {
-        seasonId: fixture.seasonId,
-        stageRunId: fixture.playoffRunId,
-        expectedRound: "quarterfinal",
-        actorId: ACTOR,
-      }));
-      expect(rebuilt.createdNextRound === 1,  "D 只应补建缺失的半决赛").toBe(true);
-      const remaining = await pool.query<{ id: string; managed_key: string; entry_a_id: string; entry_b_id: string }>(
+      const rebuilt = await database.transaction((tx) =>
+        finalizeMajorPlayoffRoundInTransaction(tx, {
+          seasonId: fixture.seasonId,
+          stageRunId: fixture.playoffRunId,
+          expectedRound: "quarterfinal",
+          actorId: ACTOR,
+        }),
+      );
+      expect(rebuilt.createdNextRound === 1, "D 只应补建缺失的半决赛").toBe(true);
+      const remaining = await pool.query<{
+        id: string;
+        managed_key: string;
+        entry_a_id: string;
+        entry_b_id: string;
+      }>(
         `SELECT id, managed_key, entry_a_id, entry_b_id FROM matches
          WHERE major_stage_run_id = $1 AND entry_round = 'semifinal' ORDER BY managed_key`,
         [fixture.playoffRunId],
       );
-      expect(remaining.rows.length === 2,  "D 重建后必须有两场半决赛").toBe(true);
-      expect(remaining.rows.some((row) => row.id === fixture.semifinalMatchIds[1]),  "D 无关的 sf-2 必须保留").toBe(true);
+      expect(remaining.rows.length === 2, "D 重建后必须有两场半决赛").toBe(true);
+      expect(
+        remaining.rows.some((row) => row.id === fixture.semifinalMatchIds[1]),
+        "D 无关的 sf-2 必须保留",
+      ).toBe(true);
       const rebuiltSf1 = remaining.rows.find((row) => row.managed_key === "sf-1");
       expect(
-        rebuiltSf1?.entry_a_id === fixture.entryIds[7] && rebuiltSf1.entry_b_id === fixture.entryIds[3],
+        rebuiltSf1?.entry_a_id === fixture.entryIds[7] &&
+          rebuiltSf1.entry_b_id === fixture.entryIds[3],
         "D sf-1 必须使用更正后的四分之一决赛胜者",
       ).toBe(true);
     }
@@ -636,13 +727,14 @@ async function main(): Promise<void> {
 
       const m0 = r1.matchIdsByIndex[0]!;
       await expectAppError(
-        () => database.transaction((tx) =>
-          applyResultCorrectionInTx(tx, {
-            matchId: m0,
-            proposal: { scoreA: 1, scoreB: 0 },
-            actorId: ACTOR,
-          }),
-        ),
+        () =>
+          database.transaction((tx) =>
+            applyResultCorrectionInTx(tx, {
+              matchId: m0,
+              proposal: { scoreA: 1, scoreB: 0 },
+              actorId: ACTOR,
+            }),
+          ),
         ErrorCode.VALIDATION_FAILED,
         undefined,
         "B1 缺少恢复确认必须拒绝",
@@ -656,22 +748,33 @@ async function main(): Promise<void> {
           confirmRecovery: true,
         }),
       );
-      expect(!applied.alreadyApplied && applied.winnerChanged,  "B2 应应用胜者变更").toBe(true);
-      expect(applied.invalidatedDownstreamMatches.length === 0,  "B2 无下游时不应作废任何比赛").toBe(true);
+      expect(!applied.alreadyApplied && applied.winnerChanged, "B2 应应用胜者变更").toBe(true);
+      expect(applied.invalidatedDownstreamMatches.length === 0, "B2 无下游时不应作废任何比赛").toBe(
+        true,
+      );
 
       const client = await pool.connect();
       try {
         const fact = await getMatchFact(client, m0);
-        expect(fact.scoreA === 1 && fact.scoreB === 0,  "B2 更正事实必须落库").toBe(true);
-        expect(await auditCount(client, "match.result.corrected", m0) === 1,  "B2 更正审计恰好一条").toBe(true);
+        expect(fact.scoreA === 1 && fact.scoreB === 0, "B2 更正事实必须落库").toBe(true);
+        expect(
+          (await auditCount(client, "match.result.corrected", m0)) === 1,
+          "B2 更正审计恰好一条",
+        ).toBe(true);
 
         // 修正后经既有 finalize 路径重建第 2 轮。
         const rebuilt = await database.transaction((tx) =>
           finalizeMajorSwissRoundInTransaction(tx, {
-            seasonId: fixture.seasonId, stageRunId: run.runId, expectedRound: 1, actorId: ACTOR,
+            seasonId: fixture.seasonId,
+            stageRunId: run.runId,
+            expectedRound: 1,
+            actorId: ACTOR,
           }),
         );
-        expect(!rebuilt.alreadyFinalized && rebuilt.createdNextRound === 8,  "B3 修正后确认第 1 轮应重建 8 场第 2 轮").toBe(true);
+        expect(
+          !rebuilt.alreadyFinalized && rebuilt.createdNextRound === 8,
+          "B3 修正后确认第 1 轮应重建 8 场第 2 轮",
+        ).toBe(true);
       } finally {
         client.release();
       }
@@ -686,7 +789,10 @@ async function main(): Promise<void> {
       await finishRound1Matches(pool, r1, { flipMatchIndexes: [0] });
       await database.transaction((tx) =>
         finalizeMajorSwissRoundInTransaction(tx, {
-          seasonId: fixture.seasonId, stageRunId: run.runId, expectedRound: 1, actorId: ACTOR,
+          seasonId: fixture.seasonId,
+          stageRunId: run.runId,
+          expectedRound: 1,
+          actorId: ACTOR,
         }),
       );
 
@@ -701,7 +807,10 @@ async function main(): Promise<void> {
           actorId: ACTOR,
         }),
       );
-      expect(!typoApplied.winnerChanged && typoApplied.alreadyApplied,  "A canonical BO1 结果重复提交应幂等").toBe(true);
+      expect(
+        !typoApplied.winnerChanged && typoApplied.alreadyApplied,
+        "A canonical BO1 结果重复提交应幂等",
+      ).toBe(true);
 
       // A2. 弃赛形态同胜者更正。
       await database.transaction((tx) =>
@@ -713,7 +822,7 @@ async function main(): Promise<void> {
       );
       {
         const forfeitFact = await getMatchFact(client, r1.matchIdsByIndex[2]!);
-        expect(forfeitFact.isForfeit,  "A2 弃赛标记必须持久化").toBe(true);
+        expect(forfeitFact.isForfeit, "A2 弃赛标记必须持久化").toBe(true);
       }
 
       // C. 计划层展示影响并要求显式确认。
@@ -721,89 +830,174 @@ async function main(): Promise<void> {
       const plan = await database.transaction((tx) =>
         planResultCorrectionInTx(tx, { matchId: m0, proposal: { scoreA: 1, scoreB: 0 } }),
       );
-      expect(plan.winnerChanges,  "C 计划必须识别胜者变更").toBe(true);
-      expect(plan.blockedReasons.length === 0,  "C 全部下游未开始时不应有 fail-closed 理由").toBe(true);
-      const plannedInvalidations = plan.impacts.filter((impact) => impact.kind === "downstream_match" && impact.status === "scheduled");
-      expect(plannedInvalidations.length === 8,  "C 影响清单必须列出全部 8 场第 2 轮（配对可能涟漪重排）").toBe(true);
-      expect(plan.impacts.some((impact) => impact.kind === "stage_run_rollback"),  "C 计划必须包含 finalizedRound 回滚").toBe(true);
-      expect(await auditCount(client, "match.result.corrected", m0) === 0,  "C 前置状态：m0 尚无更正审计").toBe(true);
+      expect(plan.winnerChanges, "C 计划必须识别胜者变更").toBe(true);
+      expect(plan.blockedReasons.length === 0, "C 全部下游未开始时不应有 fail-closed 理由").toBe(
+        true,
+      );
+      const plannedInvalidations = plan.impacts.filter(
+        (impact) => impact.kind === "downstream_match" && impact.status === "scheduled",
+      );
+      expect(
+        plannedInvalidations.length === 8,
+        "C 影响清单必须列出全部 8 场第 2 轮（配对可能涟漪重排）",
+      ).toBe(true);
+      expect(
+        plan.impacts.some((impact) => impact.kind === "stage_run_rollback"),
+        "C 计划必须包含 finalizedRound 回滚",
+      ).toBe(true);
+      expect(
+        (await auditCount(client, "match.result.corrected", m0)) === 0,
+        "C 前置状态：m0 尚无更正审计",
+      ).toBe(true);
 
       await expectAppError(
-        () => database.transaction((tx) =>
-          applyResultCorrectionInTx(tx, { matchId: m0, proposal: { scoreA: 1, scoreB: 0 }, actorId: ACTOR }),
-        ),
+        () =>
+          database.transaction((tx) =>
+            applyResultCorrectionInTx(tx, {
+              matchId: m0,
+              proposal: { scoreA: 1, scoreB: 0 },
+              actorId: ACTOR,
+            }),
+          ),
         ErrorCode.VALIDATION_FAILED,
         "显式确认恢复流程",
         "C1 未确认恢复必须拒绝",
       );
 
       const applied = await database.transaction((tx) =>
-        applyResultCorrectionInTx(tx, { matchId: m0, proposal: { scoreA: 1, scoreB: 0 }, actorId: ACTOR, confirmRecovery: true }),
+        applyResultCorrectionInTx(tx, {
+          matchId: m0,
+          proposal: { scoreA: 1, scoreB: 0 },
+          actorId: ACTOR,
+          confirmRecovery: true,
+        }),
       );
-      expect(applied.winnerChanged,  "C2 应用必须成功").toBe(true);
-      expect(applied.invalidatedDownstreamMatches.length === 8,  "C2 应作废全部 8 场第 2 轮").toBe(true);
-      expect(applied.rolledBackToFinalized === 0,  "C2 finalizedRound 应回滚到 0").toBe(true);
-      expect(await auditCount(client, "match.result.corrected", m0) === 1,  "C2 更正审计恰好一条").toBe(true);
-      expect(await auditCount(client, "major.stage.finalized_round.revoked", run.runId) === 1,  "C2 回滚审计恰好一条").toBe(true);
-      expect(await countManagedMatches(client, run.runId, 2) === 0,  "C2 第 2 轮托管比赛应清空").toBe(true);
+      expect(applied.winnerChanged, "C2 应用必须成功").toBe(true);
+      expect(applied.invalidatedDownstreamMatches.length === 8, "C2 应作废全部 8 场第 2 轮").toBe(
+        true,
+      );
+      expect(applied.rolledBackToFinalized === 0, "C2 finalizedRound 应回滚到 0").toBe(true);
+      expect(
+        (await auditCount(client, "match.result.corrected", m0)) === 1,
+        "C2 更正审计恰好一条",
+      ).toBe(true);
+      expect(
+        (await auditCount(client, "major.stage.finalized_round.revoked", run.runId)) === 1,
+        "C2 回滚审计恰好一条",
+      ).toBe(true);
+      expect(
+        (await countManagedMatches(client, run.runId, 2)) === 0,
+        "C2 第 2 轮托管比赛应清空",
+      ).toBe(true);
       for (const invalidated of applied.invalidatedDownstreamMatches) {
-        expect(await auditCount(client, "match.managed.invalidated", invalidated) === 1,  "C2 每场作废必须有独立审计").toBe(true);
+        expect(
+          (await auditCount(client, "match.managed.invalidated", invalidated)) === 1,
+          "C2 每场作废必须有独立审计",
+        ).toBe(true);
       }
 
       // E. 重复提交同一更正请求：alreadyApplied 且不新增审计/不再作废。
       const repeat = await database.transaction((tx) =>
-        applyResultCorrectionInTx(tx, { matchId: m0, proposal: { scoreA: 1, scoreB: 0 }, actorId: ACTOR, confirmRecovery: true }),
+        applyResultCorrectionInTx(tx, {
+          matchId: m0,
+          proposal: { scoreA: 1, scoreB: 0 },
+          actorId: ACTOR,
+          confirmRecovery: true,
+        }),
       );
-      expect(repeat.alreadyApplied,  "E 重复更正应 alreadyApplied").toBe(true);
-      expect(repeat.invalidatedDownstreamMatches.length === 0,  "E 重复更正不得再作废任何比赛").toBe(true);
-      expect(await auditCount(client, "match.result.corrected", m0) === 1,  "E 重复更正不得新增审计").toBe(true);
+      expect(repeat.alreadyApplied, "E 重复更正应 alreadyApplied").toBe(true);
+      expect(repeat.invalidatedDownstreamMatches.length === 0, "E 重复更正不得再作废任何比赛").toBe(
+        true,
+      );
+      expect(
+        (await auditCount(client, "match.result.corrected", m0)) === 1,
+        "E 重复更正不得新增审计",
+      ).toBe(true);
 
       // C3/F. 经既有 finalize 确定性重建；重复 finalize 幂等。
       const rebuilt = await database.transaction((tx) =>
         finalizeMajorSwissRoundInTransaction(tx, {
-          seasonId: fixture.seasonId, stageRunId: run.runId, expectedRound: 1, actorId: ACTOR,
+          seasonId: fixture.seasonId,
+          stageRunId: run.runId,
+          expectedRound: 1,
+          actorId: ACTOR,
         }),
       );
-      expect(!rebuilt.alreadyFinalized && rebuilt.createdNextRound === 8,  "C3 重建应重新生成 8 场第 2 轮").toBe(true);
+      expect(
+        !rebuilt.alreadyFinalized && rebuilt.createdNextRound === 8,
+        "C3 重建应重新生成 8 场第 2 轮",
+      ).toBe(true);
       const rebuildRepeat = await database.transaction((tx) =>
         finalizeMajorSwissRoundInTransaction(tx, {
-          seasonId: fixture.seasonId, stageRunId: run.runId, expectedRound: 1, actorId: ACTOR,
+          seasonId: fixture.seasonId,
+          stageRunId: run.runId,
+          expectedRound: 1,
+          actorId: ACTOR,
         }),
       );
-      expect(rebuildRepeat.alreadyFinalized && rebuildRepeat.createdNextRound === 0,  "F 重复 finalize 幂等").toBe(true);
-      expect(await countManagedMatches(client, run.runId, 2) === 8,  "C3 重建后第 2 轮仍为 8 场").toBe(true);
+      expect(
+        rebuildRepeat.alreadyFinalized && rebuildRepeat.createdNextRound === 0,
+        "F 重复 finalize 幂等",
+      ).toBe(true);
+      expect(
+        (await countManagedMatches(client, run.runId, 2)) === 8,
+        "C3 重建后第 2 轮仍为 8 场",
+      ).toBe(true);
 
       // C4. 更正后的胜者（m0 teamA=高种子）必须真实出现在重建后的对阵中。
       {
-        const m0Teams = await client.query<{ entry_a_id: string; entry_b_id: string; score_a: number; score_b: number }>(
-          `SELECT entry_a_id, entry_b_id, score_a, score_b FROM matches WHERE id = $1`, [m0]);
+        const m0Teams = await client.query<{
+          entry_a_id: string;
+          entry_b_id: string;
+          score_a: number;
+          score_b: number;
+        }>(`SELECT entry_a_id, entry_b_id, score_a, score_b FROM matches WHERE id = $1`, [m0]);
         const restoredWinner =
-          m0Teams.rows[0]!.score_a > m0Teams.rows[0]!.score_b ? m0Teams.rows[0]!.entry_a_id : m0Teams.rows[0]!.entry_b_id;
+          m0Teams.rows[0]!.score_a > m0Teams.rows[0]!.score_b
+            ? m0Teams.rows[0]!.entry_a_id
+            : m0Teams.rows[0]!.entry_b_id;
         const containsNewWinner = await client.query<{ count: string }>(
           `SELECT COUNT(*)::text AS count FROM matches
            WHERE major_stage_run_id = $1 AND round = 2 AND (entry_a_id = $2 OR entry_b_id = $2)`,
           [run.runId, restoredWinner],
         );
-        expect(Number(containsNewWinner.rows[0]!.count) >= 1,  "C4 恢复后的胜者必须出现在重建对阵中").toBe(true);
+        expect(
+          Number(containsNewWinner.rows[0]!.count) >= 1,
+          "C4 恢复后的胜者必须出现在重建对阵中",
+        ).toBe(true);
       }
 
       // D. 一场第 2 轮开始后再尝试另一场第 1 轮逆转 → hard block。
       {
         const r2Row = await client.query<{ id: string }>(
-          `SELECT id FROM matches WHERE major_stage_run_id = $1 AND round = 2 LIMIT 1`, [run.runId]);
-        await client.query(`UPDATE matches SET status = 'in_progress', updated_at = now() WHERE id = $1`, [r2Row.rows[0]!.id]);
+          `SELECT id FROM matches WHERE major_stage_run_id = $1 AND round = 2 LIMIT 1`,
+          [run.runId],
+        );
+        await client.query(
+          `UPDATE matches SET status = 'in_progress', updated_at = now() WHERE id = $1`,
+          [r2Row.rows[0]!.id],
+        );
         const mLast = r1.matchIdsByIndex[r1.matchIdsByIndex.length - 1]!;
         await expectAppError(
-          () => database.transaction((tx) =>
-            applyResultCorrectionInTx(tx, { matchId: mLast, proposal: { scoreA: 0, scoreB: 1 }, actorId: ACTOR, confirmRecovery: true }),
-          ),
+          () =>
+            database.transaction((tx) =>
+              applyResultCorrectionInTx(tx, {
+                matchId: mLast,
+                proposal: { scoreA: 0, scoreB: 1 },
+                actorId: ACTOR,
+                confirmRecovery: true,
+              }),
+            ),
           ErrorCode.VALIDATION_FAILED,
           "已经开始或完成",
           "D 已开始下游必须硬阻断",
         );
         const untouched = await getMatchFact(client, mLast);
-        expect(untouched.scoreA === 1 && untouched.scoreB === 0,  "D 阻断后原结果不变").toBe(true);
-        expect(await getFinalizedRound(client, run.runId) === 1,  "D 阻断后 finalizedRound 不变").toBe(true);
+        expect(untouched.scoreA === 1 && untouched.scoreB === 0, "D 阻断后原结果不变").toBe(true);
+        expect(
+          (await getFinalizedRound(client, run.runId)) === 1,
+          "D 阻断后 finalizedRound 不变",
+        ).toBe(true);
       }
 
       // F. 注入官方名次事实 → 任何胜者更正被拒绝。
@@ -830,16 +1024,24 @@ async function main(): Promise<void> {
            RETURNING id`,
             [fixture.seasonId, run.runId],
           );
-          expect(Boolean(finalResultCheck.rows[0]?.id),  "F 官方名次夹具注入成功").toBe(true);
+          expect(Boolean(finalResultCheck.rows[0]?.id), "F 官方名次夹具注入成功").toBe(true);
           await expectAppError(
-            () => database.transaction((tx) =>
-              applyResultCorrectionInTx(tx, { matchId: typoTarget, proposal: { scoreA: 0, scoreB: 1 }, actorId: ACTOR, confirmRecovery: true }),
-            ),
+            () =>
+              database.transaction((tx) =>
+                applyResultCorrectionInTx(tx, {
+                  matchId: typoTarget,
+                  proposal: { scoreA: 0, scoreB: 1 },
+                  actorId: ACTOR,
+                  confirmRecovery: true,
+                }),
+              ),
             ErrorCode.VALIDATION_FAILED,
             "官方名次已经生成",
             "F 官方名次存在时必须拒绝胜者更正",
           );
-          await finalResultClient.query(`DELETE FROM major_final_results WHERE season_id = $1`, [fixture.seasonId]);
+          await finalResultClient.query(`DELETE FROM major_final_results WHERE season_id = $1`, [
+            fixture.seasonId,
+          ]);
 
           // The application parser is not the only protection: malformed direct
           // SQL must be rejected by the deferred database invariant as well.
@@ -878,7 +1080,10 @@ async function main(): Promise<void> {
         await finishRound1Matches(pool, r1Late, { flipMatchIndexes: [0] });
         await database.transaction((tx) =>
           finalizeMajorSwissRoundInTransaction(tx, {
-            seasonId: staged.seasonId, stageRunId: stage1.runId, expectedRound: 1, actorId: ACTOR,
+            seasonId: staged.seasonId,
+            stageRunId: stage1.runId,
+            expectedRound: 1,
+            actorId: ACTOR,
           }),
         );
         const separateClient = await pool.connect();
@@ -897,14 +1102,15 @@ async function main(): Promise<void> {
         }
 
         await expectAppError(
-          () => database.transaction((tx) =>
-            applyResultCorrectionInTx(tx, {
-              matchId: r1Late.matchIdsByIndex[0]!,
-              proposal: { scoreA: 1, scoreB: 0 },
-              actorId: ACTOR,
-              confirmRecovery: true,
-            }),
-          ),
+          () =>
+            database.transaction((tx) =>
+              applyResultCorrectionInTx(tx, {
+                matchId: r1Late.matchIdsByIndex[0]!,
+                proposal: { scoreA: 1, scoreB: 0 },
+                actorId: ACTOR,
+                confirmRecovery: true,
+              }),
+            ),
           ErrorCode.VALIDATION_FAILED,
           "后续阶段",
           "G 后续阶段存在时必须拒绝胜者更正",

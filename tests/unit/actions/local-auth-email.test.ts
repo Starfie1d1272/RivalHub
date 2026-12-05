@@ -5,15 +5,26 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { authEmailTokens } from "@/db/schema";
 
 const mock = vi.hoisted(() => ({
-  read: vi.fn(), update: vi.fn(), where: vi.fn(), execute: vi.fn(), insert: vi.fn(), after: vi.fn(),
-  credential: vi.fn(), send: vi.fn(),
+  read: vi.fn(),
+  update: vi.fn(),
+  where: vi.fn(),
+  execute: vi.fn(),
+  insert: vi.fn(),
+  after: vi.fn(),
+  credential: vi.fn(),
+  send: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: mock.after }));
 vi.mock("@/db/client", () => ({
-  db: { transaction: async (run: (tx: unknown) => unknown) => run({
-    select: () => ({ from: () => ({ where: mock.where }) }), execute: mock.execute,
-    insert: mock.insert, update: mock.update,
-  }) },
+  db: {
+    transaction: async (run: (tx: unknown) => unknown) =>
+      run({
+        select: () => ({ from: () => ({ where: mock.where }) }),
+        execute: mock.execute,
+        insert: mock.insert,
+        update: mock.update,
+      }),
+  },
 }));
 vi.mock("@/lib/auth/credentials", () => ({ readCredentialByEmail: mock.credential }));
 vi.mock("@/lib/auth/mail", () => ({ sendAuthEmail: mock.send }));
@@ -31,8 +42,12 @@ beforeEach(() => {
 it("returns the same reset receipt for missing, throttled and eligible credentials", async () => {
   mock.credential.mockResolvedValueOnce(undefined);
   mock.credential.mockResolvedValue({ status: "active", emailConfirmedAt: new Date(), id: "id" });
-  mock.where.mockResolvedValueOnce([{ sent: 1, coolingDown: true }]).mockResolvedValueOnce([{ sent: 0, coolingDown: false }]);
-  mock.insert.mockReturnValue({ values: () => ({ returning: async () => [{ id: "token", expiresAt: new Date() }] }) });
+  mock.where
+    .mockResolvedValueOnce([{ sent: 1, coolingDown: true }])
+    .mockResolvedValueOnce([{ sent: 0, coolingDown: false }]);
+  mock.insert.mockReturnValue({
+    values: () => ({ returning: async () => [{ id: "token", expiresAt: new Date() }] }),
+  });
   const results = [];
   for (let attempt = 0; attempt < 3; attempt++)
     results.push(await sendPasswordResetEmail("email@example.test"));
@@ -43,8 +58,10 @@ it("returns the same reset receipt for missing, throttled and eligible credentia
 
 it("does not write pending data or send a registration email for an existing address", async () => {
   mock.credential.mockResolvedValue({ status: "active", emailConfirmedAt: new Date() });
-  expect(await signUp("Email@example.test", "StrongPassword!9", "StrongPassword!9"))
-    .toEqual({ success: true, data: { email: "email@example.test" } });
+  expect(await signUp("Email@example.test", "StrongPassword!9", "StrongPassword!9")).toEqual({
+    success: true,
+    data: { email: "email@example.test" },
+  });
   expect(mock.insert).not.toHaveBeenCalled();
   expect(mock.after).not.toHaveBeenCalled();
 });
@@ -55,7 +72,9 @@ it.each(["signup", "password_reset", "reverify", "link_identity"] as const)(
     const token = randomBytes(32).toString("base64url");
     const row = { email: "email@example.test", tokenHash: "a".repeat(64) };
     const returning = vi.fn().mockResolvedValueOnce([row]).mockResolvedValueOnce([]);
-    const predicate = vi.fn<(condition: SQL) => { returning: typeof returning }>(() => ({ returning }));
+    const predicate = vi.fn<(condition: SQL) => { returning: typeof returning }>(() => ({
+      returning,
+    }));
     mock.where.mockResolvedValue([row]);
     mock.update.mockReturnValue({ set: () => ({ where: predicate }) });
 
@@ -72,9 +91,11 @@ it.each(["signup", "password_reset", "reverify", "link_identity"] as const)(
 
 it("enforces the hourly limit even after the cooldown", async () => {
   mock.where.mockResolvedValue([{ sent: 5, coolingDown: false }]);
-  await expect(db.transaction(async (tx) => {
-    await lockAuthEmail(tx, "email@example.test");
-    return issueEmailTokenInTx(tx, { purpose: "signup", email: "email@example.test" });
-  })).resolves.toBeNull();
+  await expect(
+    db.transaction(async (tx) => {
+      await lockAuthEmail(tx, "email@example.test");
+      return issueEmailTokenInTx(tx, { purpose: "signup", email: "email@example.test" });
+    }),
+  ).resolves.toBeNull();
   expect(mock.insert).not.toHaveBeenCalled();
 });

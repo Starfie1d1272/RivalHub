@@ -47,9 +47,7 @@ export async function getPublicSeasonInfo(seasonId: string): Promise<PublicSeaso
   return readSeasonInfo(seasonId, season.slug);
 }
 
-async function getCachedPublicSeasonInfo(
-  seasonId: string,
-): Promise<PublicSeasonInfo | null> {
+async function getCachedPublicSeasonInfo(seasonId: string): Promise<PublicSeasonInfo | null> {
   "use cache: remote";
   cacheLife("minutes");
   cacheTag(publicSeasonInfoTag(seasonId));
