@@ -18,10 +18,10 @@
 3. **初始化数据库，再从发布镜像执行迁移。** PostgreSQL 首次启动时创建受限的 `rivalhub` 登录角色，并将数据库与 `public` schema 的所有权交给它。一次性容器使用 Compose 提供的 `DATABASE_URL` 和镜像内的迁移链。
 
    ```sh
-   docker compose pull
-   docker compose up -d --wait postgres
-   docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs
-   docker compose up -d --no-build --wait
+   docker compose pull &&
+     docker compose up -d --pull never --wait postgres &&
+     docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
+     docker compose up -d --no-build --pull never --wait
    ```
 
    主机只需拉取镜像。开发者需要从源码验证本地镜像时可用 `docker compose build rivalhub`，然后仍用同一条 `node /app/migrate.cjs` 命令。已有备份的实例从 [空卷恢复](operations/disaster-recovery.md#恢复) 开始。
@@ -36,18 +36,14 @@
 
 ## 升级
 
-1. 阅读目标版本的迁移要求，备份当前实例并记录当前镜像 digest。对旧应用不兼容的迁移，先进入维护窗口。在运行迁移前停止应用容器，数据库保持运行。
+1. 阅读目标版本的迁移要求，备份当前实例并记录当前镜像 digest。对旧应用不兼容的迁移，先进入维护窗口。
+2. 把目标 digest 写入 `.env`，保持 PostgreSQL 运行。先拉取镜像，再停止应用。迁移成功后用同一镜像重建应用容器。
 
    ```sh
-   docker compose stop rivalhub
-   ```
-
-2. 把目标 digest 写入 `.env`，保持 PostgreSQL 运行。迁移完成后再启动候选应用。
-
-   ```sh
-   docker compose pull rivalhub
-   docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs
-   docker compose up -d --no-build --wait
+   docker compose pull rivalhub &&
+     docker compose stop rivalhub &&
+     docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
+     docker compose up -d --no-deps --no-build --pull never --wait rivalhub
    ```
 
 3. 如果本次更新了 `Caddyfile`，重新创建 Caddy 容器以加载新配置。认证准入使用 Caddy 覆写的客户端 IP，应用端口保持在 Compose 网络内。

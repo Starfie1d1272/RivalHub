@@ -37,8 +37,8 @@
 4. **启动、验证和接流量。** 用备份对应的镜像先启动隔离实例，按 [安装验收](../deployment.md#首次安装) 核对 HTTP 和版本，再检查账号、比赛、图片及私有材料保留。确认接受的恢复时间点后切流。把 `RIVALHUB_SCHEDULER_ENABLED` 改回 `1`，刷新应用容器并核对一次实际成功执行。
 
    ```sh
-   docker compose pull
-   docker compose up -d --no-build --wait
+   docker compose pull &&
+     docker compose up -d --no-build --pull never --wait
    ```
 
 旧系统的业务数据转换依照 [迁移世代](database-migrations.md#迁移世代) 演练，恢复脚本适用于本手册生成的全库归档。
