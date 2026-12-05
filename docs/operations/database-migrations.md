@@ -1,13 +1,25 @@
-# PostgreSQL 迁移
+# 数据库迁移指南
 
-`drizzle/migrations/` 保存唯一活动链，`0000_baseline.sql` 建立 PostgreSQL 17 的业务表、参考数据、函数和触发器。Drizzle snapshot 跟踪 ORM schema，Baseline 中手写的函数、约束和触发器继续由 SQL 迁移显式维护。
+`drizzle/migrations/` 存放当前唯一的活动迁移链，以 `0000_baseline.sql` 作为 PostgreSQL 17 基线，包含全部业务表、预置参考数据、自定义函数和触发器。Drizzle snapshot 负责跟踪 ORM Schema 变更，Baseline 里手写的函数、约束和触发器则通过 SQL 迁移继续维护。
 
-## 开发与升级
+## 开发与校验
 
-变更 ORM schema 后运行 `pnpm db:generate`，审阅 SQL、metadata 和数据影响。手写 SQL 与依赖的业务约束同一次交付。运行 `pnpm db:check` 检查已变更的 SQL 风险和元数据。真实 PG 回放见 [测试](../testing.md)。
+1. 修改 Drizzle Schema 后，生成迁移文件并人工检查生成的 SQL 与数据影响：
 
-运行 [部署文档](../deployment.md) 的 canonical migration runner。它检查账本是活动链的精确前缀，然后应用待执行迁移。枚举新增值若被后续迁移使用，runner 先提交枚举变更。已经在用的迁移由 SQL 内容和时间戳标识，后续修改应追加新迁移。
+   ```sh
+   pnpm db:generate
+   ```
 
-## 迁移世代
+2. 如果涉及手写 SQL 或业务约束变更，放到同一次提交中一起交付，然后运行风险与元数据检查：
 
-Baseline 用于新安装和经过单独验收的旧系统切换。旧版数据库、脚本和账本见 [`v2.27.3`](https://github.com/Starfie1d1272/RivalHub/tree/v2.27.3)。旧 Drizzle ledger 不能直接延续到新链。正式业务导入先确认目标 schema、列映射和内置目录冲突，并在隔离环境演练保存主键、引用及触发器行为。全库恢复与旧系统业务数据转换是两条操作路径，前者沿用 [当前备份](disaster-recovery.md) 自带的 schema 和 ledger。
+   ```sh
+   pnpm db:check
+   ```
+
+3. 生产和自托管升级统一通过镜像内置的 `/app/migrate.cjs` 执行（见 [自托管部署指南](../deployment.md)）。迁移器会先校验当前数据库账本与活动链前缀完全一致，再按顺序执行待应用迁移；遇到新增 PostgreSQL 枚举值被后续迁移依赖的情况，会自动分段提交。已经发布并执行过的迁移严禁回改，后续调整一律追加新迁移。
+
+## 迁移世代说明
+
+- `0000_baseline.sql` 用于全新自托管安装，以及经过隔离演练验证的旧系统切换。
+- 旧版托管架构（Supabase 时代）的迁移脚本与账本保留在 Git tag [`v2.27.3`](https://github.com/Starfie1d1272/RivalHub/tree/v2.27.3)，旧版 Drizzle 账本不能直接衔接当前新链。
+- 从旧库一次性导入业务数据时，需保留原始主键、外键与触发器语义，并沿用目标库的 Baseline 账本；而日常灾备恢复（见 [备份与恢复手册](disaster-recovery.md)）则是直接还原新体系自身导出的完整数据库与账本。
