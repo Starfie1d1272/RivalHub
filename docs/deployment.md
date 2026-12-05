@@ -24,7 +24,7 @@
      docker compose up -d --no-build --pull never --wait
    ```
 
-   主机只需拉取镜像。开发者需要从源码验证本地镜像时可用 `docker compose build rivalhub`，然后仍用同一条 `node /app/migrate.cjs` 命令。已有备份的实例从 [空卷恢复](operations/disaster-recovery.md#恢复) 开始。
+   迁移和启动都使用刚拉取的应用镜像。已有备份的实例从 [空卷恢复](operations/disaster-recovery.md#恢复) 开始。
 
 4. **验证实例。** 将下方域名替换为实际域名。核对版本响应中的 tag 和 commit，再登录检查邮件、比赛页面、资产读取，以及管理员设置里的任务状态。
 
@@ -57,6 +57,25 @@ match.example.org {
 ```
 
 安装、升级、备份和恢复均从实例目录运行，Compose 会自动读取 `.env` 中的部署配置。
+
+### 从源码构建本地镜像
+
+在开发实例的 `.env` 中设置：
+
+```dotenv
+RIVALHUB_IMAGE=rivalhub:local
+RIVALHUB_PULL_POLICY=never
+```
+
+有完整源码的开发主机可以构建应用镜像，再用同一镜像迁移和启动：
+
+```sh
+docker compose pull --ignore-buildable &&
+  docker compose build rivalhub &&
+  docker compose up -d --pull never --wait postgres &&
+  docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
+  docker compose up -d --no-build --pull never --wait
+```
 
 ## 升级
 
