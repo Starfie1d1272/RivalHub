@@ -14,6 +14,7 @@ import {
   users,
 } from "@/db/schema";
 import {
+  logEvent,
   recordLiveIngestOutcome,
   recordLiveIngestStage,
   type LiveIngestOutcome,
@@ -141,23 +142,37 @@ export async function ingestMizarLive(
           ELSE '{}'::jsonb END AS identities`);
       const { installationId, match, source, publicMatch, mapCompleted, identities: identityRows } = authority.rows[0]!;
       if (!installationId) throw new AppError(ErrorCode.FORBIDDEN, "制播设备连接已撤销。");
+      // Authentication and source authority are the only 403 boundaries. A
+      // live frame that cannot contribute data is dropped with 200 so Mizar
+      // keeps streaming until the match/capability facts recover.
       if (
-        !match ||
-        match.status !== "in_progress" ||
-        match.format !== snapshot.format ||
         !source ||
         source.installationId !== installationId ||
         source.authorityRevision !== authorityRevision ||
         source.producerInstanceId !== snapshot.cursor.producerInstanceId ||
-        source.liveSessionId !== snapshot.cursor.liveSessionId ||
-        !snapshot.capability.telemetryFresh ||
-        !snapshot.capability.contextFresh ||
-        (snapshot.capability.identity !== "matched" && !lineupMismatchOnly) ||
-        !snapshot.capability.lineupComplete ||
-        !snapshot.capability.canonicalTeams
+        source.liveSessionId !== snapshot.cursor.liveSessionId
       ) {
-        throw new AppError(ErrorCode.FORBIDDEN, "实时数据源或本场首发校验未通过。");
+        throw new AppError(ErrorCode.FORBIDDEN, "实时数据源校验未通过。");
       }
+      const dropFrame = (reason: string) => {
+        logEvent({
+          level: "info",
+          event: "mizar.live.delivery_dropped",
+          scope: "match",
+          operation: "live",
+          message: "实时帧未发布。",
+          safeContext: { matchId: snapshot.matchId, reason },
+        });
+        return { accepted: false as const, reason: "delivery_dropped" as const };
+      };
+      if (!match) return dropFrame("match_missing");
+      if (match.status !== "in_progress") return dropFrame("match_not_in_progress");
+      if (match.format !== snapshot.format) return dropFrame("format_mismatch");
+      if (!snapshot.capability.telemetryFresh) return dropFrame("telemetry_stale");
+      if (!snapshot.capability.contextFresh) return dropFrame("context_stale");
+      if (snapshot.capability.identity !== "matched" && !lineupMismatchOnly)
+        return dropFrame("identity_unmatched");
+      if (!snapshot.capability.canonicalTeams) return dropFrame("teams_uncanonical");
       if (
         ![match.entryAId, match.entryBId].includes(snapshot.teams.ct.entryId ?? "") ||
         ![match.entryAId, match.entryBId].includes(snapshot.teams.t.entryId ?? "") ||

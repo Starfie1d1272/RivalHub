@@ -66,3 +66,22 @@ it("keeps active boundaries under capacity pressure and admits new matches again
   expect(storeLiveSnapshot(frameAt(overflow.matchId, now + 60_001), scope, now + 60_001)).toBe(false);
   expect(storeLiveSnapshot(frameAt(overflow.matchId, now + 65_001), scope, now + 65_001)).toBe(true);
 });
+it("expires only on the server receipt window and accepts producer clock skew", () => {
+  // Run after the capacity test's slots expire so this test owns fresh keys.
+  const now = Date.parse(fixture.snapshot.producedAt) + 400_000;
+  const base = projectPublicLive(parseLiveSnapshotV1(fixture.snapshot), 2, new Date(now).toISOString());
+  const scope = { seasonId: fixture.snapshot.competitionId, installationId: "device", leaseExpiresAt: now + 15_000 };
+  const frameWith = (matchId: string, producedAt: number, receivedAt: number) => ({
+    ...base,
+    matchId,
+    producedAt: new Date(producedAt).toISOString(),
+    receivedAt: new Date(receivedAt).toISOString(),
+  });
+
+  expect(storeLiveSnapshot(frameWith("clock-ahead", now + 600_000, now), scope, now)).toBe(true);
+  expect(storeLiveSnapshot(frameWith("clock-behind", now - 600_000, now), scope, now)).toBe(true);
+  expect(storeLiveSnapshot(frameWith("clock-rollback", now, now), scope, now)).toBe(true);
+  expect(storeLiveSnapshot(frameWith("clock-rollback", now - 3_600_000, now + 1_000), scope, now + 1_000)).toBe(true);
+  expect(storeLiveSnapshot(frameWith("clock-expired", now + 600_000, now - 10_001), scope, now)).toBe(false);
+});
+

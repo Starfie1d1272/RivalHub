@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   NEXT_TELEMETRY_DISABLED: 1
 
@@ -45,6 +49,11 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       - run: pnpm test
+      - run: pnpm build
+        env:
+          RIVALHUB_STANDALONE: "1"
+          RIVALHUB_RELEASE_TAG: v0.0.0-ci
+          RIVALHUB_RELEASE_COMMIT: ${{ github.sha }}
       - name: Smoke self-hosted image on deployment changes
         if: github.event_name == 'pull_request'
         env:

@@ -83,24 +83,21 @@ export function parsePublicLiveProjection(
     !next.capability.telemetryFresh ||
     !next.capability.contextFresh ||
     (next.capability.identity !== "matched" && !hasObservedLineup(next)) ||
-    !next.capability.lineupComplete ||
     !next.capability.canonicalTeams
   )
     return null;
-  if (next.radar && (!next.capability.radarCurrent || next.radar.mapName !== next.map.name))
-    return null;
-  if (
+  // Degrade only the stale sub-document; every other trusted field stays visible.
+  const radar =
+    next.radar && (!next.capability.radarCurrent || next.radar.mapName !== next.map.name)
+      ? null
+      : next.radar;
+  const roundHistory =
     next.roundHistory &&
     next.series.currentMapOrder !== null &&
     next.roundHistory.mapOrder !== next.series.currentMapOrder
-  )
-    return null;
-  if (
-    Date.parse(next.producedAt) > Date.parse(next.receivedAt) + 30000 ||
-    Date.parse(next.receivedAt) - Date.parse(next.producedAt) > 10000
-  )
-    return null;
-  return next;
+      ? null
+      : next.roundHistory;
+  return { ...next, radar, roundHistory };
 }
 
 export function receivePublicLive(

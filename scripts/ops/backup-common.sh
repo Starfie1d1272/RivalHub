@@ -1,6 +1,45 @@
 # Sourced by backup.sh and restore.sh.
-backup_prefix=rivalhub-self-hosted/
-backup_key_pattern='^rivalhub-self-hosted/([0-9]{10})-[a-f0-9]{16}\.tar\.age$'
+
+# Parse standard KEY=VALUE lines without executing the file. Existing
+# environment variables win; comments, blank lines, and one layer of matching
+# single/double quotes are handled. Never uses source or eval.
+load_env_file() {
+  local file="${1:-}" line key value
+  [[ -n "$file" && -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*$ || "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *=* ]] || continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    [[ -n "${!key+x}" ]] && continue
+    if (( ${#value} >= 2 )) && [[ "${value:0:1}" == "'" && "${value: -1}" == "'" ]]; then
+      value="${value:1:${#value}-2}"
+    elif (( ${#value} >= 2 )) && [[ "${value:0:1}" == '"' && "${value: -1}" == '"' ]]; then
+      value="${value:1:${#value}-2}"
+    fi
+    export "$key=$value"
+  done < "$file"
+}
+
+# Keep keys under one bucket without mixing instances. The instance id is
+# restricted to characters that are literal in the key regex.
+backup_prefix='rivalhub-self-hosted/'
+configure_backup_paths() {
+  local instance="${RIVALHUB_BACKUP_INSTANCE_ID:-}"
+  if [[ -n "$instance" ]]; then
+    if [[ ! "$instance" =~ ^[A-Za-z0-9_-]+$ ]]; then
+      echo "RIVALHUB_BACKUP_INSTANCE_ID must match [A-Za-z0-9_-]+." >&2
+      return 1
+    fi
+    backup_prefix="rivalhub-self-hosted/${instance}/"
+  else
+    backup_prefix='rivalhub-self-hosted/'
+  fi
+  printf -v backup_key_pattern '^%s([0-9]{10})-[a-f0-9]{16}\.tar\.age$' "$backup_prefix"
+}
+configure_backup_paths
 
 r2() {
   : "${RIVALHUB_R2_BUCKET:?Set RIVALHUB_R2_BUCKET}"

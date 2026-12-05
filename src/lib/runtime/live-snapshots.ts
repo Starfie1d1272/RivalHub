@@ -45,7 +45,7 @@ export function storeLiveSnapshot(
 ): boolean {
   const receivedAt = Date.parse(snapshot.receivedAt);
   const expiresAt = Math.min(scope.leaseExpiresAt, receivedAt + snapshotTtlMs);
-  if (expiresAt <= now || receivedAt - Date.parse(snapshot.producedAt) > snapshotTtlMs) return false;
+  if (expiresAt <= now) return false;
   sweepExpired(now);
   const slot = state.matches.get(snapshot.matchId);
   if (!slot && (state.matches.size >= maxMatches || now < state.rejectNewUntil)) return false;

@@ -3,8 +3,12 @@ import { ingestMizarLive } from "@/lib/mizar/live";
 import snapshot from "../../../fixtures/contracts/mizar-live-snapshot-v1.radar.json";
 
 const transaction = vi.hoisted(() => vi.fn());
+const storeLiveSnapshot = vi.hoisted(() => vi.fn(() => true));
+const logEvent = vi.hoisted(() => vi.fn());
 vi.mock("@/db/client", () => ({ db: { transaction } }));
+vi.mock("@/lib/runtime/live-snapshots", () => ({ storeLiveSnapshot }));
 vi.mock("@/lib/observability/server", () => ({
+  logEvent,
   recordLiveIngestOutcome: vi.fn(),
   recordLiveIngestStage: vi.fn(),
 }));
@@ -17,7 +21,67 @@ function ingest(matchId: string, ageMs = 0) {
   }, 1, performance.now() - ageMs);
 }
 
-beforeEach(() => transaction.mockReset());
+type Authority = {
+  installationId: string | null;
+  match: {
+    id: string;
+    status: string;
+    format: string;
+    entryAId: string;
+    entryBId: string;
+  } | null;
+  publicMatch: boolean;
+  mapCompleted: boolean;
+  source: {
+    installationId: string;
+    authorityRevision: number;
+    producerInstanceId: string;
+    liveSessionId: string;
+    currentMapId: string | null;
+    leaseExpiresAt: string;
+  } | null;
+  identities: Record<string, string>;
+};
+
+const authority = (overrides: Partial<Authority> = {}): Authority => ({
+  installationId: "install-1",
+  match: {
+    id: "match-1",
+    status: "in_progress",
+    format: "bo3",
+    entryAId: "team-a",
+    entryBId: "team-b",
+  },
+  publicMatch: true,
+  mapCompleted: false,
+  source: {
+    installationId: "install-1",
+    authorityRevision: 1,
+    producerInstanceId: "fixture-producer",
+    liveSessionId: "live-session",
+    currentMapId: null,
+    leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+  },
+  identities: {},
+  ...overrides,
+});
+
+function replyWith(row: Authority) {
+  transaction.mockImplementationOnce(async (callback: (tx: unknown) => unknown) =>
+    callback({
+      execute: vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [{ acquired: true }] })
+        .mockResolvedValueOnce({ rows: [row] }),
+    }),
+  );
+}
+
+beforeEach(() => {
+  transaction.mockReset();
+  storeLiveSnapshot.mockClear();
+  logEvent.mockClear();
+});
 
 it("drops an expired frame before requesting a connection", async () => {
   await expect(ingest("match-1", 501)).resolves.toEqual({ accepted: false, reason: "frame_expired" });
@@ -43,4 +107,71 @@ it("admits only one frame per match and four transactions total, releasing slots
   held.resolve({ accepted: true });
   await Promise.all(others);
   await expect(ingest("match-5")).resolves.toEqual({ accepted: true });
+});
+
+it("keeps source authority failures at 403", async () => {
+  replyWith(authority({
+    source: {
+      ...authority().source!,
+      producerInstanceId: "another-producer",
+    },
+  }));
+  await expect(ingest("match-1")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(storeLiveSnapshot).not.toHaveBeenCalled();
+
+  replyWith(authority({ source: null }));
+  await expect(ingest("match-1")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(storeLiveSnapshot).not.toHaveBeenCalled();
+});
+
+it("drops an inapplicable match as 200 and records the concrete reason", async () => {
+  replyWith(authority({
+    match: {
+      ...authority().match!,
+      status: "completed",
+    },
+  }));
+  await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+  expect(logEvent).toHaveBeenCalledWith(expect.objectContaining({
+    event: "mizar.live.delivery_dropped",
+    safeContext: { matchId: "match-1", reason: "match_not_in_progress" },
+  }));
+
+  replyWith(authority({ match: null }));
+  await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+  expect(logEvent).toHaveBeenLastCalledWith(expect.objectContaining({
+    safeContext: { matchId: "match-1", reason: "match_missing" },
+  }));
+});
+
+it("drops stale capability facts without rejecting the Mizar stream", async () => {
+  const cases = [
+    { capability: { telemetryFresh: false }, reason: "telemetry_stale" },
+    { capability: { contextFresh: false }, reason: "context_stale" },
+    { capability: { identity: "mismatch" }, reason: "identity_unmatched" },
+    { capability: { canonicalTeams: false }, reason: "teams_uncanonical" },
+  ] as const;
+  for (const item of cases) {
+    const frame = {
+      ...snapshot,
+      matchId: "match-1",
+      cursor: { ...snapshot.cursor, liveSessionId: "live-session" },
+      capability: { ...snapshot.capability, ...item.capability },
+    };
+    replyWith(authority());
+    await expect(ingestMizarLive("test-credential", frame, 1)).resolves.toEqual({
+      accepted: false,
+      reason: "delivery_dropped",
+    });
+    expect(logEvent).toHaveBeenLastCalledWith(expect.objectContaining({
+      safeContext: { matchId: "match-1", reason: item.reason },
+    }));
+  }
+});
+
+it("accepts an in-progress frame when a player is missing from the confirmed lineup", async () => {
+  replyWith(authority());
+  await expect(ingest("match-1")).resolves.toEqual({ accepted: true });
+  expect(snapshot.capability.lineupComplete).toBe(false);
+  expect(storeLiveSnapshot).toHaveBeenCalledTimes(1);
 });
