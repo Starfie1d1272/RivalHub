@@ -86,11 +86,44 @@ RivalHub 面向高校和社区的 CS2 赛事运营，代码以 AGPL-3.0 开源�
 
 后续产品方向见 [`docs/roadmap.md`](./docs/roadmap.md)，具体开发状态以 GitHub Issues 为准。
 
-## 部署与开发
+## 快速自托管部署
 
-RivalHub 使用 Docker Compose 在一台主机运行 Caddy、Next.js 容器和 PostgreSQL 17。应用、认证与附件数据均保存在 PostgreSQL。镜像获取、首次安装和升级见 [自托管部署](docs/deployment.md)。
+RivalHub 使用 Docker Compose 在一台 Linux 主机（`linux/amd64`）上运行 Caddy、应用和 PostgreSQL 17，2C2G 起即可部署。业务数据、本地账号和图片附件全部保存在 PostgreSQL 中，部署主机只需拉取预构建镜像。
 
-本地使用 `.nvmrc` 指定的 Node、`package.json` 指定的 pnpm 和独立 PostgreSQL 17。创建空开发库后运行：
+1. **获取部署文件**（宿主机需已安装 Docker 和支持 `up --wait` 的 Docker Compose，域名已解析到本机并开放 80/443）：
+
+   ```sh
+   git clone https://github.com/Starfie1d1272/RivalHub.git
+   cd RivalHub
+   ```
+
+2. **创建配置文件 `.env`**：
+
+   ```sh
+   umask 077 && cp -n .env.example .env
+   ```
+
+   打开 `.env`，按注释填写域名（`RIVALHUB_DOMAIN`）、首个超级管理员邮箱（`RIVALHUB_OWNER_EMAIL`）、发信邮箱（`SMTP_*`），以及用 `openssl rand -hex 32` 分别随机生成的 3 项密码/密钥：
+   - `POSTGRES_PASSWORD`：PostgreSQL 超级管理员密码（容器内部初始化用）
+   - `RIVALHUB_DB_PASSWORD`：RivalHub 应用专用的受限数据库密码
+   - `ADMIN_SESSION_SECRET`：浏览器登录态 Cookie 的加密密钥
+
+3. **拉取镜像、初始化数据库并启动**：
+
+   ```sh
+   docker compose pull &&
+     docker compose up -d --pull never --wait postgres &&
+     docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
+     docker compose up -d --no-build --pull never --wait
+   ```
+
+4. **初始化管理员**：打开实例域名。实例尚无超级管理员时，使用 `.env` 中的 `RIVALHUB_OWNER_EMAIL` 注册并完成邮箱验证，系统会为该账号授予超级管理员权限。
+
+从 `v2.28.0` 起，正式 [GitHub Release](https://github.com/Starfie1d1272/RivalHub/releases) 附有 OCI 镜像地址和 digest。生产部署建议固定 digest。复用宿主机 Caddy、升级与 R2 加密备份恢复见 [自托管部署指南](docs/deployment.md)。
+
+## 本地开发
+
+本地开发使用 `.nvmrc` 指定的 Node、`package.json` 指定的 pnpm 和独立 PostgreSQL 17。创建空开发库后运行：
 
 ```sh
 pnpm install --frozen-lockfile

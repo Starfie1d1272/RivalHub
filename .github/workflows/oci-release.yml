@@ -10,6 +10,10 @@ on:
         type: string
         required: true
 
+concurrency:
+  group: oci-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -44,7 +48,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: write
     env:
       RELEASE_TAG: ${{ needs.source.outputs.tag }}
@@ -55,25 +59,95 @@ jobs:
           ref: ${{ needs.source.outputs.sha }}
       - name: Build runtime image
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${RELEASE_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          image="${repo}:${RELEASE_TAG}"
           docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
             --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" \
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.revision="$RELEASE_SHA" \
+            --label org.opencontainers.image.version="$RELEASE_TAG" \
             -t "$image" .
+          echo "RIVALHUB_IMAGE_REPO=$repo" >> "$GITHUB_ENV"
           echo "RIVALHUB_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Smoke clean install and encrypted recovery
         run: |
           sudo apt-get update -q
           sudo apt-get install -y age
           bash scripts/ci/oci-smoke.sh
-      - name: Push verified image and record its digest
+      - name: Push verified image tags and record digest
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          short_sha="${RELEASE_SHA:0:7}"
+          sha_tag="${RIVALHUB_IMAGE_REPO}:sha-${short_sha}"
+          docker tag "$RIVALHUB_IMAGE" "$sha_tag"
           docker push "$RIVALHUB_IMAGE"
+          docker push "$sha_tag"
+          if [[ "$RELEASE_TAG" != *-* && "$GITHUB_EVENT_NAME" == "push" ]]; then
+            latest_tag="${RIVALHUB_IMAGE_REPO}:latest"
+            docker tag "$RIVALHUB_IMAGE" "$latest_tag"
+            docker push "$latest_tag"
+          fi
           ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "$RIVALHUB_IMAGE")"
           [[ "$ref" =~ @sha256:[0-9a-f]{64}$ ]]
-          printf '### RivalHub %s\n\n- Commit `%s`\n- Deploy `%s`\n' \
-            "$RELEASE_TAG" "$RELEASE_SHA" "$ref" >> "$GITHUB_STEP_SUMMARY"
+          echo "DIGEST_REF=$ref" >> "$GITHUB_ENV"
+          printf '### RivalHub %s\n\n- Commit `%s`\n- Tag `%s`\n- Deploy `%s`\n' \
+            "$RELEASE_TAG" "$RELEASE_SHA" "$RIVALHUB_IMAGE" "$ref" >> "$GITHUB_STEP_SUMMARY"
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          notes_file="$(mktemp)"
+          trap 'rm -f "$notes_file"' EXIT
+
+          has_changelog="$(node -e '
+            const fs = require("node:fs");
+            const version = process.argv[1];
+            const content = fs.readFileSync("CHANGELOG.md", "utf8");
+            const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(`^## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|^\\[${escaped}\\]:|(?![\\s\\S]))`, "m");
+            const match = content.match(re);
+            if (match && match[1].trim()) {
+              fs.writeFileSync(process.argv[2], match[1].trim() + "\n\n", "utf8");
+              process.stdout.write("1");
+            }
+          ' "$version" "$notes_file")"
+
+          cat <<EOF >> "$notes_file"
+          ## Docker 镜像
+
+          - **版本标签**：\`${RIVALHUB_IMAGE}\`
+          - **不可变 Digest（生产推荐）**：\`${DIGEST_REF}\`
+          - **提交**：\`${RELEASE_SHA}\`
+
+          \`\`\`sh
+          docker pull ${DIGEST_REF}
+          \`\`\`
+
+          部署与升级步骤见 [自托管部署指南](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/docs/deployment.md)。
+          EOF
+
+          prerelease_args=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            prerelease_args=(--prerelease)
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" \
+              --title "RivalHub ${RELEASE_TAG}" \
+              --notes-file "$notes_file" \
+              "${prerelease_args[@]}"
+          elif [[ "$has_changelog" == "1" ]]; then
+            gh release create "$RELEASE_TAG" \
+              --title "RivalHub ${RELEASE_TAG}" \
+              --notes-file "$notes_file" \
+              "${prerelease_args[@]}"
+          else
+            gh release create "$RELEASE_TAG" \
+              --title "RivalHub ${RELEASE_TAG}" \
+              --generate-notes \
+              --notes-file "$notes_file" \
+              "${prerelease_args[@]}"
+          fi

@@ -12,7 +12,7 @@ export function checkPublishedRules(base, head, cwd = process.cwd()) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const base = process.env.BASE_SHA || "HEAD^";
+  const base = process.env.BASE_SHA && !/^0+$/.test(process.env.BASE_SHA) ? process.env.BASE_SHA : "HEAD^";
   const head = process.env.HEAD_SHA || "HEAD";
   checkPublishedRules(base, head);
 }
