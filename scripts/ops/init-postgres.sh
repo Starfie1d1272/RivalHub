@@ -11,10 +11,4 @@ psql --no-psqlrc --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set ON_ER
 CREATE ROLE rivalhub LOGIN PASSWORD :'password';
 ALTER DATABASE rivalhub OWNER TO rivalhub;
 ALTER SCHEMA public OWNER TO rivalhub;
-CREATE ROLE anon NOLOGIN;
-CREATE ROLE authenticated NOLOGIN;
--- The active migration chain checks this role before creating the preview schema.
-CREATE ROLE rivalhub_preview_exporter NOLOGIN NOINHERIT CONNECTION LIMIT 1;
-ALTER ROLE rivalhub_preview_exporter SET default_transaction_read_only = on;
-ALTER ROLE rivalhub_preview_exporter SET statement_timeout = '60s';
 SQL

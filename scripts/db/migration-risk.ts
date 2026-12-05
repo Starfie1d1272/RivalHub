@@ -213,7 +213,16 @@ export function extractMigrationContractOwners(finding: MigrationRiskFinding): M
 }
 
 function main(): void {
-  const files = changedMigrationFiles();
+  const baselinePath = "drizzle/migrations/0000_baseline.sql";
+  const baseline = readFileSync(baselinePath, "utf8");
+  const providerDependency = /(?:"?(?:auth|storage|realtime)"?\s*\.)|\b(?:pg_cron|pg_net|vault|anon|authenticated|rivalhub_preview_exporter)\b/i;
+  if (providerDependency.test(baseline)) {
+    console.error("migration-risk: the baseline must run on plain PostgreSQL without provider schemas or roles.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const files = changedMigrationFiles().filter((filePath) => filePath.endsWith(".sql"));
   if (files.length === 0) {
     console.log("migration-risk: no changed active migrations; historical SQL remains under Drizzle ledger/replay checks.");
     return;
@@ -221,7 +230,11 @@ function main(): void {
 
   const findings = files.flatMap((filePath) => {
     const absolutePath = resolve(process.cwd(), filePath);
-    return classifyMigrationSql(readFileSync(absolutePath, "utf8"), filePath);
+    const findings = classifyMigrationSql(readFileSync(absolutePath, "utf8"), filePath);
+    // The baseline installs indexes and constraints before any application traffic.
+    return filePath === baselinePath
+      ? findings.filter((finding) => finding.category !== "rewrite-or-exclusive-lock")
+      : findings;
   });
   const unannotated = findings.filter((finding) => !finding.annotation);
 

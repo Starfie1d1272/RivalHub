@@ -23,5 +23,4 @@ export const applicationSessionControls = pgTable("application_session_controls"
   revokedBefore: timestamp("revoked_before", { withTimezone: true })
     .notNull()
     .default(sql`'epoch'::timestamptz`),
-  passwordMutationId: uuid("password_mutation_id"),
 });

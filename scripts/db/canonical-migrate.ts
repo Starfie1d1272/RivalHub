@@ -15,6 +15,8 @@ function stageMigrationPrefixes(migrations: string) {
     /ALTER\s+TYPE\b[\s\S]*?\bADD\s+VALUE\b/i.test(readFileSync(join(migrations, `${entry.tag}.sql`), "utf8"))
       ? [index + 1] : []);
   if (boundaries.at(-1) !== journal.entries.length) boundaries.push(journal.entries.length);
+  if (boundaries.length === 1) return { prefixes: [migrations] };
+
   const staging = mkdtempSync(join(tmpdir(), "rivalhub-migrations-"));
   try {
     const prefixes = boundaries.map((end) => {
@@ -44,7 +46,7 @@ export function runCanonicalMigrations(config: string, env: NodeJS.ProcessEnv, m
   if (result.signal || result.status !== 0) throw new Error("Canonical migration runner failed.");
 }
 
-/** Preview's checked-out connection uses the same transaction boundaries as CLI replay. */
+/** Replay the baseline and subsequent migrations against the exact Drizzle ledger. */
 export async function migrateCanonicalDatabase(database: NodePgDatabase, migrationsFolder: string): Promise<void> {
   // Drizzle uses the latest timestamp to decide what to skip. An unknown or
   // reordered ledger must never be treated as a successful migration.
@@ -59,6 +61,6 @@ export async function migrateCanonicalDatabase(database: NodePgDatabase, migrati
   try {
     for (const prefix of prefixes) await migrate(database, { migrationsFolder: prefix });
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    if (staging) rmSync(staging, { recursive: true, force: true });
   }
 }
