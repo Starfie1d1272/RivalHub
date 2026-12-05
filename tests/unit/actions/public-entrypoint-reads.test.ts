@@ -1,7 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppError, ErrorCode } from "@/lib/errors";
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), season: vi.fn(), options: vi.fn(), token: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
+  season: vi.fn(),
+  options: vi.fn(),
+  token: vi.fn(),
+}));
 vi.mock("@/lib/auth/session", () => ({ requireAuth: mocks.auth }));
 vi.mock("@/lib/data/public-seasons", () => ({ getPublicOrAuthorizedDraftSeason: mocks.season }));
 vi.mock("@/lib/community-awards/data", () => ({ getCommunityAwardFormOptions: mocks.options }));
@@ -33,7 +38,9 @@ it("requires fresh authentication and a visible capable event before form-only r
 
 it("rejects invalid, hidden and cross-event match scopes before producing a token", async () => {
   const input = { seasonSlug: "event", scope: { matchId: "11111111-1111-4111-8111-111111111111" } };
-  expect(await readPublicMatchRefreshToken({ ...input, scope: { ...input.scope, stage: "stage1" } })).toMatchObject({ success: false });
+  expect(
+    await readPublicMatchRefreshToken({ ...input, scope: { ...input.scope, stage: "stage1" } }),
+  ).toMatchObject({ success: false });
   expect(mocks.season).not.toHaveBeenCalled();
   mocks.season.mockResolvedValueOnce(null);
   expect(await readPublicMatchRefreshToken(input)).toMatchObject({ success: false });

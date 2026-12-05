@@ -11,7 +11,9 @@ export function localDatabaseUrl(): string {
 }
 
 export function testSteam64(seed: string): string {
-  const suffix = BigInt(`0x${createHash("sha256").update(seed).digest("hex").slice(0, 15)}`) % BigInt("10000000000000000");
+  const suffix =
+    BigInt(`0x${createHash("sha256").update(seed).digest("hex").slice(0, 15)}`) %
+    BigInt("10000000000000000");
   return (BigInt("76561198000000000") + suffix).toString();
 }
 

@@ -120,7 +120,10 @@ export async function submitAdmissionNoticeEducationCommand(input: {
   const context = await requireEducationSubmissionContext(input.session, input.institutionId);
   const verificationId = randomUUID();
   const image = prepareStoredImage(
-    "education-evidence", "private", Buffer.from(await input.file.file.arrayBuffer()), input.file.mimeType,
+    "education-evidence",
+    "private",
+    Buffer.from(await input.file.file.arrayBuffer()),
+    input.file.mimeType,
   );
 
   try {
@@ -152,10 +155,12 @@ export async function submitAdmissionNoticeEducationCommand(input: {
     });
   } catch (error) {
     // A lost COMMIT response is resolvable by our preassigned verification ID.
-    const committed = await db.query.educationVerifications.findFirst({
-      where: eq(educationVerifications.id, verificationId),
-      columns: { id: true },
-    }).catch(() => null);
+    const committed = await db.query.educationVerifications
+      .findFirst({
+        where: eq(educationVerifications.id, verificationId),
+        columns: { id: true },
+      })
+      .catch(() => null);
     if (committed) return "created";
     throw error;
   }

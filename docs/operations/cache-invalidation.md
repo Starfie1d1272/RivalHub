@@ -4,14 +4,14 @@
 
 ## 消费者和事实边界
 
-| 读模型 | 缓存依赖 | 必须保留的 fresh 边界 |
-| --- | --- | --- |
-| 平台/赛事统计、地图/选手/队伍详情与 MVP 摘要 | 平台使用平台统计 tag，赛事使用赛事 tag 与跨赛事身份 tag，单场表现使用比赛 tag 与跨赛事身份 tag；公开范围及投影版本进入对应 key | 公开赛事/entry 可见性；统计只使用 canonical 当前证据及冻结人口 |
-| career、benchmark、lineup style | 全局统计安全 tag | 身份归属、完整历史人口与当前证据选择 |
-| lineup comparison | 事务内推进的公开总体版本；固定 cutoff 和必要的比赛排除进入 key | 比赛与公开权限 fresh 校验；总体回填在同一只读快照校验采纳 Demo、名单与身份 |
-| BET 公共池与免费预测支持率 | 单赛事 BET、公开 season、赛事统计 tag 与跨赛事身份 tag | 每次请求的个人资金/选择、准入、封盘与事实签名；草稿不共享 |
-| 进行中 BP 房间 | 无跨请求共享 room cache；no-store transport | fresh 权限、DB 时钟、revision、实际 lineup 与命令状态 |
-| 公共玩家资料及统计里的玩家名称 | public player tag；名称批量投影按统计展示 tag 更新 | viewer overlay、资格与当前身份授权；统计计算复用原有数值结果 |
+| 读模型                                       | 缓存依赖                                                                                                                       | 必须保留的 fresh 边界                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| 平台/赛事统计、地图/选手/队伍详情与 MVP 摘要 | 平台使用平台统计 tag，赛事使用赛事 tag 与跨赛事身份 tag，单场表现使用比赛 tag 与跨赛事身份 tag；公开范围及投影版本进入对应 key | 公开赛事/entry 可见性；统计只使用 canonical 当前证据及冻结人口             |
+| career、benchmark、lineup style              | 全局统计安全 tag                                                                                                               | 身份归属、完整历史人口与当前证据选择                                       |
+| lineup comparison                            | 事务内推进的公开总体版本；固定 cutoff 和必要的比赛排除进入 key                                                                 | 比赛与公开权限 fresh 校验；总体回填在同一只读快照校验采纳 Demo、名单与身份 |
+| BET 公共池与免费预测支持率                   | 单赛事 BET、公开 season、赛事统计 tag 与跨赛事身份 tag                                                                         | 每次请求的个人资金/选择、准入、封盘与事实签名；草稿不共享                  |
+| 进行中 BP 房间                               | 无跨请求共享 room cache；no-store transport                                                                                    | fresh 权限、DB 时钟、revision、实际 lineup 与命令状态                      |
+| 公共玩家资料及统计里的玩家名称               | public player tag；名称批量投影按统计展示 tag 更新                                                                             | viewer overlay、资格与当前身份授权；统计计算复用原有数值结果               |
 
 不按页面名称推断依赖：统计中的 veto reader 限定 finished；BET 公共 snapshot 则确实消费进行中 BP 的支持率和市场事实。lineup/appeal 等已证明无地图目录变化的 BP 变化豁免历史统计重建时，BET tag 仍必须立即过期。`veto` 旧 receipt 同时包含普通步骤与 map-plan 完成/重建；后者改变 scheduled/in_progress 地图目录及统计 selection/options，因此仍走宽失效。只有 locks canonical owner 明确产生的 veto_step 表示普通非地图计划步骤；map_plan、旧 veto 和未知事实始终宽失效，混合事实采用并集，不能用不存在 map_plan 来推断旧 veto 等同 veto_step。不能仅凭 finished veto reader 推断全部统计消费者只依赖完赛事实。
 

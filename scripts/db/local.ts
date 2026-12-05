@@ -13,11 +13,14 @@ const nextBin = resolve(projectRoot, `node_modules/.bin/next${binSuffix}`);
 const playwrightBin = resolve(projectRoot, `node_modules/.bin/playwright${binSuffix}`);
 
 function localDatabaseUrl(): string {
-  return assertLocalDatabaseUrl(process.env.RIVALHUB_LOCAL_DATABASE_URL, "RIVALHUB_LOCAL_DATABASE_URL");
+  return assertLocalDatabaseUrl(
+    process.env.RIVALHUB_LOCAL_DATABASE_URL,
+    "RIVALHUB_LOCAL_DATABASE_URL",
+  );
 }
 
 async function main(): Promise<void> {
-  const [command, ...args] = process.argv.slice(2).filter(arg => arg !== "--");
+  const [command, ...args] = process.argv.slice(2).filter((arg) => arg !== "--");
   if (command === "cleanup-e2e") {
     cleanupLocalE2E();
     return;
@@ -65,7 +68,9 @@ async function main(): Promise<void> {
       return;
     }
     default:
-      throw new Error("可用命令为 dev、build、migrate、seed、bootstrap、verify、test-integration、test-e2e。");
+      throw new Error(
+        "可用命令为 dev、build、migrate、seed、bootstrap、verify、test-integration、test-e2e。",
+      );
   }
 }
 
@@ -84,7 +89,11 @@ function runLocalE2E(args: readonly string[]): void {
   } catch (error) {
     testFailure = error;
   } finally {
-    try { cleanupLocalE2E(env); } catch (error) { cleanupFailure = error; }
+    try {
+      cleanupLocalE2E(env);
+    } catch (error) {
+      cleanupFailure = error;
+    }
   }
   if (testFailure) throw testFailure;
   if (cleanupFailure) throw cleanupFailure;
@@ -94,15 +103,25 @@ function runLocalE2E(args: readonly string[]): void {
 function cleanupLocalE2E(environment?: NodeJS.ProcessEnv): void {
   const attemptDirectory = resolve(projectRoot, ".agent-tmp/e2e-attempts");
   if (!existsSync(attemptDirectory)) return;
-  const manifests = readdirSync(attemptDirectory, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".credentials.json"));
+  const manifests = readdirSync(attemptDirectory, { withFileTypes: true }).filter(
+    (entry) => entry.isFile() && entry.name.endsWith(".credentials.json"),
+  );
   if (!manifests.length) return;
   const env = environment ?? buildLocalAppEnvironment(localDatabaseUrl());
   let cleanupFailure: unknown;
   for (const { name } of manifests) {
     const scenarioId = name.slice(0, -".credentials.json".length);
     try {
-      run(tsxBin, ["scripts/db/major-browser-fixture.ts", "cleanup", scenarioId, resolve(attemptDirectory, name)], { env });
+      run(
+        tsxBin,
+        [
+          "scripts/db/major-browser-fixture.ts",
+          "cleanup",
+          scenarioId,
+          resolve(attemptDirectory, name),
+        ],
+        { env },
+      );
       rmSync(resolve(attemptDirectory, name), { force: true });
     } catch (error) {
       cleanupFailure ??= error;
@@ -111,10 +130,19 @@ function cleanupLocalE2E(environment?: NodeJS.ProcessEnv): void {
   if (cleanupFailure) throw cleanupFailure;
 }
 
-function run(executable: string, args: readonly string[], options: { env: NodeJS.ProcessEnv }): void {
-  const result = spawnSync(executable, [...args], { cwd: projectRoot, stdio: "inherit", ...options });
+function run(
+  executable: string,
+  args: readonly string[],
+  options: { env: NodeJS.ProcessEnv },
+): void {
+  const result = spawnSync(executable, [...args], {
+    cwd: projectRoot,
+    stdio: "inherit",
+    ...options,
+  });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${executable} ${args.join(" ")} failed (${result.signal ?? result.status}).`);
+  if (result.status !== 0)
+    throw new Error(`${executable} ${args.join(" ")} failed (${result.signal ?? result.status}).`);
 }
 
 main().catch((error: unknown) => {

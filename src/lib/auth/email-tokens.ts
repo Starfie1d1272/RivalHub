@@ -25,13 +25,18 @@ export function hashEmailToken(token: string): string {
 
 /** Serialize all changes involving the same normalized login email. */
 export async function lockAuthEmail(tx: TxDb, email: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`local-auth:${email}`}, 0))`);
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`local-auth:${email}`}, 0))`,
+  );
 }
 
 /** Caller holds the email lock. A null result is intentionally ambiguous to public callers. */
 export async function issueEmailTokenInTx(
   tx: TxDb,
-  values: Pick<typeof authEmailTokens.$inferInsert, "email" | "purpose" | "userId" | "credentialId" | "linkRequestId">,
+  values: Pick<
+    typeof authEmailTokens.$inferInsert,
+    "email" | "purpose" | "userId" | "credentialId" | "linkRequestId"
+  >,
   token = randomBytes(32).toString("base64url"),
 ) {
   const cooldown = readAuthEmailResendCooldown();
@@ -43,19 +48,28 @@ export async function issueEmailTokenInTx(
         clock_timestamp() - ${cooldown} * interval '1 second'), false)`,
     })
     .from(authEmailTokens)
-    .where(and(
-      eq(authEmailTokens.email, values.email),
-      gt(authEmailTokens.createdAt, sql`clock_timestamp() - ${Math.max(3600, cooldown)} * interval '1 second'`),
-    ));
-  if (limit!.coolingDown || limit!.sent >= SENDS_PER_HOUR || !reserveAuthEmailDelivery()) return null;
+    .where(
+      and(
+        eq(authEmailTokens.email, values.email),
+        gt(
+          authEmailTokens.createdAt,
+          sql`clock_timestamp() - ${Math.max(3600, cooldown)} * interval '1 second'`,
+        ),
+      ),
+    );
+  if (limit!.coolingDown || limit!.sent >= SENDS_PER_HOUR || !reserveAuthEmailDelivery())
+    return null;
 
-  const [row] = await tx.insert(authEmailTokens).values({
-    ...values,
-    tokenHash: hashEmailToken(token),
-    startedAt: sql`clock_timestamp()`,
-    createdAt: sql`clock_timestamp()`,
-    expiresAt: sql`clock_timestamp() + ${TTL_MINUTES[values.purpose]} * interval '1 minute'`,
-  }).returning({ id: authEmailTokens.id, expiresAt: authEmailTokens.expiresAt });
+  const [row] = await tx
+    .insert(authEmailTokens)
+    .values({
+      ...values,
+      tokenHash: hashEmailToken(token),
+      startedAt: sql`clock_timestamp()`,
+      createdAt: sql`clock_timestamp()`,
+      expiresAt: sql`clock_timestamp() + ${TTL_MINUTES[values.purpose]} * interval '1 minute'`,
+    })
+    .returning({ id: authEmailTokens.id, expiresAt: authEmailTokens.expiresAt });
   return { token, id: row!.id, expiresAt: row!.expiresAt };
 }
 
@@ -83,7 +97,9 @@ export async function readEmailToken(
   token: string,
 ) {
   if (!emailTokenSchema.safeParse(token).success) throw invalidEmailToken();
-  const [row] = await database.select(proofFields).from(authEmailTokens)
+  const [row] = await database
+    .select(proofFields)
+    .from(authEmailTokens)
     .where(liveToken(purpose, hashEmailToken(token)));
   if (!row) throw invalidEmailToken();
   return row;
@@ -93,7 +109,8 @@ export async function readEmailToken(
 export async function consumeEmailTokenInTx(tx: TxDb, purpose: EmailTokenPurpose, token: string) {
   const row = await readEmailToken(tx, purpose, token);
   await lockAuthEmail(tx, row.email);
-  const [consumed] = await tx.update(authEmailTokens)
+  const [consumed] = await tx
+    .update(authEmailTokens)
     .set({ consumedAt: sql`clock_timestamp()` })
     .where(liveToken(purpose, row.tokenHash))
     .returning(proofFields);
@@ -103,10 +120,17 @@ export async function consumeEmailTokenInTx(tx: TxDb, purpose: EmailTokenPurpose
 
 export async function purgeExpiredLocalAuth() {
   const [tokens, signups] = await Promise.all([
-    db.delete(authEmailTokens).where(and(
-      lte(authEmailTokens.expiresAt, sql`clock_timestamp()`),
-      lte(authEmailTokens.createdAt, sql`clock_timestamp() - ${Math.max(3600, readAuthEmailResendCooldown())} * interval '1 second'`),
-    )),
+    db
+      .delete(authEmailTokens)
+      .where(
+        and(
+          lte(authEmailTokens.expiresAt, sql`clock_timestamp()`),
+          lte(
+            authEmailTokens.createdAt,
+            sql`clock_timestamp() - ${Math.max(3600, readAuthEmailResendCooldown())} * interval '1 second'`,
+          ),
+        ),
+      ),
     db.delete(authPendingSignups).where(lte(authPendingSignups.expiresAt, sql`clock_timestamp()`)),
   ]);
   return { authTokensRemoved: tokens.rowCount ?? 0, pendingSignupsRemoved: signups.rowCount ?? 0 };

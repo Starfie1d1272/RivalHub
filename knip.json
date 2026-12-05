@@ -77,13 +77,8 @@
     "*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
     "workers/telemetry/**/*.ts!"
   ],
-  "ignoreBinaries": [
-    "openssl"
-  ],
+  "ignoreBinaries": ["openssl"],
   "vitest": {
-    "config": [
-      "vitest.config.ts",
-      "vitest.integration.config.ts"
-    ]
+    "config": ["vitest.config.ts", "vitest.integration.config.ts"]
   }
 }

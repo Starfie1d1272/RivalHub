@@ -148,12 +148,23 @@ describe("DAK stage projection PostgreSQL integration", () => {
       await pool.query(
         `INSERT INTO major_tournament_entrants (id, season_id, competition_entry_id)
          VALUES ${tournamentEntrantIds.map((_, index) => `($${index * 2 + 2}, $1, $${index * 2 + 3})`).join(", ")}`,
-        [ids.season, ...tournamentEntrantIds.flatMap((entrantId, index) => [entrantId, entryIds[index]])],
+        [
+          ids.season,
+          ...tournamentEntrantIds.flatMap((entrantId, index) => [entrantId, entryIds[index]]),
+        ],
       );
       await pool.query(
         `INSERT INTO major_stage_entrants (id, stage_run_id, season_id, tournament_entrant_id, stage_seed)
          VALUES ${stageEntrantIds.map((_, index) => `($${index * 3 + 3}, $1, $2, $${index * 3 + 4}, $${index * 3 + 5})`).join(", ")}`,
-        [ids.stageRun, ids.season, ...stageEntrantIds.flatMap((stageEntrantId, index) => [stageEntrantId, tournamentEntrantIds[index], index + 1])],
+        [
+          ids.stageRun,
+          ids.season,
+          ...stageEntrantIds.flatMap((stageEntrantId, index) => [
+            stageEntrantId,
+            tournamentEntrantIds[index],
+            index + 1,
+          ]),
+        ],
       );
 
       const roundRobinPairs: readonly [number, number, number, number][] = [
@@ -167,12 +178,26 @@ describe("DAK stage projection PostgreSQL integration", () => {
              id, season_id, entry_a_id, entry_b_id, stage, format, status,
              score_a, score_b, completed_at
            ) VALUES ($1, $2, $3, $4, 'group-stage', 'bo1', 'finished', $5, $6, $7)`,
-          [roundRobinMatchIds[index], ids.season, entryIds[entryA], entryIds[entryB], scoreA, scoreB, now],
+          [
+            roundRobinMatchIds[index],
+            ids.season,
+            entryIds[entryA],
+            entryIds[entryB],
+            scoreA,
+            scoreB,
+            now,
+          ],
         );
         await pool.query(
           `INSERT INTO match_maps (id, match_id, map_order, map_name, score_a, score_b, completed_at)
            VALUES ($1, $2, 1, 'de_ancient', $3, $4, $5)`,
-          [roundRobinMapIds[index], roundRobinMatchIds[index], scoreA === 1 ? 13 : 8, scoreA === 1 ? 8 : 13, now],
+          [
+            roundRobinMapIds[index],
+            roundRobinMatchIds[index],
+            scoreA === 1 ? 13 : 8,
+            scoreA === 1 ? 8 : 13,
+            now,
+          ],
         );
       }
       await pool.query(
@@ -186,25 +211,42 @@ describe("DAK stage projection PostgreSQL integration", () => {
              id, season_id, entry_a_id, entry_b_id, stage, round, format, status,
              score_a, score_b, completed_at, ownership, major_stage_run_id, managed_key
            ) VALUES ($1, $2, $3, $4, 'swiss', 1, 'bo1', 'finished', 1, 0, $5, 'major_stage', $6, $7)`,
-          [matchId, ids.season, entryIds[index], entryIds[index + 8], now, ids.stageRun, `swiss:1:${index + 1}`],
+          [
+            matchId,
+            ids.season,
+            entryIds[index],
+            entryIds[index + 8],
+            now,
+            ids.stageRun,
+            `swiss:1:${index + 1}`,
+          ],
         );
       }
 
-      const response = rivalHubEventsResponseSchema.parse(await readRivalHubEvents({ seasonIds: [ids.season] }));
+      const response = rivalHubEventsResponseSchema.parse(
+        await readRivalHubEvents({ seasonIds: [ids.season] }),
+      );
       const event = response.events[0]!;
       const groupStage = event.stages.find((stage) => stage.key === "group-stage");
       const playoff = event.stages.find((stage) => stage.key === "playoff");
       const swiss = event.stages.find((stage) => stage.key === "swiss");
       expect(groupStage?.standings).toHaveLength(3);
       expect(groupStage?.standings?.map((standing) => standing.entryId)).not.toContain(entryIds[3]);
-      expect(groupStage?.standings?.find((standing) => standing.entryId === entryIds[0])).toMatchObject({ wins: 1, losses: 1 });
+      expect(
+        groupStage?.standings?.find((standing) => standing.entryId === entryIds[0]),
+      ).toMatchObject({ wins: 1, losses: 1 });
       expect(playoff?.bracketNodes).toEqual([
         expect.objectContaining({ id: "0", nextWinNodeId: "2", nextLossNodeId: null }),
         expect.objectContaining({ id: "1", nextWinNodeId: "2", nextLossNodeId: null }),
         expect.objectContaining({ id: "2", nextWinNodeId: null, nextLossNodeId: null }),
       ]);
       expect(swiss?.standings).toHaveLength(16);
-      expect(swiss?.standings?.[0]).toEqual(expect.objectContaining({ tiebreakFacts: { BU: expect.any(Number) }, status: expect.any(String) }));
+      expect(swiss?.standings?.[0]).toEqual(
+        expect.objectContaining({
+          tiebreakFacts: { BU: expect.any(Number) },
+          status: expect.any(String),
+        }),
+      );
 
       // A 0:2 BO3 with no maps is not enough to infer disposition. Only the
       // canonical flag may change the negotiated projection.
@@ -212,12 +254,27 @@ describe("DAK stage projection PostgreSQL integration", () => {
         "UPDATE matches SET status = 'finished', score_a = 0, score_b = 2, completed_at = $2 WHERE id = $1",
         [playoffMatchId, now],
       );
-      const played = await readRivalHubEvents({ seasonIds: [ids.season] }, { includeSeriesDisposition: true });
-      expect(played.events[0]!.series.find((series) => series.id === playoffMatchId)).toMatchObject({ isForfeit: false, scoreA: 0, scoreB: 2, maps: [], veto: null });
+      const played = await readRivalHubEvents(
+        { seasonIds: [ids.season] },
+        { includeSeriesDisposition: true },
+      );
+      expect(played.events[0]!.series.find((series) => series.id === playoffMatchId)).toMatchObject(
+        { isForfeit: false, scoreA: 0, scoreB: 2, maps: [], veto: null },
+      );
       await pool.query("UPDATE matches SET is_forfeit = true WHERE id = $1", [playoffMatchId]);
-      const forfeit = await readRivalHubEvents({ seasonIds: [ids.season] }, { includeSeriesDisposition: true });
+      const forfeit = await readRivalHubEvents(
+        { seasonIds: [ids.season] },
+        { includeSeriesDisposition: true },
+      );
       const projected = forfeit.events[0]!.series.find((series) => series.id === playoffMatchId);
-      expect(projected).toMatchObject({ status: "finished", isForfeit: true, scoreA: 0, scoreB: 2, maps: [], veto: null });
+      expect(projected).toMatchObject({
+        status: "finished",
+        isForfeit: true,
+        scoreA: 0,
+        scoreB: 2,
+        maps: [],
+        veto: null,
+      });
       expect(forfeit.events[0]!.revision).not.toBe(played.events[0]!.revision);
       expect(rivalHubEventsResponseSchema.safeParse(forfeit).success).toBe(true);
       const legacy = await readRivalHubEvents({ seasonIds: [ids.season] });
@@ -227,14 +284,28 @@ describe("DAK stage projection PostgreSQL integration", () => {
       try {
         await cleanupClient.query("BEGIN");
         await cleanupClient.query("SET LOCAL session_replication_role = replica");
-        await cleanupClient.query("DELETE FROM match_maps WHERE match_id = ANY($1::uuid[])", [[...roundRobinMatchIds]]);
+        await cleanupClient.query("DELETE FROM match_maps WHERE match_id = ANY($1::uuid[])", [
+          [...roundRobinMatchIds],
+        ]);
         await cleanupClient.query("DELETE FROM matches WHERE season_id = $1", [ids.season]);
-        await cleanupClient.query("DELETE FROM competition_stage_bracket_states WHERE competition_id = $1", [ids.season]);
-        await cleanupClient.query("DELETE FROM major_stage_entrants WHERE stage_run_id = $1", [ids.stageRun]);
-        await cleanupClient.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [ids.season]);
+        await cleanupClient.query(
+          "DELETE FROM competition_stage_bracket_states WHERE competition_id = $1",
+          [ids.season],
+        );
+        await cleanupClient.query("DELETE FROM major_stage_entrants WHERE stage_run_id = $1", [
+          ids.stageRun,
+        ]);
+        await cleanupClient.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [
+          ids.season,
+        ]);
         await cleanupClient.query("DELETE FROM major_stage_runs WHERE id = $1", [ids.stageRun]);
-        await cleanupClient.query("DELETE FROM competition_entry_roster_revisions WHERE entry_id = ANY($1::uuid[])", [entryIds]);
-        await cleanupClient.query("DELETE FROM competition_entries WHERE competition_id = $1", [ids.season]);
+        await cleanupClient.query(
+          "DELETE FROM competition_entry_roster_revisions WHERE entry_id = ANY($1::uuid[])",
+          [entryIds],
+        );
+        await cleanupClient.query("DELETE FROM competition_entries WHERE competition_id = $1", [
+          ids.season,
+        ]);
         await cleanupClient.query("DELETE FROM seasons WHERE id = $1", [ids.season]);
         await cleanupClient.query("DELETE FROM users WHERE id = $1", [ids.user]);
         await cleanupClient.query("COMMIT");

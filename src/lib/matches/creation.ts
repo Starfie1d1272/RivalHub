@@ -10,7 +10,12 @@ import { getMaxMaps } from "@/types/match";
 import { SUPPORTED_CS2_MAP_KEYS } from "@/lib/config/cs2-maps";
 
 const side = z
-  .object({ name: z.string().trim().min(1).max(120), logoUrl: z.union([z.url(), z.string().refine((value) => Boolean(parsePublicAssetPath(value)))]).nullable() })
+  .object({
+    name: z.string().trim().min(1).max(120),
+    logoUrl: z
+      .union([z.url(), z.string().refine((value) => Boolean(parsePublicAssetPath(value)))])
+      .nullable(),
+  })
   .strict();
 const creationSchema = z
   .object({

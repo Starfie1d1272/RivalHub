@@ -11,7 +11,12 @@ describe("public observed lineup projection", () => {
     const snapshot = parseLiveSnapshotV1(fixture.snapshot);
     snapshot.capability.identity = "degraded";
     snapshot.capability.lineupMismatchOnly = true;
-    snapshot.players = snapshot.players.map((player, index) => ({ ...player, sourcePlayerId: `765611900000000${String(index).padStart(2, "0")}`, lineupEvidence: "current", side: index < 5 ? "CT" : "T" }));
+    snapshot.players = snapshot.players.map((player, index) => ({
+      ...player,
+      sourcePlayerId: `765611900000000${String(index).padStart(2, "0")}`,
+      lineupEvidence: "current",
+      side: index < 5 ? "CT" : "T",
+    }));
     snapshot.players[0]!.identityEvidence = "canonical"; // A stale producer hint cannot link an unverified account.
     snapshot.radar!.players[0]!.sourcePlayerId = snapshot.players[0]!.sourcePlayerId;
     return projectPublicLive(snapshot, 1, snapshot.producedAt);
@@ -29,8 +34,16 @@ describe("public observed lineup projection", () => {
       { ...value.capability, identity: "mismatch" },
       { ...value.capability, telemetryFresh: false },
       { ...value.capability, canonicalTeams: false },
-    ]) expect(parsePublicLiveProjection({ ...value, capability }, value.matchId)).toBeNull();
-    expect(parsePublicLiveProjection({ ...value, players: value.players.slice(0, 9) }, value.matchId)).toBeNull();
-    expect(parsePublicLiveProjection({ ...value, players: [...value.players.slice(0, 9), value.players[0]] }, value.matchId)).toBeNull();
+    ])
+      expect(parsePublicLiveProjection({ ...value, capability }, value.matchId)).toBeNull();
+    expect(
+      parsePublicLiveProjection({ ...value, players: value.players.slice(0, 9) }, value.matchId),
+    ).toBeNull();
+    expect(
+      parsePublicLiveProjection(
+        { ...value, players: [...value.players.slice(0, 9), value.players[0]] },
+        value.matchId,
+      ),
+    ).toBeNull();
   });
 });

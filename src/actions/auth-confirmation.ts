@@ -25,23 +25,38 @@ export async function confirmEmailVerification(
       let credential = await readCredentialByEmail(tx, proof.email);
       if (flow === "signup") {
         if (credential) throw invalidEmailToken();
-        const [pending] = await tx.delete(authPendingSignups).where(and(
-          eq(authPendingSignups.email, proof.email),
-          gt(authPendingSignups.expiresAt, sql`clock_timestamp()`),
-        )).returning();
+        const [pending] = await tx
+          .delete(authPendingSignups)
+          .where(
+            and(
+              eq(authPendingSignups.email, proof.email),
+              gt(authPendingSignups.expiresAt, sql`clock_timestamp()`),
+            ),
+          )
+          .returning();
         if (!pending) throw invalidEmailToken();
 
-        [credential] = await tx.insert(authCredentials).values({
-          email: pending.email, passwordHash: pending.passwordHash,
-          emailConfirmedAt: proof.consumedAt,
-        }).returning();
+        [credential] = await tx
+          .insert(authCredentials)
+          .values({
+            email: pending.email,
+            passwordHash: pending.passwordHash,
+            emailConfirmedAt: proof.consumedAt,
+          })
+          .returning();
       } else {
-        if (!proof.userId || credential?.id !== proof.credentialId ||
-            credential?.status !== "active" || !credential.emailConfirmedAt)
+        if (
+          !proof.userId ||
+          credential?.id !== proof.credentialId ||
+          credential?.status !== "active" ||
+          !credential.emailConfirmedAt
+        )
           throw invalidEmailToken();
-        [credential] = await tx.update(authCredentials)
+        [credential] = await tx
+          .update(authCredentials)
           .set({ emailConfirmedAt: proof.consumedAt, updatedAt: sql`clock_timestamp()` })
-          .where(eq(authCredentials.id, credential.id)).returning();
+          .where(eq(authCredentials.id, credential.id))
+          .returning();
       }
       const startedAt = proof.proofStartedAt;
       const source = flow === "signup" ? "signup_confirmation" : "existing_account_reverification";
@@ -52,7 +67,9 @@ export async function confirmEmailVerification(
       return { user, sessionId, credentialId: credential!.id };
     });
     await saveUserSessionCookie({ userId: user.id, email: user.email }, sessionId, credentialId);
-    return ok({ redirectTo: safeLocalRedirect(next, flow === "reverify" ? "/settings/education" : "/") });
+    return ok({
+      redirectTo: safeLocalRedirect(next, flow === "reverify" ? "/settings/education" : "/"),
+    });
   } catch (error) {
     return authenticationError("confirmEmailVerification", error);
   }

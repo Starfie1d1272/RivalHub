@@ -189,7 +189,8 @@ export async function resolveOrCreateCanonicalUserInTx(
         ),
       );
     const legacyOwnsCredential =
-      user.authId === input.authId || normalizeEmail(user.email) === email ||
+      user.authId === input.authId ||
+      normalizeEmail(user.email) === email ||
       user.id === input.expectedUserId;
     if (
       current.some((row) => row.userId !== user!.id) ||

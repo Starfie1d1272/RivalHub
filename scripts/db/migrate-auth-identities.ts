@@ -54,8 +54,15 @@ class MigrationError extends Error {}
 
 function databaseUrl(value: string | undefined, label: string): URL {
   const url = URL.parse(value?.trim() ?? "");
-  if (!url?.hostname || url.hostname.includes("%") || !["postgres:", "postgresql:"].includes(url.protocol) || url.hash ||
-      [...url.searchParams.keys()].some((key) => !["sslmode", "pgbouncer", "application_name"].includes(key))) {
+  if (
+    !url?.hostname ||
+    url.hostname.includes("%") ||
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    url.hash ||
+    [...url.searchParams.keys()].some(
+      (key) => !["sslmode", "pgbouncer", "application_name"].includes(key),
+    )
+  ) {
     throw new MigrationError(`${label} must be a PostgreSQL URL without connection overrides.`);
   }
   return url;
@@ -83,17 +90,30 @@ export function planAuthMigration(
   const ids = new Set<string>();
   const usersByEmail = indexBy(owners.users, (user) => normalizeEmail(user.email));
   const usersByAuthId = indexBy(owners.users, (user) => user.auth_id);
-  const identitiesBySubject = indexBy(owners.identities,
-    (identity) => identity.provider === "supabase_auth" ? identity.provider_subject : null);
-  const emailsByIdentity = indexBy(owners.identities,
-    (identity) => identity.kind === "email" && identity.status === "active"
-      ? identity.normalized_value
-      : null);
+  const identitiesBySubject = indexBy(owners.identities, (identity) =>
+    identity.provider === "supabase_auth" ? identity.provider_subject : null,
+  );
+  const emailsByIdentity = indexBy(owners.identities, (identity) =>
+    identity.kind === "email" && identity.status === "active" ? identity.normalized_value : null,
+  );
   const summary = {
-    source: source.length, bound: 0, unbound: 0, confirmed: 0, unconfirmed: 0,
-    withPassword: 0, withoutPassword: 0, unsupportedPasswordHash: 0, merged: 0,
-    active: 0, revoked: 0, softDeleted: 0, banned: 0, noEmail: 0, withdrawnIdentity: 0,
-    duplicateSource: 0, ambiguousOwner: 0,
+    source: source.length,
+    bound: 0,
+    unbound: 0,
+    confirmed: 0,
+    unconfirmed: 0,
+    withPassword: 0,
+    withoutPassword: 0,
+    unsupportedPasswordHash: 0,
+    merged: 0,
+    active: 0,
+    revoked: 0,
+    softDeleted: 0,
+    banned: 0,
+    noEmail: 0,
+    withdrawnIdentity: 0,
+    duplicateSource: 0,
+    ambiguousOwner: 0,
   };
 
   const credentials = source.flatMap((row) => {
@@ -101,20 +121,24 @@ export function planAuthMigration(
     const hasEmail = normalized.includes("@") && !normalized.endsWith(`@${TOMBSTONE_DOMAIN}`);
     const email = hasEmail ? normalized : `${row.id}@${TOMBSTONE_DOMAIN}`;
     const passwordHash = row.encrypted_password || null;
-    const status = row.deleted || row.banned || !hasEmail ? "revoked" as const : "active" as const;
+    const status =
+      row.deleted || row.banned || !hasEmail ? ("revoked" as const) : ("active" as const);
 
     const exactIdentities = identitiesBySubject.get(row.id) ?? [];
     const activeIdentities = exactIdentities.filter((identity) => identity.status === "active");
     const legacy = usersByAuthId.get(row.id) ?? [];
     const subjectCandidates = [
       ...legacy.map(({ id }) => id),
-      ...(activeIdentities.length || legacy.length ? activeIdentities : exactIdentities)
-        .map(({ user_id }) => user_id),
+      ...(activeIdentities.length || legacy.length ? activeIdentities : exactIdentities).map(
+        ({ user_id }) => user_id,
+      ),
     ];
-    const emailCandidates = hasEmail ? [
-      ...(usersByEmail.get(email) ?? []).map(({ id }) => id),
-      ...(emailsByIdentity.get(email) ?? []).map(({ user_id }) => user_id),
-    ] : [];
+    const emailCandidates = hasEmail
+      ? [
+          ...(usersByEmail.get(email) ?? []).map(({ id }) => id),
+          ...(emailsByIdentity.get(email) ?? []).map(({ user_id }) => user_id),
+        ]
+      : [];
     const candidates = [...subjectCandidates, ...emailCandidates];
     const canonical = new Set(candidates.map((id) => canonicalIds.get(id)));
     const owner = canonical.values().next().value ?? null;
@@ -139,16 +163,18 @@ export function planAuthMigration(
 
     summary[owner ? "bound" : "unbound"]++;
     if (owner && candidates.some((id) => id !== owner)) summary.merged++;
-    return [{
-      id: row.id,
-      email,
-      password_hash: passwordHash,
-      user_id: owner,
-      email_confirmed_at: row.email_confirmed_at,
-      status,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-    }];
+    return [
+      {
+        id: row.id,
+        email,
+        password_hash: passwordHash,
+        user_id: owner,
+        email_confirmed_at: row.email_confirmed_at,
+        status,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      },
+    ];
   });
   return { credentials, summary };
 }
@@ -176,9 +202,14 @@ export function reconcileAuthCredentials(
     const bySubject = byId.get(row.id);
     const byAddress = byEmail.get(row.email);
     if (!bySubject && !byAddress) counts.wouldInsert++;
-    else if (bySubject && bySubject === byAddress &&
-             bySubject.password_hash === row.password_hash && bySubject.user_id === row.user_id &&
-             bySubject.email_confirmed_at === row.email_confirmed_at && bySubject.status === row.status) {
+    else if (
+      bySubject &&
+      bySubject === byAddress &&
+      bySubject.password_hash === row.password_hash &&
+      bySubject.user_id === row.user_id &&
+      bySubject.email_confirmed_at === row.email_confirmed_at &&
+      bySubject.status === row.status
+    ) {
       counts.verified++;
     } else counts.conflicts++;
   }
@@ -214,7 +245,8 @@ async function resolveOwners(client: Client, owners: OwnerSnapshot) {
   const canonicalIds = new Map<string, string>();
   const database = drizzle(client);
   for (const user of owners.users) {
-    const canonicalId = user.status === "active" ? user.id : await resolveCanonicalUserId(database, user.id);
+    const canonicalId =
+      user.status === "active" ? user.id : await resolveCanonicalUserId(database, user.id);
     if (!canonicalId) throw new MigrationError("Target contains an unresolved user alias.");
     canonicalIds.set(user.id, canonicalId);
   }
@@ -222,10 +254,13 @@ async function resolveOwners(client: Client, owners: OwnerSnapshot) {
 }
 
 async function readCredentials(client: Client, rows: readonly Credential[]) {
-  const result = await client.query<Credential>(`
+  const result = await client.query<Credential>(
+    `
     SELECT id, email, password_hash, user_id, email_confirmed_at::text, status
     FROM public.auth_credentials WHERE id = ANY($1::uuid[]) OR email = ANY($2::text[])
-  `, [rows.map(({ id }) => id), rows.map(({ email }) => email)]);
+  `,
+    [rows.map(({ id }) => id), rows.map(({ email }) => email)],
+  );
   return result.rows;
 }
 
@@ -246,15 +281,21 @@ async function applyCredentials(
     throw new MigrationError("Target identity data changed during planning. Re-run the dry run.");
 
   const values = [JSON.stringify(credentials)];
-  const result = await client.query(`
+  const result = await client.query(
+    `
     INSERT INTO public.auth_credentials
       (id, email, password_hash, user_id, email_confirmed_at, status, created_at, updated_at)
     SELECT id, email, password_hash, user_id, email_confirmed_at, status,
       coalesce(created_at, now()), coalesce(updated_at, now())
     FROM ${incoming}
     ON CONFLICT DO NOTHING
-  `, values);
-  const { rows: [verification] } = await client.query<{ mismatch: boolean }>(`
+  `,
+    values,
+  );
+  const {
+    rows: [verification],
+  } = await client.query<{ mismatch: boolean }>(
+    `
     SELECT EXISTS (
       SELECT 1 FROM ${incoming}
       LEFT JOIN public.auth_credentials AS stored USING (id)
@@ -263,8 +304,11 @@ async function applyCredentials(
           IS DISTINCT FROM
         (incoming.email, incoming.password_hash, incoming.user_id, incoming.email_confirmed_at, incoming.status)
     ) AS mismatch
-  `, values);
-  if (verification!.mismatch) throw new MigrationError("Target credentials changed during apply. Import rolled back.");
+  `,
+    values,
+  );
+  if (verification!.mismatch)
+    throw new MigrationError("Target credentials changed during apply. Import rolled back.");
   await client.query("COMMIT");
   return result.rowCount ?? 0;
 }
@@ -277,12 +321,18 @@ export async function runAuthMigration(
     throw new MigrationError("Specify exactly one option: --dry-run or --apply.");
 
   const targetUrl = requireAuthMigrationTarget(env.DATABASE_URL);
-  const sourceUrl = databaseUrl(env.RIVALHUB_AUTH_SOURCE_DATABASE_URL, "RIVALHUB_AUTH_SOURCE_DATABASE_URL");
+  const sourceUrl = databaseUrl(
+    env.RIVALHUB_AUTH_SOURCE_DATABASE_URL,
+    "RIVALHUB_AUTH_SOURCE_DATABASE_URL",
+  );
   if (databaseEndpoint(sourceUrl) === databaseEndpoint(targetUrl))
     throw new MigrationError("Source and target must be separate databases.");
-  const makeClient = (url: URL) => new Client({
-    ...postgresConnection(url.toString()), connectionTimeoutMillis: 10_000, statement_timeout: 60_000,
-  });
+  const makeClient = (url: URL) =>
+    new Client({
+      ...postgresConnection(url.toString()),
+      connectionTimeoutMillis: 10_000,
+      statement_timeout: 60_000,
+    });
   const source = makeClient(sourceUrl);
   const target = makeClient(targetUrl);
   let stage = "source read";
@@ -298,18 +348,29 @@ export async function runAuthMigration(
     await target.query("COMMIT");
 
     const plan = planAuthMigration(sourceRows, owners, canonical);
-    const before = reconcileAuthCredentials(plan.credentials, await readCredentials(target, plan.credentials));
+    const before = reconcileAuthCredentials(
+      plan.credentials,
+      await readCredentials(target, plan.credentials),
+    );
 
-    const ready = plan.summary.duplicateSource === 0 && plan.summary.ambiguousOwner === 0 &&
+    const ready =
+      plan.summary.duplicateSource === 0 &&
+      plan.summary.ambiguousOwner === 0 &&
       before.conflicts === 0;
     console.log(JSON.stringify({ mode: args[0], ...plan.summary, ...before, ready }));
-    if (!ready) throw new MigrationError("Auth migration requires conflict-free source and target reconciliation.");
+    if (!ready)
+      throw new MigrationError(
+        "Auth migration requires conflict-free source and target reconciliation.",
+      );
     if (args[0] === "--dry-run") return;
 
     stage = "target write";
     const inserted = await applyCredentials(target, owners, plan.credentials);
     stage = "target read-back";
-    const after = reconcileAuthCredentials(plan.credentials, await readCredentials(target, plan.credentials));
+    const after = reconcileAuthCredentials(
+      plan.credentials,
+      await readCredentials(target, plan.credentials),
+    );
     console.log(JSON.stringify({ inserted, ...after, expected: plan.summary.source }));
     if (after.verified !== plan.summary.source)
       throw new MigrationError("Target read-back does not match the migration plan.");
@@ -323,7 +384,9 @@ export async function runAuthMigration(
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   runAuthMigration(process.argv.slice(2), process.env).catch((error: unknown) => {
-    console.error(error instanceof MigrationError ? error.message : "Auth migration configuration failed.");
+    console.error(
+      error instanceof MigrationError ? error.message : "Auth migration configuration failed.",
+    );
     process.exitCode = 1;
   });
 }

@@ -10,10 +10,7 @@ export interface AuditEntryLike {
 }
 
 /** 从 insert values 调用记录中查找指定 action 的审计日志条目 */
-export function findAuditEntry(
-  calls: unknown[],
-  action: string,
-): AuditEntryLike | undefined {
+export function findAuditEntry(calls: unknown[], action: string): AuditEntryLike | undefined {
   return calls.find(
     (v): v is AuditEntryLike =>
       typeof v === "object" && v !== null && (v as AuditEntryLike).action === action,
@@ -30,10 +27,7 @@ export function expectAuditLog(
   expect(entry, `Expected audit log entry with action "${action}"`).toBeDefined();
   if (expected) {
     for (const [key, value] of Object.entries(expected)) {
-      expect(
-        (entry as Record<string, unknown>)[key],
-        `audit.${key} for "${action}"`,
-      ).toBe(value);
+      expect((entry as Record<string, unknown>)[key], `audit.${key} for "${action}"`).toBe(value);
     }
   }
 }

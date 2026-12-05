@@ -42,7 +42,9 @@ export default async function ConfirmationPage({
               returnTo={safeRegistrationReturnPath(returnTo)}
             />
           </>
-        ) : confirmationFlow && typeof token === "string" && emailTokenSchema.safeParse(token).success ? (
+        ) : confirmationFlow &&
+          typeof token === "string" &&
+          emailTokenSchema.safeParse(token).success ? (
           <>
             <h1 className="text-xl font-semibold">确认邮箱</h1>
             <p className="text-sm text-[var(--color-fg-mid)]">

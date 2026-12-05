@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
-import {
-  serializePublicCaptainCandidate,
-} from "@/lib/captains/data";
-import {
-  serializePublicDraftPlayer,
-} from "@/lib/draft/data";
+import { serializePublicCaptainCandidate } from "@/lib/captains/data";
+import { serializePublicDraftPlayer } from "@/lib/draft/data";
 import { serializePublicMatchTimeProposal } from "@/lib/matches/time-proposals";
 
 describe("public payload serializers", () => {
   it("does not copy private columns into the public captains DTO", () => {
     const source = {
-      userId: "public-user", id: "registration-1",
+      userId: "public-user",
+      id: "registration-1",
       displayName: null,
       perfectName: "PerfectPlayer",
       personaName: "SteamPlayer",
@@ -30,7 +27,8 @@ describe("public payload serializers", () => {
     const serialized = serializePublicCaptainCandidate(source);
 
     expect(serialized).toEqual({
-      userId: "public-user", id: "registration-1",
+      userId: "public-user",
+      id: "registration-1",
       displayName: "SteamPlayer",
       primaryPosition: "igl",
       peakRank: "S",
@@ -38,7 +36,6 @@ describe("public payload serializers", () => {
       currentRating: 2.05,
       voteCount: 3,
     });
-
   });
 
   it("keeps the anonymous draft payload free of private registration fields", () => {
@@ -112,5 +109,4 @@ describe("public payload serializers", () => {
       isMine: true,
     });
   });
-
 });

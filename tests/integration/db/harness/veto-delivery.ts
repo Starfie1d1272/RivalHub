@@ -6,7 +6,7 @@ import { deliverMatchProjectionInvalidations } from "@/lib/matches/projection-in
 
 const acknowledgements = vi.hoisted(() => [] as Array<(confirmed: boolean) => Promise<void>>);
 vi.mock("@/lib/matches/projection-invalidation/next-adapter", async (original) => ({
-  ...await original<typeof import("@/lib/matches/projection-invalidation/next-adapter")>(),
+  ...(await original<typeof import("@/lib/matches/projection-invalidation/next-adapter")>()),
   observeHardExpiry: async (_tags: string[], settle: (confirmed: boolean) => Promise<void>) => {
     acknowledgements.push(settle);
   },
@@ -32,11 +32,19 @@ export async function deliverExistingFixtureVetoInvalidations() {
   await db.delete(matchVetoInvalidations).where(sql`NOT EXISTS (
     SELECT 1 FROM ${matches} WHERE ${matches.id}=${matchVetoInvalidations.matchId}
   )`);
-  const pending = await db.select({ matchId: matchVetoInvalidations.matchId }).from(matchVetoInvalidations)
+  const pending = await db
+    .select({ matchId: matchVetoInvalidations.matchId })
+    .from(matchVetoInvalidations)
     .where(gt(matchVetoInvalidations.generation, matchVetoInvalidations.publishedGeneration));
-  await deliverMatchProjectionInvalidations("route", pending.map(({ matchId }) => matchId));
+  await deliverMatchProjectionInvalidations(
+    "route",
+    pending.map(({ matchId }) => matchId),
+  );
   await flushProjectionAcknowledgements();
-  const [remaining] = await db.select({ matchId: matchVetoInvalidations.matchId }).from(matchVetoInvalidations)
-    .where(gt(matchVetoInvalidations.generation, matchVetoInvalidations.publishedGeneration)).limit(1);
+  const [remaining] = await db
+    .select({ matchId: matchVetoInvalidations.matchId })
+    .from(matchVetoInvalidations)
+    .where(gt(matchVetoInvalidations.generation, matchVetoInvalidations.publishedGeneration))
+    .limit(1);
   if (remaining) throw new Error("Fixture cache delivery remained pending");
 }

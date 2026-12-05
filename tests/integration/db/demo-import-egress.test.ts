@@ -5,7 +5,10 @@ import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalPool } from "./harness/database";
 
-const observation = vi.hoisted(() => ({ userId: "", queries: [] as { sql: string; params: unknown[] }[] }));
+const observation = vi.hoisted(() => ({
+  userId: "",
+  queries: [] as { sql: string; params: unknown[] }[],
+}));
 
 // Observe actual PostgreSQL queries, including transactions, without replacing
 // any query/lineage behavior with mocks.
@@ -21,14 +24,19 @@ vi.mock("@/db/client", async (importOriginal) => {
     }),
   };
 });
-vi.mock("@/lib/auth/session", () => ({ requireSeasonAdmin: vi.fn(async () => ({ userId: observation.userId })) }));
+vi.mock("@/lib/auth/session", () => ({
+  requireSeasonAdmin: vi.fn(async () => ({ userId: observation.userId })),
+}));
 const personaBoundary = vi.hoisted(() => ({ read: vi.fn().mockResolvedValue(new Map()) }));
-vi.mock("@/lib/steam-profiles", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/steam-profiles")>(),
+vi.mock("@/lib/steam-profiles", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/steam-profiles")>()),
   loadOrFetchSteamProfiles: personaBoundary.read,
 }));
 vi.mock("@/lib/admin/matches/demo-review", () => ({
-  loadAdminDemoReview: vi.fn(async (_tx: unknown, row: { id: string }) => ({ importId: row.id, participants: [] })),
+  loadAdminDemoReview: vi.fn(async (_tx: unknown, row: { id: string }) => ({
+    importId: row.id,
+    participants: [],
+  })),
 }));
 
 import { db } from "@/db/client";
@@ -41,13 +49,18 @@ import { readAdminDemoReview } from "@/lib/admin/matches/demo-review-read";
 import { readAdminDemoQuality } from "@/lib/admin/matches/demo-quality-read";
 import { readRivalHubEvents } from "@/lib/demo-integration/read";
 import { resolveDemoImportLineageInTx } from "@/lib/demo-integration/promotion";
-import { revalidateNeedsAttentionImportsForSteam64, revalidateSeasonNeedsAttentionImports } from "@/lib/demo-integration/revalidation";
+import {
+  revalidateNeedsAttentionImportsForSteam64,
+  revalidateSeasonNeedsAttentionImports,
+} from "@/lib/demo-integration/revalidation";
 import { buildEvidenceRevisionForTarget, sha256Json } from "@/lib/demo-integration/revision";
 import { loadCanonicalTarget } from "@/lib/demo-integration/validation";
 import { parseRivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 
 function importReads() {
-  return observation.queries.filter(({ sql }) => /^select\b/i.test(sql) && /from "match_demo_imports"/i.test(sql));
+  return observation.queries.filter(
+    ({ sql }) => /^select\b/i.test(sql) && /from "match_demo_imports"/i.test(sql),
+  );
 }
 
 function payloadReads() {
@@ -58,77 +71,168 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
   it("keeps catalog, counts and lineage payload-free and reads only selected review/recheck artifacts", async () => {
     const pool = createLocalPool();
     const ids = {
-      user: randomUUID(), season: randomUUID(), match: randomUUID(),
-      pairingIntent: randomUUID(), pairing: randomUUID(),
-      entries: [randomUUID(), randomUUID()], revisions: [randomUUID(), randomUUID()],
+      user: randomUUID(),
+      season: randomUUID(),
+      match: randomUUID(),
+      pairingIntent: randomUUID(),
+      pairing: randomUUID(),
+      entries: [randomUUID(), randomUUID()],
+      revisions: [randomUUID(), randomUUID()],
       maps: Array.from({ length: 5 }, () => randomUUID()),
     };
     observation.userId = ids.user;
     const slug = `demo-egress-${ids.season}`;
-    const fixture = parseRivalHubDemoEvidenceV1(JSON.parse(readFileSync(resolve(process.cwd(), "tests/fixtures/demo-evidence/normal-map-v1.json"), "utf8")));
+    const fixture = parseRivalHubDemoEvidenceV1(
+      JSON.parse(
+        readFileSync(
+          resolve(process.cwd(), "tests/fixtures/demo-evidence/normal-map-v1.json"),
+          "utf8",
+        ),
+      ),
+    );
     const steam64 = fixture.participants[0]!.steamId64;
-    const unrelated = parseRivalHubDemoEvidenceV1(JSON.parse(JSON.stringify(fixture).replaceAll(steam64, "76561198999999999")));
+    const unrelated = parseRivalHubDemoEvidenceV1(
+      JSON.parse(JSON.stringify(fixture).replaceAll(steam64, "76561198999999999")),
+    );
     const demoHash = "a".repeat(64);
-    async function addImport(mapIndex: number, status: string, payload: unknown, order: number, semanticProfile = "dak-stable/3") {
+    async function addImport(
+      mapIndex: number,
+      status: string,
+      payload: unknown,
+      order: number,
+      semanticProfile = "dak-stable/3",
+    ) {
       const id = randomUUID();
-      await pool.query(`INSERT INTO match_demo_imports (
+      await pool.query(
+        `INSERT INTO match_demo_imports (
         id, season_id, match_id, match_map_id, stage_key, demo_sha256, payload_sha256,
         contract_version, semantic_profile, analysis_version, evidence_revision, status, payload,
         submitted_by_pairing_id, created_at
-      ) VALUES ($1, $2, $3, $4, 'fixture-stage', $5, $6, 'rivalhub-demo-evidence/1', $7, $8, $9, $10, $11::jsonb, $12, $13)`, [
-        id, ids.season, ids.match, ids.maps[mapIndex], demoHash, sha256Json(payload), semanticProfile,
-        fixture.contract.analysisVersion, fixture.target.evidenceRevision, status, JSON.stringify(payload), ids.pairing,
-        new Date(Date.UTC(2026, 8, 1, 0, 0, order)),
-      ]);
+      ) VALUES ($1, $2, $3, $4, 'fixture-stage', $5, $6, 'rivalhub-demo-evidence/1', $7, $8, $9, $10, $11::jsonb, $12, $13)`,
+        [
+          id,
+          ids.season,
+          ids.match,
+          ids.maps[mapIndex],
+          demoHash,
+          sha256Json(payload),
+          semanticProfile,
+          fixture.contract.analysisVersion,
+          fixture.target.evidenceRevision,
+          status,
+          JSON.stringify(payload),
+          ids.pairing,
+          new Date(Date.UTC(2026, 8, 1, 0, 0, order)),
+        ],
+      );
       return id;
     }
 
     try {
-      await pool.query("INSERT INTO users (id, email) VALUES ($1, $2)", [ids.user, `${ids.user}@local.test`]);
-      await pool.query("INSERT INTO seasons (id, slug, name, kind, status, stage_plan) VALUES ($1, $2, 'Egress test', 'Custom', 'playing', $3::json)", [ids.season, slug, JSON.stringify([{ key: "fixture-stage", name: "Fixture", type: "round_robin", teamCount: 2, advanceTiers: [] }])]);
+      await pool.query("INSERT INTO users (id, email) VALUES ($1, $2)", [
+        ids.user,
+        `${ids.user}@local.test`,
+      ]);
+      await pool.query(
+        "INSERT INTO seasons (id, slug, name, kind, status, stage_plan) VALUES ($1, $2, 'Egress test', 'Custom', 'playing', $3::json)",
+        [
+          ids.season,
+          slug,
+          JSON.stringify([
+            {
+              key: "fixture-stage",
+              name: "Fixture",
+              type: "round_robin",
+              teamCount: 2,
+              advanceTiers: [],
+            },
+          ]),
+        ],
+      );
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
         await client.query("SET CONSTRAINTS ALL DEFERRED");
         for (let i = 0; i < ids.entries.length; i++) {
-          await client.query(`INSERT INTO competition_entries (id, competition_id, source, name, representative_user_id, current_roster_revision_id)
-            VALUES ($1, $2, 'event_native', $3, $4, $5)`, [ids.entries[i], ids.season, `Entry ${i}`, ids.user, ids.revisions[i]]);
-          await client.query(`INSERT INTO competition_entry_roster_revisions (id, entry_id, revision_number, status, created_by)
-            VALUES ($1, $2, 1, 'draft', 'demo-egress-test')`, [ids.revisions[i], ids.entries[i]]);
-          await client.query(`INSERT INTO competition_entry_representative_changes (entry_id, to_user_id, changed_by_actor_id)
-            VALUES ($1, $2, 'demo-egress-test')`, [ids.entries[i], ids.user]);
+          await client.query(
+            `INSERT INTO competition_entries (id, competition_id, source, name, representative_user_id, current_roster_revision_id)
+            VALUES ($1, $2, 'event_native', $3, $4, $5)`,
+            [ids.entries[i], ids.season, `Entry ${i}`, ids.user, ids.revisions[i]],
+          );
+          await client.query(
+            `INSERT INTO competition_entry_roster_revisions (id, entry_id, revision_number, status, created_by)
+            VALUES ($1, $2, 1, 'draft', 'demo-egress-test')`,
+            [ids.revisions[i], ids.entries[i]],
+          );
+          await client.query(
+            `INSERT INTO competition_entry_representative_changes (entry_id, to_user_id, changed_by_actor_id)
+            VALUES ($1, $2, 'demo-egress-test')`,
+            [ids.entries[i], ids.user],
+          );
         }
         await client.query("COMMIT");
-      } finally { client.release(); }
-      await pool.query(`INSERT INTO matches (id, season_id, entry_a_id, entry_b_id, stage, format)
-        VALUES ($1, $2, $3, $4, 'fixture-stage', 'bo5')`, [ids.match, ids.season, ...ids.entries]);
-      for (const [index, id] of ids.maps.entries()) {
-        await pool.query("INSERT INTO match_maps (id, match_id, map_order, map_name) VALUES ($1, $2, $3, $4)", [id, ids.match, index + 1, ["de_ancient", "de_inferno", "de_mirage", "de_nuke", "de_anubis"][index]]);
+      } finally {
+        client.release();
       }
-      await pool.query("INSERT INTO dak_pairing_intents (id, poll_token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [ids.pairingIntent, randomUUID()]);
-      await pool.query(`INSERT INTO dak_pairings (id, pairing_intent_id, user_id, token_hash, scopes, season_ids)
-        VALUES ($1, $2, $3, $4, ARRAY['event:read'], ARRAY[$5])`, [ids.pairing, ids.pairingIntent, ids.user, randomUUID(), ids.season]);
+      await pool.query(
+        `INSERT INTO matches (id, season_id, entry_a_id, entry_b_id, stage, format)
+        VALUES ($1, $2, $3, $4, 'fixture-stage', 'bo5')`,
+        [ids.match, ids.season, ...ids.entries],
+      );
+      for (const [index, id] of ids.maps.entries()) {
+        await pool.query(
+          "INSERT INTO match_maps (id, match_id, map_order, map_name) VALUES ($1, $2, $3, $4)",
+          [
+            id,
+            ids.match,
+            index + 1,
+            ["de_ancient", "de_inferno", "de_mirage", "de_nuke", "de_anubis"][index],
+          ],
+        );
+      }
+      await pool.query(
+        "INSERT INTO dak_pairing_intents (id, poll_token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')",
+        [ids.pairingIntent, randomUUID()],
+      );
+      await pool.query(
+        `INSERT INTO dak_pairings (id, pairing_intent_id, user_id, token_hash, scopes, season_ids)
+        VALUES ($1, $2, $3, $4, ARRAY['event:read'], ARRAY[$5])`,
+        [ids.pairing, ids.pairingIntent, ids.user, randomUUID(), ids.season],
+      );
 
       // Historical payloads are deliberately large and must never be returned
       // for a status-only read, even if the displayed current row is rejected.
       await addImport(0, "needs_attention", { ignored: "x".repeat(1024 * 1024) }, 1);
       const confirmed = await addImport(0, "confirmed", { ignored: "y".repeat(1024 * 1024) }, 2);
-      const confirmedTarget = await db.transaction(tx => loadCanonicalTarget(tx, {
-        seasonId: ids.season, matchId: ids.match, matchMapId: ids.maps[0]!,
-      }));
-      await pool.query("UPDATE match_demo_imports SET validated_revision = $1 WHERE id = $2",
-        [buildEvidenceRevisionForTarget(confirmedTarget), confirmed]);
+      const confirmedTarget = await db.transaction((tx) =>
+        loadCanonicalTarget(tx, {
+          seasonId: ids.season,
+          matchId: ids.match,
+          matchMapId: ids.maps[0]!,
+        }),
+      );
+      await pool.query("UPDATE match_demo_imports SET validated_revision = $1 WHERE id = $2", [
+        buildEvidenceRevisionForTarget(confirmedTarget),
+        confirmed,
+      ]);
       await addImport(1, "needs_attention", { ignored: "z".repeat(1024 * 1024) }, 1);
       const rejected = await addImport(1, "rejected", { rejected: true }, 2);
       const related = await addImport(2, "needs_attention", fixture, 1);
       await addImport(2, "superseded", { newer: "superseded" }, 3);
       await addImport(2, "needs_attention", { newer: "legacy" }, 4, "dak-stable/2");
       const other = await addImport(3, "needs_attention", unrelated, 1);
-      const invalid = await addImport(4, "needs_attention", { participants: [{ steamId64: steam64 }] }, 1);
+      const invalid = await addImport(
+        4,
+        "needs_attention",
+        { participants: [{ steamId64: steam64 }] },
+        1,
+      );
 
       observation.queries.length = 0;
       const events = await readRivalHubEvents({ seasonIds: [ids.season] });
-      expect(events.events[0]?.series[0]?.maps.find((map) => map.id === ids.maps[0])?.importId).toBe(confirmed);
+      expect(
+        events.events[0]?.series[0]?.maps.find((map) => map.id === ids.maps[0])?.importId,
+      ).toBe(confirmed);
       expect(importReads()).toHaveLength(1);
       expect(payloadReads()).toHaveLength(0);
 
@@ -148,16 +252,27 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       expect(materials?.season.slug).toBe(slug);
       expect(materials).not.toHaveProperty("canGenerate");
       expect(importReads()).toHaveLength(0);
-      expect(observation.queries.some(({ sql }) => /from "matches"|from "match_maps"|from "match_commentators"/i.test(sql))).toBe(false);
+      expect(
+        observation.queries.some(({ sql }) =>
+          /from "matches"|from "match_maps"|from "match_commentators"/i.test(sql),
+        ),
+      ).toBe(false);
 
       observation.queries.length = 0;
       const workbench = await loadAdminMatchWorkbench({ seasonSlug: slug, matchId: ids.match });
-      expect(workbench?.demoReviewSummaries?.map(row => row.importId).sort()).toEqual([related, other, invalid].sort());
+      expect(workbench?.demoReviewSummaries?.map((row) => row.importId).sort()).toEqual(
+        [related, other, invalid].sort(),
+      );
       expect(payloadReads()).toHaveLength(0);
       expect(vi.mocked(loadAdminDemoReview)).not.toHaveBeenCalled();
       expect(personaBoundary.read).not.toHaveBeenCalled();
-      expect(workbench?.demoQualitySummaries?.map(row => row.importId)).toEqual([confirmed]);
-      const scope = { seasonId: ids.season, matchId: ids.match, mapId: ids.maps[2]!, importId: related };
+      expect(workbench?.demoQualitySummaries?.map((row) => row.importId)).toEqual([confirmed]);
+      const scope = {
+        seasonId: ids.season,
+        matchId: ids.match,
+        mapId: ids.maps[2]!,
+        importId: related,
+      };
       vi.mocked(requireSeasonAdmin).mockRejectedValueOnce(new Error("revoked fixture"));
       await expect(readAdminDemoReview(scope)).rejects.toThrow("revoked fixture");
       expect(payloadReads()).toHaveLength(0);
@@ -174,42 +289,100 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       // canonical-review result are injected. This is failure containment,
       // not evidence of an actual PostgreSQL upsert timeout/concurrency race.
       vi.mocked(loadAdminDemoReview).mockResolvedValueOnce({
-        importId: related, matchMapId: ids.maps[2]!, mapOrder: 3, mapName: "de_nuke",
-        invalidPayload: false, requiresRecheck: false, message: "需要处理", resolvedCount: 0,
-        blockingIssues: ["保留权威检查结果"], participants: [{
-          entryId: ids.entries[0]!, observedSteam64: steam64, demoName: "fixture", teamName: "Alpha",
-          state: "confirmable", currentPlayer: null, retirableIdentityId: null,
-          observedSteamProfile: null, note: null, candidates: [],
-        }],
+        importId: related,
+        matchMapId: ids.maps[2]!,
+        mapOrder: 3,
+        mapName: "de_nuke",
+        invalidPayload: false,
+        requiresRecheck: false,
+        message: "需要处理",
+        resolvedCount: 0,
+        blockingIssues: ["保留权威检查结果"],
+        participants: [
+          {
+            entryId: ids.entries[0]!,
+            observedSteam64: steam64,
+            demoName: "fixture",
+            teamName: "Alpha",
+            state: "confirmable",
+            currentPlayer: null,
+            retirableIdentityId: null,
+            observedSteamProfile: null,
+            note: null,
+            candidates: [],
+          },
+        ],
       });
       personaBoundary.read.mockRejectedValueOnce(new Error("upsert timeout"));
       const degraded = await readAdminDemoReview(scope);
-      expect(degraded.review).toMatchObject({ blockingIssues: ["保留权威检查结果"], participants: [{ state: "confirmable", observedSteamProfile: null }] });
+      expect(degraded.review).toMatchObject({
+        blockingIssues: ["保留权威检查结果"],
+        participants: [{ state: "confirmable", observedSteamProfile: null }],
+      });
 
       observation.queries.length = 0;
-      const quality = await readAdminDemoQuality({ seasonId: ids.season, matchId: ids.match, mapId: ids.maps[0]!, importId: confirmed });
+      const quality = await readAdminDemoQuality({
+        seasonId: ids.season,
+        matchId: ids.match,
+        mapId: ids.maps[0]!,
+        importId: confirmed,
+      });
       expect(quality.importId).toBe(confirmed);
       expect(payloadReads()).toHaveLength(1);
       expect(payloadReads()[0]?.params[0]).toBe(confirmed);
       expect(quality).not.toHaveProperty("payload");
       observation.queries.length = 0;
-      await expect(readAdminDemoQuality({ seasonId: randomUUID(), matchId: ids.match, mapId: ids.maps[0]!, importId: confirmed })).rejects.toThrow();
+      await expect(
+        readAdminDemoQuality({
+          seasonId: randomUUID(),
+          matchId: ids.match,
+          mapId: ids.maps[0]!,
+          importId: confirmed,
+        }),
+      ).rejects.toThrow();
       expect(payloadReads()).toHaveLength(0);
-      await expect(readAdminDemoQuality({ seasonId: ids.season, matchId: ids.match, mapId: ids.maps[0]!, importId: related })).rejects.toThrow();
+      await expect(
+        readAdminDemoQuality({
+          seasonId: ids.season,
+          matchId: ids.match,
+          mapId: ids.maps[0]!,
+          importId: related,
+        }),
+      ).rejects.toThrow();
       expect(payloadReads()).toHaveLength(0);
 
       // Changed official context exposes a confirmed artifact's review entry
       // without downloading it until that entry is explicitly opened.
-      await pool.query("UPDATE match_maps SET score_a = 13, score_b = 9, completed_at = now() WHERE id = $1", [ids.maps[0]]);
+      await pool.query(
+        "UPDATE match_maps SET score_a = 13, score_b = 9, completed_at = now() WHERE id = $1",
+        [ids.maps[0]],
+      );
       observation.queries.length = 0;
-      const staleWorkbench = await loadAdminMatchWorkbench({ seasonSlug: slug, matchId: ids.match });
-      expect(staleWorkbench?.demoReviewSummaries?.map(row => row.importId)).toContain(confirmed);
-      expect(staleWorkbench?.demoQualitySummaries?.map(row => row.importId)).not.toContain(confirmed);
+      const staleWorkbench = await loadAdminMatchWorkbench({
+        seasonSlug: slug,
+        matchId: ids.match,
+      });
+      expect(staleWorkbench?.demoReviewSummaries?.map((row) => row.importId)).toContain(confirmed);
+      expect(staleWorkbench?.demoQualitySummaries?.map((row) => row.importId)).not.toContain(
+        confirmed,
+      );
       expect(payloadReads()).toHaveLength(0);
-      expect((await readAdminDemoReview({ seasonId: ids.season, matchId: ids.match, mapId: ids.maps[0]!, importId: confirmed })).review.importId).toBe(confirmed);
+      expect(
+        (
+          await readAdminDemoReview({
+            seasonId: ids.season,
+            matchId: ids.match,
+            mapId: ids.maps[0]!,
+            importId: confirmed,
+          })
+        ).review.importId,
+      ).toBe(confirmed);
       expect(payloadReads()).toHaveLength(1);
       expect(payloadReads()[0]?.params).toEqual([confirmed]);
-      await pool.query("UPDATE match_maps SET score_a = NULL, score_b = NULL, completed_at = NULL WHERE id = $1", [ids.maps[0]]);
+      await pool.query(
+        "UPDATE match_maps SET score_a = NULL, score_b = NULL, completed_at = NULL WHERE id = $1",
+        [ids.maps[0]],
+      );
 
       observation.queries.length = 0;
       const targets = await resolveAuditTargets([
@@ -220,29 +393,50 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       for (const target of Object.values(targets)) expect(target.found).toBe(true);
       expect(targets[auditTargetKey("match", ids.match)]?.label).toBe("Entry 0 vs Entry 1");
       expect(observation.queries.filter(({ sql }) => /from "matches"/i.test(sql))).toHaveLength(1);
-      expect(observation.queries.filter(({ sql }) => /from "competition_entries"/i.test(sql))).toHaveLength(1);
+      expect(
+        observation.queries.filter(({ sql }) => /from "competition_entries"/i.test(sql)),
+      ).toHaveLength(1);
 
       observation.queries.length = 0;
-      const lineage = await db.transaction((tx) => resolveDemoImportLineageInTx(tx, {
-        matchMapId: ids.maps[0]!, demoSha256: demoHash, payloadSha256: "0".repeat(64),
-      }));
+      const lineage = await db.transaction((tx) =>
+        resolveDemoImportLineageInTx(tx, {
+          matchMapId: ids.maps[0]!,
+          demoSha256: demoHash,
+          payloadSha256: "0".repeat(64),
+        }),
+      );
       expect(lineage.sameDemoPredecessor?.id).toBe(confirmed);
       expect(lineage.sameDemoPredecessor).not.toHaveProperty("payload");
       expect(importReads()[0]?.sql).toMatch(/for update$/i);
       expect(payloadReads()).toHaveLength(0);
 
       observation.queries.length = 0;
-      const fanout = await revalidateNeedsAttentionImportsForSteam64({ seasonId: ids.season, steam64, actorId: ids.user });
+      const fanout = await revalidateNeedsAttentionImportsForSteam64({
+        seasonId: ids.season,
+        steam64,
+        actorId: ids.user,
+      });
       expect(fanout).toMatchObject({ attempted: 1, remaining: 1, confirmed: 0, failed: 0 });
       expect(payloadReads()).toHaveLength(2);
-      expect(payloadReads().flatMap((query) => query.params).sort()).toEqual([related, invalid].sort());
+      expect(
+        payloadReads()
+          .flatMap((query) => query.params)
+          .sort(),
+      ).toEqual([related, invalid].sort());
       expect(importReads().some(({ sql }) => sql.includes(" @> "))).toBe(true);
 
       observation.queries.length = 0;
-      const recheck = await revalidateSeasonNeedsAttentionImports({ seasonId: ids.season, actorId: ids.user });
+      const recheck = await revalidateSeasonNeedsAttentionImports({
+        seasonId: ids.season,
+        actorId: ids.user,
+      });
       expect(recheck).toMatchObject({ attempted: 3, remaining: 3, confirmed: 0, failed: 0 });
       expect(payloadReads()).toHaveLength(3);
-      expect(payloadReads().flatMap((query) => query.params).sort()).toEqual([related, other, invalid].sort());
+      expect(
+        payloadReads()
+          .flatMap((query) => query.params)
+          .sort(),
+      ).toEqual([related, other, invalid].sort());
       expect(payloadReads().flatMap((query) => query.params)).not.toContain(rejected);
     } finally {
       const client = await pool.connect();
@@ -255,13 +449,24 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
         await client.query("DELETE FROM dak_pairing_intents WHERE id = $1", [ids.pairingIntent]);
         await client.query("DELETE FROM match_maps WHERE match_id = $1", [ids.match]);
         await client.query("DELETE FROM matches WHERE id = $1", [ids.match]);
-        await client.query("DELETE FROM competition_entry_representative_changes WHERE entry_id = ANY($1::uuid[])", [ids.entries]);
-        await client.query("DELETE FROM competition_entry_roster_revisions WHERE id = ANY($1::uuid[])", [ids.revisions]);
-        await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [ids.season]);
+        await client.query(
+          "DELETE FROM competition_entry_representative_changes WHERE entry_id = ANY($1::uuid[])",
+          [ids.entries],
+        );
+        await client.query(
+          "DELETE FROM competition_entry_roster_revisions WHERE id = ANY($1::uuid[])",
+          [ids.revisions],
+        );
+        await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [
+          ids.season,
+        ]);
         await client.query("DELETE FROM seasons WHERE id = $1", [ids.season]);
         await client.query("DELETE FROM users WHERE id = $1", [ids.user]);
         await client.query("COMMIT");
-      } finally { client.release(); await pool.end(); }
+      } finally {
+        client.release();
+        await pool.end();
+      }
     }
   });
 });

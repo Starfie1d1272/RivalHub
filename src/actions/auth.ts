@@ -25,12 +25,16 @@ import { claimAdminInviteInTx } from "@/lib/auth/admin-invites";
 import { captureException, logEvent } from "@/lib/observability/server";
 
 const authEmailSchema = z.string().trim().max(320).pipe(z.email());
-const invalidEmail = () => fail({
-  code: ErrorCode.VALIDATION_FAILED, message: "请输入有效的邮箱地址",
-});
-const invalidLogin = () => fail({
-  code: ErrorCode.UNAUTHORIZED, message: "邮箱或密码错误",
-});
+const invalidEmail = () =>
+  fail({
+    code: ErrorCode.VALIDATION_FAILED,
+    message: "请输入有效的邮箱地址",
+  });
+const invalidLogin = () =>
+  fail({
+    code: ErrorCode.UNAUTHORIZED,
+    message: "邮箱或密码错误",
+  });
 
 export async function loginWithPassword(
   email: string,
@@ -43,16 +47,25 @@ export async function loginWithPassword(
     await admitAuthRequest(normalizedEmail);
     const startedAt = await beginAuthentication(db);
     const credential = await readCredentialByEmail(db, normalizedEmail);
-    const verified = await verifyPassword(password,
-      credential?.status === "active" ? credential.passwordHash : null);
+    const verified = await verifyPassword(
+      password,
+      credential?.status === "active" ? credential.passwordHash : null,
+    );
     if (!verified || !credential) return invalidLogin();
     if (!credential.emailConfirmedAt)
-      return fail({ code: ErrorCode.EMAIL_NOT_CONFIRMED, message: "此邮箱尚未验证，请通过找回密码验证邮箱并设置新密码。" });
+      return fail({
+        code: ErrorCode.EMAIL_NOT_CONFIRMED,
+        message: "此邮箱尚未验证，请通过找回密码验证邮箱并设置新密码。",
+      });
 
     const user = await db.transaction(async (tx) => {
       await lockAuthEmail(tx, normalizedEmail);
       const current = await readCredentialByEmail(tx, normalizedEmail);
-      if (!current || current.id !== credential.id || current.passwordHash !== credential.passwordHash)
+      if (
+        !current ||
+        current.id !== credential.id ||
+        current.passwordHash !== credential.passwordHash
+      )
         return null;
       return authenticateCredentialInTx(tx, current, startedAt, "signup_confirmation");
     });
@@ -116,7 +129,10 @@ export async function signUp(
               action: verifyData.action,
             },
           });
-          return fail({ code: ErrorCode.VALIDATION_FAILED, message: "验证码校验失败，请刷新后重试" });
+          return fail({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: "验证码校验失败，请刷新后重试",
+          });
         }
       } catch (error) {
         captureException("provider.turnstile.failure", error, {
@@ -131,7 +147,9 @@ export async function signUp(
     }
 
     const hash = await hashNewPassword(password);
-    const delivery = await db.transaction((tx) => prepareSignupEmailInTx(tx, normalizedEmail, hash));
+    const delivery = await db.transaction((tx) =>
+      prepareSignupEmailInTx(tx, normalizedEmail, hash),
+    );
     queueSignupEmail(normalizedEmail, next, delivery);
     return ok({ email: normalizedEmail });
   } catch (error) {
@@ -142,25 +160,39 @@ export async function signUp(
 async function prepareSignupEmailInTx(tx: TxDb, email: string, passwordHash?: string) {
   await lockAuthEmail(tx, email);
   if (await readCredentialByEmail(tx, email)) return null;
-  const [pending] = await tx.select().from(authPendingSignups)
-    .where(eq(authPendingSignups.email, email)).for("update");
+  const [pending] = await tx
+    .select()
+    .from(authPendingSignups)
+    .where(eq(authPendingSignups.email, email))
+    .for("update");
   if (!passwordHash && (!pending || pending.expiresAt <= new Date())) return null;
 
   const delivery = await issueEmailTokenInTx(tx, { email, purpose: "signup" });
   if (!delivery) return null;
 
   if (passwordHash) {
-    await tx.update(authEmailTokens).set({ consumedAt: sql`clock_timestamp()` }).where(and(
-      eq(authEmailTokens.email, email), eq(authEmailTokens.purpose, "signup"),
-      isNull(authEmailTokens.consumedAt), ne(authEmailTokens.id, delivery.id),
-    ));
-    await tx.insert(authPendingSignups).values({ email, passwordHash, expiresAt: delivery.expiresAt })
+    await tx
+      .update(authEmailTokens)
+      .set({ consumedAt: sql`clock_timestamp()` })
+      .where(
+        and(
+          eq(authEmailTokens.email, email),
+          eq(authEmailTokens.purpose, "signup"),
+          isNull(authEmailTokens.consumedAt),
+          ne(authEmailTokens.id, delivery.id),
+        ),
+      );
+    await tx
+      .insert(authPendingSignups)
+      .values({ email, passwordHash, expiresAt: delivery.expiresAt })
       .onConflictDoUpdate({
         target: authPendingSignups.email,
         set: { passwordHash, expiresAt: delivery.expiresAt, updatedAt: sql`clock_timestamp()` },
       });
   } else {
-    await tx.update(authPendingSignups).set({ expiresAt: delivery.expiresAt })
+    await tx
+      .update(authPendingSignups)
+      .set({ expiresAt: delivery.expiresAt })
       .where(eq(authPendingSignups.email, email));
   }
   return delivery;
@@ -178,7 +210,10 @@ function queueSignupEmail(
   });
 }
 
-export async function resendSignupConfirmation(email: string, next?: string): Promise<ActionResult<void>> {
+export async function resendSignupConfirmation(
+  email: string,
+  next?: string,
+): Promise<ActionResult<void>> {
   if (!authEmailSchema.safeParse(email).success) return invalidEmail();
   try {
     const normalizedEmail = normalizeEmail(email);
@@ -191,26 +226,39 @@ export async function resendSignupConfirmation(email: string, next?: string): Pr
   }
 }
 
-export async function resendCurrentEmailVerification(returnTo?: string | null): Promise<ActionResult<void>> {
+export async function resendCurrentEmailVerification(
+  returnTo?: string | null,
+): Promise<ActionResult<void>> {
   try {
     const session = await requireAuth();
     const delivery = await db.transaction(async (tx) => {
       await lockAuthEmail(tx, normalizeEmail(session.email));
-      const [user] = await tx.select().from(users)
-        .where(and(eq(users.id, session.userId), eq(users.status, "active"))).for("update");
+      const [user] = await tx
+        .select()
+        .from(users)
+        .where(and(eq(users.id, session.userId), eq(users.status, "active")))
+        .for("update");
       if (!user || user.emailVerifiedAt || user.email !== session.email) return null;
 
       const email = normalizeEmail(user.email);
       const credential = await readCredentialByEmail(tx, email);
       if (credential?.status !== "active" || !credential.emailConfirmedAt) return null;
       return issueEmailTokenInTx(tx, {
-        email, purpose: "reverify", credentialId: credential.id, userId: user.id,
+        email,
+        purpose: "reverify",
+        credentialId: credential.id,
+        userId: user.id,
       });
     });
     if (!delivery) return ok(undefined);
-    const next = returnTo ? withRegistrationReturnPath("/settings/education", returnTo) : "/settings/education";
-    if (!await sendAuthEmail("reverify", normalizeEmail(session.email), delivery.token, { next }))
-      return fail({ code: ErrorCode.INTERNAL_ERROR, message: "验证邮件暂时无法发送，请稍后重试。" });
+    const next = returnTo
+      ? withRegistrationReturnPath("/settings/education", returnTo)
+      : "/settings/education";
+    if (!(await sendAuthEmail("reverify", normalizeEmail(session.email), delivery.token, { next })))
+      return fail({
+        code: ErrorCode.INTERNAL_ERROR,
+        message: "验证邮件暂时无法发送，请稍后重试。",
+      });
     return ok(undefined);
   } catch (error) {
     return authenticationError("resendCurrentEmailVerification", error);
@@ -227,13 +275,16 @@ export async function sendPasswordResetEmail(email: string): Promise<ActionResul
       const credential = await readCredentialByEmail(tx, normalizedEmail);
       if (credential?.status !== "active") return null;
       return issueEmailTokenInTx(tx, {
-        email: normalizedEmail, purpose: "password_reset",
-        credentialId: credential.id, userId: credential.userId,
+        email: normalizedEmail,
+        purpose: "password_reset",
+        credentialId: credential.id,
+        userId: credential.userId,
       });
     });
-    if (delivery) after(async () => {
-      await sendAuthEmail("password_reset", normalizedEmail, delivery.token);
-    });
+    if (delivery)
+      after(async () => {
+        await sendAuthEmail("password_reset", normalizedEmail, delivery.token);
+      });
     return ok(undefined);
   } catch (error) {
     return authenticationError("sendPasswordResetEmail", error);

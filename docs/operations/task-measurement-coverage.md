@@ -4,25 +4,25 @@ Owner：C 维护生命周期合同及账号/报名调用者；D 负责 BET/预�
 
 观察状态必须分开：**未接任务**是源码缺 begin/确认路径；**未采到开始**是已接但窗口没有 start（不能填成失败或 0%）；**进行中**是有 start 且未到窗口末；**成熟未完成**是窗口结束仍未观测到 complete；**完成**是同身份、会话、定义、token 的窗口内确认。明确 cancel、unknown 和孤立结果另列。内容浏览使用 ready，不虚构业务完成。只有操作记录的入口保留操作分母。
 
-| 类别 | 入口与源码接入 | 状态证据/后续责任 |
-|---|---|---|
-| content | ContentReady、公共页面和档案主体/高级块 | ready 为主；无业务 start；F/E 接需求 token |
-| login | LoginForm → auth.loginWithPassword | 显式 begin；原匿名 identity 同步确认并 flush/reset；新生产样本未采 |
-| account | LoginForm 注册、ForgotPasswordForm、ResetPasswordForm、ChangePasswordForm、EmailConfirmationForm、SecondaryIdentityConfirmationForm、ClaimInviteForm | 显式提交与确认；邮件/报名结果呈现独立。备用邮箱请求/撤销、重发、会话撤销、归并等未接完整任务，CSV 单列 |
-| profile | ProfileForm、CompetitiveProfileForm | 显式填写/提交/确认；位置/地图偏好仅操作，不能由同类页面推定已接 |
-| education | EducationVerificationPanel | 本人显式教育提交有 task；审核/建机构仅操作；不将审核完成等同申请人任务完成 |
-| teams | LongLivedTeamWorkspace、ClaimTeamInviteButton、LeaveTeamControl | 仅操作；未接完整任务 |
-| registration | RegistrationForm | eligible exposure、输入/校验/提交/同步确认、成功界面 result；保存草稿不是完成 |
-| team_registration | CompetitionEntryFlow | 保存名单为 edit、正式 submit 确认才 complete；邀请接受/撤回/审核等不能自动算本任务完成 |
-| scheduling | MatchTimeNegotiation、ScheduledAtInput、BatchDeadlineCard | 仅操作；未接完整任务；双方等待不属于一次点击响应 |
-| roster | MatchRosterForm；AdminRosterDialog | 本人提交有起止；后台代选等仅操作，不外推 |
-| veto | VetoRoom；VetoInputDialog | VetoRoom 已有 begin/正常确认；G 用同 token 补 known-commit 恢复；stale 不成功、unknown 不重放，自动 BP 不是点击 |
-| postmatch | MatchRecordingEditor、PostMatchRecordPanel、DemoDataReviewPanel、MatchResources | 仅操作；未接完整任务；业务齐备由原 read model 判断 |
-| predictions | PredictionBoard | 保存草稿不完成，正式提交确认才完成；D 补 UI result 与其他预测入口 |
-| bet | UnifiedBetBoard、BetBoard、BetOperations | 仅操作；D 按 join/stake 的实际业务目标接 begin/确认，不能把榜单浏览算下注 |
-| awards | CommunityAwardsBoard/Submission/Evidence/AdminControls、CaptainVotingPanel、MatchMvpVote | 仅操作；未接完整任务；管理与投票目标分别定义 |
-| recruitment | PlayerLftEditorDialog、TeamRecruitmentSection、RecruitmentInterestButton、InviteRecruitingPlayerButton | 仅操作；未接完整任务，不把回应等待混入调用耗时 |
-| administration | admin、draft、比赛管理显式操作（逐项见 CSV） | 仅操作；未接完整任务；定时/自动流程不能生成浏览器点击 |
+| 类别              | 入口与源码接入                                                                                                                                       | 状态证据/后续责任                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| content           | ContentReady、公共页面和档案主体/高级块                                                                                                              | ready 为主；无业务 start；F/E 接需求 token                                                                      |
+| login             | LoginForm → auth.loginWithPassword                                                                                                                   | 显式 begin；原匿名 identity 同步确认并 flush/reset；新生产样本未采                                              |
+| account           | LoginForm 注册、ForgotPasswordForm、ResetPasswordForm、ChangePasswordForm、EmailConfirmationForm、SecondaryIdentityConfirmationForm、ClaimInviteForm | 显式提交与确认；邮件/报名结果呈现独立。备用邮箱请求/撤销、重发、会话撤销、归并等未接完整任务，CSV 单列          |
+| profile           | ProfileForm、CompetitiveProfileForm                                                                                                                  | 显式填写/提交/确认；位置/地图偏好仅操作，不能由同类页面推定已接                                                 |
+| education         | EducationVerificationPanel                                                                                                                           | 本人显式教育提交有 task；审核/建机构仅操作；不将审核完成等同申请人任务完成                                      |
+| teams             | LongLivedTeamWorkspace、ClaimTeamInviteButton、LeaveTeamControl                                                                                      | 仅操作；未接完整任务                                                                                            |
+| registration      | RegistrationForm                                                                                                                                     | eligible exposure、输入/校验/提交/同步确认、成功界面 result；保存草稿不是完成                                   |
+| team_registration | CompetitionEntryFlow                                                                                                                                 | 保存名单为 edit、正式 submit 确认才 complete；邀请接受/撤回/审核等不能自动算本任务完成                          |
+| scheduling        | MatchTimeNegotiation、ScheduledAtInput、BatchDeadlineCard                                                                                            | 仅操作；未接完整任务；双方等待不属于一次点击响应                                                                |
+| roster            | MatchRosterForm；AdminRosterDialog                                                                                                                   | 本人提交有起止；后台代选等仅操作，不外推                                                                        |
+| veto              | VetoRoom；VetoInputDialog                                                                                                                            | VetoRoom 已有 begin/正常确认；G 用同 token 补 known-commit 恢复；stale 不成功、unknown 不重放，自动 BP 不是点击 |
+| postmatch         | MatchRecordingEditor、PostMatchRecordPanel、DemoDataReviewPanel、MatchResources                                                                      | 仅操作；未接完整任务；业务齐备由原 read model 判断                                                              |
+| predictions       | PredictionBoard                                                                                                                                      | 保存草稿不完成，正式提交确认才完成；D 补 UI result 与其他预测入口                                               |
+| bet               | UnifiedBetBoard、BetBoard、BetOperations                                                                                                             | 仅操作；D 按 join/stake 的实际业务目标接 begin/确认，不能把榜单浏览算下注                                       |
+| awards            | CommunityAwardsBoard/Submission/Evidence/AdminControls、CaptainVotingPanel、MatchMvpVote                                                             | 仅操作；未接完整任务；管理与投票目标分别定义                                                                    |
+| recruitment       | PlayerLftEditorDialog、TeamRecruitmentSection、RecruitmentInterestButton、InviteRecruitingPlayerButton                                               | 仅操作；未接完整任务，不把回应等待混入调用耗时                                                                  |
+| administration    | admin、draft、比赛管理显式操作（逐项见 CSV）                                                                                                         | 仅操作；未接完整任务；定时/自动流程不能生成浏览器点击                                                           |
 
 当前运行时观察状态需要读取相应版本与窗口的数据，本表不把源码状态伪装成生产“进行中/成熟/完成”。历史包 v2.24.1 的登录 1 次尝试/0 完成、BET 有调用无任务只属于原窗口；新代码不回填历史。本地测试只证明受控分支，不证明线上采集率。
 

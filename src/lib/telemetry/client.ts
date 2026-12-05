@@ -819,9 +819,7 @@ export function observeAction<A extends unknown[], R>(
               ? value.error.code
               : "UNCLASSIFIED";
           finish(
-            code === "INTERNAL_ERROR"
-              ? "unknown"
-              : "rejected",
+            code === "INTERNAL_ERROR" ? "unknown" : "rejected",
             code,
             typeof value.error?.requestId === "string" ? value.error.requestId : undefined,
           );

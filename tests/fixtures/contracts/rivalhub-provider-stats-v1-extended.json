@@ -2453,10 +2453,7 @@
       }
     }
   ],
-  "mapPool": [
-    "de_dust2",
-    "de_nuke"
-  ],
+  "mapPool": ["de_dust2", "de_nuke"],
   "support": {
     "total": "90071992547409930",
     "sides": [

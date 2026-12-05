@@ -2,6 +2,8 @@
 set -euo pipefail
 umask 077
 source "$(dirname "$0")/backup-common.sh"
+load_env_file "$(dirname "$0")/../../.env"
+configure_backup_paths
 
 if [[ $# -gt 1 ]]; then
   echo "Usage: $0 [new local .tar.age file]" >&2

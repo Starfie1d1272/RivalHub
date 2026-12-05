@@ -15,16 +15,27 @@ export async function readManualEducationEvidence(input: unknown) {
   if (!parsed.success) throw new AppError(ErrorCode.VALIDATION_FAILED, "教育材料标识无效。");
 
   const admin = await requireSuperAdmin();
-  const [verification] = await db.select({
-    evidenceType: educationVerifications.evidenceType,
-    status: educationVerifications.status,
-    reviewedAt: educationVerifications.reviewedAt,
-    asset: { id: storedAssets.id, bytes: storedAssets.bytes, contentType: storedAssets.contentType },
-  }).from(educationVerifications).leftJoin(storedAssets, and(
-    sql`${storedAssets.id}::text = ${educationVerifications.evidenceObjectKey}`,
-    eq(storedAssets.kind, "education-evidence"),
-    eq(storedAssets.visibility, "private"),
-  )).where(eq(educationVerifications.id, parsed.data.id));
+  const [verification] = await db
+    .select({
+      evidenceType: educationVerifications.evidenceType,
+      status: educationVerifications.status,
+      reviewedAt: educationVerifications.reviewedAt,
+      asset: {
+        id: storedAssets.id,
+        bytes: storedAssets.bytes,
+        contentType: storedAssets.contentType,
+      },
+    })
+    .from(educationVerifications)
+    .leftJoin(
+      storedAssets,
+      and(
+        sql`${storedAssets.id}::text = ${educationVerifications.evidenceObjectKey}`,
+        eq(storedAssets.kind, "education-evidence"),
+        eq(storedAssets.visibility, "private"),
+      ),
+    )
+    .where(eq(educationVerifications.id, parsed.data.id));
   if (!verification) throw new AppError(ErrorCode.NOT_FOUND, "教育认证记录不存在。 ");
   if (verification.evidenceType !== "manual_other" || !verification.asset) {
     throw new AppError(ErrorCode.VALIDATION_FAILED, "录取通知书材料当前不可查看。 ");

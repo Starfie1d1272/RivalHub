@@ -1,17 +1,53 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError, ErrorCode } from "@/lib/errors";
 
-const mocks = vi.hoisted(() => ({ importRow: vi.fn(), identity: vi.fn(), season: vi.fn(), transaction: vi.fn(), authorize: vi.fn(), confirm: vi.fn(), reject: vi.fn(), retire: vi.fn() }));
-vi.mock("@/db/client", () => ({ db: { query: { matchDemoImports: { findFirst: mocks.importRow }, userGameplaySteamIds: { findFirst: mocks.identity }, seasons: { findFirst: mocks.season } }, transaction: mocks.transaction } }));
-vi.mock("@/lib/auth/session", () => ({ requireSeasonAdmin: mocks.authorize, auditActorId: vi.fn() }));
-vi.mock("@/lib/revalidation", () => ({ revalidateMatchPaths: vi.fn(), updatePublicStatsTag: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  importRow: vi.fn(),
+  identity: vi.fn(),
+  season: vi.fn(),
+  transaction: vi.fn(),
+  authorize: vi.fn(),
+  confirm: vi.fn(),
+  reject: vi.fn(),
+  retire: vi.fn(),
+}));
+vi.mock("@/db/client", () => ({
+  db: {
+    query: {
+      matchDemoImports: { findFirst: mocks.importRow },
+      userGameplaySteamIds: { findFirst: mocks.identity },
+      seasons: { findFirst: mocks.season },
+    },
+    transaction: mocks.transaction,
+  },
+}));
+vi.mock("@/lib/auth/session", () => ({
+  requireSeasonAdmin: mocks.authorize,
+  auditActorId: vi.fn(),
+}));
+vi.mock("@/lib/revalidation", () => ({
+  revalidateMatchPaths: vi.fn(),
+  updatePublicStatsTag: vi.fn(),
+}));
 vi.mock("@/lib/matches/projection-invalidation/delivery", () => ({
   deliverMatchProjectionInvalidations: vi.fn(async () => ({ processed: 0 })),
 }));
-vi.mock("@/lib/demo-integration/review", () => ({ confirmStoredDemoParticipantIdentityInTx: mocks.confirm, rejectStoredDemoImportInTx: mocks.reject, retireSeasonGameplaySteamIdentityInTx: mocks.retire }));
-vi.mock("@/lib/demo-integration/revalidation", () => ({ revalidateStoredDemoImportInTx: vi.fn(), revalidateSeasonNeedsAttentionImports: vi.fn(), revalidateNeedsAttentionImportsForSteam64: vi.fn() }));
+vi.mock("@/lib/demo-integration/review", () => ({
+  confirmStoredDemoParticipantIdentityInTx: mocks.confirm,
+  rejectStoredDemoImportInTx: mocks.reject,
+  retireSeasonGameplaySteamIdentityInTx: mocks.retire,
+}));
+vi.mock("@/lib/demo-integration/revalidation", () => ({
+  revalidateStoredDemoImportInTx: vi.fn(),
+  revalidateSeasonNeedsAttentionImports: vi.fn(),
+  revalidateNeedsAttentionImportsForSteam64: vi.fn(),
+}));
 
-import { confirmStoredDemoParticipantIdentity, rejectStoredDemoImport, retireGameplaySteamIdentity } from "@/actions/demo-integration";
+import {
+  confirmStoredDemoParticipantIdentity,
+  rejectStoredDemoImport,
+  retireGameplaySteamIdentity,
+} from "@/actions/demo-integration";
 
 const IMPORT_ID = "11111111-1111-4111-8111-111111111111";
 const MEMBER_ID = "22222222-2222-4222-8222-222222222222";
@@ -30,7 +66,6 @@ beforeEach(() => {
 });
 
 describe("Demo identity action authorization", () => {
-
   it("rejects a caller without the import's season grant before mutation", async () => {
     mocks.authorize.mockRejectedValue(new AppError(ErrorCode.FORBIDDEN, "权限不足"));
 
@@ -68,12 +103,14 @@ describe("Demo identity action authorization", () => {
     mocks.season.mockResolvedValue({ id: OTHER_SEASON_ID, slug: "other-season" });
     mocks.authorize.mockRejectedValue(new AppError(ErrorCode.FORBIDDEN, "权限不足"));
 
-    const result = await retireGameplaySteamIdentity({ identityId: IDENTITY_ID, reason: "错误确认" });
+    const result = await retireGameplaySteamIdentity({
+      identityId: IDENTITY_ID,
+      reason: "错误确认",
+    });
 
     expect(result).toMatchObject({ success: false, error: { code: ErrorCode.FORBIDDEN } });
     expect(mocks.authorize).toHaveBeenCalledWith(OTHER_SEASON_ID);
     expect(mocks.retire).not.toHaveBeenCalled();
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
-
 });

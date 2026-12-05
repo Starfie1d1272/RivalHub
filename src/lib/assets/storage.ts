@@ -33,7 +33,11 @@ export async function deleteUnusedPublicAssetInTx(tx: TxDb, path: string | null)
     ne(storedAssets.visibility, "private"),
   );
   // Serialize deletion checks when two business rows replace a shared version.
-  const [locked] = await tx.select({ id: storedAssets.id }).from(storedAssets).where(version).for("update");
+  const [locked] = await tx
+    .select({ id: storedAssets.id })
+    .from(storedAssets)
+    .where(version)
+    .for("update");
   if (locked) await tx.delete(storedAssets).where(and(version, hasNoReferences()));
 }
 
@@ -48,19 +52,30 @@ export async function purgeOrphanedStoredAssets(now = new Date()): Promise<numbe
 
 export async function readPublicStoredAsset(id: string, hash: string) {
   const path = publicAssetPath(id, hash);
-  const [asset] = await db.select({
-    bytes: storedAssets.bytes,
-    contentType: storedAssets.contentType,
-    visibility: storedAssets.visibility,
-    draftSeasonId: sql<string | null>`CASE WHEN ${seasons.status} = 'draft' THEN ${seasons.id} END`,
-  }).from(storedAssets)
-    .leftJoin(communityGroups, and(eq(communityGroups.qrImagePath, path), eq(communityGroups.status, "active")))
+  const [asset] = await db
+    .select({
+      bytes: storedAssets.bytes,
+      contentType: storedAssets.contentType,
+      visibility: storedAssets.visibility,
+      draftSeasonId: sql<
+        string | null
+      >`CASE WHEN ${seasons.status} = 'draft' THEN ${seasons.id} END`,
+    })
+    .from(storedAssets)
+    .leftJoin(
+      communityGroups,
+      and(eq(communityGroups.qrImagePath, path), eq(communityGroups.status, "active")),
+    )
     .leftJoin(seasons, eq(seasons.id, communityGroups.seasonId))
-    .where(and(
-      eq(storedAssets.id, id),
-      eq(storedAssets.contentHash, hash),
-      ne(storedAssets.visibility, "private"),
-      sql`(${storedAssets.visibility} = 'immutable' OR ${seasons.id} IS NOT NULL)`,
-    )).orderBy(sql`${seasons.status} = 'draft'`).limit(1);
+    .where(
+      and(
+        eq(storedAssets.id, id),
+        eq(storedAssets.contentHash, hash),
+        ne(storedAssets.visibility, "private"),
+        sql`(${storedAssets.visibility} = 'immutable' OR ${seasons.id} IS NOT NULL)`,
+      ),
+    )
+    .orderBy(sql`${seasons.status} = 'draft'`)
+    .limit(1);
   return asset ?? null;
 }

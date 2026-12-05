@@ -8,17 +8,11 @@ const LOCAL_TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-export function assertLocalDatabaseUrl(
-  value: string | undefined,
-  label = "DATABASE_URL",
-): string {
+export function assertLocalDatabaseUrl(value: string | undefined, label = "DATABASE_URL"): string {
   return assertLoopbackUrl(value, label, DATABASE_PROTOCOLS).toString();
 }
 
-export function assertLocalHttpUrl(
-  value: string | undefined,
-  label: string,
-): string {
+export function assertLocalHttpUrl(value: string | undefined, label: string): string {
   return assertLoopbackUrl(value, label, HTTP_PROTOCOLS).toString().replace(/\/$/, "");
 }
 
@@ -28,17 +22,14 @@ export function buildLocalAppEnvironment(
 ): NodeJS.ProcessEnv {
   const databaseUrl = assertLocalDatabaseUrl(configuredUrl, "RIVALHUB_LOCAL_DATABASE_URL");
   const nodeEnv =
-    base.NODE_ENV === "production" || base.NODE_ENV === "test"
-      ? base.NODE_ENV
-      : "development";
+    base.NODE_ENV === "production" || base.NODE_ENV === "test" ? base.NODE_ENV : "development";
   return {
     ...base,
     NODE_ENV: nodeEnv,
     DATABASE_URL: databaseUrl,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: LOCAL_TURNSTILE_SITE_KEY,
     TURNSTILE_SECRET_KEY: LOCAL_TURNSTILE_SECRET_KEY,
-    ADMIN_SESSION_SECRET:
-      "rivalhub-local-only-admin-session-secret-never-use-in-production",
+    ADMIN_SESSION_SECRET: "rivalhub-local-only-admin-session-secret-never-use-in-production",
     NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000",
     RIVALHUB_DB_TARGET: "local",
     RIVALHUB_LOCAL_DATABASE_URL: databaseUrl,
@@ -61,10 +52,7 @@ export function assertDeclaredDatabaseTarget(env: Environment): void {
   }
 
   const url = parseUrl(databaseUrl, "DATABASE_URL");
-  const confirmedHost = requiredString(
-    env.RIVALHUB_DB_HOST_CONFIRM,
-    "RIVALHUB_DB_HOST_CONFIRM",
-  );
+  const confirmedHost = requiredString(env.RIVALHUB_DB_HOST_CONFIRM, "RIVALHUB_DB_HOST_CONFIRM");
   if (confirmedHost !== url.host) {
     throw new Error("RIVALHUB_DB_HOST_CONFIRM 必须与 DATABASE_URL 的 host:port 完全一致。");
   }

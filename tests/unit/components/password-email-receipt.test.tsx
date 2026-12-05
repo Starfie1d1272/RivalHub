@@ -4,7 +4,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ send: vi.fn(), error: vi.fn() }));
 vi.mock("@/actions/auth", () => ({ sendPasswordResetEmail: mocks.send }));
-vi.mock("@/lib/telemetry/client", async original => ({ ...await original<typeof import("@/lib/telemetry/client")>(), observeAction: (_name: string, action: unknown) => action }));
+vi.mock("@/lib/telemetry/client", async (original) => ({
+  ...(await original<typeof import("@/lib/telemetry/client")>()),
+  observeAction: (_name: string, action: unknown) => action,
+}));
 vi.mock("sonner", () => ({ toast: { error: mocks.error } }));
 import { ForgotPasswordForm } from "@/components/auth/ForgotPasswordForm";
 
@@ -14,7 +17,12 @@ beforeEach(() => vi.clearAllMocks());
 // while the request is in flight. No provider or real email is used here.
 it("keeps the reset-email receipt bound to the submitted address", async () => {
   let complete!: (result: { success: true }) => void;
-  mocks.send.mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
+  mocks.send.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
   const user = userEvent.setup();
   render(<ForgotPasswordForm />);
   const email = screen.getByLabelText("邮箱地址");
@@ -29,7 +37,10 @@ it("keeps the reset-email receipt bound to the submitted address", async () => {
 });
 
 it("keeps the editable address and safe recovery message after a rejected request", async () => {
-  mocks.send.mockResolvedValue({ success: false, error: { message: "暂时无法发送，请稍后重试。" } });
+  mocks.send.mockResolvedValue({
+    success: false,
+    error: { message: "暂时无法发送，请稍后重试。" },
+  });
   const user = userEvent.setup();
   render(<ForgotPasswordForm />);
   await user.type(screen.getByLabelText("邮箱地址"), "submitted@example.test");

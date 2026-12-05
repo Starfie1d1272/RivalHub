@@ -12,9 +12,7 @@ import { projectPredictionStages } from "@/lib/predictions/stage-projection";
 import { SIMULATION_VERSION } from "@/lib/predictions/types";
 import type { Baseline } from "@/lib/predictions/types";
 import { assertLocalDatabaseUrl } from "../../../scripts/db/local-environment";
-export async function createPredictionBrowserFixture(
-  userId: string,
-) {
+export async function createPredictionBrowserFixture(userId: string) {
   const pool = new Pool({
     connectionString: assertLocalDatabaseUrl(process.env.DATABASE_URL),
     ssl: false,
@@ -63,14 +61,7 @@ export async function createPredictionBrowserFixture(
     for (let i = 1; i <= 32; i++) {
       const teamId = randomUUID(),
         revisionId = randomUUID();
-      const colors = [
-        "#ffcf32",
-        "#29d9c6",
-        "#ee476d",
-        "#69b1ff",
-        "#a3de54",
-        "#bd8aff",
-      ];
+      const colors = ["#ffcf32", "#29d9c6", "#ee476d", "#69b1ff", "#a3de54", "#bd8aff"];
       const logoUrl = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><path d="M40 4 70 20 65 58 40 76 15 58 10 20Z" fill="${colors[(i - 1) % colors.length]}"/><path d="M26 22 40 12 54 22 50 50 40 62 30 50Z" fill="#101827"/><text x="40" y="45" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="bold" fill="white">${i}</text></svg>`)}`;
       teams.push({
         teamId,
@@ -152,12 +143,20 @@ export async function createPredictionBrowserFixture(
       )
       .returning();
     // Browser fixtures use canonical pure policy; real transition hooks are covered in PostgreSQL tests.
-    await db.insert(schema.predictionPrograms).values({ seasonId, rules: defaultPredictionRules(base.stages) });
+    await db
+      .insert(schema.predictionPrograms)
+      .values({ seasonId, rules: defaultPredictionRules(base.stages) });
     await db.insert(schema.predictionJobs).values({ seasonId });
-    await db.insert(schema.predictionContests).values(officialPickEmStages(base).map((stage) => ({
-      seasonId, stageKey: stage.key, kind: stage.kind,
-      stageRunId: stage.stageRunId, entrants: stage.entrants, deadline,
-    })));
+    await db.insert(schema.predictionContests).values(
+      officialPickEmStages(base).map((stage) => ({
+        seasonId,
+        stageKey: stage.key,
+        kind: stage.kind,
+        stageRunId: stage.stageRunId,
+        entrants: stage.entrants,
+        deadline,
+      })),
+    );
     const match = requireCompetitionMatch(inserted[0]!);
     const [market] = await db
       .insert(schema.predictionMarkets)
@@ -174,17 +173,15 @@ export async function createPredictionBrowserFixture(
         deadline: new Date(deadline.getTime() - 300000),
       })
       .returning();
-    await db
-      .insert(schema.predictionMarketOptions)
-      .values(
-        [match.entryAId, match.entryBId].map((id, position) => ({
-          marketId: market!.id,
-          key: id,
-          entryId: id,
-          label: teams.find((team) => team.teamId === id)!.name,
-          position,
-        })),
-      );
+    await db.insert(schema.predictionMarketOptions).values(
+      [match.entryAId, match.entryBId].map((id, position) => ({
+        marketId: market!.id,
+        key: id,
+        entryId: id,
+        label: teams.find((team) => team.teamId === id)!.name,
+        position,
+      })),
+    );
     return { slug, seasonId };
   } finally {
     await pool.end();
@@ -211,10 +208,21 @@ export async function removePredictionBrowserFixture(seasonId: string) {
       "DELETE FROM prediction_market_options WHERE market_id IN (SELECT id FROM prediction_markets WHERE season_id=$1)",
       [seasonId],
     );
-    await client.query("DELETE FROM bet_settlements WHERE market_id IN (SELECT id FROM bet_markets WHERE season_id=$1)", [seasonId]);
-    await client.query("DELETE FROM bet_options WHERE market_id IN (SELECT id FROM bet_markets WHERE season_id=$1)", [seasonId]);
+    await client.query(
+      "DELETE FROM bet_settlements WHERE market_id IN (SELECT id FROM bet_markets WHERE season_id=$1)",
+      [seasonId],
+    );
+    await client.query(
+      "DELETE FROM bet_options WHERE market_id IN (SELECT id FROM bet_markets WHERE season_id=$1)",
+      [seasonId],
+    );
     for (const table of [
-      "bet_stakes", "bet_ledger", "bet_accounts", "bet_markets", "bet_stage_milestones", "bet_programs",
+      "bet_stakes",
+      "bet_ledger",
+      "bet_accounts",
+      "bet_markets",
+      "bet_stage_milestones",
+      "bet_programs",
       "prediction_picks",
       "prediction_stakes",
       "prediction_ledger",
@@ -242,10 +250,7 @@ export async function removePredictionBrowserFixture(seasonId: string) {
         `DELETE FROM ${table} WHERE entry_id IN (SELECT id FROM competition_entries WHERE competition_id=$1)`,
         [seasonId],
       );
-    await client.query(
-      "DELETE FROM competition_entries WHERE competition_id=$1",
-      [seasonId],
-    );
+    await client.query("DELETE FROM competition_entries WHERE competition_id=$1", [seasonId]);
     await client.query("DELETE FROM seasons WHERE id=$1", [seasonId]);
     await client.query("COMMIT");
   } catch (e) {

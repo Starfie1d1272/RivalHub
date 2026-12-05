@@ -5,17 +5,12 @@ import { fileURLToPath } from "node:url";
 
 export const MIGRATION_CONTRACT_ANNOTATION =
   "-- rivalhub:migration-risk: contract-cleanup <reason>";
-export const MIGRATION_LOCKING_ANNOTATION =
-  "-- rivalhub:migration-risk: locking-reviewed <reason>";
+export const MIGRATION_LOCKING_ANNOTATION = "-- rivalhub:migration-risk: locking-reviewed <reason>";
 
 export type MigrationRiskAnnotationKind = "contract-cleanup" | "locking-reviewed";
 
 export type MigrationRiskCategory =
-  | "drop"
-  | "rename"
-  | "alter-type"
-  | "set-not-null"
-  | "rewrite-or-exclusive-lock";
+  "drop" | "rename" | "alter-type" | "set-not-null" | "rewrite-or-exclusive-lock";
 
 export interface MigrationRiskFinding {
   category: MigrationRiskCategory;
@@ -69,7 +64,8 @@ const RISK_PATTERNS: ReadonlyArray<readonly [MigrationRiskCategory, RegExp]> = [
   ],
 ];
 
-const ANNOTATION_PATTERN = /^\s*--\s*rivalhub:migration-risk:\s*(contract-cleanup|locking-reviewed)\s+(\S.*)$/i;
+const ANNOTATION_PATTERN =
+  /^\s*--\s*rivalhub:migration-risk:\s*(contract-cleanup|locking-reviewed)\s+(\S.*)$/i;
 
 /**
  * Classify only the SQL statements that are visibly risky to compatibility
@@ -95,7 +91,8 @@ export function classifyMigrationSql(
     for (const [category, pattern] of RISK_PATTERNS) {
       if (pattern.test(masked)) {
         const expectedAnnotationKind = annotationKindForCategory(category);
-        const acceptedAnnotation = annotation?.kind === expectedAnnotationKind ? annotation : undefined;
+        const acceptedAnnotation =
+          annotation?.kind === expectedAnnotationKind ? annotation : undefined;
         findings.push({
           category,
           filePath,
@@ -124,7 +121,11 @@ export function classifyMigrationRisk(
   filePath = "<inline migration>",
 ): MigrationRiskSummary {
   const findings = classifyMigrationSql(sql, filePath, { includeStatementText: true });
-  if (findings.some((finding) => ["drop", "rename", "alter-type", "set-not-null"].includes(finding.category))) {
+  if (
+    findings.some((finding) =>
+      ["drop", "rename", "alter-type", "set-not-null"].includes(finding.category),
+    )
+  ) {
     return { risk: "irreversible", findings, unknownStatements: [] };
   }
 
@@ -135,10 +136,17 @@ export function classifyMigrationRisk(
     const codeLineOffset = firstCodeLineOffset(masked);
     if (codeLineOffset < 0) continue;
 
-    const statementFindings = findings.filter((finding) => finding.statementText === statement.text);
+    const statementFindings = findings.filter(
+      (finding) => finding.statementText === statement.text,
+    );
     if (statementFindings.length > 0) {
-      if (statementFindings.every((finding) =>
-        finding.category === "rewrite-or-exclusive-lock" && finding.annotationKind === "locking-reviewed")) {
+      if (
+        statementFindings.every(
+          (finding) =>
+            finding.category === "rewrite-or-exclusive-lock" &&
+            finding.annotationKind === "locking-reviewed",
+        )
+      ) {
         sawForwardCompatibleStatement = true;
         continue;
       }
@@ -154,11 +162,12 @@ export function classifyMigrationRisk(
   }
 
   return {
-    risk: unknownStatements.length > 0
-      ? "irreversible"
-      : sawForwardCompatibleStatement
-        ? "forward-compatible"
-        : "none",
+    risk:
+      unknownStatements.length > 0
+        ? "irreversible"
+        : sawForwardCompatibleStatement
+          ? "forward-compatible"
+          : "none",
     findings,
     unknownStatements,
   };
@@ -166,15 +175,21 @@ export function classifyMigrationRisk(
 
 function isForwardCompatibleStatement(maskedSql: string): boolean {
   const statement = maskedSql.replace(/--.*$/gm, " ").trim().replace(/;\s*$/, "").trim();
-  if (/^CREATE\s+(?:TYPE|TABLE|SEQUENCE|VIEW|MATERIALIZED\s+VIEW|FUNCTION|TRIGGER)\b/i.test(statement)) {
+  if (
+    /^CREATE\s+(?:TYPE|TABLE|SEQUENCE|VIEW|MATERIALIZED\s+VIEW|FUNCTION|TRIGGER)\b/i.test(statement)
+  ) {
     return true;
   }
   if (/^ALTER\s+TABLE\b[\s\S]*\bADD\s+COLUMN\b/i.test(statement)) {
     return !/\b(?:NOT\s+NULL|DEFAULT)\b/i.test(statement);
   }
-  return /^ALTER\s+TABLE\b[\s\S]*\b(?:ENABLE|DISABLE|FORCE|NO\s+FORCE)\s+ROW\s+LEVEL\s+SECURITY\b/i.test(statement)
-    || /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\b/i.test(statement)
-    || /^(?:GRANT|REVOKE|SET)\b/i.test(statement);
+  return (
+    /^ALTER\s+TABLE\b[\s\S]*\b(?:ENABLE|DISABLE|FORCE|NO\s+FORCE)\s+ROW\s+LEVEL\s+SECURITY\b/i.test(
+      statement,
+    ) ||
+    /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\b/i.test(statement) ||
+    /^(?:GRANT|REVOKE|SET)\b/i.test(statement)
+  );
 }
 
 export function changedMigrationFiles(cwd = process.cwd(), defaultBase?: string): string[] {
@@ -188,16 +203,40 @@ export function changedMigrationFiles(cwd = process.cwd(), defaultBase?: string)
     if (!isGitRevision(head)) {
       throw new Error(`RIVALHUB_MIGRATION_HEAD_SHA 不是有效 git revision：${head}`);
     }
-    for (const path of gitNames(cwd, ["diff", "--name-only", "-z", "--diff-filter=ACMRTUXB", usableBase, head, "--", "drizzle/migrations"])) {
+    for (const path of gitNames(cwd, [
+      "diff",
+      "--name-only",
+      "-z",
+      "--diff-filter=ACMRTUXB",
+      usableBase,
+      head,
+      "--",
+      "drizzle/migrations",
+    ])) {
       paths.add(path);
     }
   } else if (usableBase) {
     throw new Error(`RIVALHUB_MIGRATION_BASE_SHA 不是有效 git revision：${base}`);
   } else {
-    for (const path of gitNames(cwd, ["diff", "--name-only", "-z", "--diff-filter=ACMRTUXB", "HEAD", "--", "drizzle/migrations"])) {
+    for (const path of gitNames(cwd, [
+      "diff",
+      "--name-only",
+      "-z",
+      "--diff-filter=ACMRTUXB",
+      "HEAD",
+      "--",
+      "drizzle/migrations",
+    ])) {
       paths.add(path);
     }
-    for (const path of gitNames(cwd, ["ls-files", "--others", "--exclude-standard", "-z", "--", "drizzle/migrations"])) {
+    for (const path of gitNames(cwd, [
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      "--",
+      "drizzle/migrations",
+    ])) {
       paths.add(path);
     }
   }
@@ -205,7 +244,9 @@ export function changedMigrationFiles(cwd = process.cwd(), defaultBase?: string)
   return [...paths].sort();
 }
 
-export function extractMigrationContractOwners(finding: MigrationRiskFinding): MigrationContractOwner[] {
+export function extractMigrationContractOwners(
+  finding: MigrationRiskFinding,
+): MigrationContractOwner[] {
   const statement = finding.statementText ?? finding.statement;
   if (finding.category === "drop") return extractDropOwners(statement);
   if (finding.category === "rename") return extractRenameOwners(statement);
@@ -215,16 +256,21 @@ export function extractMigrationContractOwners(finding: MigrationRiskFinding): M
 function main(): void {
   const baselinePath = "drizzle/migrations/0000_baseline.sql";
   const baseline = readFileSync(baselinePath, "utf8");
-  const providerDependency = /(?:"?(?:auth|storage|realtime)"?\s*\.)|\b(?:pg_cron|pg_net|vault|anon|authenticated|rivalhub_preview_exporter)\b/i;
+  const providerDependency =
+    /(?:"?(?:auth|storage|realtime)"?\s*\.)|\b(?:pg_cron|pg_net|vault|anon|authenticated|rivalhub_preview_exporter)\b/i;
   if (providerDependency.test(baseline)) {
-    console.error("migration-risk: the baseline must run on plain PostgreSQL without provider schemas or roles.");
+    console.error(
+      "migration-risk: the baseline must run on plain PostgreSQL without provider schemas or roles.",
+    );
     process.exitCode = 1;
     return;
   }
 
   const files = changedMigrationFiles().filter((filePath) => filePath.endsWith(".sql"));
   if (files.length === 0) {
-    console.log("migration-risk: no changed active migrations; historical SQL remains under Drizzle ledger/replay checks.");
+    console.log(
+      "migration-risk: no changed active migrations; historical SQL remains under Drizzle ledger/replay checks.",
+    );
     return;
   }
 
@@ -240,18 +286,24 @@ function main(): void {
 
   for (const finding of findings) {
     const status = finding.annotation ? "annotated" : "requires annotation";
-    console.log(`${finding.filePath}:${finding.line} [${finding.category}] ${status}: ${finding.statement}`);
+    console.log(
+      `${finding.filePath}:${finding.line} [${finding.category}] ${status}: ${finding.statement}`,
+    );
   }
 
   if (unannotated.length > 0) {
-    console.error("migration-risk: risky SQL requires a durable annotation immediately before the statement:");
+    console.error(
+      "migration-risk: risky SQL requires a durable annotation immediately before the statement:",
+    );
     console.error(`contract risk: ${MIGRATION_CONTRACT_ANNOTATION}`);
     console.error(`locking risk: ${MIGRATION_LOCKING_ANNOTATION}`);
     process.exitCode = 1;
     return;
   }
 
-  console.log(`migration-risk: ${findings.length} classified statement(s) have durable annotations; replay/preflight is still required.`);
+  console.log(
+    `migration-risk: ${findings.length} classified statement(s) have durable annotations; replay/preflight is still required.`,
+  );
 }
 
 function splitSqlStatements(sql: string): SqlStatement[] {
@@ -380,7 +432,14 @@ function extractDropOwners(sql: string): MigrationContractOwner[] {
         displayName: `${relation.displayName}.${column.name}`,
       });
       const next = column.next;
-      if (tokens[next]?.value !== "," || !tokens[next + 1] || !tokens[next + 2] || !isKeyword(tokens[next + 1], "DROP") || !isKeyword(tokens[next + 2], "COLUMN")) break;
+      if (
+        tokens[next]?.value !== "," ||
+        !tokens[next + 1] ||
+        !tokens[next + 2] ||
+        !isKeyword(tokens[next + 1], "DROP") ||
+        !isKeyword(tokens[next + 2], "COLUMN")
+      )
+        break;
       columnStart = skipKeywords(tokens, next + 3, ["IF", "EXISTS"]);
     }
     return owners;
@@ -421,26 +480,30 @@ function extractRenameOwners(sql: string): MigrationContractOwner[] {
       const newColumn = toIndex >= 0 ? readQualifiedName(tokens, toIndex + 1) : undefined;
       if (!oldColumn || !newColumn || oldColumn.schema || newColumn.schema) return [];
       if (tokens.slice(newColumn.next).some((token) => isKeyword(token, "RENAME"))) return [];
-      return [{
-        kind: "column",
-        identifier: oldColumn.name,
-        relation: relation.name,
-        ...(relation.schema ? { schema: relation.schema } : {}),
-        renamedTo: newColumn.name,
-        displayName: `${relation.displayName}.${oldColumn.name}`,
-      }];
+      return [
+        {
+          kind: "column",
+          identifier: oldColumn.name,
+          relation: relation.name,
+          ...(relation.schema ? { schema: relation.schema } : {}),
+          renamedTo: newColumn.name,
+          displayName: `${relation.displayName}.${oldColumn.name}`,
+        },
+      ];
     }
 
     if (tokens[renameIndex + 1]?.value.toUpperCase() === "TO") {
       const newRelation = readQualifiedName(tokens, renameIndex + 2);
       if (!newRelation) return [];
-      return [{
-        kind: "relation",
-        identifier: relation.name,
-        ...(relation.schema ? { schema: relation.schema } : {}),
-        renamedTo: newRelation.name,
-        displayName: relation.displayName,
-      }];
+      return [
+        {
+          kind: "relation",
+          identifier: relation.name,
+          ...(relation.schema ? { schema: relation.schema } : {}),
+          renamedTo: newRelation.name,
+          displayName: relation.displayName,
+        },
+      ];
     }
     return [];
   }
@@ -451,13 +514,15 @@ function extractRenameOwners(sql: string): MigrationContractOwner[] {
   const toIndex = findKeywordAfter(tokens, "TO", type?.next ?? typeIndex + 1);
   const newType = toIndex >= 0 ? readQualifiedName(tokens, toIndex + 1) : undefined;
   if (!type || !newType) return [];
-  return [{
-    kind: "type",
-    identifier: type.name,
-    ...(type.schema ? { schema: type.schema } : {}),
-    renamedTo: newType.name,
-    displayName: type.displayName,
-  }];
+  return [
+    {
+      kind: "type",
+      identifier: type.name,
+      ...(type.schema ? { schema: type.schema } : {}),
+      renamedTo: newType.name,
+      displayName: type.displayName,
+    },
+  ];
 }
 
 function tokenizeSql(sql: string): SqlToken[] {
@@ -547,9 +612,14 @@ function skipKeyword(tokens: readonly SqlToken[], index: number, keyword: string
   return tokens[index] && isKeyword(tokens[index], keyword) ? index + 1 : index;
 }
 
-function skipKeywords(tokens: readonly SqlToken[], index: number, keywords: readonly string[]): number {
+function skipKeywords(
+  tokens: readonly SqlToken[],
+  index: number,
+  keywords: readonly string[],
+): number {
   let cursor = index;
-  while (tokens[cursor] && keywords.some((keyword) => isKeyword(tokens[cursor]!, keyword))) cursor += 1;
+  while (tokens[cursor] && keywords.some((keyword) => isKeyword(tokens[cursor]!, keyword)))
+    cursor += 1;
   return cursor;
 }
 
@@ -557,7 +627,10 @@ function isKeyword(token: SqlToken, keyword: string): boolean {
   return token.kind === "identifier" && !token.quoted && token.value.toUpperCase() === keyword;
 }
 
-function readQualifiedName(tokens: readonly SqlToken[], start: number): { name: string; schema?: string; displayName: string; next: number } | undefined {
+function readQualifiedName(
+  tokens: readonly SqlToken[],
+  start: number,
+): { name: string; schema?: string; displayName: string; next: number } | undefined {
   const first = tokens[start];
   if (!first || first.kind !== "identifier") return undefined;
   const parts = [normalizeIdentifier(first)];
@@ -733,7 +806,9 @@ function gitNames(cwd: string, args: string[]): string[] {
     const output = execFileSync("git", args, { cwd, encoding: "utf8" });
     return output.split("\0").filter(Boolean);
   } catch (error) {
-    throw new Error(`无法读取 active migration changed-surface：${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `无法读取 active migration changed-surface：${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 

@@ -4,33 +4,33 @@
 
 ## 部署与运维
 
-| 文档 | 适用场景 |
-| --- | --- |
-| [`getting-started-self-hosting.md`](./getting-started-self-hosting.md) | 零基础高校办赛者：从买服务器、域名、发信邮箱到上线建赛的保姆级教程 |
-| [`deployment.md`](./deployment.md) | 单机 Docker Compose 首次安装、复用宿主机 Caddy、日常升级与旧库切换 |
-| [`operations/disaster-recovery.md`](./operations/disaster-recovery.md) | 每日加密备份（R2 / 本地）与空卷恢复演练 |
-| [`operations/release.md`](./operations/release.md) | 打 Tag 发版、OCI 镜像与 GitHub Release 自动构建、版本回退 |
-| [`operations/local-development.md`](./operations/local-development.md) | 本地开发环境初始化、PG 17 集成测试与 E2E 测试 |
-| [`operations/database-migrations.md`](./operations/database-migrations.md) | Drizzle 迁移编写、风险检查与迁移世代说明 |
-| [`operations/major-referee-guide.md`](./operations/major-referee-guide.md) | 裁判与赛事管理员赛务操作手册 |
+| 文档                                                                       | 适用场景                                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [`getting-started-self-hosting.md`](./getting-started-self-hosting.md)     | 零基础高校办赛者：从买服务器、域名、发信邮箱到上线建赛的保姆级教程 |
+| [`deployment.md`](./deployment.md)                                         | 单机 Docker Compose 首次安装、复用宿主机 Caddy、日常升级与旧库切换 |
+| [`operations/disaster-recovery.md`](./operations/disaster-recovery.md)     | 每日加密备份（R2 / 本地）与空卷恢复演练                            |
+| [`operations/release.md`](./operations/release.md)                         | 打 Tag 发版、OCI 镜像与 GitHub Release 自动构建、版本回退          |
+| [`operations/local-development.md`](./operations/local-development.md)     | 本地开发环境初始化、PG 17 集成测试与 E2E 测试                      |
+| [`operations/database-migrations.md`](./operations/database-migrations.md) | Drizzle 迁移编写、风险检查与迁移世代说明                           |
+| [`operations/major-referee-guide.md`](./operations/major-referee-guide.md) | 裁判与赛事管理员赛务操作手册                                       |
 
 ## 产品与工程架构
 
-| 文档 | 内容 |
-| --- | --- |
-| [`../README.md`](../README.md) | 项目简介与快速开始 |
-| [`architecture.md`](./architecture.md) | 系统边界与代码分层 |
-| [`domain-model.md`](./domain-model.md) | 核心领域实体与数据归属 |
-| [`domain-ownership.md`](./domain-ownership.md) | 按业务入口定位命令、读模型、数据表与测试 |
-| [`workflows.md`](./workflows.md) | 账号、报名、赛事与比赛全生命周期 |
-| [`auth-and-permissions.md`](./auth-and-permissions.md) | 本地认证、会话与权限模型 |
-| [`ui-system.md`](./ui-system.md) | UI 设计体系与交互约定 |
-| [`security/data-lifecycle.md`](./security/data-lifecycle.md) | 数据分类、保留策略与删除语义 |
-| [`testing.md`](./testing.md) · [`operations/ci.md`](./operations/ci.md) | 测试策略与 CI 门禁 |
-| [`rules/nju-major.md`](./rules/nju-major.md) | NJU Major 赛事规则 |
-| [`decisions/`](./decisions/) | 重要架构与产品设计决策记录 |
-| [`roadmap.md`](./roadmap.md) | 后续演进方向 |
-| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | 开发规范与提交流程 |
+| 文档                                                                    | 内容                                     |
+| ----------------------------------------------------------------------- | ---------------------------------------- |
+| [`../README.md`](../README.md)                                          | 项目简介与快速开始                       |
+| [`architecture.md`](./architecture.md)                                  | 系统边界与代码分层                       |
+| [`domain-model.md`](./domain-model.md)                                  | 核心领域实体与数据归属                   |
+| [`domain-ownership.md`](./domain-ownership.md)                          | 按业务入口定位命令、读模型、数据表与测试 |
+| [`workflows.md`](./workflows.md)                                        | 账号、报名、赛事与比赛全生命周期         |
+| [`auth-and-permissions.md`](./auth-and-permissions.md)                  | 本地认证、会话与权限模型                 |
+| [`ui-system.md`](./ui-system.md)                                        | UI 设计体系与交互约定                    |
+| [`security/data-lifecycle.md`](./security/data-lifecycle.md)            | 数据分类、保留策略与删除语义             |
+| [`testing.md`](./testing.md) · [`operations/ci.md`](./operations/ci.md) | 测试策略与 CI 门禁                       |
+| [`rules/nju-major.md`](./rules/nju-major.md)                            | NJU Major 赛事规则                       |
+| [`decisions/`](./decisions/)                                            | 重要架构与产品设计决策记录               |
+| [`roadmap.md`](./roadmap.md)                                            | 后续演进方向                             |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md)                              | 开发规范与提交流程                       |
 
 ## 其余运维专项手册
 

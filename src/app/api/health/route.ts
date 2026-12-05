@@ -26,10 +26,17 @@ async function probeDatabase() {
 
 export async function GET(): Promise<Response> {
   await connection();
-  inFlight ??= probeDatabase().catch(() => false).finally(() => { inFlight = undefined; });
+  inFlight ??= probeDatabase()
+    .catch(() => false)
+    .finally(() => {
+      inFlight = undefined;
+    });
   const ok = await inFlight;
-  return Response.json({ ok }, {
-    status: ok ? 200 : 503,
-    headers: { "Cache-Control": "no-store" },
-  });
+  return Response.json(
+    { ok },
+    {
+      status: ok ? 200 : 503,
+      headers: { "Cache-Control": "no-store" },
+    },
+  );
 }

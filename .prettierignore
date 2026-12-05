@@ -1,8 +1,24 @@
 node_modules/
 .next/
-**/*.test.*
-**/*.spec.*
-**/*.generated.*
+coverage/
+playwright-report/
+test-results/
+.pnpm-store/
+.agent-tmp/
+.local/
+*.tsbuildinfo
+
+# Generated lockfile and migration metadata.
+pnpm-lock.yaml
+drizzle/**/meta/
+.impeccable/hook.cache.json
+
+# Third-party immutable assets.
+public/brackets-viewer.min.*
+public/vendor/
+
+# Published tournament rules are immutable.
+docs/rules/published/
 
 # Frozen upstream protocol must remain byte-identical to Mizar.
 src/lib/mizar/protocol.ts

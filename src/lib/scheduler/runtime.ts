@@ -7,19 +7,26 @@ const key = Symbol.for("rivalhub.scheduler");
 type State = { token: string; started: boolean; running: Set<SchedulerJobKey> };
 const globals = globalThis as typeof globalThis & { [key]?: State };
 const nodeProcess = process as NodeJS.Process & { [key]?: State };
-const state = (globals[key] ??= nodeProcess[key] ??= {
-  token: randomBytes(32).toString("hex"),
-  started: false,
-  running: new Set(),
-});
+const state =
+  (globals[key] ??=
+  nodeProcess[key] ??=
+    {
+      token: randomBytes(32).toString("hex"),
+      started: false,
+      running: new Set(),
+    });
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const MAX_RETRIES = 3;
 
 export function isSchedulerAuthorization(value: string | null): boolean {
-  return state.started && value !== null && /^Bearer [a-f0-9]{64}$/.test(value)
-    && timingSafeEqual(Buffer.from(value.slice(7)), Buffer.from(state.token));
+  return (
+    state.started &&
+    value !== null &&
+    /^Bearer [a-f0-9]{64}$/.test(value) &&
+    timingSafeEqual(Buffer.from(value.slice(7)), Buffer.from(state.token))
+  );
 }
 
 export const runningSchedulerJobs = state.running;
@@ -40,7 +47,10 @@ export function latestScheduledMinute(cron: string, now: number): number {
   const currentMinute = Math.floor(now / MINUTE) * MINUTE;
   for (let time = currentMinute; time > currentMinute - DAY; time -= MINUTE) {
     const date = new Date(time);
-    if (matchesField(minuteField, date.getUTCMinutes()) && matchesField(hourField, date.getUTCHours())) {
+    if (
+      matchesField(minuteField, date.getUTCMinutes()) &&
+      matchesField(hourField, date.getUTCHours())
+    ) {
       return time;
     }
   }
@@ -51,7 +61,10 @@ export function startScheduler(startupDelayMs = 3_000): void {
   if (state.started) return;
   state.started = true;
   void runScheduler(startupDelayMs).catch((error: unknown) => {
-    captureException("scheduler.startup.failure", error, { scope: "scheduler", operation: "startup" });
+    captureException("scheduler.startup.failure", error, {
+      scope: "scheduler",
+      operation: "startup",
+    });
   });
 }
 
@@ -92,9 +105,10 @@ async function runScheduler(startupDelayMs: number): Promise<void> {
           }
           retriesRemaining.delete(jobKey);
         } catch (error) {
-          const networkFailure = error instanceof TypeError ||
-            (error instanceof Error && error.name === "TimeoutError");
-          const retryable = (status !== undefined && status >= 500) ||
+          const networkFailure =
+            error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError");
+          const retryable =
+            (status !== undefined && status >= 500) ||
             (networkFailure && (status === undefined || status < 400 || status === 409));
           const nextRetries = pendingRetries === 0 ? MAX_RETRIES : pendingRetries - 1;
           retriesRemaining.set(jobKey, retryable ? nextRetries : 0);

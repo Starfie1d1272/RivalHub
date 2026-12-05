@@ -16,9 +16,16 @@ type State = {
 };
 const globals = globalThis as typeof globalThis & { [key]?: State };
 const nodeProcess = process as NodeJS.Process & { [key]?: State };
-const state = (globals[key] ??= nodeProcess[key] ??= {
-  minute: -1, attempts: new Map(), bcryptInFlight: 0, mailHour: -1, mailCount: 0,
-});
+const state =
+  (globals[key] ??=
+  nodeProcess[key] ??=
+    {
+      minute: -1,
+      attempts: new Map(),
+      bcryptInFlight: 0,
+      mailHour: -1,
+      mailCount: 0,
+    });
 
 function rejectAdmission(): never {
   throw new AppError(ErrorCode.AUTH_RATE_LIMITED, ERROR_MESSAGES.AUTH_RATE_LIMITED);
@@ -31,21 +38,23 @@ function countAttempts(buckets: ReadonlyArray<readonly [string, number]>) {
     state.attempts.clear();
   }
   const newKeys = buckets.filter(([bucket]) => !state.attempts.has(bucket)).length;
-  if (state.attempts.size + newKeys > 4096 ||
-      buckets.some(([bucket, limit]) => (state.attempts.get(bucket) ?? 0) >= limit))
+  if (
+    state.attempts.size + newKeys > 4096 ||
+    buckets.some(([bucket, limit]) => (state.attempts.get(bucket) ?? 0) >= limit)
+  )
     rejectAdmission();
 
-  for (const [bucket] of buckets)
-    state.attempts.set(bucket, (state.attempts.get(bucket) ?? 0) + 1);
+  for (const [bucket] of buckets) state.attempts.set(bucket, (state.attempts.get(bucket) ?? 0) + 1);
 }
 
 const emailBucket = (email: string) => [`email:${normalizeEmail(email)}`, 20] as const;
 
 export async function admitAuthRequest(email?: string) {
   // Compose keeps Next private and Caddy overwrites this header at ingress.
-  const ip = process.env.RIVALHUB_TRUST_CADDY_CLIENT_IP === "1"
-    ? (await headers()).get("x-rivalhub-client-ip")
-    : null;
+  const ip =
+    process.env.RIVALHUB_TRUST_CADDY_CLIENT_IP === "1"
+      ? (await headers()).get("x-rivalhub-client-ip")
+      : null;
   const sourceBucket = [`ip:${ip && isIP(ip) ? ip : "unknown"}`, 120] as const;
   countAttempts(email ? [sourceBucket, emailBucket(email)] : [sourceBucket]);
 }

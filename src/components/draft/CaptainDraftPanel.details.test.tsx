@@ -5,11 +5,50 @@ import { CaptainDraftPanel } from "./CaptainDraftPanel";
 import { pickPlayer } from "@/actions/draft";
 import type { CaptainDraftPlayer } from "@/lib/draft/data";
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useParams: () => ({ seasonSlug: "rivals" }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
+  useParams: () => ({ seasonSlug: "rivals" }),
+}));
 vi.mock("@/actions/draft", () => ({ pickPlayer: vi.fn() }));
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
-const player: CaptainDraftPlayer = { registrationId: "player-1", userId: "user-1", avatarUrl: null, personaName: "Neo", perfectName: null, displayName: null, primaryPosition: "igl", secondaryPosition: "anchor", peakRank: "S", peakRating: 2, currentRank: "A+", currentRating: 1.5, mapPreferences: [], gameplayStyle: "稳健控图", notes: null, competitionHistory: null, createdAt: "2026-01-01" };
-const props = { seasonId: "rivals", entryId: "alpha", teamName: "Alpha", currentTeamName: "Alpha", currentRound: 2, roundDeadline: null, isDraftActive: true, isCurrentCaptainTurn: true, positionCounts: { igl: 1 }, players: [player], seasonPositions: ["igl"], rosterMembers: [], captainPosition: "igl" };
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+const player: CaptainDraftPlayer = {
+  registrationId: "player-1",
+  userId: "user-1",
+  avatarUrl: null,
+  personaName: "Neo",
+  perfectName: null,
+  displayName: null,
+  primaryPosition: "igl",
+  secondaryPosition: "anchor",
+  peakRank: "S",
+  peakRating: 2,
+  currentRank: "A+",
+  currentRating: 1.5,
+  mapPreferences: [],
+  gameplayStyle: "稳健控图",
+  notes: null,
+  competitionHistory: null,
+  createdAt: "2026-01-01",
+};
+const props = {
+  seasonId: "rivals",
+  entryId: "alpha",
+  teamName: "Alpha",
+  currentTeamName: "Alpha",
+  currentRound: 2,
+  roundDeadline: null,
+  isDraftActive: true,
+  isCurrentCaptainTurn: true,
+  positionCounts: { igl: 1 },
+  players: [player],
+  seasonPositions: ["igl"],
+  rosterMembers: [],
+  captainPosition: "igl",
+};
 
 // Reading must not mutate the draft, and a fresh turn restriction still owns selection.
 it("opens readable candidate details without selecting and keeps another turn disabled", async () => {

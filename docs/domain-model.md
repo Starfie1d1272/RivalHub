@@ -102,13 +102,13 @@ Recruitment 是 Team/Player 的当前意向，不是 membership、invitation 或
 
 人员事实严格分层：
 
-| 事实 | 含义 |
-| --- | --- |
-| Team membership | 当前/历史长期队伍归属 |
-| Entry participant | 本人是否确认参加这一届赛事 |
-| Roster revision | 可编辑、可审核、可补正的报名名单 |
-| EventRoster | 本届已确认/冻结的正式赛事名单 |
-| MatchRoster | 本场实际出场阵容 |
+| 事实              | 含义                             |
+| ----------------- | -------------------------------- |
+| Team membership   | 当前/历史长期队伍归属            |
+| Entry participant | 本人是否确认参加这一届赛事       |
+| Roster revision   | 可编辑、可审核、可补正的报名名单 |
+| EventRoster       | 本届已确认/冻结的正式赛事名单    |
+| MatchRoster       | 本场实际出场阵容                 |
 
 Registration 指报名窗口、提交与审核。Rivals 的个人报名保存在 `season_registrations`，队伍报名的审核状态保存在 CompetitionEntry 与 roster revision。已有批准修订指针与当前修订审核状态各自记录。补正或拒绝保留原批准记录，正式名单仍须同步、确认和冻结。报名审核 workflow 在同一事务协调 Entry 决定、Major 赛前名单、Play-in 与审计；各领域仍各自拥有事实。
 
@@ -220,32 +220,32 @@ Challenge coins are derived Pick’Em achievements, separate from player `tourna
 
 以下重复是有意的历史冻结，不应为了“去重”删除：
 
-| Mutable/live fact | Event/runtime snapshot |
-| --- | --- |
-| Team membership | CompetitionEntry / EventRoster |
-| editable roster revision | approved/frozen EventRoster |
-| live education/competitive profile | event/StageRun eligibility facts |
-| current ConversionPolicy/catalog | event frozen competitive context |
-| current seed inputs | immutable seed recommendation snapshot |
-| current result | correction/adjudication history |
+| Mutable/live fact                  | Event/runtime snapshot                 |
+| ---------------------------------- | -------------------------------------- |
+| Team membership                    | CompetitionEntry / EventRoster         |
+| editable roster revision           | approved/frozen EventRoster            |
+| live education/competitive profile | event/StageRun eligibility facts       |
+| current ConversionPolicy/catalog   | event frozen competitive context       |
+| current seed inputs                | immutable seed recommendation snapshot |
+| current result                     | correction/adjudication history        |
 
 原则：**live profile 回答“现在是什么”，snapshot 回答“当时按什么运行”。**
 
 ## Core invariants
 
-| Invariant | Canonical owner |
-| --- | --- |
-| Auth identity / email uniqueness | Auth sync + DB constraints |
-| season-scoped admin authority | `season_admin_grants` + server guards |
-| 一用户同赛事只能有一个 active Entry commitment | DB claim constraint + transaction owner |
-| affiliation / competitive qualification | `src/lib/qualification/` |
-| Team membership 与赛事 roster 分离 | teams / CompetitionEntry / roster owners |
-| Entry roster change 不静默改写 frozen EventRoster | CompetitionEntry + Major prestart owners |
-| 赛事比赛阵容只能消费本届合法 EventRoster | match-roster owner + DB invariant |
-| Major runtime 按 frozen StageRun facts 推进 | `src/lib/major/` |
-| official series score 与 map score 语义分离 | match result owner |
-| public business tables 默认 server-only | generated database access matrix + migrations |
-| privileged mutation 保留 audit | domain transaction + `audit_logs` |
+| Invariant                                         | Canonical owner                               |
+| ------------------------------------------------- | --------------------------------------------- |
+| Auth identity / email uniqueness                  | Auth sync + DB constraints                    |
+| season-scoped admin authority                     | `season_admin_grants` + server guards         |
+| 一用户同赛事只能有一个 active Entry commitment    | DB claim constraint + transaction owner       |
+| affiliation / competitive qualification           | `src/lib/qualification/`                      |
+| Team membership 与赛事 roster 分离                | teams / CompetitionEntry / roster owners      |
+| Entry roster change 不静默改写 frozen EventRoster | CompetitionEntry + Major prestart owners      |
+| 赛事比赛阵容只能消费本届合法 EventRoster          | match-roster owner + DB invariant             |
+| Major runtime 按 frozen StageRun facts 推进       | `src/lib/major/`                              |
+| official series score 与 map score 语义分离       | match result owner                            |
+| public business tables 默认 server-only           | generated database access matrix + migrations |
+| privileged mutation 保留 audit                    | domain transaction + `audit_logs`             |
 
 当新增需求似乎需要第二份状态字段、第二套 evaluator 或从 presentation 反推业务事实时，应先检查是否已经违反上述 ownership。
 

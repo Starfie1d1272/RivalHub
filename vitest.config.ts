@@ -17,10 +17,7 @@ export default defineConfig({
     globals: true,
     pool: process.env.CI ? "threads" : "forks",
     isolate: true,
-    reporters: [
-      "default",
-      ...(process.env.GITHUB_ACTIONS === "true" ? ["github-actions"] : []),
-    ],
+    reporters: ["default", ...(process.env.GITHUB_ACTIONS === "true" ? ["github-actions"] : [])],
     projects: [
       {
         extends: true,

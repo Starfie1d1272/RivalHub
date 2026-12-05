@@ -4,16 +4,35 @@ import { evaluateRosterEducationEligibility, type EducationEligibilityMember } f
 
 const institutionCode = "4132010284";
 const rules: InstitutionAffiliationRule[] = [
-  { institutionCode, eligibleAcademicStatuses: ["enrolled", "graduated"], minRosterMembers: 2, minStartingMembers: 0 },
-  { institutionCode, eligibleAcademicStatuses: ["enrolled"], minRosterMembers: 1, minStartingMembers: 0 },
+  {
+    institutionCode,
+    eligibleAcademicStatuses: ["enrolled", "graduated"],
+    minRosterMembers: 2,
+    minStartingMembers: 0,
+  },
+  {
+    institutionCode,
+    eligibleAcademicStatuses: ["enrolled"],
+    minRosterMembers: 1,
+    minStartingMembers: 0,
+  },
 ];
 
-function member(userId: string, academicStatus: "enrolled" | "graduated"): EducationEligibilityMember {
+function member(
+  userId: string,
+  academicStatus: "enrolled" | "graduated",
+): EducationEligibilityMember {
   return {
     userId,
     label: userId,
     emailVerifiedAt: new Date(0),
-    verification: { id: userId, institutionCode, institutionName: "南京大学", academicStatus, status: "approved" },
+    verification: {
+      id: userId,
+      institutionCode,
+      institutionName: "南京大学",
+      academicStatus,
+      status: "approved",
+    },
   };
 }
 

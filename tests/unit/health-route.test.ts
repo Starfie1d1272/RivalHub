@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 const postgres = vi.hoisted(() => ({
-  configure: vi.fn(), connect: vi.fn(), query: vi.fn(), end: vi.fn(),
+  configure: vi.fn(),
+  connect: vi.fn(),
+  query: vi.fn(),
+  end: vi.fn(),
 }));
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
@@ -39,16 +42,20 @@ it("answers 503 with no-store when PostgreSQL is unreachable and recovers on the
   expect(recovered.status).toBe(200);
   expect(await recovered.json()).toEqual({ ok: true });
   expect(postgres.query).toHaveBeenCalledWith("SELECT 1");
-  expect(postgres.configure).toHaveBeenCalledWith(expect.objectContaining({
-    connectionTimeoutMillis: 2_000, statement_timeout: 2_000, query_timeout: 2_000,
-  }));
+  expect(postgres.configure).toHaveBeenCalledWith(
+    expect.objectContaining({
+      connectionTimeoutMillis: 2_000,
+      statement_timeout: 2_000,
+      query_timeout: 2_000,
+    }),
+  );
 });
 
 it("closes the connection on query failure and shares concurrent probes", async () => {
   vi.stubEnv("DATABASE_URL", "postgres://rivalhub@localhost/rivalhub");
   postgres.query.mockRejectedValueOnce(new Error("statement timeout"));
   const responses = await Promise.all([GET(), GET()]);
-  expect(responses.map(response => response.status)).toEqual([503, 503]);
+  expect(responses.map((response) => response.status)).toEqual([503, 503]);
   expect(postgres.query).toHaveBeenCalledOnce();
   expect(postgres.end).toHaveBeenCalledOnce();
 });

@@ -26,8 +26,7 @@ export async function telemetryBootstrap(
       !["preview", "production"].includes(environment ?? "")
     )
       return null;
-    const release =
-      process.env.RIVALHUB_RELEASE_COMMIT || "unknown";
+    const release = process.env.RIVALHUB_RELEASE_COMMIT || "unknown";
     if (!/^[A-Za-z0-9._-]{1,80}$/.test(release)) return null;
     const ticket: Ticket = {
       v: 1,
