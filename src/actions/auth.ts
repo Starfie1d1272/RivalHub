@@ -2,12 +2,13 @@
 
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type TxDb } from "@/db/client";
 import { authEmailTokens, authPendingSignups, users } from "@/db/schema";
 import { ok, fail, type ActionResult } from "@/types/action";
 import { ErrorCode } from "@/lib/errors";
+import { admitAuthRequest } from "@/lib/auth/admission";
 import { authenticationError } from "@/lib/auth/action-error";
 import { actionError } from "@/lib/action-utils";
 import { isPasswordPolicySatisfied, PASSWORD_POLICY_MESSAGE } from "@/lib/config/auth-config";
@@ -39,6 +40,7 @@ export async function loginWithPassword(
   if (typeof password !== "string" || !password) return invalidLogin();
   const normalizedEmail = normalizeEmail(email);
   try {
+    await admitAuthRequest(normalizedEmail);
     const startedAt = await beginAuthentication(db);
     const credential = await readCredentialByEmail(db, normalizedEmail);
     const verified = await verifyPassword(password,
@@ -77,55 +79,57 @@ export async function signUp(
   }
   const normalizedEmail = normalizeEmail(email);
 
-  // Turnstile 验证码校验
-  const secretKey = process.env.TURNSTILE_SECRET_KEY;
-  if (secretKey) {
-    if (typeof turnstileToken !== "string" || !turnstileToken) {
-      return fail({ code: ErrorCode.VALIDATION_FAILED, message: "请完成验证码校验" });
-    }
-    try {
-      const verifyResult = await fetch(
-        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ secret: secretKey, response: turnstileToken }),
-        },
-      );
-      const verifyData = (await verifyResult.json()) as {
-        success: boolean;
-        "error-codes"?: string[];
-        hostname?: string;
-        action?: string;
-      };
-      if (!verifyData.success) {
-        logEvent({
-          level: "warn",
-          event: "auth.turnstile.rejected",
-          scope: "security",
-          operation: "signup.turnstile",
-          errorClass: "expected",
-          safeContext: {
-            errorCodes: (verifyData["error-codes"] ?? []).slice(0, 3),
-            hostname: verifyData.hostname,
-            action: verifyData.action,
-          },
-        });
-        return fail({ code: ErrorCode.VALIDATION_FAILED, message: "验证码校验失败，请刷新后重试" });
-      }
-    } catch (error) {
-      captureException("provider.turnstile.failure", error, {
-        scope: "provider",
-        operation: "turnstile.verify",
-        errorClass: "dependency",
-        retryable: true,
-        safeContext: { provider: "turnstile" },
-      });
-      return fail({ code: ErrorCode.INTERNAL_ERROR, message: "验证服务暂不可用，请稍后重试" });
-    }
-  }
-
   try {
+    await admitAuthRequest(normalizedEmail);
+
+    // Turnstile 验证码校验
+    const secretKey = process.env.TURNSTILE_SECRET_KEY;
+    if (secretKey) {
+      if (typeof turnstileToken !== "string" || !turnstileToken) {
+        return fail({ code: ErrorCode.VALIDATION_FAILED, message: "请完成验证码校验" });
+      }
+      try {
+        const verifyResult = await fetch(
+          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ secret: secretKey, response: turnstileToken }),
+          },
+        );
+        const verifyData = (await verifyResult.json()) as {
+          success: boolean;
+          "error-codes"?: string[];
+          hostname?: string;
+          action?: string;
+        };
+        if (!verifyData.success) {
+          logEvent({
+            level: "warn",
+            event: "auth.turnstile.rejected",
+            scope: "security",
+            operation: "signup.turnstile",
+            errorClass: "expected",
+            safeContext: {
+              errorCodes: (verifyData["error-codes"] ?? []).slice(0, 3),
+              hostname: verifyData.hostname,
+              action: verifyData.action,
+            },
+          });
+          return fail({ code: ErrorCode.VALIDATION_FAILED, message: "验证码校验失败，请刷新后重试" });
+        }
+      } catch (error) {
+        captureException("provider.turnstile.failure", error, {
+          scope: "provider",
+          operation: "turnstile.verify",
+          errorClass: "dependency",
+          retryable: true,
+          safeContext: { provider: "turnstile" },
+        });
+        return fail({ code: ErrorCode.INTERNAL_ERROR, message: "验证服务暂不可用，请稍后重试" });
+      }
+    }
+
     const hash = await hashNewPassword(password);
     const delivery = await db.transaction((tx) => prepareSignupEmailInTx(tx, normalizedEmail, hash));
     queueSignupEmail(normalizedEmail, next, delivery);
@@ -142,24 +146,23 @@ async function prepareSignupEmailInTx(tx: TxDb, email: string, passwordHash?: st
     .where(eq(authPendingSignups.email, email)).for("update");
   if (!passwordHash && (!pending || pending.expiresAt <= new Date())) return null;
 
+  const delivery = await issueEmailTokenInTx(tx, { email, purpose: "signup" });
+  if (!delivery) return null;
+
   if (passwordHash) {
-    // Even a cooldown-suppressed signup replaces the form's pending password.
-    // A link sent for a prior attempt must never confirm that replacement.
     await tx.update(authEmailTokens).set({ consumedAt: sql`clock_timestamp()` }).where(and(
       eq(authEmailTokens.email, email), eq(authEmailTokens.purpose, "signup"),
-      isNull(authEmailTokens.consumedAt),
+      isNull(authEmailTokens.consumedAt), ne(authEmailTokens.id, delivery.id),
     ));
-    const expiresAt = sql`clock_timestamp() + interval '1 hour'`;
-    await tx.insert(authPendingSignups).values({ email, passwordHash, expiresAt })
+    await tx.insert(authPendingSignups).values({ email, passwordHash, expiresAt: delivery.expiresAt })
       .onConflictDoUpdate({
         target: authPendingSignups.email,
-        set: { passwordHash, expiresAt, updatedAt: sql`clock_timestamp()` },
+        set: { passwordHash, expiresAt: delivery.expiresAt, updatedAt: sql`clock_timestamp()` },
       });
+  } else {
+    await tx.update(authPendingSignups).set({ expiresAt: delivery.expiresAt })
+      .where(eq(authPendingSignups.email, email));
   }
-
-  const delivery = await issueEmailTokenInTx(tx, { email, purpose: "signup" });
-  if (delivery) await tx.update(authPendingSignups).set({ expiresAt: delivery.expiresAt })
-    .where(eq(authPendingSignups.email, email));
   return delivery;
 }
 
@@ -179,6 +182,7 @@ export async function resendSignupConfirmation(email: string, next?: string): Pr
   if (!authEmailSchema.safeParse(email).success) return invalidEmail();
   try {
     const normalizedEmail = normalizeEmail(email);
+    await admitAuthRequest(normalizedEmail);
     const delivery = await db.transaction((tx) => prepareSignupEmailInTx(tx, normalizedEmail));
     queueSignupEmail(normalizedEmail, next, delivery);
     return ok(undefined);
@@ -217,6 +221,7 @@ export async function sendPasswordResetEmail(email: string): Promise<ActionResul
   if (!authEmailSchema.safeParse(email).success) return invalidEmail();
   const normalizedEmail = normalizeEmail(email);
   try {
+    await admitAuthRequest(normalizedEmail);
     const delivery = await db.transaction(async (tx) => {
       await lockAuthEmail(tx, normalizedEmail);
       const credential = await readCredentialByEmail(tx, normalizedEmail);

@@ -2,6 +2,7 @@
 
 import { db, type DB } from "@/db/client";
 import { failValidation } from "@/lib/action-utils";
+import { admitAuthEmail, admitAuthRequest } from "@/lib/auth/admission";
 import { authenticationError } from "@/lib/auth/action-error";
 import { lockCredentialOwnerInTx, readCredentialByEmail, updateCredentialPasswordInTx } from "@/lib/auth/credentials";
 import { consumeEmailTokenInTx, invalidEmailToken, readEmailToken } from "@/lib/auth/email-tokens";
@@ -45,6 +46,9 @@ export async function resetUserPassword(token: string, password: string): Promis
   if (typeof password !== "string" || !isPasswordPolicySatisfied(password))
     return failValidation(PASSWORD_POLICY_MESSAGE);
   try {
+    await admitAuthRequest();
+    const proof = await readEmailToken(db, "password_reset", token);
+    admitAuthEmail(proof.email);
     const session = await getUserSession();
     const hash = await hashNewPassword(password);
     await db.transaction(async (tx) => {

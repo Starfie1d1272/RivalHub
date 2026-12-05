@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool, type PoolClient } from "pg";
 import { postgresConnection } from "../../src/db/postgres-connection";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { sql } from "drizzle-orm";
@@ -49,7 +49,8 @@ export function runCanonicalMigrations(config: string, env: NodeJS.ProcessEnv, m
 }
 
 /** Replay the baseline and subsequent migrations against the exact Drizzle ledger. */
-export async function migrateCanonicalDatabase(database: NodePgDatabase, migrationsFolder: string): Promise<void> {
+async function migrateCanonicalDatabase(client: PoolClient, migrationsFolder: string): Promise<void> {
+  const database = drizzle(client);
   // Drizzle uses the latest timestamp to decide what to skip. An unknown or
   // reordered ledger must never be treated as a successful migration.
   const expected = readMigrationLedger(resolve(migrationsFolder));
@@ -70,7 +71,17 @@ export async function migrateCanonicalDatabase(database: NodePgDatabase, migrati
 export async function migratePostgres(databaseUrl: string, migrationsFolder: string): Promise<void> {
   const pool = new Pool({ ...postgresConnection(databaseUrl), max: 1, connectionTimeoutMillis: 10_000 });
   try {
-    await migrateCanonicalDatabase(drizzle(pool), migrationsFolder);
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT pg_advisory_lock(hashtextextended('rivalhub:canonical-migrate', 0))");
+      try {
+        await migrateCanonicalDatabase(client, migrationsFolder);
+      } finally {
+        await client.query("SELECT pg_advisory_unlock(hashtextextended('rivalhub:canonical-migrate', 0))");
+      }
+    } finally {
+      client.release(true);
+    }
   } finally {
     await pool.end();
   }

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
 }));
 
-vi.mock("@/db/client", () => ({ db: { transaction: mocks.transaction } }));
+vi.mock("@/db/client", () => ({ db: { select: mocks.tx.select, transaction: mocks.transaction } }));
 vi.mock("@/lib/auth/session", () => ({
   requireCredentialSession: async () => ({ credentialId: "secondary", userId: "canonical", sessionId: "session" }),
   clearUserSessionCookie: mocks.clear,

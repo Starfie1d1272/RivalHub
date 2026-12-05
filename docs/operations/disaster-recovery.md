@@ -30,28 +30,9 @@
    cat ./restored-metadata/version.txt
    ```
 
-   脚本验证完整密文，确认目标库为空，然后在一个事务内恢复数据库和原迁移账本。全库恢复会先加载表和历史数据，再安装触发器及外键。
+   脚本验证完整密文并确认目标库为空，在一个事务内恢复数据库和原迁移账本。恢复成功后，脚本另开一个事务清除邮件 Token 和待验证注册记录，并取消待确认的身份绑定。
 
-3. **隔离旧凭据和会话。** 根据 `version.txt` 固定镜像，核对 `instance.json`，从离线记录补齐密钥。在 `.env` 中设置新的 `ADMIN_SESSION_SECRET`。应用仍停止时执行以下 SQL，防止旧邮件链接或待注册记录恢复有效。
-
-   ```sh
-   docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rivalhub -d rivalhub <<'SQL'
-   BEGIN;
-   DELETE FROM public.auth_email_tokens;
-   DELETE FROM public.auth_pending_signups;
-   UPDATE public.identity_link_requests
-   SET status = 'cancelled', completed_at = now()
-   WHERE status = 'pending';
-   COMMIT;
-
-   SELECT
-     (SELECT count(*) FROM public.auth_email_tokens) AS email_tokens,
-     (SELECT count(*) FROM public.auth_pending_signups) AS pending_signups,
-     (SELECT count(*) FROM public.identity_link_requests WHERE status = 'pending') AS pending_links;
-   SQL
-   ```
-
-   三个计数均应为零。根据备份后的变更记录重新处理账号、管理员和设备撤销。
+3. **轮换会话密钥。** 根据 `version.txt` 固定镜像，核对 `instance.json`，从离线记录补齐密钥。在 `.env` 中设置新的 `ADMIN_SESSION_SECRET`，启动后验证旧会话已失效。根据备份后的变更记录重新处理账号、管理员和设备撤销。
 
 4. **启动、验证和接流量。** 用备份对应的镜像先启动隔离实例，按 [安装验收](../deployment.md#首次安装) 核对 HTTP 和版本，再检查账号、比赛、图片及私有材料保留。确认接受的恢复时间点后切流。把 `RIVALHUB_SCHEDULER_ENABLED` 改回 `1`，刷新应用容器并核对一次实际成功执行。
 

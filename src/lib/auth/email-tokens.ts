@@ -6,6 +6,7 @@ import { db, type DB, type TxDb } from "@/db/client";
 import { authEmailTokens, authPendingSignups } from "@/db/schema";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { readAuthEmailResendCooldown } from "@/lib/runtime/public-config";
+import { reserveAuthEmailDelivery } from "./admission";
 import { emailTokenSchema } from "./email-token-format";
 
 export type EmailTokenPurpose = typeof authEmailTokens.$inferSelect.purpose;
@@ -46,7 +47,7 @@ export async function issueEmailTokenInTx(
       eq(authEmailTokens.email, values.email),
       gt(authEmailTokens.createdAt, sql`clock_timestamp() - ${Math.max(3600, cooldown)} * interval '1 second'`),
     ));
-  if (limit!.coolingDown || limit!.sent >= SENDS_PER_HOUR) return null;
+  if (limit!.coolingDown || limit!.sent >= SENDS_PER_HOUR || !reserveAuthEmailDelivery()) return null;
 
   const [row] = await tx.insert(authEmailTokens).values({
     ...values,

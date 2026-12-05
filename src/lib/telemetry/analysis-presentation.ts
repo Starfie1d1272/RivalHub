@@ -306,6 +306,7 @@ const errorLabels = {
   INTERNAL_ERROR: "内部处理异常",
   OCR_UNAVAILABLE: "截图识别暂不可用",
   EMAIL_NOT_CONFIRMED: "邮箱尚未确认",
+  AUTH_RATE_LIMITED: "认证请求过于频繁",
   EMAIL_SEND_RATE_LIMITED: "邮件发送过于频繁",
   STEAM_PROFILE_CONFLICT: "Steam 身份存在冲突",
   STEAM_PROFILE_NOT_FOUND: "未找到 Steam 资料",

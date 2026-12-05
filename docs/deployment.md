@@ -36,7 +36,12 @@
 
 ## 升级
 
-1. 阅读目标版本的迁移要求，备份当前实例并记录当前镜像 digest。对旧应用不兼容的迁移，先进入维护窗口并停止服务写入。
+1. 阅读目标版本的迁移要求，备份当前实例并记录当前镜像 digest。对旧应用不兼容的迁移，先进入维护窗口。在运行迁移前停止应用容器，数据库保持运行。
+
+   ```sh
+   docker compose stop rivalhub
+   ```
+
 2. 把目标 digest 写入 `.env`，保持 PostgreSQL 运行。迁移完成后再启动候选应用。
 
    ```sh
@@ -45,7 +50,13 @@
    docker compose up -d --no-build --wait
    ```
 
-3. 按首次安装的验收步骤回读版本和业务路径。迁移失败时保留日志并参考 [迁移账本规则](operations/database-migrations.md) 和 [发布回退](operations/release.md#3-部署与回退)。
+3. 如果本次更新了 `Caddyfile`，重新创建 Caddy 容器以加载新配置。认证准入使用 Caddy 覆写的客户端 IP，应用端口保持在 Compose 网络内。
+
+   ```sh
+   docker compose up -d --no-build --wait --force-recreate caddy
+   ```
+
+4. 按首次安装的验收步骤回读版本和业务路径。迁移失败时保留日志并参考 [迁移账本规则](operations/database-migrations.md) 和 [发布回退](operations/release.md#3-部署与回退)。
 
 ## 从 Supabase 切换
 

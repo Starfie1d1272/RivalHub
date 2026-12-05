@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { authCredentials, users } from "@/db/schema";
 import { beginAuthentication, readApplicationSession } from "@/lib/auth/session-registry";
+import { admitAuthEmail, admitAuthRequest } from "@/lib/auth/admission";
 import { authenticationError } from "@/lib/auth/action-error";
 import { lockCredentialOwnerInTx, readCredentialByEmail, updateCredentialPasswordInTx } from "@/lib/auth/credentials";
 import { lockAuthEmail } from "@/lib/auth/email-tokens";
@@ -46,13 +47,15 @@ export async function changeUserPassword(
   if (oldPassword === newPassword) return failValidation("新密码不能与原密码相同");
 
   try {
+    await admitAuthRequest();
     const startedAt = await beginAuthentication(db);
     const session = await requireCredentialSession();
+    const [lookup] = await db.select({ email: authCredentials.email }).from(authCredentials)
+      .where(eq(authCredentials.id, session.credentialId));
+    if (!lookup) throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
+    admitAuthEmail(lookup.email);
     const hash = await hashNewPassword(newPassword);
     await db.transaction(async (tx) => {
-      const [lookup] = await tx.select({ email: authCredentials.email }).from(authCredentials)
-        .where(eq(authCredentials.id, session.credentialId));
-      if (!lookup) throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
       await lockAuthEmail(tx, lookup.email);
       const credential = await readCredentialByEmail(tx, lookup.email);
       if (credential?.id !== session.credentialId || credential.status !== "active" ||

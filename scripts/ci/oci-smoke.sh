@@ -48,9 +48,24 @@ expected_ledger="$(sql 'SELECT hash FROM drizzle.__drizzle_migrations ORDER BY c
 test -n "$expected_ledger"
 check_http
 
+sql "
+  INSERT INTO users (email) VALUES ('restore-smoke@example.invalid');
+  INSERT INTO auth_pending_signups (email, password_hash, expires_at)
+    VALUES ('restore-smoke@example.invalid', 'fixture', now() + interval '1 hour');
+  INSERT INTO auth_email_tokens (purpose, token_hash, email, expires_at)
+    VALUES ('signup', repeat('a', 64), 'restore-smoke@example.invalid', now() + interval '1 hour');
+  INSERT INTO identity_link_requests (user_id, normalized_email, state_token_hash, expires_at)
+    SELECT id, 'secondary@example.invalid', repeat('b', 64), now() + interval '1 hour'
+    FROM users WHERE email = 'restore-smoke@example.invalid';
+" >/dev/null
+
 age-keygen -o "$directory/age-key.txt"
 export RIVALHUB_BACKUP_RECIPIENT="$(age-keygen -y "$directory/age-key.txt")"
 bash scripts/ops/backup.sh "$directory/backup.tar.age"
+docker compose stop postgres
+test "$(curl --insecure --silent --show-error --max-time 6 -o "$directory/unready.json" \
+  -w '%{http_code}' https://localhost/api/health)" = 503
+jq -e '.ok == false' "$directory/unready.json"
 docker compose down -v
 
 export COMPOSE_PROJECT_NAME="$restore_project"
@@ -60,5 +75,8 @@ docker compose up -d --wait --wait-timeout 60 postgres
 bash scripts/ops/restore.sh "$directory/backup.tar.age" "$directory/restored"
 test "$(sql 'SELECT last_transaction_id FROM public.lineup_population_state')" = 23
 test "$(sql 'SELECT hash FROM drizzle.__drizzle_migrations ORDER BY created_at')" = "$expected_ledger"
+test "$(sql "SELECT count(*) FROM auth_email_tokens")" = 0
+test "$(sql "SELECT count(*) FROM auth_pending_signups")" = 0
+test "$(sql "SELECT status FROM identity_link_requests WHERE normalized_email = 'secondary@example.invalid' AND completed_at IS NOT NULL")" = cancelled
 grep -Fx "image_ref=$RIVALHUB_IMAGE" "$directory/restored/version.txt"
 check_http

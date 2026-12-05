@@ -23,6 +23,7 @@ export const ErrorCode = {
   INTERNAL_ERROR: "INTERNAL_ERROR",
   OCR_UNAVAILABLE: "OCR_UNAVAILABLE",
   EMAIL_NOT_CONFIRMED: "EMAIL_NOT_CONFIRMED",
+  AUTH_RATE_LIMITED: "AUTH_RATE_LIMITED",
   EMAIL_SEND_RATE_LIMITED: "EMAIL_SEND_RATE_LIMITED",
 
   // ── Steam identity ─────────────────────────────
@@ -128,6 +129,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   INTERNAL_ERROR: "服务器内部错误，请稍后重试",
   OCR_UNAVAILABLE: "OCR 服务暂时不可用，请稍后重试或联系管理员",
   EMAIL_NOT_CONFIRMED: "邮箱尚未验证，请先完成邮箱验证",
+  AUTH_RATE_LIMITED: "认证请求过于频繁，请稍后再试",
   EMAIL_SEND_RATE_LIMITED: "邮件发送过于频繁，请稍后再试",
 
   STEAM_PROFILE_CONFLICT: "该 Steam64 ID 已关联其他账户，请联系管理员处理。",

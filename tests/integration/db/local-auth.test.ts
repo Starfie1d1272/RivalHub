@@ -50,12 +50,21 @@ it("commits four email proofs with their owning changes and rolls back reset on 
   try {
     expect((await signUp(email, "Previous!Attempt0", "Previous!Attempt0")).success).toBe(true);
     const originalSignup = await deliver();
-    expect((await signUp(email, "Original!Password1", "Original!Password1")).success).toBe(true);
-    expect(state.tasks).toHaveLength(0);
-    expect((await confirmEmailVerification("signup", originalSignup)).success).toBe(false);
-    await pool.query("UPDATE auth_email_tokens SET created_at=now()-interval '2 hours' WHERE email=$1", [email]);
+    const readPending = async () => (await pool.query(
+      "SELECT password_hash, expires_at FROM auth_pending_signups WHERE email=$1", [email],
+    )).rows[0];
+    const originalPending = await readPending();
+
+    expect((await signUp(email, "Suppressed!Password0", "Suppressed!Password0")).success).toBe(true);
     expect((await resendSignupConfirmation(email)).success).toBe(true);
+    expect(state.tasks).toHaveLength(0);
+    expect(await readPending()).toEqual(originalPending);
+    expect((await tokenRow(originalSignup)).consumed_at).toBeNull();
+
+    await pool.query("UPDATE auth_email_tokens SET created_at=now()-interval '2 hours' WHERE email=$1", [email]);
+    expect((await signUp(email, "Original!Password1", "Original!Password1")).success).toBe(true);
     const signup = await deliver();
+    expect((await confirmEmailVerification("signup", originalSignup)).success).toBe(false);
     expect((await pool.query("SELECT id FROM users WHERE email=$1", [email])).rowCount).toBe(0);
     expect(await tokenRow(signup)).toEqual({ consumed_at: null, token_hash: hashEmailToken(signup) });
 
