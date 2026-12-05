@@ -28,18 +28,49 @@ import {
 import { signTicket } from "@/lib/telemetry/ticket";
 import type { TelemetryEvent } from "@/lib/telemetry/protocol";
 
-async function fixture() {
-  const require = createRequire(import.meta.url);
-  const { build } = createRequire(require.resolve("tsx/package.json"))("esbuild") as {
-    build(options: object): Promise<{ outputFiles: { text: string }[] }>;
-  };
-  const built = await build({
-    entryPoints: ["workers/telemetry/index.ts"],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "browser",
+// The bundle and schema are read-only inputs shared by every case. Cache them once per
+// file so each test still gets its own Miniflare and D1 instance without re-bundling.
+let workerBundle: Promise<string> | undefined;
+function loadWorkerBundle(): Promise<string> {
+  workerBundle ??= (async () => {
+    const require = createRequire(import.meta.url);
+    const { build } = createRequire(require.resolve("tsx/package.json"))("esbuild") as {
+      build(options: object): Promise<{ outputFiles: { text: string }[] }>;
+    };
+    const built = await build({
+      entryPoints: ["workers/telemetry/index.ts"],
+      bundle: true,
+      write: false,
+      format: "esm",
+      platform: "browser",
+    });
+    return built.outputFiles[0].text;
+  })().catch((error: unknown) => {
+    workerBundle = undefined;
+    throw error;
   });
+  return workerBundle;
+}
+
+let schemaStatements: Promise<string[]> | undefined;
+function loadSchema(): Promise<string[]> {
+  schemaStatements ??= readFile("workers/telemetry/schema.sql", "utf8")
+    .then((sql) =>
+      sql
+        .replace(/^--.*$/gm, "")
+        .split(";")
+        .map((statement) => statement.trim())
+        .filter(Boolean),
+    )
+    .catch((error: unknown) => {
+      schemaStatements = undefined;
+      throw error;
+    });
+  return schemaStatements;
+}
+
+async function fixture() {
+  const [script, schema] = await Promise.all([loadWorkerBundle(), loadSchema()]);
   const bindings = {
     SIGNING_KEY: "history-fixture-signing-".repeat(3),
     ADMIN_KEY: "history-fixture-admin-".repeat(3),
@@ -52,17 +83,12 @@ async function fixture() {
   };
   const mf = new Miniflare({
     modules: true,
-    script: built.outputFiles[0].text,
+    script,
     compatibilityDate: "2026-07-30",
     bindings,
     d1Databases: ["DB"],
   });
   const db = await mf.getD1Database("DB");
-  const schema = (await readFile("workers/telemetry/schema.sql", "utf8"))
-    .replace(/^--.*$/gm, "")
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
   await db.batch(schema.map((sql) => db.prepare(sql)));
   const env: Env = { ...bindings, DB: db as unknown as Env["DB"] };
   const session = crypto.randomUUID();
