@@ -6,14 +6,19 @@
 
 1. **准备主机和实例目录。** 安装 Docker 与支持 `up --wait` 的 Compose，配置域名 DNS 和入站 80/443。将发布 commit 对应的 `compose.yaml`、`Caddyfile`、`.env.example` 和 `scripts/ops/` 放进实例目录，保留相对路径。
 
-2. **配置实例。** 从示例创建仅当前用户可读的 `.env`，用密码管理器或 `openssl rand -hex 32` 分别生成 `POSTGRES_PASSWORD`、`RIVALHUB_DB_PASSWORD` 和 `ADMIN_SESSION_SECRET`。填写域名、`RIVALHUB_OWNER_EMAIL` 以及用于邮箱确认和找回密码的 SMTP 设置。
+2. **配置实例。** 从示例创建仅当前用户可读的 `.env`：
 
    ```sh
    umask 077
    cp -n .env.example .env
    ```
 
-   将 `RIVALHUB_IMAGE` 设为 [发布记录](operations/release.md) 中的完整 `ghcr.io/...@sha256:...`，将 `RIVALHUB_PULL_POLICY` 设为 `always`。如镜像私有，先登录拥有读取权限的 GHCR 账号。
+   填写域名（`RIVALHUB_DOMAIN`）、首个超级管理员邮箱（`RIVALHUB_OWNER_EMAIL`）、SMTP 发信配置，并用 `openssl rand -hex 32` 分别随机生成以下 3 项：
+   - `POSTGRES_PASSWORD`：PostgreSQL 数据库超级管理员密码（仅容器初始化使用）
+   - `RIVALHUB_DB_PASSWORD`：RivalHub 应用专用的受限数据库账号密码
+   - `ADMIN_SESSION_SECRET`：用于加密浏览器登录 Cookie 的应用会话密钥
+
+   预构建镜像支持 `linux/amd64`。从 `v2.28.0` 起，正式 [GitHub Release](https://github.com/Starfie1d1272/RivalHub/releases) 附有 OCI 镜像地址和 digest。快速安装默认拉取公开的 `ghcr.io/starfie1d1272/rivalhub:latest`。生产环境建议把对应 Release 的完整 `ghcr.io/...@sha256:...` 地址填入 `RIVALHUB_IMAGE`，并使用同一版本的部署文件。
 
 3. **初始化数据库，再从发布镜像执行迁移。** PostgreSQL 首次启动时创建受限的 `rivalhub` 登录角色，并将数据库与 `public` schema 的所有权交给它。一次性容器使用 Compose 提供的 `DATABASE_URL` 和镜像内的迁移链。
 

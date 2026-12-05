@@ -19,8 +19,8 @@ services:
         condition: service_healthy
 
   rivalhub:
-    image: ${RIVALHUB_IMAGE:-rivalhub:local}
-    pull_policy: ${RIVALHUB_PULL_POLICY:-build}
+    image: ${RIVALHUB_IMAGE:-ghcr.io/starfie1d1272/rivalhub:latest}
+    pull_policy: ${RIVALHUB_PULL_POLICY:-always}
     build:
       context: .
       args:

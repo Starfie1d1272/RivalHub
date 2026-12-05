@@ -10,7 +10,7 @@
    bash scripts/ops/backup.sh "./rivalhub-$(date -u +%Y%m%dT%H%M%SZ).tar.age"
    ```
 
-   备份包括 `pg_dump -Fc` 数据库快照、迁移账本、实例非密配置和镜像身份。脚本只清理自身命名规则内的 R2 对象，保留期由 `RIVALHUB_BACKUP_RETENTION_DAYS` 设置，默认 21 天。
+   备份包括 `pg_dump -Fc` 数据库快照、迁移账本、实例非密配置和镜像身份。生产实例在 `RIVALHUB_IMAGE` 中固定发布镜像的 digest，使备份记录可重新拉取的版本。脚本只清理自身命名规则内的 R2 对象，保留期由 `RIVALHUB_BACKUP_RETENTION_DAYS` 设置，默认 21 天。
 3. **验收可恢复性。** 定期核对对象上传和保留期，并执行下面的隔离恢复，记录快照时间、版本和验证结果。
 
 ## 恢复
