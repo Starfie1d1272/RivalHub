@@ -15,7 +15,7 @@
 
 ## 恢复
 
-1. **准备隔离实例。** 使用新目录、不同 Compose 项目名和新卷。配置隔离域名、数据库口令及 `RIVALHUB_SCHEDULER_ENABLED=0`。保持应用停止，只启动 PostgreSQL。若原实例仍在同一主机上监听 80/443，隔离验证使用独立主机或独立端口。
+1. **准备隔离实例。** 使用新目录、不同 Compose 项目名和新卷。配置隔离域名、数据库口令及 `RIVALHUB_SCHEDULER_ENABLED=0`。保持应用停止，只启动 PostgreSQL。若原实例仍在同一主机上监听 80/443，隔离验证使用独立主机或独立端口。使用宿主机 Caddy 时，按 [宿主机 Caddy 配置](../deployment.md#复用宿主机已有-caddy) 在隔离实例的 `.env` 中保留 `COMPOSE_FILE`；同机恢复需要为隔离应用分配独立的回环端口，并让隔离站点转发到该端口。
 
    ```sh
    export COMPOSE_PROJECT_NAME=rivalhub-restore

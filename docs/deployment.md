@@ -34,6 +34,30 @@
    curl --fail --silent --show-error "$origin/api/system/release"
    ```
 
+### 复用宿主机已有 Caddy
+
+如果宿主机已有 Caddy，将同一发布版本的 `compose.host-caddy.yaml` 放在 `compose.yaml` 旁边，启动前在实例的 `.env` 中设置：
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.host-caddy.yaml
+```
+
+覆盖文件默认关闭内置 Caddy，将应用绑定到 `127.0.0.1:3000`。这里使用 Docker Engine 28 或以上版本来隔离回环端口，并确保宿主机的 3000 端口可用。已有内置 Caddy 的实例切换前，先使用原配置执行 `docker compose stop caddy`。
+
+在宿主机 Caddyfile 添加站点并重载 Caddy。RivalHub 使用 Caddy 写入的客户端 IP 做认证限流：
+
+```caddyfile
+match.example.org {
+	respond /api/cron/* 404
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000 {
+		header_up X-RivalHub-Client-IP {http.vars.client_ip}
+	}
+}
+```
+
+安装、升级、备份和恢复均从实例目录运行，Compose 会自动读取 `.env` 中的部署配置。
+
 ## 升级
 
 1. 阅读目标版本的迁移要求，备份当前实例并记录当前镜像 digest。对旧应用不兼容的迁移，先进入维护窗口。
@@ -46,10 +70,10 @@
      docker compose up -d --no-deps --no-build --pull never --wait rivalhub
    ```
 
-3. 如果本次更新了 `Caddyfile`，重新创建 Caddy 容器以加载新配置。认证准入使用 Caddy 覆写的客户端 IP，应用端口保持在 Compose 网络内。
+3. 使用内置 Caddy 的实例如果更新了 `Caddyfile`，重新创建 Caddy 容器以加载新配置。使用宿主机 Caddy 的实例更新站点配置后，重载宿主机 Caddy。
 
    ```sh
-   docker compose up -d --no-build --wait --force-recreate caddy
+   docker compose up -d --no-deps --no-build --pull never --wait --force-recreate caddy
    ```
 
 4. 按首次安装的验收步骤回读版本和业务路径。迁移失败时保留日志并参考 [迁移账本规则](operations/database-migrations.md) 和 [发布回退](operations/release.md#3-部署与回退)。
