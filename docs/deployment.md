@@ -81,6 +81,21 @@ docker compose up -d
 
 使用自定义 Compose 项目名时，将迁移容器的网络改为该项目的 `<project>_database`。升级前先按对应版本检查迁移风险并备份。使用预构建镜像时，将 `RIVALHUB_IMAGE` 设为不可变镜像引用、`RIVALHUB_PULL_POLICY` 设为 `always`，并用 `docker compose up -d --no-build` 启动。迁移使用与镜像对应的源码。备份与恢复见 [单机 Compose 恢复](operations/disaster-recovery.md#单机-compose)。
 
+### 导入 Supabase Auth 凭据
+
+迁移到包含现有 RivalHub 用户及身份数据的自托管库时，先应用 `0118_local_auth.sql`。在切换窗口停止源端身份写入，保持目标应用停止，向一次性脚本注入只读源库连接 `RIVALHUB_AUTH_SOURCE_DATABASE_URL` 和自托管目标库连接 `DATABASE_URL`。
+
+```bash
+pnpm db:migrate-auth-identities --dry-run
+pnpm db:migrate-auth-identities --apply
+```
+
+用 dry run 对照切换时的源账号总数、哈希数、业务绑定数及各类状态。所有冲突计数归零后再执行 apply，确认回读摘要中 `verified` 等于 `expected`。相同数据再次执行时新增数为零。目标已有变化时脚本报告冲突并保留目标记录。
+
+已软删除、仍在封禁期或缺少可用邮箱的源记录保留 UUID 和原始哈希，并标为 `revoked`。没有可用邮箱的记录使用保留的 `auth-migration.invalid` 地址。脚本统计仍在封禁期的记录，有限期封禁在本地库保留为撤销状态，按原封禁期限核对后再恢复。业务身份归并沿现有 alias 链解析，迁移脚本只写 `auth_credentials`。
+
+切换时轮换 `ADMIN_SESSION_SECRET`。已确认且持有有效密码的活跃凭据可沿用原密码登录。尚未确认邮箱的活跃账号通过找回密码确认邮箱并设置密码。
+
 ## Scheduler boundary
 
 单个 Node.js 生产进程通过 Next.js instrumentation 启动调度循环。`src/lib/scheduler/definitions.ts` 维护 9 个任务的 UTC cron 和各自的健康窗口。任务在启动时根据 `scheduled_job_health` 补跑最近一次已到期但尚无成功记录的执行，随后在 UTC 分钟边界调度。教育凭证清理每天北京时间 06:00 执行。
