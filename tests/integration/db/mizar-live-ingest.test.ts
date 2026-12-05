@@ -605,13 +605,24 @@ describe("Mizar live snapshot ingest boundary", () => {
     );
   });
 
-  it("fails closed when telemetry or context health is not proven", async () => {
+  it("drops frames whose telemetry or context health is not proven", async () => {
     const fixture = await seedFixture();
-    const staleTelemetry = snapshot(fixture, { capability: { ...snapshot(fixture).capability, telemetryFresh: false } });
-    await expectCode(
-      () => ingestMizarLive(fixture.credentialHash, staleTelemetry, fixture.authorityRevision),
-      ErrorCode.FORBIDDEN,
-    );
+    const base = snapshot(fixture);
+    for (const capability of [
+      { ...base.capability, telemetryFresh: false },
+      { ...base.capability, contextFresh: false },
+    ]) {
+      await expect(
+        ingestMizarLive(fixture.credentialHash, { ...base, capability }, fixture.authorityRevision),
+      ).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+    }
+    // A confirmed official match keeps publishing when one player is missing.
+    const withoutPlayer = snapshot(fixture, {
+      capability: { ...base.capability, lineupComplete: false },
+    });
+    await expect(
+      ingestMizarLive(fixture.credentialHash, withoutPlayer, fixture.authorityRevision),
+    ).resolves.toEqual({ accepted: true });
   });
 
   it("fails closed for a revoked installation even with a valid credential shape", async () => {

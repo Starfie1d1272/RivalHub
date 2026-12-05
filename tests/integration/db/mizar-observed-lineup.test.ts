@@ -12,7 +12,7 @@ import { projectPublicLive } from "@/lib/mizar/live-projection";
 import { parsePublicLiveProjection } from "@/lib/mizar/live-viewer-state";
 import { loadPublicMatchPhase } from "@/lib/matches/public-phase";
 import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
-import { AppError, ErrorCode } from "@/lib/errors";
+import { ErrorCode } from "@/lib/errors";
 import fixture from "../../fixtures/contracts/mizar-live-real-derived.json";
 import { seedFixture, type Fixture } from "./harness/mizar";
 
@@ -91,7 +91,7 @@ describe("observed lineup display without official attribution", () => {
     expect(await db.query.betPrograms.findFirst({ where: eq(schema.betPrograms.seasonId, f.seasonId) })).toMatchObject({ dirty: false });
   });
 
-  it("allows only confirmed observed-lineup live through the source and map fences", async () => {
+  it("drops unconfirmed observed-lineup or fenced live frames without killing the stream", async () => {
     const { f, ids, snapshot } = await observedFixture();
     await ingestMizarReliable(f.installationId, f.seasonId, event(f, snapshot), f.authorityRevision, ids);
     for (const invalid of [
@@ -100,7 +100,7 @@ describe("observed lineup display without official attribution", () => {
       { ...snapshot, capability: { ...snapshot.capability, canonicalTeams: false } },
       { ...snapshot, capability: { ...snapshot.capability, telemetryFresh: false } },
       { ...snapshot, matchId: randomUUID() },
-    ]) await expect(ingestMizarLive(f.credentialHash, invalid, f.authorityRevision)).rejects.toBeInstanceOf(AppError);
+    ]) await expect(ingestMizarLive(f.credentialHash, invalid, f.authorityRevision)).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
     await expect(ingestMizarLive(f.credentialBHash, snapshot, f.authorityRevision)).rejects.toMatchObject({ code: ErrorCode.FORBIDDEN });
     expect(await ingestMizarLive(f.credentialHash, snapshot, f.authorityRevision)).toEqual({ accepted: true });
   });
