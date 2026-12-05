@@ -1,6 +1,6 @@
 # RivalHub Agent 入口
 
-RivalHub 是基于 Next.js App Router、TypeScript、Drizzle/PostgreSQL、Supabase、Vitest 与 Playwright 的高校电竞赛事管理平台。
+RivalHub 是基于 Next.js App Router、TypeScript、Drizzle/PostgreSQL 17、SMTP、Vitest 与 Playwright 的高校电竞赛事管理平台。
 
 ## 执行、澄清与批准
 
@@ -13,7 +13,7 @@ RivalHub 是基于 Next.js App Router、TypeScript、Drizzle/PostgreSQL、Supaba
 
 ## 先定位 authority
 
-- 文档入口与冲突处理：[`docs/README.md`](docs/README.md)。当前实现以 code/schema/active migrations/tests 为准；赛事政策在 `docs/rules/`，durable rationale 在 `docs/decisions/`，历史材料在 `docs/archive/`。
+- 文档入口与冲突处理：[`docs/README.md`](docs/README.md)。当前实现以 code/schema/active migrations/tests 为准；赛事政策在 `docs/rules/`，durable rationale 在 `docs/decisions/`，历史材料由 Git tag 保存。
 - UI / presentation 与产品语言：[`docs/ui-system.md`](docs/ui-system.md)。
 - 从 [领域 Owner 导航](docs/domain-ownership.md) 定位入口、事务与测试；架构边界见 [`docs/architecture.md`](docs/architecture.md)，事实语义见 [`docs/domain-model.md`](docs/domain-model.md)，生命周期见 [`docs/workflows.md`](docs/workflows.md)。
 - 测试证据：[`docs/testing.md`](docs/testing.md)；环境/迁移/release：[`docs/deployment.md`](docs/deployment.md) 与 `docs/operations/`；协作规则：[`CONTRIBUTING.md`](CONTRIBUTING.md)。
@@ -25,8 +25,8 @@ RivalHub 是基于 Next.js App Router、TypeScript、Drizzle/PostgreSQL、Supaba
 ## Cross-domain contract
 
 - entrypoint 校验不可信输入并完成 server-side authorization；public RSC payload / Client props 使用明确 DTO/read model，不序列化 internal query object 或 secret。
-- DB、secret、privileged SDK 与 persistence owner 保持 server-only。新增 direct Supabase Data API/Realtime surface 必须同时定义 consumer、GRANT/RLS、一致性语义和正反例测试。
-- active Drizzle migration chain 是唯一 schema evolution path；local/staging/production 严格隔离，禁止 `db:push` 或手工 remote patch 建立第二条路径。
+- DB、secret、privileged SDK 与 persistence owner 保持 server-only。浏览器经显式应用接口读取 DTO，PostgreSQL 只经服务端 owner 访问。
+- active Drizzle migration chain 是唯一 schema evolution path；本地、CI 与生产数据库严格隔离，禁止 `db:push` 或手工 remote patch 建立第二条路径。
 - privileged mutation 保留 audit fact；runtime logs/traces 由 `src/lib/observability/` 独立拥有，见 [`docs/operations/observability.md`](docs/operations/observability.md)。
 - 新增或扩大长期/敏感持久化数据时，同变更定义 owner、目的、可见性、保留/删除与 backup/restore 语义；已有类别引用 [`docs/security/data-lifecycle.md`](docs/security/data-lifecycle.md) 与原领域 owner。
 - third-party runtime 通过 canonical adapter 接入；例如 `brackets-manager` 只能经 `@/lib/bracket`。
@@ -44,11 +44,11 @@ RivalHub 是基于 Next.js App Router、TypeScript、Drizzle/PostgreSQL、Supaba
 
 按风险选择 [`docs/testing.md`](docs/testing.md) 中的最小 evidence。日常优先使用与 changed surface 匹配的 `pnpm type-check:*`、定向 Vitest 和文件级 ESLint；`pnpm type-check`、`pnpm lint`、`pnpm test`、`pnpm db:check`、`pnpm knip`、`pnpm knip --production`、`pnpm verify` 是按风险选择的 broad host-only 或最终检查，不是每次迭代默认全跑。提交前检查完整 diff、未跟踪文件、敏感信息和临时产物。
 
-进入 PR 交付范围时，按 [`CONTRIBUTING.md`](CONTRIBUTING.md#pr-交付与-ci) 执行 PR 状态、复审和最新 commit 的 required checks；状态转换不自动扩大测试范围。本地只执行匹配改动的 host-only 快速检查，不为每次迭代默认启动 PostgreSQL、Local Supabase 或 browser 重型环境。
+进入 PR 交付范围时，按 [`CONTRIBUTING.md`](CONTRIBUTING.md#pr-交付与-ci) 执行 PR 状态、复审和最新 commit 的 required checks；状态转换不自动扩大测试范围。本地只执行匹配改动的 host-only 快速检查，不为每次迭代默认启动 PostgreSQL 或 browser 重型环境。
 
-本地 `pnpm check` / `pnpm verify` 是可选 broad host-only gate，不是每次迭代或每次 push 的默认要求。需要真实数据库、Supabase 或 browser 复现时，按 [`docs/operations/local-development.md`](docs/operations/local-development.md) 只启动最小层级。
+本地 `pnpm check` / `pnpm verify` 是可选 broad host-only gate，不是每次迭代或每次 push 的默认要求。需要真实数据库或 browser 复现时，按 [`docs/operations/local-development.md`](docs/operations/local-development.md) 只启动最小层级。
 
-PR title、Changeset 与 closure 语义由 [`CONTRIBUTING.md`](CONTRIBUTING.md) 维护；release procedure 只由 [`docs/operations/release.md`](docs/operations/release.md) 维护。
+PR title、Changeset 与 closure 语义由 [`CONTRIBUTING.md`](CONTRIBUTING.md) 维护；OCI 发布流程只由 [`docs/operations/release.md`](docs/operations/release.md) 维护。
 
 ## CI 等待
 

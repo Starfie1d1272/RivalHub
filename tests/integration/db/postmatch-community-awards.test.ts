@@ -4,7 +4,6 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { describe, expect, it } from "vitest";
 import type { TxDb } from "@/db/client";
 import { localDatabaseUrl } from "./harness/database";
-import { assertReviewedColumns, exportQuery } from "../../../scripts/db/preview/policy";
 
 describe("postmatch PostgreSQL invariants", () => {
   it("limits commentators, freezes a submitted roster, and derives completion from video", async () => {
@@ -17,13 +16,13 @@ describe("postmatch PostgreSQL invariants", () => {
     const pool = new Pool({ connectionString: databaseUrl, ssl: false }); const db = drizzle(pool, { schema });
     const seasonId = randomUUID(), adminA = randomUUID(), adminB = randomUUID(), adminC = randomUUID(), outsider = randomUUID(), representative = randomUUID(), entryA = randomUUID(), entryB = randomUUID(), revisionA = randomUUID(), revisionB = randomUUID(), matchId = randomUUID(), cancelledMatchId = randomUUID(), eventRosterId = randomUUID(), statsMapId = randomUUID();
     try {
-      const rls = await pool.query<{ table_name: string; rls: boolean; anon_can_select: boolean; authenticated_can_select: boolean }>(
+      const rls = await pool.query<{ table_name: string; rls: boolean; public_can_select: boolean }>(
         `SELECT c.relname AS table_name, c.relrowsecurity AS rls,
-                has_table_privilege('anon', c.oid, 'select') AS anon_can_select,
-                has_table_privilege('authenticated', c.oid, 'select') AS authenticated_can_select
+                EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner)))
+                        WHERE grantee = 0 AND privilege_type = 'SELECT') AS public_can_select
          FROM pg_class c WHERE c.relname IN ('community_awards', 'community_award_evidence', 'match_commentators', 'post_match_reports') ORDER BY c.relname`,
       );
-      expect(rls.rows.length === 4 && rls.rows.every((row) => row.rls && !row.anon_can_select && !row.authenticated_can_select), "社区奖与赛后事实必须由 server-only owner 读写。").toBe(true);
+      expect(rls.rows.length === 4 && rls.rows.every((row) => row.rls && !row.public_can_select), "社区奖与赛后事实必须由 server-only owner 读写。").toBe(true);
       await pool.query("INSERT INTO seasons (id,slug,name,kind,status,registration_mode,has_captain_voting,has_draft) VALUES ($1,$2,'Postmatch','Major','playing','team',false,false)", [seasonId, `postmatch-${randomUUID()}`]);
       const defaultCapability = await pool.query<{ has_community_awards: boolean }>("SELECT has_community_awards FROM seasons WHERE id=$1", [seasonId]);
       expect(defaultCapability.rows[0]?.has_community_awards).toBe(true);
@@ -150,14 +149,6 @@ describe("postmatch PostgreSQL invariants", () => {
       const { getPublicCommunityAwardBoardData, getAdminCommunityAwardBoardData } = await import("../../../src/lib/community-awards/data");
       const { awards: publicAwards } = await getPublicCommunityAwardBoardData(db, { seasonId, currentUserId: null, stagePlan: [] });
       expect(publicAwards.find((item) => item.id === award.awardId)).toMatchObject({ recipientUserId: adminA, recipientName: "解说甲", recipientTarget: null });
-      // Preview export must accept the current schema and keep public recipients.
-      for (const table of ["community_awards", "community_award_recipients"]) {
-        const inventory = await pool.query<{ column_name: string }>("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1", [table]);
-        expect(() => assertReviewedColumns(table, inventory.rows.map((row) => row.column_name))).not.toThrow();
-      }
-      const mirroredRecipients = await pool.query(exportQuery("community_award_recipients"));
-      expect(mirroredRecipients.rows).toContainEqual({ award_id: award.awardId, user_id: adminA, position: 0 });
-
       const adminBoardBefore = await getAdminCommunityAwardBoardData(db, { seasonId, stagePlan: [] });
       expect(adminBoardBefore.awards.find(item => item.id === award.awardId)).toMatchObject({ recipientTarget: null, submitterPlayerUserId: null, evidence: [expect.objectContaining({ candidatePlayerUserId: null, submitterPlayerUserId: null })] });
       expect(adminBoardBefore.candidates.find(item => item.id === adminA)?.playerUserId).toBeNull();

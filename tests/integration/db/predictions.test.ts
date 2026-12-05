@@ -1,4 +1,3 @@
-import { initializePreviewPickEm } from "../../../scripts/db/preview/predictions";
 import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -406,14 +405,12 @@ describe("spectator prediction PostgreSQL contracts", () => {
       }
     }));
 
-  it("shares due-work detection across primary dispatch and deadline reconciliation without idle batch starvation", async () =>
+  it("detects due work without idle batch starvation", async () =>
     fixture(async (f) => {
       const { db, seasonId } = f;
       await reconcile(f);
-      const due = async () => (await f.pool.query<{ due: boolean }>("select public.scheduler_job_is_due('reconcile-predictions') as due")).rows[0]!.due;
+      const due = async () => (await f.pool.query<{ due: boolean }>("select public.prediction_reconciliation_is_due($1) as due", [seasonId])).rows[0]!.due;
       expect(await due()).toBe(false);
-      expect((await f.pool.query("select public.dispatch_rivalhub_scheduler_job('reconcile-predictions') as request_id")).rows[0]!.request_id).toBeNull();
-      expect((await f.pool.query("select has_function_privilege('anon', 'public.prediction_reconciliation_is_due(uuid)', 'EXECUTE') as allowed")).rows[0]!.allowed).toBe(false);
       for (let i = 0; i < 11; i++) {
         const idleId = randomUUID();
         await db.insert(schema.seasons).values({ ...createMajorDefaultCapabilities(), id: idleId, slug: `idle-${idleId}`, name: "Idle", kind: "Major", competitionTemplate: "major", status: "playing" });
@@ -431,20 +428,6 @@ describe("spectator prediction PostgreSQL contracts", () => {
       await db.update(schema.matches).set({ status: "in_progress" }).where(eq(schema.matches.id, f.matchIds[0]!));
       expect(await due()).toBe(true);
     }));
-
-  it("rebuilds idempotent Preview stage windows from official entrants without viewer accounts or picks", async () =>
-    fixture(async ({ db, seasonId }) => {
-      await initializePreviewPickEm(db);
-      await initializePreviewPickEm(db);
-      expect(await db.select().from(schema.predictionPrograms).where(eq(schema.predictionPrograms.seasonId, seasonId))).toHaveLength(1);
-      const windows = await db.select().from(schema.predictionContests).where(eq(schema.predictionContests.seasonId, seasonId));
-      expect(windows).toHaveLength(1);
-      expect(windows[0]!.stageKey).toBe("stage1");
-      expect(windows[0]!.entrants).toHaveLength(16);
-      expect(await db.select().from(schema.predictionAccounts)).toHaveLength(0);
-      expect(await db.select().from(schema.predictionPicks)).toHaveLength(0);
-      expect(await db.select().from(schema.predictionLedger)).toHaveLength(0);
-    }, 32, false));
 
   it("joins atomically on first pick save, credits once across concurrent retries and rolls back rejected first saves", async () =>
     fixture(async ({ db, seasonId }) => {
@@ -580,18 +563,15 @@ describe("spectator prediction PostgreSQL contracts", () => {
       expect(JSON.stringify(publicView)).not.toContain(
         "frozenCompetitiveFacts",
       );
-      for (const role of ["anon", "authenticated"]) {
-        const c = await f.pool.connect();
-        try {
-          await c.query("BEGIN");
-          await c.query(`SET LOCAL ROLE ${role}`);
-          await expect(
-            c.query("SELECT * FROM prediction_ledger"),
-          ).rejects.toThrow();
-        } finally {
-          await c.query("ROLLBACK");
-          c.release();
-        }
+      const client = await f.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("CREATE ROLE rivalhub_test_prediction_reader NOLOGIN");
+        await client.query("SET LOCAL ROLE rivalhub_test_prediction_reader");
+        await expect(client.query("SELECT * FROM prediction_ledger")).rejects.toMatchObject({ code: "42501" });
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
       }
     }));
   it("serializes simultaneous ALL IN, retries once, conserves settlement and reverses spent winnings into debt", async () =>

@@ -4,7 +4,7 @@
 
 ## System shape
 
-RivalHub 使用 Next.js App Router、TypeScript、Drizzle/PostgreSQL 与 SMTP。页面默认是 Server Components；first-party mutation 通常通过 Server Actions，协议型 HTTP integration 可使用 Route Handler，但都必须委托同一个 canonical domain operation。
+部署由 Caddy、一个 Next.js standalone 进程和 PostgreSQL 17 组成。Caddy 负责入口与 TLS，应用拥有业务事务、进程内 LIVE 最新帧和调度，PostgreSQL 拥有持久化事实。SMTP、R2 和遥测是独立的外部集成。页面默认是 Server Components；first-party mutation 通常通过 Server Actions，协议型 HTTP integration 可使用 Route Handler，但都必须委托同一个 canonical domain operation。
 
 ```text
 Browser
@@ -53,15 +53,15 @@ Public profile routes compose server-only read models; scope selection and deriv
 
 公开页面默认不暴露 email、QQ、`studentId`、`authId`、管理员授权范围、教育证据或内部备注。不能把内部查询对象直接序列化给浏览器。
 
-比赛详情先流式返回已完成可见性校验的对阵与比分，基础比分、高级选手统计、MVP、阵容生涯与赛前分析按真实依赖独立完成；默认高级统计仍自动加载，未到齐的权限不开放操作。公开赛前分析按赛事统计 tag 使用短生命周期 remote cache；草稿赛事仍在授权后直接读取。赛程按共享冻结阶段目录解析 URL，只读取和序列化所选阶段，Play-in 复用输入时重新校验赛事、run 与 ownership。公开比赛/赛程每 15 秒在可见标签页读取单语句事实指纹，未变时不重建 RSC；地图、赛果、更正、名单与阶段变化触发 canonical 刷新，每两分钟完整同步辅助和全局资料。该指纹不是业务 revision、授权或共享缓存；每次 action 仍检查赛事可见性。赛程的独立池级读取并行，单事务内仍串行。公开目录使用 canonical 结果摘要并分组流式返回，历史每页最多 12 场赛事；公告历史每页 20 条完整正文，最新项独立有界读取。公开导航使用 app-level Partial Prefetching；`params` / `searchParams` 驱动的内容留在最小 Suspense 区域，使同一路由可以复用 URL 无关的 shell。首页公共投影、公共选手资料、已发布公告候选和赛事公开介绍复用部署平台已有的 remote cache，保留各自生命周期、DTO 与语义 tag；公告候选仅按公共 scope 缓存，分钟截止筛选在缓存外执行。展示身份与身份归并同时失效选手和首页投影；报名审核也立即失效首页。草稿赛事介绍仅在共享缓存外授权后直接读取；公开公告排除草稿赛事，发布、撤回、删除与名称/slug 修改由赛事 action 精确失效公告和介绍 tag；比赛/BP 与赛程更新不驱逐这两个缓存。群关闭或删除在原事务撤回资产引用并清理不再使用的版本。规则文件的纯本地缓存不变。公开统计和编译后的全站基准通过 `use cache: remote` 使用部署平台的共享运行时缓存；普通 `use cache` 的实例内存不能作为跨实例或长期保存保证。所有统计组合结果共享语义统计 tag；Demo、正式赛果、阵容、身份、参赛归属、公开状态和展示身份变更都使它失效。Server Action 使用 `updateTag()`，Route Handler、webhook 与 scheduler 使用 `revalidateTag(tag, { expire: 0 })`，撤回或归属更正不返回旧统计。队伍邀请的发送、拒绝、撤销只刷新邀请 UI，不失效统计；队伍资料、Logo 与成员/队长变更继续保守失效统计。公开玩家资料与招募列表通过独立竞技目录 tag 共享只读目录，目录 mutation 提交后立即失效；资格校验、管理页与发布冻结继续使用直接/事务内读取。公开赛事目录与 slug lookup 使用 remote cache，保留短生命周期和 draft 授权隔离。允许短时旧值的非统计 read model 才使用 `revalidateTag(tag, "max")`。
+比赛详情先流式返回已完成可见性校验的对阵与比分，基础比分、高级选手统计、MVP、阵容生涯与赛前分析按真实依赖独立完成；默认高级统计仍自动加载，未到齐的权限不开放操作。公开赛前分析按赛事统计 tag 使用短生命周期 remote cache；草稿赛事仍在授权后直接读取。赛程按共享冻结阶段目录解析 URL，只读取和序列化所选阶段，Play-in 复用输入时重新校验赛事、run 与 ownership。公开比赛/赛程每 15 秒在可见标签页读取单语句事实指纹，未变时不重建 RSC；地图、赛果、更正、名单与阶段变化触发 canonical 刷新，每两分钟完整同步辅助和全局资料。该指纹不是业务 revision、授权或共享缓存；每次 action 仍检查赛事可见性。赛程的独立池级读取并行，单事务内仍串行。公开目录使用 canonical 结果摘要并分组流式返回，历史每页最多 12 场赛事；公告历史每页 20 条完整正文，最新项独立有界读取。公开导航使用 app-level Partial Prefetching；`params` / `searchParams` 驱动的内容留在最小 Suspense 区域，使同一路由可以复用 URL 无关的 shell。首页公共投影、公共选手资料、已发布公告候选和赛事公开介绍复用Next.js 运行时缓存，保留各自生命周期、DTO 与语义 tag；公告候选仅按公共 scope 缓存，分钟截止筛选在缓存外执行。展示身份与身份归并同时失效选手和首页投影；报名审核也立即失效首页。草稿赛事介绍仅在共享缓存外授权后直接读取；公开公告排除草稿赛事，发布、撤回、删除与名称/slug 修改由赛事 action 精确失效公告和介绍 tag；比赛/BP 与赛程更新不驱逐这两个缓存。群关闭或删除在原事务撤回资产引用并清理不再使用的版本。规则文件的纯本地缓存不变。公开统计和编译后的全站基准通过 `use cache: remote` 使用单实例 Next.js 运行时缓存；普通 `use cache` 的实例内存不能作为跨实例或长期保存保证。所有统计组合结果共享语义统计 tag；Demo、正式赛果、阵容、身份、参赛归属、公开状态和展示身份变更都使它失效。Server Action 使用 `updateTag()`，Route Handler、webhook 与 scheduler 使用 `revalidateTag(tag, { expire: 0 })`，撤回或归属更正不返回旧统计。队伍邀请的发送、拒绝、撤销只刷新邀请 UI，不失效统计；队伍资料、Logo 与成员/队长变更继续保守失效统计。公开玩家资料与招募列表通过独立竞技目录 tag 共享只读目录，目录 mutation 提交后立即失效；资格校验、管理页与发布冻结继续使用直接/事务内读取。公开赛事目录与 slug lookup 使用 remote cache，保留短生命周期和 draft 授权隔离。允许短时旧值的非统计 read model 才使用 `revalidateTag(tag, "max")`。
 
 session、authorization、admin 与 draft facts 不进入共享 public cache；统计缓存外读取 fresh public membership；平台/单届聚合的 key 包含规范化 scope、有效公开赛事集合以及投影/规则版本。撤回公开状态或新增公开赛事改变 membership key；域 mutation 仍通过同一个 semantic tag 立即失效全部统计、benchmark、Records 和 Insights。单次 repeatable-read 聚合再次限定公开范围，实体文本搜索不进入共享缓存 key。Records分页仅在共享aggregate后的最大值并列集合切片，不用页码生成完整聚合缓存变体；全并列集合留服务器。统计 reader 按当前 tab 选择投影和计算：非纪录视图不读取纪录候选，Insights 只在概览构造；DAK 的 opaque performance accumulator 在需要时保持完整。公共 DTO 使用按 tab 区分的显式结构，概览在完整人口上确定样本门槛和排名后只发送 top 5、地图与情境摘要；纪录仍是有界页，全并列集合留服务端。不发送历史逐图 payload 或 internal provenance。统计中心的 Client shell 按当前 tab 动态加载视图组件，保留服务端预渲染；视图拆分不改变统计读取与授权边界。授权草稿读取绕过共享缓存，request boundary 由 `cookies()` / `headers()` 提供。公开身份页面将个人操作与共享统计分开，统计依赖暂时不可用时保留基础资料并明确显示不可用，不把失败解释为零样本，也不绕过远程缓存重新放大源站读取。依赖错误在统计缓存内部按原始 cause 分类，并通过固定、无业务数据的 digest 保留 production Flight 边界后的可降级语义；缓存外才转换为模块不可用，缓存内部仍抛错，不保存成功的空统计。程序错误继续传播。需要保持 production build 与 runtime 数据源隔离、由首次 runtime request 填充的 public cache，可在最小 Suspense leaf 使用 `io()`；它不会把真实 request / prefetch 推迟到完整 navigation。`connection()` 只用于确实要求真实用户 navigation 的语义。
 
 ### Persistence
 
 - `src/db/schema/` 表达当前应用 schema；`drizzle/migrations/` 是唯一 active migration chain。架构检查按解析后的模块路径约束赛制与资格依赖，schema 使用各自的持久化值契约。
-- `pnpm db:push` 被阻止；远程 schema write 只能走受保护的 staging/release path。
-- 常驻 Node 与 Vercel serverless 使用各自有界的应用连接池；连接获取覆盖普通查询与显式事务，慢获取/失败保留耗时、入队前池计数及复用/建连/排队状态。事务内读取优先合并 SQL，避免跨区往返长期占用连接。
+- `pnpm db:push` 被阻止；schema 写入经 [canonical migration runner](operations/database-migrations.md)。
+- 常驻 Node 进程使用一个有界的 PostgreSQL 连接池；连接获取覆盖普通查询与显式事务，慢获取/失败保留耗时、入队前池计数及复用/建连/排队状态。事务内读取优先合并 SQL，避免跨区往返长期占用连接。
 - 应用代码通过 server-only DB facade 取得 Drizzle client；CLI/runtime exception 使用显式共享 runtime boundary。Pool query 仅对明确建立连接前的失败自动重试一次；连接中断导致结果不明时记录告警并向调用方抛错，不依据 SQL 首词重放，后续恢复由 command 的幂等/状态回读契约负责。显式事务不自动重跑。
 - Pool-level `DB` 可以并行执行互相独立的查询；单个 transaction 的 `TxDb` 共用一个 `pg.Client`，查询必须逐个 `await`，或合并为单条 SQL，不能在同一事务上用 `Promise.all` / `Promise.allSettled` 重叠执行。需要同时支持 pool 与 transaction 的 read model 必须暴露明确分开的 pool / `InTx` 执行入口，不能只依赖 TypeScript 结构类型收窄来区分执行器。
 - 需要历史复现、审计或恢复的 snapshot 是领域事实，不因与 live data 重复而去重。
@@ -126,7 +126,7 @@ BET 排行榜由 `src/lib/bet/free-ranking.ts` 在同一个 read-only repeatable
 ## Security and operations
 
 - 本地邮箱凭据由 PostgreSQL 管理，会话通过 iron-session cookie 与数据库注册表校验。角色及赛季授权从数据库读取。
-- 业务表默认 server-only；Data API/RLS terminal contract 见生成式 [`security/database-access-matrix.md`](./security/database-access-matrix.md)。新增 direct browser Data API 或 Realtime surface 必须同时定义最小 GRANT/RLS、consumer、一致性语义和正反例测试。
+- PostgreSQL 在内部网络。业务读写只经 server-only owner，入口负责授权、scope 和最小 DTO。
 - 管理 mutation 产生 `audit_logs` 业务审计；runtime logs/traces 由 `src/lib/observability/` 独立拥有。审计列表与详情共用服务端安全投影，只展示 action allowlist 中的字段，不返回 raw meta、设备凭据或内部标识。详情入口重新验证全局/本届管理员身份，并将赛事范围纳入查询；全局列表标注赛事。机器来源通过对应赛事的 Mizar installation 或 DAK pairing 解析，授权身份与设备执行身份分开显示，不推断当次设备操作人；已删除、历史或未支持目标使用明确状态。
 - 业务关键 scheduler 由 UTC registry、单 Node 进程调度循环、通过回环访问的 Cron Route Handler 和有界健康投影组成。自动与超管手动入口复用 runner 并共享任务级互斥。参与者报名恢复复用报名领域的开放规则。
 - local / preview / staging / production 的写权限严格分离，见 [`deployment.md`](./deployment.md)。

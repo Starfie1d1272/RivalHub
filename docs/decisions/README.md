@@ -24,6 +24,6 @@ Consequences   获得什么、承担什么约束
 Supersedes / Superseded by（需要时）
 ```
 
-不要在 decision 中维护 PR 拆分、当前 checklist、实时优先级、完整代码 inventory 或实施日志。这些属于 GitHub Issues/PRs；已经失去当前价值的 planning/design handoff 进入 [`../archive/`](../archive/)。
+不要在 decision 中维护 PR 拆分、当前 checklist、实时优先级、完整代码 inventory 或实施日志。这些属于 GitHub Issues/PRs；已经失去当前价值的 planning/design handoff 进入 历史 Git 版本。
 
 当前系统事实仍以 code/schema/tests 和 active technical docs 为准。Decision 与实现冲突时，应确认是实现回归、文档过期还是已有新 decision，而不是静默重写旧 decision 的历史理由。

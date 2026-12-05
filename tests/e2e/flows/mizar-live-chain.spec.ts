@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 
 for (const lateJoin of [false, true]) test(lateJoin ? "图一结果缺失时，Mizar 中途接入图二恢复实时展示且不补写赛果" : "当前 Mizar 双解说认领、HTTP 上传、真实 Broadcast、网页恢复与正式比分", async ({ page, baseURL }) => {
   test.setTimeout(120_000);
-  expect(process.env.RIVALHUB_MIZAR_CHECKOUT, "Run with the pinned Mizar checkout and Local Supabase Realtime").toBeTruthy();
+  expect(process.env.RIVALHUB_MIZAR_CHECKOUT, "Run with the pinned Mizar checkout and local PostgreSQL").toBeTruthy();
   const worker = fork(resolve("tests/e2e/helpers/mizar-producer.ts"), [baseURL!, lateJoin ? "late" : "normal"], {
     execArgv: ["--conditions=react-server", "--import", "tsx"], stdio: ["ignore", "inherit", "inherit", "ipc"],
   });

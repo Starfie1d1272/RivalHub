@@ -8,7 +8,7 @@ import { db } from "@/db/client";
 import { seasonContacts, seasons } from "@/db/schema";
 import { actionError, failValidation } from "@/lib/action-utils";
 import { auditActorId, requireAdmin } from "@/lib/auth/session";
-import { LOGO_ALLOWED_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
+import { SUPPORTED_IMAGE_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
 import {
   createCommunityGroupInTx,
   createSeasonContactInTx,
@@ -205,7 +205,7 @@ export async function uploadCommunityGroupQr(
   const file = formData.get("file");
   if (!uuid.safeParse(groupId).success || !(file instanceof File))
     return failValidation("请提供有效的二维码图片。 ");
-  if (!(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type))
+  if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type))
     return failValidation("请上传 JPG、PNG 或 WebP 格式的图片。 ");
   if (file.size > LOGO_MAX_BYTES) return failValidation("二维码图片不能超过 1 MB。 ");
   try {
@@ -344,7 +344,7 @@ export async function uploadSeasonLogo(
   const file = formData.get("file");
   if (!uuid.safeParse(seasonId).success || !(file instanceof File) || file.size === 0)
     return failValidation("请选择非空的赛事 Logo 图片。");
-  if (!(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type))
+  if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type))
     return failValidation("请上传 JPG、PNG 或 WebP 格式的图片。");
   if (file.size > LOGO_MAX_BYTES) return failValidation("赛事 Logo 不能超过 1 MB。");
   try {

@@ -14,7 +14,7 @@ export async function telemetryBootstrap(
     const endpoint = new URL(process.env.PRODUCT_TELEMETRY_ENDPOINT ?? "");
     const origin = configuredTelemetryOrigin();
     if (!origin) return null;
-    const environment = process.env.VERCEL_ENV;
+    const environment = process.env.PRODUCT_TELEMETRY_ENVIRONMENT ?? "production";
     if (
       secret.length < 32 ||
       identitySecret.length < 32 ||
@@ -27,7 +27,7 @@ export async function telemetryBootstrap(
     )
       return null;
     const release =
-      process.env.RIVALHUB_RELEASE_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || "unknown";
+      process.env.RIVALHUB_RELEASE_COMMIT || "unknown";
     if (!/^[A-Za-z0-9._-]{1,80}$/.test(release)) return null;
     const ticket: Ticket = {
       v: 1,

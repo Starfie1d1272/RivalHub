@@ -15,7 +15,7 @@ interface TeamLogoImageProps {
   fallbackClassName?: string;
 }
 
-/** 队伍自有图标的统一展示入口；公开存储图标直接加载，绕过 Vercel 图片优化服务。 */
+/** 队伍自有图标的统一展示入口；公开存储图标直接加载，绕过 Next.js 图片优化。 */
 export function TeamLogoImage({
   logoUrl,
   teamName,

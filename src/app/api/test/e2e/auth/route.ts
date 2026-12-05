@@ -3,7 +3,7 @@ import { loginWithPassword } from "@/actions/auth";
 
 /**
  * Test-only browser bootstrap. It still delegates to the canonical password
- * login, so Supabase Auth and the application session are both exercised.
+ * login, so local authentication and the application session are both exercised.
  */
 export async function POST(request: Request): Promise<Response> {
   if (

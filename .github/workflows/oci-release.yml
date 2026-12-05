@@ -1,0 +1,80 @@
+name: OCI release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: source
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          sha="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")"
+          git merge-base --is-ancestor "$sha" origin/main
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: source
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.source.outputs.sha }}
+
+  publish:
+    needs: [source, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_TAG: ${{ needs.source.outputs.tag }}
+      RELEASE_SHA: ${{ needs.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+      - name: Build runtime image and migration stage
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${RELEASE_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
+            --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$RELEASE_SHA" \
+            -t "$image" .
+          docker build --target dependencies -t rivalhub-migrate:ci .
+          echo "RIVALHUB_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Smoke clean install and encrypted recovery
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y age
+          bash scripts/ci/oci-smoke.sh rivalhub-migrate:ci
+      - name: Push verified image and record its digest
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$RIVALHUB_IMAGE"
+          ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "$RIVALHUB_IMAGE")"
+          [[ "$ref" =~ @sha256:[0-9a-f]{64}$ ]]
+          printf '### RivalHub %s\n\n- Commit `%s`\n- Deploy `%s`\n' \
+            "$RELEASE_TAG" "$RELEASE_SHA" "$ref" >> "$GITHUB_STEP_SUMMARY"

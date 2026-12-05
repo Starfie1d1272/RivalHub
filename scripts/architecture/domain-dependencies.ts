@@ -13,7 +13,7 @@ const ownerDirectories = {
   mizar: "mizar",
   spectator: "bet free-predictions predictions",
   workflow: "admin match-corrections postevent postmatch",
-  support: "announcements assets audit cache community-awards config data db feedback home integrations my observability ocr players presence preview production recruitment release runtime scheduler season-public-info service-health telemetry utils validators",
+  support: "announcements assets audit cache community-awards config data db feedback home integrations my observability ocr players presence production recruitment release runtime scheduler season-public-info service-health telemetry utils validators",
 };
 
 type Owner = keyof typeof ownerDirectories;

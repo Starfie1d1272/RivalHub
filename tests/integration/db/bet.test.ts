@@ -228,7 +228,6 @@ describe("BET transactional admission and settlement",()=>{
     const original=await f.db.query.matches.findFirst({where:eq(schema.matches.id,f.matchId)});
     const [match]=await f.db.insert(schema.matches).values({seasonId:f.seasonId,entryAId:f.entryIds[0]!,entryBId:f.entryIds[1]!,majorStageRunId:original!.majorStageRunId,stage:"stage1",ownership:"major_stage",managedKey:"rollout-window",format:"bo3"}).returning();
     await f.db.update(schema.betPrograms).set({dirty:false,catalogVersion:3}).where(eq(schema.betPrograms.seasonId,f.seasonId));
-    expect((await f.db.execute(sql`select public.scheduler_job_is_due('reconcile-predictions') as due`)).rows[0]!.due).toBe(true);
     const failingSeasonId = randomUUID();
     const season = (await f.db.query.seasons.findFirst({ where: eq(schema.seasons.id, f.seasonId) }))!;
     const oldest = new Date("2025-01-01T00:00:00Z");
@@ -256,7 +255,6 @@ describe("BET transactional admission and settlement",()=>{
     expect(await runBetReconciliationJob(f.db)).toBe(1);
     expect((await read(f.db,f.seasonId,f.userId)).markets.filter(m=>m.matchId===match!.id && m.type==="total_rounds" && m.canStake)).toHaveLength(3);
     expect(await f.db.query.betPrograms.findFirst({where:eq(schema.betPrograms.seasonId,f.seasonId)})).toMatchObject({dirty:false,catalogVersion:4});
-    expect((await f.db.execute(sql`select public.scheduler_job_is_due('reconcile-predictions') as due`)).rows[0]!.due).toBe(false);
     expect(await runBetReconciliationJob(f.db)).toBe(0);
   }));
 
@@ -376,7 +374,8 @@ describe("BET transactional admission and settlement",()=>{
     expect((await read(db,seasonId,userId)).balance).toBe("750");expect((await read(db,seasonId,otherId)).balance).toBe("1250");
     await expect(db.update(schema.betMarkets).set({lockedAt:null}).where(eq(schema.betMarkets.id,m.id))).rejects.toThrow();
     await expect(db.update(schema.betLedger).set({amount:BigInt(99)})).rejects.toThrow();
-    expect((await db.execute(sql`select has_table_privilege('authenticated','bet_stakes','INSERT') as allowed`)).rows[0]?.allowed).toBe(false);
+    expect((await db.execute(sql`select exists (select 1 from pg_class c, lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner)))
+      where c.oid = 'public.bet_stakes'::regclass and grantee = 0 and privilege_type = 'INSERT') as allowed`)).rows[0]?.allowed).toBe(false);
   }));
   it("serializes concurrent ALL IN, validates replay payload, and refunds a forfeit",async()=>fixture(async f=>{
     const m=(await read(f.db,f.seasonId,f.userId)).markets.find(m=>m.type==="total_rounds" && m.context.startsWith("第3图"))!;

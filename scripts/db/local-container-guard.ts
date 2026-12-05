@@ -8,8 +8,8 @@ export function assertLocalContainerAccess(
 
   throw new Error(
     [
-      `命令 ${command} 需要本地 PostgreSQL / Supabase service evidence。`,
-      "普通本地环境默认拒绝启动或使用容器服务；请让 GitHub Actions 提供重型证据，",
+      `命令 ${command} 需要本地 PostgreSQL 集成证据。`,
+      "默认由 GitHub Actions 提供集成证据，",
       `或明确设置 ${LOCAL_CONTAINER_OVERRIDE}=1 作为人工 override。`,
     ].join(" "),
   );

@@ -174,13 +174,13 @@ async function main(): Promise<void> {
     fixture = await prepareFixture(pool);
     const f = fixture;
 
-    const rls = await pool.query<{ table_name: string; rls: boolean; anon_can_select: boolean; authenticated_can_select: boolean }>(
+    const rls = await pool.query<{ table_name: string; rls: boolean; public_can_select: boolean }>(
       `SELECT c.relname AS table_name, c.relrowsecurity AS rls,
-              has_table_privilege('anon', c.oid, 'select') AS anon_can_select,
-              has_table_privilege('authenticated', c.oid, 'select') AS authenticated_can_select
+              EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner)))
+                        WHERE grantee = 0 AND privilege_type = 'SELECT') AS public_can_select
        FROM pg_class c WHERE c.relname IN ('post_event_adjudications', 'tournament_honors') ORDER BY c.relname`,
     );
-    expect(rls.rows.length === 2 && rls.rows.every((row) => row.rls && !row.anon_can_select && !row.authenticated_can_select),  "H2 RLS 必须启用且 anon/authenticated 默认无权读取赛后事实。").toBe(true);
+    expect(rls.rows.length === 2 && rls.rows.every((row) => row.rls && !row.public_can_select),  "H2 RLS 必须启用且 PUBLIC 默认无权读取赛后事实。").toBe(true);
 
     // 1–2: pending → confirmed; repeated confirmation produces no duplicate audit.
     const firstConfirmation = await database.transaction((tx) => confirmMajorFinalResultInTx(tx, { seasonId: f.seasonId, actorId: ACTOR }));

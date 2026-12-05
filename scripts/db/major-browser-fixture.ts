@@ -1,16 +1,14 @@
 import { hash } from "bcryptjs";
-import { requireSupabaseSecretKey } from "./legacy-supabase-keys";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
 import { createMajor24Capabilities, createMajorDefaultCapabilities } from "../../src/lib/competition/templates";
 import { redactText } from "../../src/lib/observability/redact";
 import { createPerfectWorldRankOrder } from "../../src/lib/config/perfect-world";
 import { teamNameSchema } from "../../src/lib/config/team-config";
-import { assertDeclaredDatabaseTarget, assertLocalDatabaseUrl, assertLocalHttpUrl } from "./local-environment";
+import { assertDeclaredDatabaseTarget, assertLocalDatabaseUrl } from "./local-environment";
 import { testSteam64 } from "../../tests/integration/db/harness/database";
 import {
   deleteCompetitivePlatformCatalog,
@@ -89,9 +87,9 @@ export async function createMajorBrowserScenarioFixture(
   const scenario = scenarioDefinition(scenarioId, profile);
   const outputPath = assertCredentialsPath(credentialsPath);
   const staleAuthUserIds = readAuthUserIds(outputPath, scenario.scenarioId, false, scenario.accounts.length);
-  const { auth, pool } = openLocalDependencies(env);
+  const pool = openLocalPool(env);
   try {
-    await runPhase(scenario, "stale fixture cleanup", () => cleanupExistingScenario(scenario, auth, pool, staleAuthUserIds));
+    await runPhase(scenario, "stale fixture cleanup", () => removeScenarioDatabaseRows(pool, scenario, staleAuthUserIds));
     scenario.authUserIds = [];
     const authIds = new Map(scenario.accounts.map(({ email }) => [email, randomUUID()]));
     scenario.authUserIds = [...authIds.values()];
@@ -116,7 +114,7 @@ export async function createMajorBrowserScenarioFixture(
   } catch (error) {
     let cleanupError: unknown;
     try {
-      await cleanupExistingScenario(scenario, auth, pool, scenario.authUserIds);
+      await removeScenarioDatabaseRows(pool, scenario, scenario.authUserIds);
     } catch (candidate) {
       cleanupError = candidate;
     }
@@ -139,9 +137,9 @@ export async function cleanupMajorBrowserScenarioFixture(
   const manifest = readFixtureManifest(manifestPath, scenarioId, true);
   const scenario = scenarioDefinition(scenarioId, profile ?? manifest.profile);
   const authUserIds = readAuthUserIds(manifestPath, scenario.scenarioId, true, scenario.accounts.length);
-  const { auth, pool } = openLocalDependencies(env);
+  const pool = openLocalPool(env);
   try {
-    await runPhase(scenario, "cleanup", () => cleanupExistingScenario(scenario, auth, pool, authUserIds));
+    await runPhase(scenario, "cleanup", () => removeScenarioDatabaseRows(pool, scenario, authUserIds));
     rmSync(manifestPath, { force: true });
     console.log(`Major browser scenario cleaned: ${scenario.scenarioId}.`);
   } finally {
@@ -204,51 +202,9 @@ function scenarioDefinition(rawScenarioId: string, profile: MajorBrowserScenario
   };
 }
 
-function openLocalDependencies(env: Readonly<Record<string, string | undefined>>): { auth: SupabaseClient; pool: Pool } {
+function openLocalPool(env: Readonly<Record<string, string | undefined>>): Pool {
   const databaseUrl = assertLocalDatabaseUrl(env.DATABASE_URL, "DATABASE_URL");
-  const apiUrl = assertLocalHttpUrl(env.NEXT_PUBLIC_SUPABASE_URL, "NEXT_PUBLIC_SUPABASE_URL");
-  const serviceRoleKey = requireSupabaseSecretKey(env.SUPABASE_SECRET_KEY, env.NEXT_PUBLIC_SUPABASE_URL);
-  return {
-    auth: createClient(apiUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } }),
-    pool: new Pool({ connectionString: databaseUrl, ssl: false, max: 1 }),
-  };
-}
-
-async function cleanupExistingScenario(
-  scenario: ScenarioDefinition,
-  auth: SupabaseClient,
-  pool: Pool,
-  authUserIds: readonly string[],
-): Promise<void> {
-  const failures: string[] = [];
-  for (const [phase, operation] of [
-    ["Storage", () => removeScenarioStorageObjects(scenario, auth, pool)],
-    ["DB", () => removeScenarioDatabaseRows(pool, scenario, authUserIds)],
-  ] as const) {
-    try {
-      await operation();
-    } catch (error) {
-      failures.push(`${phase}: ${safeErrorSummary(error)}`);
-    }
-  }
-  if (failures.length > 0) throw new Error(`cleanup failed during ${failures.join("; ")}`);
-}
-
-async function removeScenarioStorageObjects(scenario: ScenarioDefinition, auth: SupabaseClient, pool: Pool): Promise<void> {
-  const client = await pool.connect();
-  let keys: string[] = [];
-  try {
-    const result = await client.query<{ evidence_object_key: string }>(
-      "SELECT evidence_object_key FROM education_verifications WHERE user_id = ANY($1::uuid[]) AND evidence_object_key IS NOT NULL",
-      [scenario.accounts.map((account) => account.userId)],
-    );
-    keys = result.rows.map((row) => row.evidence_object_key);
-  } finally {
-    client.release();
-  }
-  if (keys.length === 0) return;
-  const { error } = await auth.storage.from("education-evidence").remove(keys);
-  if (error) throw new Error(`Storage cleanup failed: ${safeErrorSummary(error)}`);
+  return new Pool({ connectionString: databaseUrl, ssl: false, max: 1 });
 }
 
 async function removeScenarioDatabaseRows(pool: Pool, scenario: ScenarioDefinition, authUserIds: readonly string[]): Promise<void> {
@@ -307,7 +263,18 @@ async function removeFixtureDatabaseRows(client: PoolClient, scenario: ScenarioD
   await client.query("DELETE FROM season_registrations WHERE season_id = $1", [scenario.seasonId]);
   await client.query("DELETE FROM audit_logs WHERE season_id = $1", [scenario.seasonId]);
   await client.query("DELETE FROM competitive_rank_facts WHERE user_id = ANY($1::uuid[])", [fixtureUserIds]);
-  await client.query("DELETE FROM education_verifications WHERE user_id = ANY($1::uuid[])", [fixtureUserIds]);
+  await client.query(
+    `WITH removed AS (
+      DELETE FROM education_verifications WHERE user_id = ANY($1::uuid[]) RETURNING evidence_object_key
+    )
+    DELETE FROM stored_assets AS asset WHERE asset.kind = 'education-evidence'
+      AND asset.id::text IN (SELECT evidence_object_key FROM removed)
+      AND NOT EXISTS (
+        SELECT 1 FROM education_verifications AS verification
+        WHERE verification.evidence_object_key = asset.id::text AND NOT (verification.user_id = ANY($1::uuid[]))
+      )`,
+    [fixtureUserIds],
+  );
   await client.query("DELETE FROM user_sessions WHERE user_id = ANY($1::uuid[])", [fixtureUserIds]);
   await client.query("DELETE FROM team_invitations WHERE team_id IN (SELECT id FROM teams WHERE creator_user_id = ANY($1::uuid[]) OR captain_user_id = ANY($1::uuid[]))", [accountIds]);
   await client.query("DELETE FROM team_memberships WHERE team_id IN (SELECT id FROM teams WHERE creator_user_id = ANY($1::uuid[]) OR captain_user_id = ANY($1::uuid[]))", [accountIds]);

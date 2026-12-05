@@ -14,7 +14,7 @@ import {
   teamNameSchema,
 } from "@/lib/config/team-config";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { LOGO_ALLOWED_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
+import { SUPPORTED_IMAGE_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
 import { normalizeEmail } from "@/lib/utils/email";
 import { acceptTeamInvitationInTx } from "@/lib/teams/invitations";
 import {
@@ -110,7 +110,7 @@ export async function uploadTeamLogo(
 ): Promise<ActionResult<{ logoUrl: string }>> {
   const file = formData.get("file");
   if (!(file instanceof File)) return failValidation("未提供文件");
-  if (!(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type))
+  if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type))
     return failValidation("请上传 JPG、PNG 或 WebP 格式的图片");
   if (file.size > LOGO_MAX_BYTES) return failValidation("文件大小不能超过 1 MB");
   try {

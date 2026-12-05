@@ -13,7 +13,7 @@ Next request / Server Action / Cron route
 canonical event ──► stdout / stderr ──► systemd journal
 ```
 
-- 应用不注册 OTel provider，不创建或导出 span，不发送 Better Stack 日志，也不加载 Vercel Analytics / Speed Insights。Preview 保留正常 Next 功能，不支持 Vercel collector。
+- 应用不注册 OTel provider，不创建或导出 span，结构化日志写到应用容器的 stdout/stderr。
 - 本地 JSON 日志保留异常分类、脱敏和 requestId；日志写入失败不改变请求结果。stdout/stderr 背压期间，logger 暂停向该流写入并统计丢弃数量，最多保留首条 error/fatal；流恢复后写出计数与保留的错误。进程退出或流持续阻塞可能丢失这些诊断，非 logger 的写入不受此机制约束。`onRequestError` 保留 Next 未处理异常捕获。
 - Next server code 通过带 `server-only` 的 `@/lib/observability/server` facade 访问日志和运行诊断；`src/db/client-runtime.ts` 同时用于显式 Node CLI。
 - 请求上下文通过进程共享的 AsyncLocalStorage 隔离并跨异步调用传播。周期健康采样与 LIVE 聚合退出请求上下文，避免关联到安装 timer 的请求。
@@ -57,7 +57,7 @@ LIVE 与可靠事件分别在 canonical ingest 的解析/基本 scope 检查通�
 
 现有隔离 production HTTP 资源驱动分别记录 DOM 到达、真实内容就绪与正文读取结束时间。统计需出现 fixture 的非空地图/选手/武器行，阵容需出现实际数值对比，队伍需出现非空打法图；标题或 Suspense 壳层不代表完成。规模种子复用 canonical Evidence、确认/promotion 与 projection reducer，不任意填充 JSON；报告保留 source hash、投影行/文本字节、重复使用的身份数与数据缺口。场景在任何页面预热前先运行两路 LIVE 与 BET/stats/telemetry 的冷混合，再分别记录其余页面冷旅程、暖混合、tag 失效、重启和停载恢复；并发冷启动的失败单独保留，不能用另一场景的成功消除。遥测页显式指定窗口，受控延迟仅施加于本地遥测 HTTPS provider，不代表东京数据库链路；HTTP 正文字节、SQL 行/JSON 文本字节与供应商 Egress 分开。
 
-隔离资源复现可使用 `scripts/observability/resource-baseline.mjs`：输入 canonical local wrapper 生成的本地 env 文件、已存在且兼容锁定 Node 的 Docker image ID 和证据目录；只接受 loopback DB/Supabase。构建前为本地 fixture 设置合法的专用 releaseTag（如 `v0.0.0-local-resource`）与当前 checkout exact SHA 的 releaseCommit，并将同一身份放入本地 env 文件；不创建 Git tag。readiness 只接受 release endpoint 的 2xx 与相同身份，身份缺失、旧构建或 HTTP 错误均失败；每个 fixture 请求只接受 200，错误样本先保留再使该轮/脚本失败。它启动实际 production Next build，在 512MiB、1 CPU、128 tasks、无 swap 下按交替顺序进行 sampler 开/关各三轮 process-cold、warm、12 并发匿名读取及 65 秒空闲恢复；原始结果标明 artifact cache 保留、cgroup observer 自身微小开销及 HTTP 状态。该 fixture 不替代带身份的 BET/profile、两路 LIVE、后台长查询组合或浏览器验收；需要各 domain fixture 接入后再做整轮资源集成。不要以测试中未 OOM 宣称已修复生产 OOM。
+隔离资源复现可使用 `scripts/observability/resource-baseline.mjs`：输入 canonical local wrapper 生成的本地 env 文件、已存在且兼容锁定 Node 的 Docker image ID 和证据目录；只接受 loopback PostgreSQL。构建前为本地 fixture 设置合法的专用 releaseTag（如 `v0.0.0-local-resource`）与当前 checkout exact SHA 的 releaseCommit，并将同一身份放入本地 env 文件；不创建 Git tag。readiness 只接受 release endpoint 的 2xx 与相同身份，身份缺失、旧构建或 HTTP 错误均失败；每个 fixture 请求只接受 200，错误样本先保留再使该轮/脚本失败。它启动实际 production Next build，在 512MiB、1 CPU、128 tasks、无 swap 下按交替顺序进行 sampler 开/关各三轮 process-cold、warm、12 并发匿名读取及 65 秒空闲恢复；原始结果标明 artifact cache 保留、cgroup observer 自身微小开销及 HTTP 状态。该 fixture 不替代带身份的 BET/profile、两路 LIVE、后台长查询组合或浏览器验收；需要各 domain fixture 接入后再做整轮资源集成。不要以测试中未 OOM 宣称已修复生产 OOM。
 
 数据库连接池数值由 `src/db/client-runtime.ts` 的 `getDatabasePoolSnapshot()` 拥有，经 `src/db/client.ts` 的 server-only facade 返回；读取 total/idle/waiting/max 不初始化 Pool、不连接数据库、不执行探测 SQL，也不返回连接地址或凭据。等待数只是当前连接请求队列长度，单次为零不能证明高峰期间没有等待。
 
@@ -75,7 +75,7 @@ LIVE 与可靠事件分别在 canonical ingest 的解析/基本 scope 检查通�
 | `errorClass` | `expected`、`application`、`dependency`、`database`、`security`、`invariant` |
 | `errorCode` / `retryable` | 稳定错误分类与是否可重试 |
 | `route` / `requestId` | 路由模板和请求关联 ID；不放 query string |
-| `release` / `deployment` / `environment` | commit（CLI deployment 无 commit metadata 时回退为 deployment）、Vercel deployment 与运行环境 |
+| `release` / `deployment` / `environment` | commit（CLI deployment 无 commit metadata 时回退为 deployment）、部署标识与运行环境 |
 | `durationMs` | 有边界的 operation duration |
 | `safeContext` | 仅 allowlist 中的低敏诊断字段 |
 

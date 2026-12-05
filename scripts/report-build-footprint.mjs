@@ -6,9 +6,6 @@ const root = process.cwd();
 const nextDirectory = resolve(root, ".next");
 const nextBuildCacheDirectory = resolve(nextDirectory, "cache");
 const nextServerDirectory = resolve(nextDirectory, "server");
-const vercelDirectory = resolve(root, ".vercel", "output");
-const vercelFunctionsDirectory = resolve(vercelDirectory, "functions");
-const vercelStaticDirectory = resolve(vercelDirectory, "static");
 const publicDirectory = resolve(root, "public");
 const nextStaticDirectory = resolve(nextDirectory, "static");
 
@@ -70,7 +67,7 @@ function formatPath(path) {
 }
 
 function buildCommit() {
-  const fromEnvironment = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA;
+  const fromEnvironment = process.env.RIVALHUB_RELEASE_COMMIT || process.env.GITHUB_SHA;
   if (fromEnvironment) return fromEnvironment;
   try {
     return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
@@ -138,28 +135,11 @@ async function largestFilesUnder(path, limit = 12) {
     .slice(0, limit);
 }
 
-async function largestDirectoriesUnder(path, limit = 12) {
-  let entries;
-  try {
-    entries = await readdir(path, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const directories = entries.filter((entry) => entry.isDirectory());
-  const measurements = await Promise.all(directories.map(async (entry) => {
-    const entryPath = resolve(path, entry.name);
-    return { path: formatPath(entryPath), ...(await measureDirectory(entryPath)) };
-  }));
-  return measurements.sort((a, b) => b.bytes - a.bytes || a.path.localeCompare(b.path)).slice(0, limit);
-}
-
-const [nextOutput, nextBuildCache, nextServer, vercelOutput, vercelFunctions, vercelStatic, nextStatic, publicAssets] = await Promise.all([
+const [nextOutput, nextBuildCache, nextServer, standalone, nextStatic, publicAssets] = await Promise.all([
   measureDirectory(nextDirectory),
   measureDirectory(nextBuildCacheDirectory),
   measureDirectory(nextServerDirectory),
-  measureDirectory(vercelDirectory),
-  measureDirectory(vercelFunctionsDirectory),
-  measureDirectory(vercelStaticDirectory),
+  measureDirectory(resolve(nextDirectory, "standalone")),
   measureDirectory(nextStaticDirectory),
   measureDirectory(publicDirectory),
 ]);
@@ -168,14 +148,13 @@ let nextBuildId = null;
 try {
   nextBuildId = (await readFile(resolve(nextDirectory, "BUILD_ID"), "utf8")).trim();
 } catch {
-  // The report can also inspect an adapter output without a Next build directory.
+  // BUILD_ID is absent before a successful build.
 }
 
 const report = {
   build: {
     commit: buildCommit(),
     nextBuildId,
-    vercelBuildId: process.env.VERCEL_BUILD_ID ?? null,
   },
   bytes: {
     nextOutputTotal: nextOutput,
@@ -183,15 +162,12 @@ const report = {
     nextOutputWithoutBuildCache: nextOutput && nextBuildCache
       ? { bytes: Math.max(0, nextOutput.bytes - nextBuildCache.bytes), files: Math.max(0, nextOutput.files - nextBuildCache.files) }
       : nextOutput,
-    nextServerAndFunctionOutput: nextServer,
-    vercelOutputTotal: vercelOutput,
-    vercelFunctions: vercelFunctions,
+    nextServerOutput: nextServer,
+    standalone,
     nextStatic: nextStatic,
     publicAssets: publicAssets,
-    vercelStatic: vercelStatic,
   },
   largestNextRouteArtifacts: await largestFilesUnder(resolve(nextServerDirectory, "app")),
-  largestVercelFunctions: await largestDirectoriesUnder(vercelFunctionsDirectory),
   sharedTracedDependencyHotspots: await traceDependencyHotspots(),
 };
 

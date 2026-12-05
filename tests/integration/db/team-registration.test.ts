@@ -33,9 +33,10 @@ async function main(): Promise<void> {
     if (facts.rows[0]?.entries !== "1" || facts.rows[0]?.commitments !== "1" || facts.rows[0]?.frozen_members !== "1") throw new Error("报名、成员确认与赛事名单未分别持久化。");
     const invalidEntryShape = await capturePostgresError(client, () => client.query("INSERT INTO competition_entries (competition_id, source, team_id, name, representative_user_id, current_roster_revision_id) VALUES ($1, 'event_native', $2, 'invalid', $3, gen_random_uuid())", [ids.season, ids.team, ids.captain]));
     expect(invalidEntryShape).toMatchObject({ code: "23514" });
-    await client.query("SET LOCAL ROLE authenticated");
-    const deniedDataApiRead = await capturePostgresError(client, () => client.query("SELECT id FROM competition_entries LIMIT 1"));
-    expect(deniedDataApiRead).toMatchObject({ code: "42501" });
+    await client.query("CREATE ROLE rivalhub_test_no_access NOLOGIN");
+    await client.query("SET LOCAL ROLE rivalhub_test_no_access");
+    const deniedRead = await capturePostgresError(client, () => client.query("SELECT id FROM competition_entries LIMIT 1"));
+    expect(deniedRead).toMatchObject({ code: "42501" });
     await client.query("RESET ROLE");
     await client.query("ROLLBACK");
     await exerciseConcurrencyAndInvariants(pool);

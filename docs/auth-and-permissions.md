@@ -1,6 +1,5 @@
-# 鉴权、权限与 Data API
+# 认证与权限
 
-本文件只描述安全 contract。精确输入、错误码和 transaction 以 auth code/tests 为准；表级访问事实见生成式 [`security/database-access-matrix.md`](./security/database-access-matrix.md)。
 数据分类、保留、删除与备份恢复边界由 [`security/data-lifecycle.md`](./security/data-lifecycle.md) 统一定义；失去登录或授权资格不等于个人数据已物理删除。
 
 ## Account path
@@ -39,7 +38,7 @@ Fresh deployment 的 owner bootstrap 只通过 `RIVALHUB_OWNER_EMAIL`：当尚�
 
 Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身解析赛事公开状态或草稿授权，并确认目标资源属于该赛事；页面 Route 的访问检查不能替代 action 边界的校验。
 
-教育证据是敏感的 server-only 数据。CHSI 与录取通知书提交必须重新验证当前 canonical user、verified email ownership 和 canonical institution；学校邮箱即时认证还必须命中 exact、active、auto-verify 且 `credentialType=student` 的 registry mapping。录取通知书图片只能由提交者经 Server Action 写入 private Storage，普通用户、season admin 和浏览器 Data API 没有 direct Storage 读策略；只有 `super_admin` 能通过受保护的 GET Route Handler 获取 60 秒 signed URL 并重定向至材料。object key、signed URL、原始文件名、图片内容和 CHSI code 不进入 public/client DTO 或 runtime log。人工审核在事务内锁定目标认证，再核对 pending 状态并提交结论与审计；并发审核只能产生一次有效结论。
+教育证据是敏感的 server-only 数据。CHSI 与录取通知书提交必须重新验证当前 canonical user、verified email ownership 和 canonical institution；学校邮箱即时认证还必须命中 exact、active、auto-verify 且 `credentialType=student` 的 registry mapping。录取通知书由提交者经 Server Action 保存为 PostgreSQL 私有资产。受保护的材料路由逐次校验超级管理员、资产和保留期，再返回图片字节。对象标识、文件名、图片和 CHSI code 留在服务端。人工审核在事务内锁定目标认证，再核对 pending 状态并提交结论与审计；并发审核只能产生一次有效结论。
 
 管理员邀请只给已认证用户授予 `season_admin` scope 或 `super_admin`。invite usage、claim ledger、并发上限和重复领取由 transaction + DB constraint 保护。超级管理员核对目标账号、全局权限和赛事授权后确认撤销。服务端禁止撤销本人，并按事务内读取的当前授权将目标设为普通用户、清除全部赛事授权和记录审计。
 
@@ -63,34 +62,18 @@ Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身�
 
 改密根据当前会话登录的凭据核验原密码，找回通过 Token 证明邮箱归属。未验证的存量邮箱在找回时确认归属并设置新密码。密码写入、相关邮件凭据失效、canonical user 的全会话撤销与审计在同一事务提交。Cookie 在提交后清除。灾难恢复切换前必须轮换 `ADMIN_SESSION_SECRET` 并清理恢复出的邮件 Token 与待注册记录。
 
-## Data API baseline
+## 数据库访问
 
-业务数据库默认 **server-only**。应用自有业务表启用 RLS，并撤销 `anon`、`authenticated` 和 PUBLIC 的直接授权。公开比赛直播通过应用 HTTP 读取进程内快照。
-
-如果未来新增 direct Data API 或 Realtime surface，同一变更必须同时定义：
-
-1. 实际 browser consumer；
-2. 最小 `GRANT`；
-3. 对应 RLS policy/publication；
-4. 一致性与授权语义；
-5. 允许与拒绝路径测试；
-6. database access matrix 更新。
-
-不得先在客户端接表、再把权限治理留作后续工作。
+PostgreSQL 在 Compose 内部网络运行。应用的受限角色拥有业务 schema，通过 server-only Drizzle 访问。RLS 和函数权限随 [活动迁移](operations/database-migrations.md) 维护。请求经应用的身份、资源归属和能力检查后，只返回所需 DTO。
 
 ## Secrets
 
 - `SMTP_USER`、`SMTP_PASS`、`ADMIN_SESSION_SECRET` 和 Turnstile secret 只在服务端使用。
 - `/api/cron/<job-key>` 仅接受调度循环生成的进程内 bearer 凭据。超级管理员通过受保护的 Server Action 手动执行，系统记录执行审计。
-- `scheduled_job_health` 是 server-only 的有界当前投影，默认 RLS deny 且撤销 `anon`/`authenticated` grants；不提供浏览器 Data API 或 Realtime surface。
+- `scheduled_job_health` 是 server-only 的有界当前投影，管理员经应用健康视图读取。
 - secret 不进入 `NEXT_PUBLIC_*`、Client props、Issue/PR、fixture 或日志。
-- Preview persona password 是公开的 disposable fixture credential，不属于 secret contract；具体账号和统一密码由 [`operations/preview-mirror.md`](./operations/preview-mirror.md) 维护。
 - recovery/signup/token、Cookie、Authorization 和教育证据遵守相同的默认敏感边界。
 - runtime 日志的脱敏与安全序列化见 [`operations/observability.md`](./operations/observability.md)。
-
-## Preview personas
-
-Preview 仍沿用独立数据库隔离约束。旧镜像工具生成的 Supabase persona 供旧认证路径使用。本地认证构建需要在目标实例准备对应的本地测试凭据。公开 fixture 密码由 [Preview Mirror](operations/preview-mirror.md) 维护。
 
 ## 在线活跃状态
 

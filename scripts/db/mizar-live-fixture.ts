@@ -1,5 +1,5 @@
 import { readLiveSnapshot } from "../../src/lib/runtime/live-snapshots";
-/** Disposable Local Supabase evidence, never a production entrypoint. */
+/** Disposable local PostgreSQL evidence, never a production entrypoint. */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as readline from "node:readline";
@@ -198,7 +198,5 @@ async function main() {
     process.exitCode = 1;
   }
 }
-// All verification and fixture cleanup is awaited by main. Supabase's transport
-// leaves idle disconnect/HTTP timers behind even after removeAllChannels(); a
-// completed one-shot CLI must not keep the CI runner alive for their lifetime.
+// All commands finish before the disposable CLI exits.
 void main().then(() => process.exit(process.exitCode ?? 0));

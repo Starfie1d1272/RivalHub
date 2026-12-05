@@ -9419,3 +9419,24 @@ ALTER TABLE public.user_merge_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_sessions ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+
+-- Preserve explicit execution restrictions for application-owned functions.
+REVOKE ALL ON FUNCTION public.advance_lineup_population_revision() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.close_recruitment_intents_for_deleted_target_season() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.community_award_recipients_lock() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.community_awards_advance_result_version() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.community_awards_check_recipient_trigger() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.community_awards_check_recipients(target uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.enforce_post_match_scope() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.enqueue_match_veto_invalidation() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.prediction_reconciliation_is_due(target_season_id uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_assert_competition_entry_aggregate() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_assert_competition_entry_current_state() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_assert_event_roster_approved_source() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_assert_event_roster_mutable() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_assert_event_roster_not_thawed() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_assert_team_current_state() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_assert_team_entry_history_append_only() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_bet_frozen_market() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_bet_official_outbox() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rivalhub_gameplay_start_is_permanent() FROM PUBLIC;

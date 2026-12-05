@@ -141,7 +141,7 @@ recovery and billing quota are separate from code deployment.
 
 `use cache: remote` uses Next.js's process-local handler on the current Linux
 production service. Entries and tag invalidation are not shared across instances;
-restart clears the cache. See [Linux hosting](./standby.md#公共缓存与验收). Fresh public event membership is read outside the cache and enters normalized platform/event keys; archived public events remain eligible and withdrawn drafts cannot reuse the previous aggregate. Statistics and compiled historical
+restart clears the cache. See [Compose deployment](../deployment.md). Fresh public event membership is read outside the cache and enters normalized platform/event keys; archived public events remain eligible and withdrawn drafts cannot reuse the previous aggregate. Statistics and compiled historical
 benchmarks use the platform statistics tag. Event statistics also have a per-event tag and a tag for cross-event identity or policy changes. Match delivery expires the affected match, event and platform results together. Fresh public-event membership still gates visibility. Authorized draft queries and
 viewer membership/invitation state bypass public caches. Mutations expire the tag
 immediately: Server Actions use `updateTag`, HTTP entrypoints use
@@ -178,7 +178,7 @@ not converted to valid zero statistics.
 
 ## Acceptance and diagnosis
 
-Use equal, representative windows and compare Supabase Shared Pooler Egress, not
+Use equal, representative windows and compare PostgreSQL traffic, not
 only query duration or database disk size. Query row counts alone do not measure
 bytes. `stats.public.read` spans describe actual cache fills; sampled active spans
 record `rivalhub.stats.projection_rows`, `projection_json_bytes` and

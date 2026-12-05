@@ -5,7 +5,6 @@ import { postgresConnection } from "./postgres-connection";
 import * as schema from "./schema";
 // Node CLI callers also use this module without the Next server-only facade.
 import { captureException, logEvent } from "../lib/observability/logger";
-import { assertPreviewDatabaseUrl } from "../lib/runtime/preview";
 
 export type DB = NodePgDatabase<typeof schema>;
 export type TxDb = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -22,12 +21,11 @@ function getPool(): DatabasePool {
   if (slot.pool) return slot.pool;
   const url = process.env.DATABASE_URL?.trim();
   if (!url) throw new Error("[db] DATABASE_URL 未设置。");
-  assertPreviewDatabaseUrl(url);
   const connection = postgresConnection(url);
-  const persistent = process.env.NEXT_RUNTIME === "nodejs" && process.env.VERCEL !== "1";
+  const persistent = process.env.NEXT_RUNTIME === "nodejs";
   const pool = new DatabasePool({
     ...connection,
-    max: process.env.NODE_ENV === "production" && process.env.VERCEL === "1" ? 3 : 10,
+    max: 10,
     min: persistent && process.env.NODE_ENV === "production" ? 2 : 0,
     idleTimeoutMillis: persistent ? 30_000 : 5_000,
     connectionTimeoutMillis: 10_000,

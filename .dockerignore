@@ -6,6 +6,7 @@
 !patches/
 !patches/**
 !next.config.ts
+!drizzle.config.ts
 !next-env.d.ts
 !postcss.config.mjs
 !tailwind.config.ts

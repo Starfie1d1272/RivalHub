@@ -1,6 +1,6 @@
 # Keep the default in sync with .nvmrc.
 ARG NODE_VERSION=26.14.0
-FROM node:${NODE_VERSION}-bookworm-slim AS build
+FROM node:${NODE_VERSION}-bookworm-slim AS dependencies
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 RIVALHUB_STANDALONE=1
 
@@ -12,6 +12,8 @@ RUN test "$(node --version)" = "v$(cat .nvmrc)" \
     && pnpm install --frozen-lockfile
 
 COPY . .
+
+FROM dependencies AS build
 ARG RIVALHUB_RELEASE_TAG
 ARG RIVALHUB_RELEASE_COMMIT
 RUN pnpm build

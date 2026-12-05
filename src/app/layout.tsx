@@ -14,8 +14,6 @@ import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
 import { PublicRuntimeConfigProvider } from "@/components/layout/PublicRuntimeConfig";
 import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
-import { isPreview } from "@/lib/runtime/preview";
-import { readPreviewMirrorIdentity } from "@/lib/preview/mirror-state";
 
 const siteTheme = "dark";
 
@@ -55,9 +53,6 @@ export default function RootLayout({
       <body className="antialiased min-h-screen flex flex-col">
         <ThemeProvider attribute="class" forcedTheme={siteTheme} enableSystem={false}>
           <OperationsProvider>
-            <Suspense fallback={null}>
-              <PreviewMirrorBanner />
-            </Suspense>
             <Header />
             <Suspense fallback={null}>
               <DeploymentUpdateNotice />
@@ -76,19 +71,6 @@ export default function RootLayout({
         </ThemeProvider>
       </body>
     </html>
-  );
-}
-
-async function PreviewMirrorBanner() {
-  if (!isPreview()) return null;
-  await connection();
-  const mirror = await readPreviewMirrorIdentity();
-  return (
-    <aside className="border-b border-border bg-muted px-4 py-2 text-center text-xs text-muted-foreground">
-      <span className="font-mono">PR PREVIEW / DEV MIRROR</span> · source{" "}
-      {mirror?.sourceTag ?? "unknown"} · refreshed{" "}
-      {mirror?.refreshedAt.toLocaleString("zh-CN") ?? "unknown"}
-    </aside>
   );
 }
 

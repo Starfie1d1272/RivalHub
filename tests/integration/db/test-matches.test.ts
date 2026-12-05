@@ -1,8 +1,6 @@
 import { getOfficialStatsMapCatalog } from "@/lib/stats/platform-query";
-import { readFileSync } from "node:fs";
 import { getPublicEventTeamMatchFacts, getPublicEventTeamMatchSummary } from "@/lib/competition-entries/public-team-context";
 import { getOfficialSeasonMatchSummary } from "@/lib/matches/read-official";
-import { exportQuery } from "../../../scripts/db/preview/policy";
 import { getPublicSeasonResults } from "@/lib/seasons/public-results";
 import { getPublicSeasonStagePresentation } from "@/lib/seasons/public-stage";
 import { ingestMizarLive } from "@/lib/mizar/live";
@@ -15,7 +13,7 @@ import { getMatchPlayerDetail, getTournamentPlayerDetail } from "@/lib/stats/tou
 import { loadBetFacts } from "@/lib/bet/facts";
 import { getPublicPlayerRecord } from "@/lib/players/public-record";
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "@/db/client";
 import * as schema from "@/db/schema";
@@ -70,32 +68,6 @@ async function playBp(f: Awaited<ReturnType<typeof create>>) {
 }
 
 describe("event test matches", () => {
-  it("retires only approved completed rehearsals and retains shared identities", async () => {
-    const f = await create();
-    await db.update(schema.matches).set({ status: "finished", resultDisposition: "omitted", completedAt: new Date() }).where(eq(schema.matches.id, f.match.id));
-    const [season] = await db.select().from(schema.seasons).where(eq(schema.seasons.id, f.seasonId));
-    const [testMap] = await db.insert(schema.matchMaps).values({ matchId: f.match.id, mapOrder: 1, mapName: "de_dust2" }).returning();
-    await db.insert(schema.seasonAdminGrants).values({ seasonId: f.seasonId, userId: f.captainA }).onConflictDoNothing();
-    await db.insert(schema.matchCommentators).values({ matchId: f.match.id, userId: f.captainA, addedByUserId: f.captainA });
-    await db.insert(schema.postMatchReports).values({ matchId: f.match.id, submittedByUserId: f.captainA });
-    const migration = readFileSync("drizzle/migrations/0092_retire_verified_test_matches.sql", "utf8")
-      .replaceAll("36f748a5-2753-4d0f-acdd-9849666fd2ac", f.match.id)
-      .replaceAll("d4de85cc-3f9a-451d-ad1d-41e6b8ef910f", randomUUID())
-      .replaceAll("2026-nju-major", season!.slug);
-    const officialBefore = await getOfficialSeasonMatchSummary(f.seasonId);
-    const rosterBefore = await db.select().from(schema.eventRosters).where(inArray(schema.eventRosters.entryId, [f.entryAId, f.entryBId]));
-    await db.transaction(tx => tx.execute(sql.raw(migration)));
-    expect(await db.query.matches.findFirst({ where: eq(schema.matches.id, f.match.id) })).toBeUndefined();
-    expect(await db.query.matchMaps.findFirst({ where: eq(schema.matchMaps.id, testMap!.id) })).toBeUndefined();
-    expect(await db.query.matchVetoSessions.findFirst({ where: eq(schema.matchVetoSessions.matchId, f.match.id) })).toBeUndefined();
-    expect(await getOfficialSeasonMatchSummary(f.seasonId)).toEqual(officialBefore);
-    expect(await db.select().from(schema.eventRosters).where(inArray(schema.eventRosters.entryId, [f.entryAId, f.entryBId]))).toEqual(rosterBefore);
-    // Re-running a retirement is harmless; substituting a formal match is rejected.
-    await db.transaction(tx => tx.execute(sql.raw(migration)));
-    await expect(db.transaction(tx => tx.execute(sql.raw(migration.replaceAll(f.match.id, f.matchId))))).rejects.toThrow();
-    expect(await db.query.matches.findFirst({ where: eq(schema.matches.id, f.matchId) })).toBeTruthy();
-  });
-
   // Protect the real SQL membership projection and DAK consumer contract;
   // pure directory tests alone cannot detect test leakage or missing DB joins.
   it("keeps prepared rosters unchanged and refuses to resynchronize during active matches", async () => {
@@ -148,10 +120,6 @@ describe("event test matches", () => {
   it("runs captain lineups and designated two-sided BP, exports real maps, and completes without event progression", async () => {
     const f = await create();
     expect(f.match.testConfig).toMatchObject({ operatorAId: f.operatorA, operatorBId: f.captainB });
-    const mirror = await db.execute(sql`SELECT * FROM (${sql.raw(exportQuery("matches"))}) exported WHERE id = ${f.match.id}`);
-    expect(mirror.rows[0]?.test_config).toEqual({
-      mapPool: f.match.testConfig!.mapPool, operatorAId: f.operatorA, operatorBId: f.captainB,
-    });
     expect((await loadTestMatches({ viewerId: f.operatorA })).some(m => m.id === f.match.id)).toBe(true);
     expect(await db.select().from(schema.matches).where(and(eq(schema.matches.id, f.match.id), officialMatchCondition()))).toEqual([]);
     const season = (await db.query.seasons.findFirst({ where: eq(schema.seasons.id, f.seasonId) }))!;
