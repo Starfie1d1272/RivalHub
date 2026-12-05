@@ -25,7 +25,92 @@ env:
   NEXT_TELEMETRY_DISABLED: 1
 
 jobs:
-  static:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_code: ${{ steps.decide.outputs.run_code }}
+      run_pg: ${{ steps.decide.outputs.run_pg }}
+      run_oci: ${{ steps.decide.outputs.run_oci }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+      - id: decide
+        name: Decide affected jobs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+
+          emit() {
+            echo "run_code=$1" >> "$GITHUB_OUTPUT"
+            echo "run_pg=$2" >> "$GITHUB_OUTPUT"
+            echo "run_oci=$3" >> "$GITHUB_OUTPUT"
+          }
+
+          # Every non-PR event runs the code and database gates; OCI smoke stays PR-only.
+          if [[ "$EVENT_NAME" != pull_request ]]; then
+            emit true true false
+            exit 0
+          fi
+
+          # An empty or unreadable diff must fail open and run every gate.
+          if [[ -z "$BASE_SHA" ]]; then
+            emit true true true
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE_SHA" HEAD)" || changed=""
+          if [[ -z "$changed" ]]; then
+            emit true true true
+            exit 0
+          fi
+
+          oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
+          oci_prefix='^(drizzle/migrations/|scripts/ops/)'
+          docs='^(docs/|README\.md$|CHANGELOG\.md$|\.changeset/|LICENSE$|\.gitignore$|\.editorconfig$|\.github/.*\.md$|.*\.(md|mdx|png|jpg|jpeg|webp|svg|gif)$)'
+          pg_exact='^(scripts/seed\.ts|scripts/mizar-contract-check\.mjs|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.integration\.config\.ts|\.github/workflows/ci\.yml)$'
+          pg_prefix='^(src/db/|drizzle/|src/lib/|src/app/api/|src/actions/|tests/integration/|scripts/db/|patches/)'
+
+          run_oci=false
+          if grep -Eq "$oci_exact" <<< "$changed" || grep -Eq "$oci_prefix" <<< "$changed"; then
+            run_oci=true
+          fi
+
+          run_code=true
+          if ! grep -Evq "$docs" <<< "$changed"; then
+            run_code=false
+          fi
+
+          run_pg=false
+          if [[ "$run_oci" == true ]] ||
+            grep -Eq "$pg_exact" <<< "$changed" ||
+            grep -Eq "$pg_prefix" <<< "$changed"; then
+            run_pg=true
+          fi
+
+          emit "$run_code" "$run_pg" "$run_oci"
+          printf 'Changed files:\n%s\nrun_code=%s run_pg=%s run_oci=%s\n' \
+            "$changed" "$run_code" "$run_pg" "$run_oci"
+
+  rules-check:
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+      - run: node scripts/ci/check-published-rules.mjs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+
+  checks:
+    needs: [plan]
+    if: needs.plan.outputs.run_code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,44 +123,116 @@ jobs:
           require-lockfile: true
           node-version-file: .nvmrc
       - run: pnpm type-check
-      - run: pnpm lint
-      - run: pnpm format:check
       - run: pnpm architecture:check
       - run: pnpm db:check
         env:
           RIVALHUB_MIGRATION_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       - run: pnpm exec knip
       - run: pnpm demo-evidence:schema:check
-      - run: node scripts/ci/check-published-rules.mjs
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-      - run: pnpm test
-      - run: pnpm build
-        env:
-          RIVALHUB_STANDALONE: "1"
-          RIVALHUB_RELEASE_TAG: v0.0.0-ci
-          RIVALHUB_RELEASE_COMMIT: ${{ github.sha }}
-      - name: Smoke self-hosted image on deployment changes
+
+  lint:
+    needs: [plan]
+    if: needs.plan.outputs.run_code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          # '0' is a non-empty string, so the expression keeps full history for the PR base diff.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          require-lockfile: true
+          node-version-file: .nvmrc
+      - run: pnpm lint
+      - name: Prettier changed files
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          RELEASE_TAG: v0.0.0-pr
-          RELEASE_SHA: ${{ github.sha }}
-          RIVALHUB_IMAGE: rivalhub:pr-smoke
         run: |
-          if git diff --quiet "$BASE_SHA" HEAD -- Dockerfile compose.yaml Caddyfile .dockerignore \
-            drizzle/migrations scripts/ops scripts/ci/oci-smoke.sh scripts/db/canonical-migrate.ts \
-            scripts/db/self-hosted-migrate.ts .github/workflows/ci.yml .github/workflows/oci-release.yml; then
+          changed="$(git diff --name-only --diff-filter=ACMR "$BASE_SHA" HEAD |
+            grep -E '^src/.*\.(ts|tsx|js|jsx|css)$' || true)"
+          if [[ -z "$changed" ]]; then
+            echo "No changed src files; skipping Prettier."
             exit 0
           fi
+          files=()
+          while IFS= read -r file; do
+            files+=("$file")
+          done <<< "$changed"
+          pnpm exec prettier --check --ignore-unknown "${files[@]}"
+      - name: Prettier repository
+        if: github.event_name != 'pull_request'
+        run: pnpm format:check
+
+  unit:
+    needs: [plan]
+    if: needs.plan.outputs.run_code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          require-lockfile: true
+          node-version-file: .nvmrc
+      - run: pnpm test -- --shard=${{ matrix.shard }}
+
+  build:
+    needs: [plan]
+    if: needs.plan.outputs.run_code == 'true' && needs.plan.outputs.run_oci != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RIVALHUB_STANDALONE: "1"
+      RIVALHUB_RELEASE_TAG: v0.0.0-ci
+      RIVALHUB_RELEASE_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          require-lockfile: true
+          node-version-file: .nvmrc
+      - run: pnpm build
+
+  oci-smoke:
+    needs: [plan]
+    if: github.event_name == 'pull_request' && needs.plan.outputs.run_oci == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RELEASE_TAG: v0.0.0-pr
+      RELEASE_SHA: ${{ github.sha }}
+      RIVALHUB_IMAGE: rivalhub:pr-smoke
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Install age
+        run: |
           sudo apt-get update -q
           sudo apt-get install -y age
+      - name: Build candidate image
+        run: |
           docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
-            --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" -t "$RIVALHUB_IMAGE" .
-          bash scripts/ci/oci-smoke.sh
+            --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" \
+            -t "$RIVALHUB_IMAGE" .
+      - name: Smoke self-hosted install, backup and restore
+        run: bash scripts/ci/oci-smoke.sh
 
   postgres:
     name: PG 17 integration / ${{ matrix.shard }}
+    needs: [plan]
+    if: needs.plan.outputs.run_pg == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -111,7 +268,11 @@ jobs:
           repository: Starfie1d1272/Mizar
           ref: 4d4e8193dda0f8171c7a2c82408beecd5c2bf37d
           path: .mizar-checkout
-      - run: pnpm mizar:contract-check .mizar-checkout
+      # Shard 2/2 owns mizar-cross-replay.test.ts; installing and building the Mizar
+      # checkout is what makes its pinned sources importable there.
+      - name: Check Mizar contract
+        if: matrix.shard == '2/2'
+        run: pnpm mizar:contract-check .mizar-checkout
       - run: pnpm test:integration:pg17
         env:
           RIVALHUB_LOCAL_DATABASE_URL: postgresql://postgres:rivalhub-ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
@@ -127,17 +288,54 @@ jobs:
   gate:
     name: ci-gate
     if: ${{ always() }}
-    needs: [static, postgres, dependency-review]
+    needs: [plan, rules-check, checks, lint, unit, build, oci-smoke, postgres, dependency-review]
     runs-on: ubuntu-24.04
     steps:
       - env:
-          STATIC_RESULT: ${{ needs.static.result }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_CODE: ${{ needs.plan.outputs.run_code }}
+          RUN_PG: ${{ needs.plan.outputs.run_pg }}
+          RUN_OCI: ${{ needs.plan.outputs.run_oci }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          RULES_RESULT: ${{ needs.rules-check.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          OCI_RESULT: ${{ needs.oci-smoke.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
-          test "$STATIC_RESULT" = success
-          test "$POSTGRES_RESULT" = success
-          if [[ "$EVENT_NAME" == pull_request ]]; then
-            test "$DEPENDENCY_RESULT" = success
+          set -euo pipefail
+          printf 'plan=%s rules=%s checks=%s lint=%s unit=%s build=%s oci=%s postgres=%s dependency=%s run_code=%s run_pg=%s run_oci=%s\n' \
+            "$PLAN_RESULT" "$RULES_RESULT" "$CHECKS_RESULT" "$LINT_RESULT" "$UNIT_RESULT" \
+            "$BUILD_RESULT" "$OCI_RESULT" "$POSTGRES_RESULT" "$DEPENDENCY_RESULT" \
+            "$RUN_CODE" "$RUN_PG" "$RUN_OCI"
+
+          require_success() {
+            if [[ "$1" != success ]]; then
+              echo "ci-gate: required job '$2' finished as '$1'" >&2
+              exit 1
+            fi
+          }
+
+          require_success "$PLAN_RESULT" plan
+          require_success "$RULES_RESULT" rules-check
+          if [[ "$RUN_CODE" == true ]]; then
+            require_success "$CHECKS_RESULT" checks
+            require_success "$LINT_RESULT" lint
+            require_success "$UNIT_RESULT" unit
           fi
+          if [[ "$RUN_CODE" == true && "$RUN_OCI" != true ]]; then
+            require_success "$BUILD_RESULT" build
+          fi
+          if [[ "$EVENT_NAME" == pull_request && "$RUN_OCI" == true ]]; then
+            require_success "$OCI_RESULT" oci-smoke
+          fi
+          if [[ "$RUN_PG" == true ]]; then
+            require_success "$POSTGRES_RESULT" postgres
+          fi
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            require_success "$DEPENDENCY_RESULT" dependency-review
+          fi
+          echo "ci-gate: every required job succeeded"
