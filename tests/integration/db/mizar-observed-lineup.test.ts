@@ -99,8 +99,9 @@ describe("observed lineup display without official attribution", () => {
       { ...snapshot, capability: { ...snapshot.capability, identity: "mismatch" } },
       { ...snapshot, capability: { ...snapshot.capability, canonicalTeams: false } },
       { ...snapshot, capability: { ...snapshot.capability, telemetryFresh: false } },
-      { ...snapshot, matchId: randomUUID() },
     ]) await expect(ingestMizarLive(f.credentialHash, invalid, f.authorityRevision)).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+    // An unknown match has no source row, so the source-authentication fence stays 403.
+    await expect(ingestMizarLive(f.credentialHash, { ...snapshot, matchId: randomUUID() }, f.authorityRevision)).rejects.toMatchObject({ code: ErrorCode.FORBIDDEN });
     await expect(ingestMizarLive(f.credentialBHash, snapshot, f.authorityRevision)).rejects.toMatchObject({ code: ErrorCode.FORBIDDEN });
     expect(await ingestMizarLive(f.credentialHash, snapshot, f.authorityRevision)).toEqual({ accepted: true });
   });
