@@ -53,20 +53,21 @@ function databaseTarget(
   }
   if (target === PROTECTED_WRITE_TARGET && env.RIVALHUB_PROTECTED_WRITE_TARGET === target) {
     const databaseUrl = env.DATABASE_URL?.trim();
-    if (!databaseUrl) throw new Error("DATABASE_URL 未设置；拒绝执行 production Steam profile backfill。");
+    if (!databaseUrl)
+      throw new Error("DATABASE_URL 未设置；拒绝执行 production Steam profile backfill。");
     if (apply && env.RIVALHUB_STEAM_PROFILE_WRITE_CONFIRM !== PRODUCTION_WRITE_CONFIRMATION) {
-      throw new Error(`production backfill 需要显式设置 RIVALHUB_STEAM_PROFILE_WRITE_CONFIRM=${PRODUCTION_WRITE_CONFIRMATION}。`);
+      throw new Error(
+        `production backfill 需要显式设置 RIVALHUB_STEAM_PROFILE_WRITE_CONFIRM=${PRODUCTION_WRITE_CONFIRMATION}。`,
+      );
     }
     return { target, databaseUrl };
   }
   throw new Error("Steam profile backfill 只接受 local，或由 protected production wrapper 调用。");
 }
 
-async function buildPlan(
-  database: DB,
-  limit?: number,
-): Promise<BackfillPlan> {
-  const query = database.select({ id: schema.users.id, steam64: schema.users.steam64 })
+async function buildPlan(database: DB, limit?: number): Promise<BackfillPlan> {
+  const query = database
+    .select({ id: schema.users.id, steam64: schema.users.steam64 })
     .from(schema.users)
     .where(and(eq(schema.users.status, "active"), isNotNull(schema.users.steam64)))
     .orderBy(asc(schema.users.steam64));
@@ -76,7 +77,11 @@ async function buildPlan(
     .filter((value): value is string => value !== null && /^\d{17}$/.test(value));
   const lookup = await getSteamPlayerSummaries(steam64s);
   if (lookup.status !== "ok") {
-    throw new Error(lookup.status === "unconfigured" ? "STEAM_PROFILE_UNCONFIGURED" : "STEAM_PROFILE_PROVIDER_FAILED");
+    throw new Error(
+      lookup.status === "unconfigured"
+        ? "STEAM_PROFILE_UNCONFIGURED"
+        : "STEAM_PROFILE_PROVIDER_FAILED",
+    );
   }
 
   // Upsert every resolved current primary profile into steam_profiles.
@@ -102,15 +107,21 @@ async function main(): Promise<void> {
     if (args.apply) {
       for (const profile of plan.profilesToWrite) await upsertSteamProfile(database, profile);
     }
-    console.log(JSON.stringify({
-      target,
-      mode: args.apply ? "apply" : "dry-run",
-      requested: plan.requested,
-      resolved: plan.resolved,
-      unresolvedSteam64: plan.unresolvedSteam64,
-      wouldUpdate: plan.profilesToWrite.length,
-      updated: args.apply ? plan.profilesToWrite.length : 0,
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          target,
+          mode: args.apply ? "apply" : "dry-run",
+          requested: plan.requested,
+          resolved: plan.resolved,
+          unresolvedSteam64: plan.unresolvedSteam64,
+          wouldUpdate: plan.profilesToWrite.length,
+          updated: args.apply ? plan.profilesToWrite.length : 0,
+        },
+        null,
+        2,
+      ),
+    );
   } finally {
     await pool.end();
   }

@@ -15,17 +15,21 @@ async function main(): Promise<void> {
   );
   await preparePg17Database(databaseUrl);
 
-  const result = spawnSync(process.execPath, ["--import", "tsx", "scripts/db/integration-runner.ts", ...integrationArgs()], {
-    cwd: projectRoot,
-    env: {
-      ...process.env,
-      DATABASE_URL: databaseUrl,
-      RIVALHUB_LOCAL_DATABASE_URL: databaseUrl,
-      RIVALHUB_DB_TARGET: "local",
-      RIVALHUB_TIMING: "1",
+  const result = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "scripts/db/integration-runner.ts", ...integrationArgs()],
+    {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        RIVALHUB_LOCAL_DATABASE_URL: databaseUrl,
+        RIVALHUB_DB_TARGET: "local",
+        RIVALHUB_TIMING: "1",
+      },
+      stdio: "inherit",
     },
-    stdio: "inherit",
-  });
+  );
   if (result.error) throw result.error;
   if (result.signal) throw new Error(`PG17 integration 被信号 ${result.signal} 终止。`);
   if ((result.status ?? 1) !== 0) {

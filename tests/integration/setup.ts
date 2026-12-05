@@ -3,7 +3,12 @@ import { assertLocalDatabaseUrl } from "../../scripts/db/local-environment";
 const configured = process.env.RIVALHUB_INTEGRATION_DATABASES;
 const databaseUrls = configured
   ? parseDatabaseUrls(configured)
-  : [assertLocalDatabaseUrl(process.env.RIVALHUB_LOCAL_DATABASE_URL, "RIVALHUB_LOCAL_DATABASE_URL")];
+  : [
+      assertLocalDatabaseUrl(
+        process.env.RIVALHUB_LOCAL_DATABASE_URL,
+        "RIVALHUB_LOCAL_DATABASE_URL",
+      ),
+    ];
 // Pool slots are stable and unique among concurrent workers; WORKER_ID grows per file.
 const poolId = Number(process.env.VITEST_POOL_ID);
 if (configured && (!Number.isInteger(poolId) || poolId < 1 || poolId > databaseUrls.length)) {

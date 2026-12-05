@@ -66,17 +66,23 @@ export async function inspectSteam64Remediation(
   };
 }
 
-function databaseTarget(env: NodeJS.ProcessEnv = process.env): { target: string; databaseUrl: string } {
+function databaseTarget(env: NodeJS.ProcessEnv = process.env): {
+  target: string;
+  databaseUrl: string;
+} {
   const target = env.RIVALHUB_DB_TARGET;
   if (target === "local") {
     return { target, databaseUrl: assertLocalDatabaseUrl(env.DATABASE_URL) };
   }
   if (target === PROTECTED_READ_ONLY_TARGET && env.RIVALHUB_PROTECTED_READ_ONLY_TARGET === target) {
     const databaseUrl = env.DATABASE_URL?.trim();
-    if (!databaseUrl) throw new Error("DATABASE_URL 未设置；拒绝执行 production read-only remediation。");
+    if (!databaseUrl)
+      throw new Error("DATABASE_URL 未设置；拒绝执行 production read-only remediation。");
     return { target, databaseUrl };
   }
-  throw new Error("Steam64 remediation 只接受 local，或由 protected production read-only wrapper 调用。");
+  throw new Error(
+    "Steam64 remediation 只接受 local，或由 protected production read-only wrapper 调用。",
+  );
 }
 
 async function main(): Promise<void> {
@@ -88,7 +94,9 @@ async function main(): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    const state = await client.query<{ transaction_read_only: string }>("SHOW transaction_read_only");
+    const state = await client.query<{ transaction_read_only: string }>(
+      "SHOW transaction_read_only",
+    );
     if (state.rows[0]?.transaction_read_only !== "on") {
       throw new Error("PostgreSQL 未确认 read-only transaction，拒绝执行 Steam64 remediation。");
     }

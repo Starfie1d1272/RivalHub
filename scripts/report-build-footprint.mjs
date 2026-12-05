@@ -20,7 +20,7 @@ async function walkFiles(path) {
   const files = [];
   for (const entry of entries) {
     const entryPath = resolve(path, entry.name);
-    if (entry.isDirectory()) files.push(...await walkFiles(entryPath));
+    if (entry.isDirectory()) files.push(...(await walkFiles(entryPath)));
     else if (entry.isFile()) files.push(entryPath);
   }
   return files;
@@ -81,13 +81,13 @@ function packageNameFromTracePath(path) {
   const nodeModulesIndex = segments.lastIndexOf("node_modules");
   if (nodeModulesIndex < 0 || !segments[nodeModulesIndex + 1]) return null;
   const first = segments[nodeModulesIndex + 1];
-  return first.startsWith("@")
-    ? `${first}/${segments[nodeModulesIndex + 2] ?? ""}`
-    : first;
+  return first.startsWith("@") ? `${first}/${segments[nodeModulesIndex + 2] ?? ""}` : first;
 }
 
 async function traceDependencyHotspots() {
-  const traceFiles = (await walkFiles(nextServerDirectory)).filter((path) => path.endsWith(".nft.json"));
+  const traceFiles = (await walkFiles(nextServerDirectory)).filter((path) =>
+    path.endsWith(".nft.json"),
+  );
   const dependencies = new Map();
 
   for (const traceFile of traceFiles) {
@@ -126,23 +126,27 @@ async function traceDependencyHotspots() {
 }
 
 async function largestFilesUnder(path, limit = 12) {
-  const files = await Promise.all((await walkFiles(path)).map(async (file) => ({
-    path: formatPath(file),
-    bytes: await fileBytes(file),
-  })));
-  return files.filter((file) => file.bytes !== null)
+  const files = await Promise.all(
+    (await walkFiles(path)).map(async (file) => ({
+      path: formatPath(file),
+      bytes: await fileBytes(file),
+    })),
+  );
+  return files
+    .filter((file) => file.bytes !== null)
     .sort((a, b) => b.bytes - a.bytes || a.path.localeCompare(b.path))
     .slice(0, limit);
 }
 
-const [nextOutput, nextBuildCache, nextServer, standalone, nextStatic, publicAssets] = await Promise.all([
-  measureDirectory(nextDirectory),
-  measureDirectory(nextBuildCacheDirectory),
-  measureDirectory(nextServerDirectory),
-  measureDirectory(resolve(nextDirectory, "standalone")),
-  measureDirectory(nextStaticDirectory),
-  measureDirectory(publicDirectory),
-]);
+const [nextOutput, nextBuildCache, nextServer, standalone, nextStatic, publicAssets] =
+  await Promise.all([
+    measureDirectory(nextDirectory),
+    measureDirectory(nextBuildCacheDirectory),
+    measureDirectory(nextServerDirectory),
+    measureDirectory(resolve(nextDirectory, "standalone")),
+    measureDirectory(nextStaticDirectory),
+    measureDirectory(publicDirectory),
+  ]);
 
 let nextBuildId = null;
 try {
@@ -159,9 +163,13 @@ const report = {
   bytes: {
     nextOutputTotal: nextOutput,
     nextBuildCache,
-    nextOutputWithoutBuildCache: nextOutput && nextBuildCache
-      ? { bytes: Math.max(0, nextOutput.bytes - nextBuildCache.bytes), files: Math.max(0, nextOutput.files - nextBuildCache.files) }
-      : nextOutput,
+    nextOutputWithoutBuildCache:
+      nextOutput && nextBuildCache
+        ? {
+            bytes: Math.max(0, nextOutput.bytes - nextBuildCache.bytes),
+            files: Math.max(0, nextOutput.files - nextBuildCache.files),
+          }
+        : nextOutput,
     nextServerOutput: nextServer,
     standalone,
     nextStatic: nextStatic,

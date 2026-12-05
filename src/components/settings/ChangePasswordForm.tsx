@@ -6,7 +6,11 @@ import { toast } from "sonner";
 import { changeUserPassword as telemetry_changeUserPassword } from "@/actions/account";
 import { Field } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
-import { isPasswordPolicySatisfied, MIN_PASSWORD_LENGTH, PASSWORD_POLICY_MESSAGE } from "@/lib/config/auth-config";
+import {
+  isPasswordPolicySatisfied,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_POLICY_MESSAGE,
+} from "@/lib/config/auth-config";
 import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
 import { observeAction } from "@/lib/telemetry/client";
 

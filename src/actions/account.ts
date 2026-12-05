@@ -7,7 +7,11 @@ import { authCredentials, users } from "@/db/schema";
 import { beginAuthentication, readApplicationSession } from "@/lib/auth/session-registry";
 import { admitAuthEmail, admitAuthRequest } from "@/lib/auth/admission";
 import { authenticationError } from "@/lib/auth/action-error";
-import { lockCredentialOwnerInTx, readCredentialByEmail, updateCredentialPasswordInTx } from "@/lib/auth/credentials";
+import {
+  lockCredentialOwnerInTx,
+  readCredentialByEmail,
+  updateCredentialPasswordInTx,
+} from "@/lib/auth/credentials";
 import { lockAuthEmail } from "@/lib/auth/email-tokens";
 import { hashNewPassword, verifyPassword } from "@/lib/auth/password";
 import { clearUserSessionCookie, requireAuth, requireCredentialSession } from "@/lib/auth/session";
@@ -50,7 +54,9 @@ export async function changeUserPassword(
     await admitAuthRequest();
     const startedAt = await beginAuthentication(db);
     const session = await requireCredentialSession();
-    const [lookup] = await db.select({ email: authCredentials.email }).from(authCredentials)
+    const [lookup] = await db
+      .select({ email: authCredentials.email })
+      .from(authCredentials)
       .where(eq(authCredentials.id, session.credentialId));
     if (!lookup) throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
     admitAuthEmail(lookup.email);
@@ -58,13 +64,20 @@ export async function changeUserPassword(
     await db.transaction(async (tx) => {
       await lockAuthEmail(tx, lookup.email);
       const credential = await readCredentialByEmail(tx, lookup.email);
-      if (credential?.id !== session.credentialId || credential.status !== "active" ||
-          !credential.emailConfirmedAt || !credential.passwordHash)
+      if (
+        credential?.id !== session.credentialId ||
+        credential.status !== "active" ||
+        !credential.emailConfirmedAt ||
+        !credential.passwordHash
+      )
         throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
       const userId = await lockCredentialOwnerInTx(tx, credential, startedAt);
-      if (userId !== session.userId || !await readApplicationSession(tx, session.sessionId, session.userId))
+      if (
+        userId !== session.userId ||
+        !(await readApplicationSession(tx, session.sessionId, session.userId))
+      )
         throw new AppError(ErrorCode.UNAUTHORIZED, "请重新登录后再修改密码。");
-      if (!await verifyPassword(oldPassword, credential.passwordHash))
+      if (!(await verifyPassword(oldPassword, credential.passwordHash)))
         throw new AppError(ErrorCode.UNAUTHORIZED, "原密码错误。");
       await updateCredentialPasswordInTx(tx, credential, hash, userId, "user.change_password");
     });

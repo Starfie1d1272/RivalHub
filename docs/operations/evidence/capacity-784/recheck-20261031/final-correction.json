@@ -24,10 +24,7 @@
       "elapsedMs": 221.74662300000023,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -50,10 +47,7 @@
       "elapsedMs": 220.658864,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -76,10 +70,7 @@
       "elapsedMs": 218.03814899999998,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -102,10 +93,7 @@
       "elapsedMs": 229.07125199999973,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -140,10 +128,7 @@
       "elapsedMs": 230.0447780000004,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -178,10 +163,7 @@
       "elapsedMs": 227.68561200000113,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -216,10 +198,7 @@
       "elapsedMs": 249.53857699999935,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -278,10 +257,7 @@
       "elapsedMs": 251.44874600000003,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -340,10 +316,7 @@
       "elapsedMs": 256.553206999999,
       "maxPoolQueueSampled": 0,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -402,10 +375,7 @@
       "elapsedMs": 279.44156400000065,
       "maxPoolQueueSampled": 3,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -512,10 +482,7 @@
       "elapsedMs": 285.31945300000007,
       "maxPoolQueueSampled": 3,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -622,10 +589,7 @@
       "elapsedMs": 289.92510499999844,
       "maxPoolQueueSampled": 3,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {
@@ -732,10 +696,7 @@
       "elapsedMs": 337.6168230000003,
       "maxPoolQueueSampled": 11,
       "observedLock": true,
-      "balances": [
-        "900",
-        "900"
-      ],
+      "balances": ["900", "900"],
       "balancesVerified": true,
       "outcomes": [
         {

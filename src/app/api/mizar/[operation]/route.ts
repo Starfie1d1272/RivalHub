@@ -254,8 +254,7 @@ export async function POST(request: Request, context: Context) {
         envelope.lineupSteam64,
       );
       const event = reliableEventV1Schema.parse(envelope.event);
-      if (!outcome.duplicate)
-        invalidateLiveBeforeBoundary(event, revision, outcome.outcome);
+      if (!outcome.duplicate) invalidateLiveBeforeBoundary(event, revision, outcome.outcome);
       diagnostics.phase = "revalidation";
       const { matchId } = z.object({ matchId: z.uuid() }).parse(envelope.event);
       const delivery =

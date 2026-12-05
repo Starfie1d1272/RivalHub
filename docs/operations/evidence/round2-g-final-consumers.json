@@ -41,16 +41,8 @@
     "permissions": "0600 accepted; 0644 rejected; production target rejected; duplicate readonly verify stable",
     "pgCliTestsPassedAfterRecovery": 2,
     "injectedFailures": 8,
-    "phases": [
-      "seed returned",
-      "parse",
-      "transaction",
-      "save"
-    ],
-    "producers": [
-      1,
-      2
-    ],
+    "phases": ["seed returned", "parse", "transaction", "save"],
+    "producers": [1, 2],
     "scopeProof": "season and user ID sets equal to pre-failure snapshot after all 8 failures; separate complete fixture verifies after each failure"
   },
   "consumerResults": {
@@ -82,10 +74,7 @@
         "mounts": 72,
         "cleanups": 36,
         "visibilityChanges": 0,
-        "intervals": [
-          300000,
-          300000
-        ],
+        "intervals": [300000, 300000],
         "events": [
           {
             "phase": "mount",
@@ -537,44 +526,9 @@
         "duplicate": 0,
         "overflow": 0,
         "startedMs": [
-          3908,
-          4906,
-          5390,
-          6243,
-          7155,
-          7994,
-          8941,
-          9753,
-          10647,
-          11470,
-          12380,
-          13176,
-          14046,
-          14824,
-          15647,
-          16953,
-          17662,
-          18357,
-          19057,
-          19725,
-          20458,
-          21189,
-          21893,
-          22551,
-          23297,
-          23954,
-          24644,
-          25320,
-          26030,
-          26908,
-          27565,
-          28348,
-          29095,
-          29230,
-          29766,
-          30491,
-          31225,
-          31943
+          3908, 4906, 5390, 6243, 7155, 7994, 8941, 9753, 10647, 11470, 12380, 13176, 14046, 14824,
+          15647, 16953, 17662, 18357, 19057, 19725, 20458, 21189, 21893, 22551, 23297, 23954, 24644,
+          25320, 26030, 26908, 27565, 28348, 29095, 29230, 29766, 30491, 31225, 31943
         ]
       },
       "samePageRequestIntervals": {
@@ -1061,17 +1015,7 @@
         "mounts": 10,
         "cleanups": 5,
         "visibilityChanges": 0,
-        "intervals": [
-          300000,
-          300000,
-          300000,
-          300000,
-          300000,
-          300000,
-          300000,
-          300000,
-          300000
-        ],
+        "intervals": [300000, 300000, 300000, 300000, 300000, 300000, 300000, 300000, 300000],
         "events": [
           {
             "phase": "mount",
@@ -1185,16 +1129,7 @@
         "unique": 8,
         "duplicate": 0,
         "overflow": 0,
-        "startedMs": [
-          5644,
-          5715,
-          16056,
-          16121,
-          18934,
-          19032,
-          22681,
-          22723
-        ]
+        "startedMs": [5644, 5715, 16056, 16121, 18934, 19032, 22681, 22723]
       },
       "samePageRequestIntervals": {
         "count": 8,
@@ -1224,16 +1159,7 @@
         "mounts": 76,
         "cleanups": 38,
         "visibilityChanges": 0,
-        "intervals": [
-          300000,
-          300000,
-          300000,
-          300000,
-          300000,
-          300000,
-          300000,
-          300000
-        ],
+        "intervals": [300000, 300000, 300000, 300000, 300000, 300000, 300000, 300000],
         "events": [
           {
             "phase": "mount",
@@ -1739,53 +1665,10 @@
         "duplicate": 0,
         "overflow": 0,
         "startedMs": [
-          3095,
-          3878,
-          4722,
-          5491,
-          6439,
-          7338,
-          8157,
-          8921,
-          9848,
-          10623,
-          10886,
-          11470,
-          11677,
-          12303,
-          12960,
-          13722,
-          13830,
-          15146,
-          15786,
-          16388,
-          16915,
-          17637,
-          18346,
-          18993,
-          19187,
-          19846,
-          20008,
-          20602,
-          21243,
-          21956,
-          22637,
-          23334,
-          23991,
-          24729,
-          25458,
-          26097,
-          26220,
-          26784,
-          26919,
-          27514,
-          27667,
-          28221,
-          28917,
-          29683,
-          29834,
-          30409,
-          31586
+          3095, 3878, 4722, 5491, 6439, 7338, 8157, 8921, 9848, 10623, 10886, 11470, 11677, 12303,
+          12960, 13722, 13830, 15146, 15786, 16388, 16915, 17637, 18346, 18993, 19187, 19846, 20008,
+          20602, 21243, 21956, 22637, 23334, 23991, 24729, 25458, 26097, 26220, 26784, 26919, 27514,
+          27667, 28221, 28917, 29683, 29834, 30409, 31586
         ]
       },
       "samePageRequestIntervals": {
@@ -2300,10 +2183,7 @@
     "head": "f2c2f5cb8e6912d29771d43cf550ca7ba7cfa95b",
     "run": 40222216536,
     "result": "failure",
-    "failedJobs": [
-      "system / browser-major-entry",
-      "system / browser-5"
-    ],
+    "failedJobs": ["system / browser-major-entry", "system / browser-5"],
     "reason": "each initial failure passed retry; failOnFlakyTests rejects; no out-of-owner login/education repair attempted",
     "failureDetails": {
       "major-entry": "email field empty after fill, line30, 10000ms; retry passed",

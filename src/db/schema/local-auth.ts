@@ -11,7 +11,9 @@ export const authCredentials = pgTable(
     passwordHash: text("password_hash"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "restrict" }),
     emailConfirmedAt: timestamp("email_confirmed_at", { withTimezone: true }),
-    status: text("status", { enum: ["active", "revoked"] }).notNull().default("active"),
+    status: text("status", { enum: ["active", "revoked"] })
+      .notNull()
+      .default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -45,7 +47,9 @@ export const authEmailTokens = pgTable(
     tokenHash: text("token_hash").notNull().unique(),
     email: text("email").notNull(),
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
-    credentialId: uuid("credential_id").references(() => authCredentials.id, { onDelete: "cascade" }),
+    credentialId: uuid("credential_id").references(() => authCredentials.id, {
+      onDelete: "cascade",
+    }),
     linkRequestId: uuid("link_request_id").references(() => identityLinkRequests.id, {
       onDelete: "cascade",
     }),
@@ -55,7 +59,10 @@ export const authEmailTokens = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check("auth_email_tokens_purpose", sql`${t.purpose} in ('signup', 'password_reset', 'reverify', 'link_identity')`),
+    check(
+      "auth_email_tokens_purpose",
+      sql`${t.purpose} in ('signup', 'password_reset', 'reverify', 'link_identity')`,
+    ),
     check("auth_email_tokens_sha256", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
     index("auth_email_tokens_email_created_idx").on(t.email, t.createdAt),
     index("auth_email_tokens_expiry_idx").on(t.expiresAt),

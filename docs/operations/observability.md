@@ -23,7 +23,7 @@ canonical event ──► stdout / stderr ──► systemd journal
 
 `src/lib/observability/live-outcomes.ts` 通过 server facade 接收固定结果与数值耗时。窗口与 A 的采样器均以 `process` 的固定 Symbol 为 owner，跨 Next API/RSC/Instrumentation 模块图共享。模块使用唯一 `live_ingest` key 注册 `() => flushLiveIngestOutcomes()`，由共享进程 sampler 的 60 秒 tick 刷新到期非空窗口，不安装第二个 timer。启用常驻 Node 进程采样时，停止活动后的尾窗仍由后续 tick 输出；没有启用该采样器的环境保留同接口的活动兜底，空闲尾窗仍可能等待下次活动。
 
-`mizar.live.outcome_window` 保留七类 ingest 结果的原分母；`mizar.live.stage_window` 单独记录 received/admitted/authorized/send_success/expired/capacity/contended/unknown_send 八个固定里程碑。阶段可重叠，不能相加作请求分母。两个聚合共享进程 singleton，只保存 15 类次数与耗时总和，不保存帧或身份；在空请求上下文输出，避免继承 requestId。重启、SIGKILL、日志链路故障仍可能丢失开放窗口；不承诺退出 flush 或持久审计。结果范围、窗口/平均值口径与 viewer 验收边界见 [LIVE 接收容量](live-capacity.md)。
+`mizar.live.outcome_window` 保留 accepted/frame_expired/contended/delivery_dropped/rejected/error 六类 ingest 结果的原分母；`mizar.live.stage_window` 记录 received/authorized/published/expired/contended 五个固定里程碑，阶段可重叠，不能相加作请求分母；`mizar.live.drop_reason_window` 按固定丢帧原因聚合 60 秒窗口计数。三个聚合共享进程 singleton，只保存固定结果/阶段计数、耗时总和及丢帧原因计数，不保存帧或身份；在空请求上下文输出，避免继承 requestId。重启、SIGKILL、日志链路故障仍可能丢失开放窗口；不承诺退出 flush 或持久审计。结果范围、窗口/平均值口径与 viewer 验收边界见 [LIVE 接收容量](live-capacity.md)。
 
 可靠事件的受控拒绝在事务回滚后由 HTTP 边界记录 `mizar.reliable.reject`，不依赖成功审计。首条包含固定原因、阶段和服务端生成的 requestId（不采信请求头编号）；授权及范围核验成功后的事件可包含事件种类、比赛 UUID 的截断 SHA-256 和有关围栏的接收／存储数值，不记录正文、凭据、名单或 SQL。固定原因桶每 60 秒首条立即输出，其余合并为首末时间和包含首条在内的次数；只有首条成功交给本地日志流时其响应才附带同一 requestId，被聚合的请求不返回编号，也不关联到其他范围的首条日志；共享 sampler 刷新空闲尾窗，未启用采样器时由下次同原因请求刷新。进程退出或日志故障可丢失窗口，日志复用既有本地访问和留存策略，不能作为持久审计。
 
@@ -67,17 +67,17 @@ LIVE 与可靠事件分别在 canonical ingest 的解析/基本 scope 检查通�
 
 事件由 `logEvent()` 产生，`captureException()` 只用于非预期、依赖、数据库、安全或 invariant 失败。所有事件至少包含：
 
-| 字段 | 说明 |
-| --- | --- |
-| `level` | `debug`、`info`、`warn`、`error`、`fatal` |
-| `event` | 稳定的 machine event key，例如 `db.query.failure` |
-| `scope` / `operation` | owner 和具体 operation，不放用户输入 |
-| `errorClass` | `expected`、`application`、`dependency`、`database`、`security`、`invariant` |
-| `errorCode` / `retryable` | 稳定错误分类与是否可重试 |
-| `route` / `requestId` | 路由模板和请求关联 ID；不放 query string |
+| 字段                                     | 说明                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| `level`                                  | `debug`、`info`、`warn`、`error`、`fatal`                                           |
+| `event`                                  | 稳定的 machine event key，例如 `db.query.failure`                                   |
+| `scope` / `operation`                    | owner 和具体 operation，不放用户输入                                                |
+| `errorClass`                             | `expected`、`application`、`dependency`、`database`、`security`、`invariant`        |
+| `errorCode` / `retryable`                | 稳定错误分类与是否可重试                                                            |
+| `route` / `requestId`                    | 路由模板和请求关联 ID；不放 query string                                            |
 | `release` / `deployment` / `environment` | commit（CLI deployment 无 commit metadata 时回退为 deployment）、部署标识与运行环境 |
-| `durationMs` | 有边界的 operation duration |
-| `safeContext` | 仅 allowlist 中的低敏诊断字段 |
+| `durationMs`                             | 有边界的 operation duration                                                         |
+| `safeContext`                            | 仅 allowlist 中的低敏诊断字段                                                       |
 
 预期业务结果必须继续通过 `ActionResult` 返回。例如权限不足、重复报名、验证码拒绝、重复邀请和 rate limit 都不是 exception capture 告警；可以按需记录为 `expected` 事件，但不应制造 5xx 噪音。
 

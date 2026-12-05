@@ -40,17 +40,33 @@ export async function seedCompetitivePlatformCatalog(
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (platform, season_key) DO UPDATE
        SET label = EXCLUDED.label, active = EXCLUDED.active, sort_order = EXCLUDED.sort_order, is_current = EXCLUDED.is_current, updated_at = now()`,
-      [platform, season.seasonKey, season.label, season.active ?? true, season.sortOrder, season.isCurrent],
+      [
+        platform,
+        season.seasonKey,
+        season.label,
+        season.active ?? true,
+        season.sortOrder,
+        season.isCurrent,
+      ],
     );
   }
 }
 
-export async function deleteCompetitivePlatformCatalog(client: Pool | PoolClient, platform: string, seasonKeys?: readonly string[]): Promise<void> {
+export async function deleteCompetitivePlatformCatalog(
+  client: Pool | PoolClient,
+  platform: string,
+  seasonKeys?: readonly string[],
+): Promise<void> {
   if (seasonKeys) {
-    await client.query("DELETE FROM competitive_platform_seasons WHERE platform = $1 AND season_key = ANY($2::text[])", [platform, [...seasonKeys]]);
+    await client.query(
+      "DELETE FROM competitive_platform_seasons WHERE platform = $1 AND season_key = ANY($2::text[])",
+      [platform, [...seasonKeys]],
+    );
   } else {
     await client.query("DELETE FROM competitive_platform_seasons WHERE platform = $1", [platform]);
-    await client.query("DELETE FROM competitive_platform_ranks WHERE platform_key = $1", [platform]);
+    await client.query("DELETE FROM competitive_platform_ranks WHERE platform_key = $1", [
+      platform,
+    ]);
     await client.query("DELETE FROM competitive_platforms WHERE key = $1", [platform]);
   }
 }

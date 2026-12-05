@@ -227,7 +227,11 @@ export async function loadMizarMatchDocumentInTx(
       avatarUrl: player.avatarUrl,
       isStarter: player.isStarter,
     }));
-    return { ...entry, logoUrl: mizarAssetUrl(entry.logoUrl), roster: { rosterId: roster[0]?.rosterId ?? null, players: identities } };
+    return {
+      ...entry,
+      logoUrl: mizarAssetUrl(entry.logoUrl),
+      roster: { rosterId: roster[0]?.rosterId ?? null, players: identities },
+    };
   };
   const a = entrant(match.entryAId);
   const b = entrant(match.entryBId);

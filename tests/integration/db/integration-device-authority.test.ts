@@ -6,21 +6,35 @@ import type { DB } from "@/db/client";
 import * as schema from "@/db/schema";
 import type { CurrentUserAuthorization } from "@/lib/auth/session";
 import {
-  authenticateDakRequest, authorizeDakPairing, pollDakPairing,
-  requireCurrentDakPairingInTx, startDakPairing,
+  authenticateDakRequest,
+  authorizeDakPairing,
+  pollDakPairing,
+  requireCurrentDakPairingInTx,
+  startDakPairing,
 } from "@/lib/demo-integration/pairing";
 import {
-  authenticateMizar, authorizeMizarPairing, pollMizarPairing, startMizarPairing,
+  authenticateMizar,
+  authorizeMizarPairing,
+  pollMizarPairing,
+  startMizarPairing,
 } from "@/lib/mizar/installation";
 import { createLocalPool } from "./harness/database";
 
 const mocks = vi.hoisted(() => ({ db: null as DB | null, superAdmin: vi.fn() }));
-vi.mock("@/db/client", () => ({ get db() { return mocks.db; } }));
+vi.mock("@/db/client", () => ({
+  get db() {
+    return mocks.db;
+  },
+}));
 vi.mock("@/lib/auth/session", async (original) => ({
-  ...await original<typeof import("@/lib/auth/session")>(),
+  ...(await original<typeof import("@/lib/auth/session")>()),
   requireSuperAdmin: mocks.superAdmin,
 }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+  updateTag: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
 
 const origin = "https://fixture.example";
 let pool: ReturnType<typeof createLocalPool>;
@@ -62,16 +76,23 @@ it("revokes the original wildcard DAK token with its admin while the event-owned
   await authorizeDakPairing(dak.pairingId, operator);
   await authorizeMizarPairing(mizar.pairingId, seasonId, operator);
   const [dakPoll, mizarPoll] = await Promise.all([
-    pollDakPairing(dak.pairingId, dak.pollToken), pollMizarPairing(mizar.pairingId, mizar.pollToken),
+    pollDakPairing(dak.pairingId, dak.pollToken),
+    pollMizarPairing(mizar.pairingId, mizar.pollToken),
   ]);
-  if (dakPoll.status !== "authorized" || mizarPoll.status !== "authorized") throw new Error("Pairing setup failed");
+  if (dakPoll.status !== "authorized" || mizarPoll.status !== "authorized")
+    throw new Error("Pairing setup failed");
   const request = dakRequest(dakPoll.accessToken);
   const { pairing } = await authenticateDakRequest(request, "event:read");
   expect(pairing.seasonIds).toEqual(["*"]);
 
   expect(await revokeUserAdminRole(operator.userId)).toMatchObject({ success: true });
-  await expect(authenticateDakRequest(request, "event:read")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  await expect(database.transaction((tx) => requireCurrentDakPairingInTx(tx, pairing.id)))
-    .rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  expect(await authenticateMizar(`Bearer ${mizarPoll.credential}`)).toMatchObject({ competitionId: seasonId });
+  await expect(authenticateDakRequest(request, "event:read")).rejects.toMatchObject({
+    code: "UNAUTHORIZED",
+  });
+  await expect(
+    database.transaction((tx) => requireCurrentDakPairingInTx(tx, pairing.id)),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  expect(await authenticateMizar(`Bearer ${mizarPoll.credential}`)).toMatchObject({
+    competitionId: seasonId,
+  });
 });

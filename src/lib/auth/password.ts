@@ -16,6 +16,8 @@ export async function hashNewPassword(password: string): Promise<string> {
 
 export async function verifyPassword(password: string, hash: string | null): Promise<boolean> {
   const validHash = hash && /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(hash);
-  const matches = await withBcryptAdmission(() => bcrypt.compare(password, validHash ? hash : DUMMY_HASH));
+  const matches = await withBcryptAdmission(() =>
+    bcrypt.compare(password, validHash ? hash : DUMMY_HASH),
+  );
   return Boolean(validHash && matches);
 }

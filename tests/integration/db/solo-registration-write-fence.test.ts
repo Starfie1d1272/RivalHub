@@ -17,17 +17,25 @@ const dependencies = vi.hoisted(() => ({
   steam: vi.fn(),
 }));
 
-vi.mock("@/db/client", () => ({ get db() { return dependencies.database; } }));
+vi.mock("@/db/client", () => ({
+  get db() {
+    return dependencies.database;
+  },
+}));
 vi.mock("@/lib/auth/session", async (original) => ({
-  ...await original<typeof import("@/lib/auth/session")>(),
+  ...(await original<typeof import("@/lib/auth/session")>()),
   getUserSession: dependencies.session,
   requireSeasonAdmin: dependencies.admin,
 }));
 vi.mock("@/lib/steam-profiles", async (original) => ({
-  ...await original<typeof import("@/lib/steam-profiles")>(),
+  ...(await original<typeof import("@/lib/steam-profiles")>()),
   getSteamProfileForPrimary: dependencies.steam,
 }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+  updateTag: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
 
 const mapPool = ["de_mirage", "de_nuke", "de_inferno"];
 const position = "anchor";
@@ -52,10 +60,17 @@ async function fixture() {
   const seasonId = randomUUID();
   const now = Date.now();
   await database.insert(schema.seasons).values({
-    id: seasonId, slug: seasonId, name: "Solo write fence", kind: "Rivals",
-    registrationMode: "solo", status: "registration", hasCaptainVoting: true,
-    registrationOpensAt: new Date(now - 60_000), registrationOpenedAt: new Date(now - 60_000),
-    registrationClosesAt: new Date(now + 60_000), positions: [position, secondary],
+    id: seasonId,
+    slug: seasonId,
+    name: "Solo write fence",
+    kind: "Rivals",
+    registrationMode: "solo",
+    status: "registration",
+    hasCaptainVoting: true,
+    registrationOpensAt: new Date(now - 60_000),
+    registrationOpenedAt: new Date(now - 60_000),
+    registrationClosesAt: new Date(now + 60_000),
+    positions: [position, secondary],
     registrationConfig: normalizeRegistrationConfig({ maxPerPosition: 1, maxTotal: 3, mapPool }),
   });
   return seasonId;
@@ -67,18 +82,36 @@ async function player(seasonId: string) {
   const steam64 = testSteam64(id);
   await database.insert(schema.users).values({ id, email, steam64 });
   const form: RegistrationFormData = {
-    seasonId, email, steam64, playerType: "enrolled", studentId: "fixture",
-    qq: "12345678", perfectName: id, primaryPosition: position, secondaryPosition: secondary,
-    peakRank: "A+", peakRankSeason: "S1", peakRating: 1.10, currentSeasonPeakRank: "A",
-    currentRating: 1.10, screenshotUrls: [],
+    seasonId,
+    email,
+    steam64,
+    playerType: "enrolled",
+    studentId: "fixture",
+    qq: "12345678",
+    perfectName: id,
+    primaryPosition: position,
+    secondaryPosition: secondary,
+    peakRank: "A+",
+    peakRankSeason: "S1",
+    peakRating: 1.1,
+    currentSeasonPeakRank: "A",
+    currentRating: 1.1,
+    screenshotUrls: [],
     mapPreferences: mapPool.map((map) => ({ map, level: "strong" })),
-    gameplayStyle: "Fixture", willingToBeCaptain: false, antiCheatPledge: true,
+    gameplayStyle: "Fixture",
+    willingToBeCaptain: false,
+    antiCheatPledge: true,
   };
   return { session: { userId: id, email }, form };
 }
 
 function steamProfile(_database: unknown, _previous: string | null, steam64: string) {
-  return { steam64, personaName: "Fixture", profileUrl: `https://steamcommunity.com/profiles/${steam64}`, avatarUrl: null };
+  return {
+    steam64,
+    personaName: "Fixture",
+    profileUrl: `https://steamcommunity.com/profiles/${steam64}`,
+    avatarUrl: null,
+  };
 }
 
 function pauseSteamLookups(count: number) {
@@ -108,17 +141,28 @@ describe("solo registration writes use current season and approval facts", () =>
     const pause = pauseSteamLookups(1);
     const resubmission = submitRegistration(entrant.form);
     try {
-      await Promise.race([pause.reached, resubmission.then(() => { throw new Error("Resubmission finished before lookup"); })]);
-      expect(await reviewRegistration({ registrationId: first.data.registrationId, status: "approved" }))
-        .toMatchObject({ success: true });
+      await Promise.race([
+        pause.reached,
+        resubmission.then(() => {
+          throw new Error("Resubmission finished before lookup");
+        }),
+      ]);
+      expect(
+        await reviewRegistration({ registrationId: first.data.registrationId, status: "approved" }),
+      ).toMatchObject({ success: true });
     } finally {
       pause.release();
       await resubmission;
     }
-    expect(await resubmission).toMatchObject({ success: false, error: { code: "REGISTRATION_DUPLICATE" } });
-    expect(await database.query.seasonRegistrations.findFirst({
-      where: eq(schema.seasonRegistrations.id, first.data.registrationId),
-    })).toMatchObject({ status: "approved" });
+    expect(await resubmission).toMatchObject({
+      success: false,
+      error: { code: "REGISTRATION_DUPLICATE" },
+    });
+    expect(
+      await database.query.seasonRegistrations.findFirst({
+        where: eq(schema.seasonRegistrations.id, first.data.registrationId),
+      }),
+    ).toMatchObject({ status: "approved" });
   });
 
   it("admits one contender for the last position", async () => {
@@ -129,23 +173,34 @@ describe("solo registration writes use current season and approval facts", () =>
     const firstAttempt = submitRegistration(first.form);
     const attempts = [firstAttempt];
     try {
-      await Promise.race([pause.firstReached, firstAttempt.then((result) => {
-        throw new Error(`First contender finished before lookup: ${JSON.stringify(result)}`);
-      })]);
+      await Promise.race([
+        pause.firstReached,
+        firstAttempt.then((result) => {
+          throw new Error(`First contender finished before lookup: ${JSON.stringify(result)}`);
+        }),
+      ]);
       attempts.push(submitRegistration(second.form));
-      await Promise.race([pause.reached, ...attempts.map((attempt) => attempt.then((result) => {
-        throw new Error(`Contender finished before both lookups: ${JSON.stringify(result)}`);
-      }))]);
+      await Promise.race([
+        pause.reached,
+        ...attempts.map((attempt) =>
+          attempt.then((result) => {
+            throw new Error(`Contender finished before both lookups: ${JSON.stringify(result)}`);
+          }),
+        ),
+      ]);
     } finally {
       pause.release();
       await Promise.all(attempts);
     }
     const results = await Promise.all(attempts);
     expect(results.filter((result) => result.success)).toHaveLength(1);
-    expect(results.find((result) => !result.success)).toMatchObject({ error: { code: "POSITION_FULL" } });
-    expect(await database.query.seasonRegistrations.findMany({
-      where: eq(schema.seasonRegistrations.seasonId, seasonId),
-    })).toHaveLength(1);
+    expect(results.find((result) => !result.success)).toMatchObject({
+      error: { code: "POSITION_FULL" },
+    });
+    expect(
+      await database.query.seasonRegistrations.findMany({
+        where: eq(schema.seasonRegistrations.seasonId, seasonId),
+      }),
+    ).toHaveLength(1);
   });
-
 });

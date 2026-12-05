@@ -173,14 +173,14 @@ export function ResetPasswordForm() {
             重新核验
           </Button>
         ) : (
-            <Button asChild size="lg" className="w-full">
-              <Link
-                href={verification.next === "account" ? "/settings/security" : "/forgot-password"}
-                prefetch={false}
-              >
-                {verification.next === "account" ? "查看当前账号" : "重新请求找回邮件"}
-              </Link>
-            </Button>
+          <Button asChild size="lg" className="w-full">
+            <Link
+              href={verification.next === "account" ? "/settings/security" : "/forgot-password"}
+              prefetch={false}
+            >
+              {verification.next === "account" ? "查看当前账号" : "重新请求找回邮件"}
+            </Link>
+          </Button>
         )}
       </div>
     );

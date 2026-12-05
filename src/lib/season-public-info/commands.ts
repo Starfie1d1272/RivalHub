@@ -122,7 +122,8 @@ export async function updateCommunityGroupInTx(
   },
 ) {
   const existing = await lockCommunityGroupInTx(tx, context, id);
-  return writeCommunityGroupInTx(tx, context, existing, { ...input,
+  return writeCommunityGroupInTx(tx, context, existing, {
+    ...input,
     qrImagePath: input.qrImagePath === undefined ? existing.qrImagePath : input.qrImagePath,
   });
 }
@@ -150,7 +151,13 @@ export async function replaceCommunityGroupQrInTx(
   const qrImagePath = image ? (await insertStoredAssetInTx(tx, image)).path : null;
   const { label, audience, groupNumber, joinUrl, note, status } = existing;
   return writeCommunityGroupInTx(tx, context, existing, {
-    label, audience, groupNumber, joinUrl, note, status, qrImagePath,
+    label,
+    audience,
+    groupNumber,
+    joinUrl,
+    note,
+    status,
+    qrImagePath,
   });
 }
 
@@ -158,7 +165,10 @@ async function writeCommunityGroupInTx(
   tx: TxDb,
   context: SeasonInfoAdminContext,
   existing: typeof communityGroups.$inferSelect,
-  input: Pick<typeof communityGroups.$inferSelect, "label" | "audience" | "groupNumber" | "qrImagePath" | "joinUrl" | "note" | "status">,
+  input: Pick<
+    typeof communityGroups.$inferSelect,
+    "label" | "audience" | "groupNumber" | "qrImagePath" | "joinUrl" | "note" | "status"
+  >,
 ) {
   const normalizedInput =
     input.status === "closed"

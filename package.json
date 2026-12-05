@@ -19,7 +19,7 @@
     "demo-evidence:schema": "tsx scripts/demo-evidence/generate-json-schema.ts",
     "demo-evidence:schema:check": "tsx scripts/demo-evidence/generate-json-schema.ts --check",
     "mizar:contract-check": "tsx scripts/mizar-contract-check.mjs",
-    "check": "pnpm type-check && pnpm lint && pnpm architecture:check && pnpm db:check && pnpm test",
+    "check": "pnpm format:check && pnpm type-check && pnpm lint && pnpm architecture:check && pnpm db:check && pnpm test",
     "verify": "pnpm check && pnpm build",
     "db:migrate-auth-identities": "tsx scripts/db/run-server-cli.ts scripts/db/migrate-auth-identities.ts",
     "db:migrate-stored-assets": "tsx scripts/db/run-server-cli.ts scripts/db/migrate-stored-assets.ts",
@@ -45,8 +45,8 @@
     "postinstall": "node scripts/prepare-radar-assets.mjs",
     "telemetry:measure": "tsx scripts/telemetry/measure.mjs",
     "telemetry:query": "tsx scripts/telemetry/query.ts",
-    "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,css}\" --ignore-unknown",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,js,jsx,css}\" --ignore-unknown",
+    "format": "prettier --write . --ignore-unknown",
+    "format:check": "prettier --check . --ignore-unknown",
     "build:migrate": "esbuild scripts/db/self-hosted-migrate.ts --bundle --platform=node --format=cjs --external:pg --outfile=.next/standalone/migrate.cjs"
   },
   "dependencies": {

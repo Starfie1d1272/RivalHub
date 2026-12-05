@@ -20,13 +20,21 @@ describe("manual education evidence retention", () => {
     const keys = ids;
 
     try {
-      const institution = await pool.query<{ id: string }>("SELECT id FROM institutions ORDER BY id LIMIT 1");
+      const institution = await pool.query<{ id: string }>(
+        "SELECT id FROM institutions ORDER BY id LIMIT 1",
+      );
       if (!institution.rows[0]) throw new Error("Local fixture 需要高校目录记录。");
-      await pool.query("INSERT INTO users (id, email) VALUES ($1, $2)", [userId, `education-manual-retention-${userId}@local.test`]);
+      await pool.query("INSERT INTO users (id, email) VALUES ($1, $2)", [
+        userId,
+        `education-manual-retention-${userId}@local.test`,
+      ]);
       const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-      await pool.query(`INSERT INTO stored_assets (id, kind, visibility, content_hash, content_type, bytes)
+      await pool.query(
+        `INSERT INTO stored_assets (id, kind, visibility, content_hash, content_type, bytes)
         SELECT id, 'education-evidence', 'private', encode(sha256($2), 'hex'), 'image/png', $2
-        FROM unnest($1::uuid[]) AS ids(id)`, [Object.values(keys), bytes]);
+        FROM unnest($1::uuid[]) AS ids(id)`,
+        [Object.values(keys), bytes],
+      );
       await pool.query(
         `INSERT INTO education_verifications
            (id, user_id, institution_id, academic_status, evidence_type, evidence_object_key, status, reviewed_by, reviewed_at, review_note)
@@ -53,22 +61,52 @@ describe("manual education evidence retention", () => {
       );
 
       await expect(purgeExpiredEducationEvidence(now)).resolves.toBe(2);
-      const surviving = await pool.query("SELECT id FROM stored_assets WHERE id = ANY($1::uuid[])", [Object.values(keys)]);
-      expect(new Set(surviving.rows.map(row => row.id))).toEqual(new Set([ids.recentApproved, ids.pendingOld]));
+      const surviving = await pool.query(
+        "SELECT id FROM stored_assets WHERE id = ANY($1::uuid[])",
+        [Object.values(keys)],
+      );
+      expect(new Set(surviving.rows.map((row) => row.id))).toEqual(
+        new Set([ids.recentApproved, ids.pendingOld]),
+      );
 
-      const rows = await pool.query<{ id: string; evidence_object_key: string | null; status: string; review_note: string | null }>(
+      const rows = await pool.query<{
+        id: string;
+        evidence_object_key: string | null;
+        status: string;
+        review_note: string | null;
+      }>(
         `SELECT id, evidence_object_key, status::text AS status, review_note
          FROM education_verifications WHERE id = ANY($1::uuid[]) ORDER BY id`,
         [Object.values(ids)],
       );
-      expect(rows.rows.find((row) => row.id === ids.boundaryApproved)).toMatchObject({ evidence_object_key: null, status: "approved", review_note: "通过" });
-      expect(rows.rows.find((row) => row.id === ids.olderRejected)).toMatchObject({ evidence_object_key: null, status: "rejected", review_note: "材料不清晰" });
-      expect(rows.rows.find((row) => row.id === ids.recentApproved)).toMatchObject({ evidence_object_key: keys.recentApproved, status: "approved" });
-      expect(rows.rows.find((row) => row.id === ids.pendingOld)).toMatchObject({ evidence_object_key: keys.pendingOld, status: "pending" });
+      expect(rows.rows.find((row) => row.id === ids.boundaryApproved)).toMatchObject({
+        evidence_object_key: null,
+        status: "approved",
+        review_note: "通过",
+      });
+      expect(rows.rows.find((row) => row.id === ids.olderRejected)).toMatchObject({
+        evidence_object_key: null,
+        status: "rejected",
+        review_note: "材料不清晰",
+      });
+      expect(rows.rows.find((row) => row.id === ids.recentApproved)).toMatchObject({
+        evidence_object_key: keys.recentApproved,
+        status: "approved",
+      });
+      expect(rows.rows.find((row) => row.id === ids.pendingOld)).toMatchObject({
+        evidence_object_key: keys.pendingOld,
+        status: "pending",
+      });
       await expect(purgeExpiredEducationEvidence(now)).resolves.toBe(0);
     } finally {
-      await pool.query("DELETE FROM education_verifications WHERE id = ANY($1::uuid[])", [Object.values(ids)]).catch(() => {});
-      await pool.query("DELETE FROM stored_assets WHERE id = ANY($1::uuid[])", [Object.values(keys)]).catch(() => {});
+      await pool
+        .query("DELETE FROM education_verifications WHERE id = ANY($1::uuid[])", [
+          Object.values(ids),
+        ])
+        .catch(() => {});
+      await pool
+        .query("DELETE FROM stored_assets WHERE id = ANY($1::uuid[])", [Object.values(keys)])
+        .catch(() => {});
       await pool.query("DELETE FROM users WHERE id = $1", [userId]).catch(() => {});
       await pool.end();
     }

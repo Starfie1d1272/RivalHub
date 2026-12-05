@@ -11,10 +11,12 @@ export async function preparePg17Database(configuredUrl: string): Promise<void> 
 
   try {
     await client.connect();
-    const version = (await client.query<{ server_version_num: string }>("SHOW server_version_num")).rows[0]
-      ?.server_version_num;
+    const version = (await client.query<{ server_version_num: string }>("SHOW server_version_num"))
+      .rows[0]?.server_version_num;
     if (Math.floor(Number(version) / 10_000) !== 17) {
-      throw new Error(`PostgreSQL candidate 必须是 major 17；实际 server_version_num=${version ?? "missing"}。`);
+      throw new Error(
+        `PostgreSQL candidate 必须是 major 17；实际 server_version_num=${version ?? "missing"}。`,
+      );
     }
 
     const uuidFunction = await client.query<{ function_name: string | null }>(

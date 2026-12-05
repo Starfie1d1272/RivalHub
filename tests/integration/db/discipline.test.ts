@@ -62,7 +62,10 @@ async function prepareFixture(pool: Pool, label: string): Promise<DisciplineFixt
   const client = await pool.connect();
   const seasonId = randomUUID();
   const capabilities = createMajorDefaultCapabilities();
-  capabilities.teamRegistrationConfig.competitiveProfile = { ...COMPETITIVE_PROFILE, rankOrder: [...COMPETITIVE_PROFILE.rankOrder] };
+  capabilities.teamRegistrationConfig.competitiveProfile = {
+    ...COMPETITIVE_PROFILE,
+    rankOrder: [...COMPETITIVE_PROFILE.rankOrder],
+  };
   try {
     await client.query("BEGIN");
     await client.query(
@@ -87,17 +90,29 @@ async function prepareFixture(pool: Pool, label: string): Promise<DisciplineFixt
       ],
     );
 
-    const layouts: Array<Array<{ side: number; index: number; code: string; academicStatus: "enrolled" | "graduated"; userId: string }>> = [];
+    const layouts: Array<
+      Array<{
+        side: number;
+        index: number;
+        code: string;
+        academicStatus: "enrolled" | "graduated";
+        userId: string;
+      }>
+    > = [];
     for (const side of [0, 1]) {
       const userIds = Array.from({ length: 5 }, () => randomUUID());
       layouts.push(
-        [0, 1, 2].map(() => NJU_CODE).concat([OTHER_CODE, OTHER_CODE]).map((code, index) => ({
-          side,
-          index,
-          code,
-          academicStatus: code === OTHER_CODE && index === 3 ? ("graduated" as const) : ("enrolled" as const),
-          userId: userIds[index]!,
-        })),
+        [0, 1, 2]
+          .map(() => NJU_CODE)
+          .concat([OTHER_CODE, OTHER_CODE])
+          .map((code, index) => ({
+            side,
+            index,
+            code,
+            academicStatus:
+              code === OTHER_CODE && index === 3 ? ("graduated" as const) : ("enrolled" as const),
+            userId: userIds[index]!,
+          })),
       );
     }
     const emailByKey = new Map<string, string>();
@@ -114,16 +129,22 @@ async function prepareFixture(pool: Pool, label: string): Promise<DisciplineFixt
       const layoutRows = layouts[side]!;
       const userIds = layoutRows.map((layout) => layout.userId);
       for (let i = 0; i < layoutRows.length; i += 1) {
-        await client.query(`INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())`, [
-          userIds[i], `${side}-${i}-${userIds[i]}@local.test`,
-        ]);
+        await client.query(
+          `INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())`,
+          [userIds[i], `${side}-${i}-${userIds[i]}@local.test`],
+        );
         await client.query(
           `INSERT INTO competitive_rank_facts (user_id, platform, kind, platform_season_key, rank, rating)
            VALUES
              ($1, $2, 'historical_peak', NULL, 'A', 1000),
              ($1, $2, 'season_peak', $3, 'A', 1000),
              ($1, $2, 'season_peak', $4, 'A', 1000)`,
-          [userIds[i], COMPETITIVE_PROFILE.platform, COMPETITIVE_PROFILE.previousSeasonKey, COMPETITIVE_PROFILE.currentSeasonKey],
+          [
+            userIds[i],
+            COMPETITIVE_PROFILE.platform,
+            COMPETITIVE_PROFILE.previousSeasonKey,
+            COMPETITIVE_PROFILE.currentSeasonKey,
+          ],
         );
         await client.query(
           `INSERT INTO education_verifications (user_id, institution_id, academic_status, evidence_type, status, reviewed_by, reviewed_at)
@@ -186,8 +207,14 @@ async function prepareFixture(pool: Pool, label: string): Promise<DisciplineFixt
           [eventRosterId, participantIds[i]!, userIds[i]!, verification.rows[0]!.id],
         );
       }
-      await client.query(`UPDATE event_rosters SET status = 'confirmed', confirmed_at = now(), confirmed_by = 'local-admin' WHERE id = $1`, [eventRosterId]);
-      await client.query(`UPDATE event_rosters SET status = 'frozen', confirmed_at = now(), confirmed_by = 'local-admin', frozen_at = now(), frozen_by = 'local-admin' WHERE id = $1`, [eventRosterId]);
+      await client.query(
+        `UPDATE event_rosters SET status = 'confirmed', confirmed_at = now(), confirmed_by = 'local-admin' WHERE id = $1`,
+        [eventRosterId],
+      );
+      await client.query(
+        `UPDATE event_rosters SET status = 'frozen', confirmed_at = now(), confirmed_by = 'local-admin', frozen_at = now(), frozen_by = 'local-admin' WHERE id = $1`,
+        [eventRosterId],
+      );
     }
 
     await client.query(
@@ -224,7 +251,12 @@ async function prepareFixture(pool: Pool, label: string): Promise<DisciplineFixt
         starterCount: capabilities.starterCount,
       },
       affiliationRules: [
-        { institutionCode: NJU_CODE, eligibleAcademicStatuses: ["enrolled", "graduated"], minRosterMembers: 3, minStartingMembers: 3 },
+        {
+          institutionCode: NJU_CODE,
+          eligibleAcademicStatuses: ["enrolled", "graduated"],
+          minRosterMembers: 3,
+          minStartingMembers: 3,
+        },
       ],
       competitiveProfile: { ...COMPETITIVE_PROFILE, rankOrder: [...COMPETITIVE_PROFILE.rankOrder] },
       frozenCompetitiveFacts,
@@ -304,40 +336,70 @@ async function cleanup(pool: Pool, fixtures: DisciplineFixture[]): Promise<void>
     for (const fixture of [...fixtures].reverse()) {
       await client.query("DELETE FROM audit_logs WHERE season_id = $1", [fixture.seasonId]);
       await client.query("DELETE FROM matches WHERE season_id = $1", [fixture.seasonId]);
-      await client.query(`DELETE FROM disciplinary_case_idempotency i USING disciplinary_cases d
-        WHERE i.case_id = d.id AND d.season_id = $1`, [fixture.seasonId]);
+      await client.query(
+        `DELETE FROM disciplinary_case_idempotency i USING disciplinary_cases d
+        WHERE i.case_id = d.id AND d.season_id = $1`,
+        [fixture.seasonId],
+      );
       await client.query("DELETE FROM disciplinary_cases WHERE season_id = $1", [fixture.seasonId]);
       await client.query("DELETE FROM major_stage_runs WHERE season_id = $1", [fixture.seasonId]);
-      await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [fixture.seasonId]);
-      await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [fixture.seasonId]);
+      await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [
+        fixture.seasonId,
+      ]);
+      await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [
+        fixture.seasonId,
+      ]);
       // Frozen-roster immutability and append-only provenance are intentional in
       // normal operation; local teardown bypasses row triggers for its own rows.
       await client.query("SET LOCAL session_replication_role = replica");
-      await client.query(`DELETE FROM event_roster_members WHERE event_roster_id IN (
+      await client.query(
+        `DELETE FROM event_roster_members WHERE event_roster_id IN (
         SELECT id FROM event_rosters WHERE entry_id IN (
           SELECT id FROM competition_entries WHERE competition_id = $1
         )
-      )`, [fixture.seasonId]);
-      await client.query(`DELETE FROM event_rosters WHERE entry_id IN (
+      )`,
+        [fixture.seasonId],
+      );
+      await client.query(
+        `DELETE FROM event_rosters WHERE entry_id IN (
         SELECT id FROM competition_entries WHERE competition_id = $1
-      )`, [fixture.seasonId]);
-      await client.query(`DELETE FROM competition_entry_roster_members WHERE revision_id IN (
+      )`,
+        [fixture.seasonId],
+      );
+      await client.query(
+        `DELETE FROM competition_entry_roster_members WHERE revision_id IN (
         SELECT id FROM competition_entry_roster_revisions WHERE entry_id IN (
           SELECT id FROM competition_entries WHERE competition_id = $1
         )
-      )`, [fixture.seasonId]);
-      await client.query(`DELETE FROM competition_entry_roster_revisions WHERE entry_id IN (
+      )`,
+        [fixture.seasonId],
+      );
+      await client.query(
+        `DELETE FROM competition_entry_roster_revisions WHERE entry_id IN (
         SELECT id FROM competition_entries WHERE competition_id = $1
-      )`, [fixture.seasonId]);
-      await client.query(`DELETE FROM competition_entry_participants WHERE entry_id IN (
+      )`,
+        [fixture.seasonId],
+      );
+      await client.query(
+        `DELETE FROM competition_entry_participants WHERE entry_id IN (
         SELECT id FROM competition_entries WHERE competition_id = $1
-      )`, [fixture.seasonId]);
-      await client.query(`DELETE FROM competition_entry_representative_changes WHERE entry_id IN (
+      )`,
+        [fixture.seasonId],
+      );
+      await client.query(
+        `DELETE FROM competition_entry_representative_changes WHERE entry_id IN (
         SELECT id FROM competition_entries WHERE competition_id = $1
-      )`, [fixture.seasonId]);
-      await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [fixture.seasonId]);
-      await client.query(`DELETE FROM education_verifications WHERE user_id IN (
-        SELECT id FROM users WHERE email LIKE '%@local.test' AND email LIKE $1)`, [`%${fixture.seasonId}%`]);
+      )`,
+        [fixture.seasonId],
+      );
+      await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [
+        fixture.seasonId,
+      ]);
+      await client.query(
+        `DELETE FROM education_verifications WHERE user_id IN (
+        SELECT id FROM users WHERE email LIKE '%@local.test' AND email LIKE $1)`,
+        [`%${fixture.seasonId}%`],
+      );
       await client.query(`DELETE FROM users WHERE email LIKE $1`, [`%${fixture.seasonId}%`]);
       await client.query("DELETE FROM seasons WHERE id = $1", [fixture.seasonId]);
     }
@@ -371,7 +433,9 @@ async function main(): Promise<void> {
     const matchId = matchInsert.rows[0]!.id;
 
     const userLookupByEmail = async (email: string): Promise<string> => {
-      const row = await pool.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [email]);
+      const row = await pool.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [
+        email,
+      ]);
       return row.rows[0]!.id;
     };
 
@@ -382,7 +446,11 @@ async function main(): Promise<void> {
     let beforeSnapshot!: Awaited<ReturnType<typeof snapshotTeamFacts>>;
     {
       const c = await pool.connect();
-      try { beforeSnapshot = await snapshotTeamFacts(c, fixture); } finally { c.release(); }
+      try {
+        beforeSnapshot = await snapshotTeamFacts(c, fixture);
+      } finally {
+        c.release();
+      }
     }
 
     // ── S1/S2/S3：registration_block 生命周期 ──────────────────────────
@@ -408,7 +476,8 @@ async function main(): Promise<void> {
         let threw = false;
         try {
           const labels = new Map<string, string>();
-          for (let i = 0; i < emailsA.length; i += 1) labels.set(await userLookupByEmail(emailsA[i]!), emailsA[i]!);
+          for (let i = 0; i < emailsA.length; i += 1)
+            labels.set(await userLookupByEmail(emailsA[i]!), emailsA[i]!);
           await database.transaction((tx) =>
             assertUsersNotBlockedInTx(tx, {
               seasonId,
@@ -422,11 +491,12 @@ async function main(): Promise<void> {
           if (!(e instanceof AppError)) throw e;
           if (!e.message.includes(emailsA[0]!)) throw new Error("S1 拦截名单未包含受罚者邮箱");
         }
-        expect(threw,  "S1 active registration_block 必须拦截").toBe(true);
+        expect(threw, "S1 active registration_block 必须拦截").toBe(true);
 
         // Teammate unaffected: probing everyone EXCEPT the banned subject passes.
         const labelsWithoutCaptain = new Map<string, string>();
-        for (let i = 1; i < emailsA.length; i += 1) labelsWithoutCaptain.set(await userLookupByEmail(emailsA[i]!), emailsA[i]!);
+        for (let i = 1; i < emailsA.length; i += 1)
+          labelsWithoutCaptain.set(await userLookupByEmail(emailsA[i]!), emailsA[i]!);
         await database.transaction((tx) =>
           assertUsersNotBlockedInTx(tx, {
             seasonId,
@@ -435,7 +505,6 @@ async function main(): Promise<void> {
             message: "存在处于有效期内的报名禁赛处罚成员",
           }),
         );
-
       } finally {
         client.release();
       }
@@ -455,19 +524,31 @@ async function main(): Promise<void> {
           database as unknown as Parameters<typeof loadActiveSanctionsInTx>[0],
           { seasonId, effect: "registration_block" },
         );
-        expect(blocked.size === 0,  "S2 过期处罚不得再拦截").toBe(true);
-        const refreshed = (await client.query(
-          `SELECT status, effective_from AS "effectiveFrom", effective_until AS "effectiveUntil"
-           FROM disciplinary_cases WHERE id = $1`, [captainCaseId])).rows[0];
-        expect(resolveSanctionStatus(refreshed, new Date()) === "expired",  "S2 派生状态应为 expired").toBe(true);
+        expect(blocked.size === 0, "S2 过期处罚不得再拦截").toBe(true);
+        const refreshed = (
+          await client.query(
+            `SELECT status, effective_from AS "effectiveFrom", effective_until AS "effectiveUntil"
+           FROM disciplinary_cases WHERE id = $1`,
+            [captainCaseId],
+          )
+        ).rows[0];
+        expect(
+          resolveSanctionStatus(refreshed, new Date()) === "expired",
+          "S2 派生状态应为 expired",
+        ).toBe(true);
 
         const firstExpire = await database.transaction((tx) =>
-          markSanctionExpiredInTx(tx, { caseId: captainCaseId, actorId: ACTOR }));
-        expect(!firstExpire.alreadyExpired,  "S2 首次标记应执行").toBe(true);
+          markSanctionExpiredInTx(tx, { caseId: captainCaseId, actorId: ACTOR }),
+        );
+        expect(!firstExpire.alreadyExpired, "S2 首次标记应执行").toBe(true);
         const secondExpire = await database.transaction((tx) =>
-          markSanctionExpiredInTx(tx, { caseId: captainCaseId, actorId: ACTOR }));
-        expect(secondExpire.alreadyExpired,  "S2 重复标记幂等").toBe(true);
-        expect((await auditCount(client, "sanction.expire", captainCaseId)) === 1,  "S2 过期审计恰好一条").toBe(true);
+          markSanctionExpiredInTx(tx, { caseId: captainCaseId, actorId: ACTOR }),
+        );
+        expect(secondExpire.alreadyExpired, "S2 重复标记幂等").toBe(true);
+        expect(
+          (await auditCount(client, "sanction.expire", captainCaseId)) === 1,
+          "S2 过期审计恰好一条",
+        ).toBe(true);
       } finally {
         client.release();
       }
@@ -476,14 +557,19 @@ async function main(): Promise<void> {
     // ── S3：撤销幂等与审计唯一性 ───────────────────────────────────────
     {
       const firstRevoke = await database.transaction((tx) =>
-        revokeSanctionInTx(tx, { caseId: captainCaseId, actorId: ACTOR, reason: "复核后撤销" }));
-      expect(!firstRevoke.alreadyRevoked,  "S3 首次撤销应执行").toBe(true);
+        revokeSanctionInTx(tx, { caseId: captainCaseId, actorId: ACTOR, reason: "复核后撤销" }),
+      );
+      expect(!firstRevoke.alreadyRevoked, "S3 首次撤销应执行").toBe(true);
       const secondRevoke = await database.transaction((tx) =>
-        revokeSanctionInTx(tx, { caseId: captainCaseId, actorId: ACTOR, reason: "重复请求" }));
-      expect(secondRevoke.alreadyRevoked,  "S3 重复撤销幂等").toBe(true);
+        revokeSanctionInTx(tx, { caseId: captainCaseId, actorId: ACTOR, reason: "重复请求" }),
+      );
+      expect(secondRevoke.alreadyRevoked, "S3 重复撤销幂等").toBe(true);
       const client = await pool.connect();
       try {
-        expect((await auditCount(client, "sanction.revoke", captainCaseId)) === 1,  "S3 撤销审计恰好一条").toBe(true);
+        expect(
+          (await auditCount(client, "sanction.revoke", captainCaseId)) === 1,
+          "S3 撤销审计恰好一条",
+        ).toBe(true);
       } finally {
         client.release();
       }
@@ -497,14 +583,18 @@ async function main(): Promise<void> {
       const baselineOk = await database.transaction(async (tx) => {
         const locked = await lockMatchInTx(tx, matchId);
         await assertStartingLineupAllowedInTx(tx, {
-          match: locked, entryId: entryAId, ...legalLineupA,
+          match: locked,
+          entryId: entryAId,
+          ...legalLineupA,
         });
         await assertStartingLineupAllowedInTx(tx, {
-          match: locked, entryId: entryBId, ...legalLineupB,
+          match: locked,
+          entryId: entryBId,
+          ...legalLineupB,
         });
         return true;
       });
-      expect(baselineOk,  "S4 基线双方阵容必须通过").toBe(true);
+      expect(baselineOk, "S4 基线双方阵容必须通过").toBe(true);
 
       const participationCaseId = (
         await database.transaction((tx) =>
@@ -520,31 +610,49 @@ async function main(): Promise<void> {
       const rejected = await database.transaction(async (tx) => {
         const locked = await lockMatchInTx(tx, matchId);
         try {
-          await assertStartingLineupAllowedInTx(tx, { match: locked, entryId: entryAId, ...legalLineupA });
+          await assertStartingLineupAllowedInTx(tx, {
+            match: locked,
+            entryId: entryAId,
+            ...legalLineupA,
+          });
           return null;
         } catch (error) {
           return error instanceof AppError ? error.message : null;
         }
       });
-      expect(rejected !== null && rejected.includes("禁赛"),  "S4 受罚者所在队阵容必须被拒绝").toBe(true);
+      expect(rejected !== null && rejected.includes("禁赛"), "S4 受罚者所在队阵容必须被拒绝").toBe(
+        true,
+      );
 
       // 另一队不受牵连。
       await database.transaction(async (tx) => {
         const locked = await lockMatchInTx(tx, matchId);
-        await assertStartingLineupAllowedInTx(tx, { match: locked, entryId: entryBId, ...legalLineupB });
+        await assertStartingLineupAllowedInTx(tx, {
+          match: locked,
+          entryId: entryBId,
+          ...legalLineupB,
+        });
       });
 
       // 撤销后同阵容恢复可用。
       await database.transaction((tx) =>
-        revokeSanctionInTx(tx, { caseId: participationCaseId, actorId: ACTOR, reason: "和解撤销" }));
+        revokeSanctionInTx(tx, { caseId: participationCaseId, actorId: ACTOR, reason: "和解撤销" }),
+      );
       await database.transaction(async (tx) => {
         const locked = await lockMatchInTx(tx, matchId);
-        await assertStartingLineupAllowedInTx(tx, { match: locked, entryId: entryAId, ...legalLineupA });
+        await assertStartingLineupAllowedInTx(tx, {
+          match: locked,
+          entryId: entryAId,
+          ...legalLineupA,
+        });
       });
 
       const client = await pool.connect();
       try {
-        expect((await auditCount(client, "sanction.issue", participationCaseId)) === 1,  "S4 签发审计恰好一条").toBe(true);
+        expect(
+          (await auditCount(client, "sanction.issue", participationCaseId)) === 1,
+          "S4 签发审计恰好一条",
+        ).toBe(true);
       } finally {
         client.release();
       }
@@ -558,26 +666,97 @@ async function main(): Promise<void> {
       const before = new Date(now.getTime() - 86400_000);
       const after = new Date(now.getTime() + 86400_000);
       await database.insert(schema.disciplinaryCases).values([
-        { seasonId, subjectUserId: subject, status: "active", effectiveFrom: before, effects: ["roster_block"], issuedBy: ACTOR, internalEvidence: "private-only-sentinel", publicExplanation: "public explanation" },
-        { seasonId, subjectUserId: subject, status: "active", effectiveFrom: before, effectiveUntil: new Date(now.getTime() - 1000), effects: ["registration_block"], issuedBy: ACTOR },
-        { seasonId, subjectUserId: subject, status: "revoked", effectiveFrom: before, revokedAt: now, effects: ["registration_block"], issuedBy: ACTOR, revocationReason: "private-revoke-sentinel" },
-        { seasonId, subjectUserId: subject, status: "draft", effectiveFrom: before, effects: ["registration_block"], issuedBy: ACTOR },
-        { seasonId, subjectUserId: subject, status: "active", effectiveFrom: after, effects: ["registration_block"], issuedBy: ACTOR },
-        { seasonId, subjectUserId: subject, status: "expired", effectiveFrom: before, effects: ["registration_block"], issuedBy: ACTOR },
+        {
+          seasonId,
+          subjectUserId: subject,
+          status: "active",
+          effectiveFrom: before,
+          effects: ["roster_block"],
+          issuedBy: ACTOR,
+          internalEvidence: "private-only-sentinel",
+          publicExplanation: "public explanation",
+        },
+        {
+          seasonId,
+          subjectUserId: subject,
+          status: "active",
+          effectiveFrom: before,
+          effectiveUntil: new Date(now.getTime() - 1000),
+          effects: ["registration_block"],
+          issuedBy: ACTOR,
+        },
+        {
+          seasonId,
+          subjectUserId: subject,
+          status: "revoked",
+          effectiveFrom: before,
+          revokedAt: now,
+          effects: ["registration_block"],
+          issuedBy: ACTOR,
+          revocationReason: "private-revoke-sentinel",
+        },
+        {
+          seasonId,
+          subjectUserId: subject,
+          status: "draft",
+          effectiveFrom: before,
+          effects: ["registration_block"],
+          issuedBy: ACTOR,
+        },
+        {
+          seasonId,
+          subjectUserId: subject,
+          status: "active",
+          effectiveFrom: after,
+          effects: ["registration_block"],
+          issuedBy: ACTOR,
+        },
+        {
+          seasonId,
+          subjectUserId: subject,
+          status: "expired",
+          effectiveFrom: before,
+          effects: ["registration_block"],
+          issuedBy: ACTOR,
+        },
       ]);
       const publicRows = await getPublicPlayerSanctions(subject, database, now);
-      expect(publicRows.map((row) => row.status).sort()).toEqual(["active", "expired", "expired", "revoked"]);
+      expect(publicRows.map((row) => row.status).sort()).toEqual([
+        "active",
+        "expired",
+        "expired",
+        "revoked",
+      ]);
       const payload = JSON.stringify(publicRows);
-      for (const privateValue of ["private-only-sentinel", "private-revoke-sentinel", "internalEvidence", "issuedBy", "revocationReason"]) expect(payload).not.toContain(privateValue);
+      for (const privateValue of [
+        "private-only-sentinel",
+        "private-revoke-sentinel",
+        "internalEvidence",
+        "issuedBy",
+        "revocationReason",
+      ])
+        expect(payload).not.toContain(privateValue);
       expect(payload).toContain("public explanation");
       expect(await getPublicPlayerSanctions(teammate, database, now)).toEqual([]);
-      const markers = await database.select({ userId: schema.users.id, active: hasActivePublicSanction(schema.users.id) })
-        .from(schema.users).where(inArray(schema.users.id, [subject, teammate]));
+      const markers = await database
+        .select({ userId: schema.users.id, active: hasActivePublicSanction(schema.users.id) })
+        .from(schema.users)
+        .where(inArray(schema.users.id, [subject, teammate]));
       expect(markers.find((row) => row.userId === subject)?.active).toBe(true);
       expect(markers.find((row) => row.userId === teammate)?.active).toBe(false);
-      await database.update(schema.disciplinaryCases).set({ status: "revoked", revokedAt: now })
-        .where(and(eq(schema.disciplinaryCases.subjectUserId, subject), eq(schema.disciplinaryCases.status, "active")));
-      const [revoked] = await database.select({ active: hasActivePublicSanction(schema.users.id) }).from(schema.users).where(eq(schema.users.id, subject));
+      await database
+        .update(schema.disciplinaryCases)
+        .set({ status: "revoked", revokedAt: now })
+        .where(
+          and(
+            eq(schema.disciplinaryCases.subjectUserId, subject),
+            eq(schema.disciplinaryCases.status, "active"),
+          ),
+        );
+      const [revoked] = await database
+        .select({ active: hasActivePublicSanction(schema.users.id) })
+        .from(schema.users)
+        .where(eq(schema.users.id, subject));
       expect(revoked.active).toBe(false);
     }
 
@@ -586,11 +765,21 @@ async function main(): Promise<void> {
       const client = await pool.connect();
       try {
         const afterSnapshot = await snapshotTeamFacts(client, fixture);
-        expect(afterSnapshot.rows[0]!.entrants === beforeSnapshot.rows[0]!.entrants,  "S6 entrants 数量不变").toBe(true);
-        expect(afterSnapshot.rows[0]!.members_a === beforeSnapshot.rows[0]!.members_a,  "S6 冻结名单成员数量不变").toBe(true);
-        expect(afterSnapshot.rows[0]!.entry_a_representative === beforeSnapshot.rows[0]!.entry_a_representative &&
-          afterSnapshot.rows[0]!.entry_b_representative === beforeSnapshot.rows[0]!.entry_b_representative,
-          "S6 Entry 代表归属不得被处罚流程改动").toBe(true);
+        expect(
+          afterSnapshot.rows[0]!.entrants === beforeSnapshot.rows[0]!.entrants,
+          "S6 entrants 数量不变",
+        ).toBe(true);
+        expect(
+          afterSnapshot.rows[0]!.members_a === beforeSnapshot.rows[0]!.members_a,
+          "S6 冻结名单成员数量不变",
+        ).toBe(true);
+        expect(
+          afterSnapshot.rows[0]!.entry_a_representative ===
+            beforeSnapshot.rows[0]!.entry_a_representative &&
+            afterSnapshot.rows[0]!.entry_b_representative ===
+              beforeSnapshot.rows[0]!.entry_b_representative,
+          "S6 Entry 代表归属不得被处罚流程改动",
+        ).toBe(true);
       } finally {
         client.release();
       }

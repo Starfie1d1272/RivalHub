@@ -25,7 +25,9 @@ async function main(): Promise<void> {
   const integrationStartedAt = Date.now();
 
   try {
-    await timedAsync("baseline-create", () => createDatabaseFromTemplate(configuredUrl, baselineName));
+    await timedAsync("baseline-create", () =>
+      createDatabaseFromTemplate(configuredUrl, baselineName),
+    );
     const baselineUrl = databaseUrl(configuredUrl, baselineName);
     databases.push({ name: baselineName, url: baselineUrl });
     const bootstrapStartedAt = Date.now();
@@ -37,7 +39,9 @@ async function main(): Promise<void> {
     try {
       for (let index = 1; index <= workerCount; index += 1) {
         const name = `rh355_worker_${runId}_${index}`;
-        await admin.query(`CREATE DATABASE ${identifier(name)} TEMPLATE ${identifier(baselineName)}`);
+        await admin.query(
+          `CREATE DATABASE ${identifier(name)} TEMPLATE ${identifier(baselineName)}`,
+        );
         databases.push({ name, url: databaseUrl(configuredUrl, name) });
       }
     } finally {
@@ -52,10 +56,17 @@ async function main(): Promise<void> {
 
     const vitestStartedAt = Date.now();
     const testArgs = normalizeArgs(process.argv.slice(2));
-    const hasConfig = testArgs.some((arg) => arg === "--config" || arg === "-c" || arg.startsWith("--config="));
+    const hasConfig = testArgs.some(
+      (arg) => arg === "--config" || arg === "-c" || arg.startsWith("--config="),
+    );
     const result = spawnSync(
       process.execPath,
-      [vitestCli, "run", ...(hasConfig ? [] : ["--config=vitest.integration.config.ts"]), ...testArgs],
+      [
+        vitestCli,
+        "run",
+        ...(hasConfig ? [] : ["--config=vitest.integration.config.ts"]),
+        ...testArgs,
+      ],
       {
         cwd: projectRoot,
         env: {
@@ -75,7 +86,12 @@ async function main(): Promise<void> {
     }
     reportTiming("vitest", vitestStartedAt);
   } finally {
-    await timedAsync("cleanup", () => dropDatabases(configuredUrl, databases.map((database) => database.name)));
+    await timedAsync("cleanup", () =>
+      dropDatabases(
+        configuredUrl,
+        databases.map((database) => database.name),
+      ),
+    );
     reportTiming("integration-total", integrationStartedAt);
   }
 }
@@ -103,7 +119,10 @@ function bootstrapDatabase(databaseUrlValue: string): void {
 }
 
 async function connectMaintenance(configuredUrl: string): Promise<Client> {
-  const client = new Client({ connectionString: databaseUrl(configuredUrl, "postgres"), ssl: false });
+  const client = new Client({
+    connectionString: databaseUrl(configuredUrl, "postgres"),
+    ssl: false,
+  });
   await client.connect();
   return client;
 }
@@ -140,7 +159,8 @@ function runCommand(
     });
     if (result.error) throw result.error;
     if (result.signal) throw new Error(`${scriptOrOperation} 被信号 ${result.signal} 终止。`);
-    if (result.status !== 0) throw new Error(`${scriptOrOperation} 执行失败（exit ${result.status ?? "unknown"}）。`);
+    if (result.status !== 0)
+      throw new Error(`${scriptOrOperation} 执行失败（exit ${result.status ?? "unknown"}）。`);
   } finally {
     reportTiming(label, startedAt);
   }

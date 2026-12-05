@@ -6,8 +6,15 @@ import type { LineupStyleMember } from "@/lib/teams/lineup-style";
 
 afterEach(cleanup);
 const members: LineupStyleMember[] = Array.from({ length: 3 }, (_, i) => ({
-  userId: `player-${i}`, name: ["中文完整昵称", "English Steam Name", "Third Player"][i], avatarUrl: null, maps: 10 - i, rounds: 240 - i,
-  attributes: [{ key: "firepower", score: 50, status: "qualified" }, { key: "utility", score: 50, status: i === 2 ? "limited" : "qualified" }],
+  userId: `player-${i}`,
+  name: ["中文完整昵称", "English Steam Name", "Third Player"][i],
+  avatarUrl: null,
+  maps: 10 - i,
+  rounds: 240 - i,
+  attributes: [
+    { key: "firepower", score: 50, status: "qualified" },
+    { key: "utility", score: 50, status: i === 2 ? "limited" : "qualified" },
+  ],
 }));
 
 it("opens touch-safe details, selects coincident members and exposes a separate profile link", async () => {
@@ -18,9 +25,15 @@ it("opens touch-safe details, selects coincident members and exposes a separate 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const plot = screen.getByRole("group", { name: "Star Chart" });
   await user.click(within(plot).getByRole("button", { name: /中文完整昵称/ }));
-  expect(screen.getByRole("link", { name: /中文完整昵称/ })).toHaveAttribute("href", "/players/player-0");
+  expect(screen.getByRole("link", { name: /中文完整昵称/ })).toHaveAttribute(
+    "href",
+    "/players/player-0",
+  );
   await user.click(screen.getByRole("button", { name: "查看 English Steam Name" }));
-  expect(screen.getByRole("link", { name: /English Steam Name/ })).toHaveAttribute("href", "/players/player-1");
+  expect(screen.getByRole("link", { name: /English Steam Name/ })).toHaveAttribute(
+    "href",
+    "/players/player-1",
+  );
   expect(screen.getByText("个人生涯 · 9 Maps")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "查看 Third Player" }));
   const card = within(screen.getByRole("dialog"));
@@ -40,8 +53,15 @@ it("does not render empty coordinate systems when all pairs have fewer than thre
 
 it("closes the floating card on an outside click and reopens it on keyboard focus", async () => {
   const user = userEvent.setup();
-  render(<><button>页面其它操作</button><TeamLineupStyle members={members} /></>);
-  const point = within(screen.getByRole("group", { name: "Star Chart" })).getByRole("button", { name: /中文完整昵称/ });
+  render(
+    <>
+      <button>页面其它操作</button>
+      <TeamLineupStyle members={members} />
+    </>,
+  );
+  const point = within(screen.getByRole("group", { name: "Star Chart" })).getByRole("button", {
+    name: /中文完整昵称/,
+  });
   await user.click(point);
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "页面其它操作" }));
@@ -65,7 +85,10 @@ it("routes keyboard focus into the portal, activates the profile link and return
   expect(link).toHaveFocus();
   expect(link).toHaveAttribute("href", "/players/player-0");
   let destination: string | null = null;
-  link.addEventListener("click", (event) => { event.preventDefault(); destination = link.getAttribute("href"); });
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    destination = link.getAttribute("href");
+  });
   await user.keyboard("{Enter}");
   expect(destination).toBe("/players/player-0");
   await user.keyboard("{Escape}");

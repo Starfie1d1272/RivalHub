@@ -12,20 +12,22 @@ export async function GET(
 ) {
   const { assetId, contentHash } = await params;
   const key = parsePublicAssetPath(publicAssetPath(assetId, contentHash));
-  const asset = key && await readPublicStoredAsset(key.id, key.contentHash);
+  const asset = key && (await readPublicStoredAsset(key.id, key.contentHash));
   if (!asset) return missingAsset();
   if (asset.draftSeasonId) {
     const viewer = await getCurrentUserAuthorization();
-    if (!viewer || (viewer.role !== "super_admin" && !viewer.seasonIds.includes(asset.draftSeasonId)))
+    if (
+      !viewer ||
+      (viewer.role !== "super_admin" && !viewer.seasonIds.includes(asset.draftSeasonId))
+    )
       return missingAsset();
   }
   return new Response(new Uint8Array(asset.bytes), {
     headers: {
       "Content-Type": asset.contentType,
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": asset.visibility === "immutable"
-        ? "public, max-age=31536000, immutable"
-        : "no-store",
+      "Cache-Control":
+        asset.visibility === "immutable" ? "public, max-age=31536000, immutable" : "no-store",
     },
   });
 }

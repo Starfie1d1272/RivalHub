@@ -30,14 +30,21 @@ it("requires verified remote TLS and rejects overrides before pg parses the URL"
     typeof ssl.checkServerIdentity
   >[1];
   expect(ssl.checkServerIdentity("driver-default", certificate)).toBeUndefined();
-  expect(ssl.checkServerIdentity("driver-default", {
-    ...certificate,
-    subjectaltname: "DNS:other.example.test",
-  })).toMatchObject({ code: "ERR_TLS_CERT_ALTNAME_INVALID" });
+  expect(
+    ssl.checkServerIdentity("driver-default", {
+      ...certificate,
+      subjectaltname: "DNS:other.example.test",
+    }),
+  ).toMatchObject({ code: "ERR_TLS_CERT_ALTNAME_INVALID" });
   for (const query of [
-    "sslmode=disable", "sslmode=no-verify", "sslmode=verify-ca",
-    "sslmode=verify-full&sslmode=disable", "ssl=0", "sslrootcert=custom.pem",
-    "uselibpqcompat=true", "host=unexpected",
+    "sslmode=disable",
+    "sslmode=no-verify",
+    "sslmode=verify-ca",
+    "sslmode=verify-full&sslmode=disable",
+    "ssl=0",
+    "sslrootcert=custom.pem",
+    "uselibpqcompat=true",
+    "host=unexpected",
   ]) {
     expect(() => postgresConnection(`postgresql://app@db.example.test/db?${query}`)).toThrow();
   }

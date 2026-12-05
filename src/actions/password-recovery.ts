@@ -4,7 +4,11 @@ import { db, type DB } from "@/db/client";
 import { failValidation } from "@/lib/action-utils";
 import { admitAuthEmail, admitAuthRequest } from "@/lib/auth/admission";
 import { authenticationError } from "@/lib/auth/action-error";
-import { lockCredentialOwnerInTx, readCredentialByEmail, updateCredentialPasswordInTx } from "@/lib/auth/credentials";
+import {
+  lockCredentialOwnerInTx,
+  readCredentialByEmail,
+  updateCredentialPasswordInTx,
+} from "@/lib/auth/credentials";
 import { consumeEmailTokenInTx, invalidEmailToken, readEmailToken } from "@/lib/auth/email-tokens";
 import { hashNewPassword } from "@/lib/auth/password";
 import { clearUserSessionCookie, getUserSession } from "@/lib/auth/session";
@@ -29,7 +33,9 @@ function assertRecoveryAccount(sessionUserId: string | undefined, credentialUser
     throw new AppError(ErrorCode.FORBIDDEN, "当前登录的账号与找回链接不一致。请先退出当前账号。");
 }
 
-export async function verifyPasswordRecovery(token: string): Promise<ActionResult<{ email: string }>> {
+export async function verifyPasswordRecovery(
+  token: string,
+): Promise<ActionResult<{ email: string }>> {
   try {
     const proof = await readEmailToken(db, "password_reset", token);
     const credential = await readRecoveryCredential(db, proof);
@@ -42,7 +48,10 @@ export async function verifyPasswordRecovery(token: string): Promise<ActionResul
   }
 }
 
-export async function resetUserPassword(token: string, password: string): Promise<ActionResult<void>> {
+export async function resetUserPassword(
+  token: string,
+  password: string,
+): Promise<ActionResult<void>> {
   if (typeof password !== "string" || !isPasswordPolicySatisfied(password))
     return failValidation(PASSWORD_POLICY_MESSAGE);
   try {
@@ -57,7 +66,12 @@ export async function resetUserPassword(token: string, password: string): Promis
       const userId = await lockCredentialOwnerInTx(tx, credential, proof.proofStartedAt);
       assertRecoveryAccount(session?.userId, userId);
       await updateCredentialPasswordInTx(
-        tx, credential, hash, userId, "user.reset_password", credential.emailConfirmedAt ?? proof.consumedAt,
+        tx,
+        credential,
+        hash,
+        userId,
+        "user.reset_password",
+        credential.emailConfirmedAt ?? proof.consumedAt,
       );
     });
   } catch (error) {

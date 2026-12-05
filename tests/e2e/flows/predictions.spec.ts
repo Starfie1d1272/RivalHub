@@ -6,27 +6,19 @@ import {
   createPredictionBrowserFixture,
   removePredictionBrowserFixture,
 } from "../helpers/prediction-fixture";
-test("观众完成选队提交、草稿隔离、图片导出", async ({
-  page,
-  scenario,
-}, info) => {
+test("观众完成选队提交、草稿隔离、图片导出", async ({ page, scenario }, info) => {
   const user = scenario.accounts[0]!;
   const fixture = await createPredictionBrowserFixture(user.userId);
   try {
-    await signInProgrammatically(
-      page,
-      user,
-      scenario,
-      `/${fixture.slug}/predictions`,
-    );
+    await signInProgrammatically(page, user, scenario, `/${fixture.slug}/predictions`);
     await page.goto(`/${fixture.slug}/predictions`);
-    await expect(
-      page.getByRole("heading", { name: "赛事推演", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "赛事推演", exact: true })).toBeVisible();
     const mobile = info.project.name === "mobile-chrome";
     await page.getByRole("button", { name: "保存推演为 Pick’Em", exact: true }).click();
     await expect(page.getByText("已保存当前推演 · 草稿未提交", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "恰好 3胜0负 1：队伍 17", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "恰好 3胜0负 1：队伍 17", exact: true }),
+    ).toBeVisible();
     const slotNames = [
       "恰好 3胜0负 1",
       "恰好 3胜0负 2",
@@ -55,19 +47,13 @@ test("观众完成选队提交、草稿隔离、图片导出", async ({
       await expect(slot).toBeEnabled();
       await slot.press("Enter");
       await expect(slot).toHaveAttribute("aria-pressed", "true");
-      await page
-        .getByRole("button", { name: `选择 队伍 ${17 + i}`, exact: true })
-        .press("Enter");
-      await expect(slot).toHaveAccessibleName(
-        `${slotNames[i]}：队伍 ${17 + i}`,
-      );
+      await page.getByRole("button", { name: `选择 队伍 ${17 + i}`, exact: true }).press("Enter");
+      await expect(slot).toHaveAccessibleName(`${slotNames[i]}：队伍 ${17 + i}`);
     }
     await page.getByRole("button", { name: "提交预测", exact: true }).click();
     await expect(page.getByText(/^已提交$/)).toBeVisible();
     await page.getByRole("button", { name: /^恰好 3胜0负 1：/ }).click();
-    await page
-      .getByRole("button", { name: "选择 队伍 32", exact: true })
-      .click();
+    await page.getByRole("button", { name: "选择 队伍 32", exact: true }).click();
     await expect(page.getByText(/有未提交修改/)).toBeVisible();
     await page.getByRole("button", { name: "保存草稿", exact: true }).click();
     await expect(page.getByText(/^已提交 · 有未提交修改$/)).toBeVisible();
@@ -77,11 +63,15 @@ test("观众完成选队提交、草稿隔离、图片导出", async ({
     expect(file.suggestedFilename()).toContain("草稿");
     const downloadPath = await file.path();
     if (!downloadPath) throw new Error("PNG export has no local file");
-    expect(readFileSync(downloadPath).subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    expect(readFileSync(downloadPath).subarray(0, 8)).toEqual(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    );
     await page.reload();
     if (mobile) await page.getByRole("button", { name: "我的预测单", exact: true }).click();
     else await page.getByRole("button", { name: "展开预测单", exact: true }).click();
-    await expect(page.getByRole("button", { name: "恰好 3胜0负 1：队伍 32", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "恰好 3胜0负 1：队伍 32", exact: true }),
+    ).toBeVisible();
     await expect(page.getByText(/^已提交 · 有未提交修改$/)).toBeVisible();
   } finally {
     await removePredictionBrowserFixture(fixture.seasonId);

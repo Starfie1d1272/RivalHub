@@ -76,9 +76,7 @@ export function isNewerLiveProjection(
     if (next.delivery[key] !== previous.delivery[key])
       return next.delivery[key] > previous.delivery[key];
   }
-  // A heartbeat can repeat the gameplay sequence, but must be freshly produced.
-  return (
-    Date.parse(next.receivedAt) > Date.parse(previous.receivedAt) &&
-    Date.parse(next.producedAt) > Date.parse(previous.producedAt)
-  );
+  // A heartbeat can repeat the gameplay sequence and its producer wall clock is
+  // not comparable across machines; server receipt is the only ordering fact.
+  return Date.parse(next.receivedAt) > Date.parse(previous.receivedAt);
 }

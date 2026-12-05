@@ -4,6 +4,11 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     environment:
       RIVALHUB_DOMAIN: ${RIVALHUB_DOMAIN:?Set RIVALHUB_DOMAIN in .env}
     ports:
@@ -27,6 +32,11 @@ services:
         RIVALHUB_RELEASE_TAG: ${RIVALHUB_RELEASE_TAG:-}
         RIVALHUB_RELEASE_COMMIT: ${RIVALHUB_RELEASE_COMMIT:-}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     environment:
       DATABASE_URL: postgres://rivalhub:${RIVALHUB_DB_PASSWORD:?Set RIVALHUB_DB_PASSWORD in .env}@postgres:5432/rivalhub?sslmode=disable
       NEXT_PUBLIC_APP_URL: https://${RIVALHUB_DOMAIN:?Set RIVALHUB_DOMAIN in .env}
@@ -67,6 +77,11 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     environment:
       POSTGRES_DB: rivalhub
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}

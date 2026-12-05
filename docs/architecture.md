@@ -72,10 +72,10 @@ session、authorization、admin 与 draft facts 不进入共享 public cache；�
 
 当前两个内置体系共享账号、Team、CompetitionEntry、Match、审计和数据基础设施：
 
-| 体系 | 参与模型 | 专属运行时 |
-| --- | --- | --- |
-| Rivals | 个人报名后形成赛事原生 CompetitionEntry | 投票、选秀、循环赛/双败流程 |
-| Major | 长期 Team 创建 CompetitionEntry | Play-in、赛前冻结、managed StageRun、Swiss/Playoffs、恢复与赛后事实 |
+| 体系   | 参与模型                                | 专属运行时                                                          |
+| ------ | --------------------------------------- | ------------------------------------------------------------------- |
+| Rivals | 个人报名后形成赛事原生 CompetitionEntry | 投票、选秀、循环赛/双败流程                                         |
+| Major  | 长期 Team 创建 CompetitionEntry         | Play-in、赛前冻结、managed StageRun、Swiss/Playoffs、恢复与赛后事实 |
 
 具体赛制属于赛事政策和 stage/runtime owner，不在架构文档复制当前轮次、人数或 BO 数字。
 
@@ -136,21 +136,21 @@ BET 排行榜由 `src/lib/bet/free-ranking.ts` 在同一个 read-only repeatable
 
 这里只维护长期边界，不列逐文件 inventory：
 
-| 领域 | 主要区域 |
-| --- | --- |
-| Auth / permissions | `src/lib/auth/`, auth actions/routes |
+| 领域                                        | 主要区域                                                                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Auth / permissions                          | `src/lib/auth/`, auth actions/routes                                                                                             |
 | Season contract / templates / compatibility | `src/types/season.ts`, `src/lib/competition/templates.ts`, `src/lib/seasons/compatibility.ts`, `src/lib/seasons/presentation.ts` |
-| CS2 map / position catalogs | `src/lib/config/cs2-maps.ts`, `src/lib/config/cs2-positions.ts`, `src/lib/maps.ts` |
-| Identity / education / competitive | `src/lib/identity/`, `src/lib/competitive/`, `src/lib/qualification/` |
-| Teams / CompetitionEntry / recruitment | `src/lib/teams/`, `src/lib/competition-entries/`, `src/lib/recruitment/` |
-| Admin platform operations read model | `src/lib/admin/platform-operations/` |
-| Rivals voting / draft | `src/lib/captains/`, `src/lib/draft/`, corresponding actions |
-| Major prestart / runtime | `src/lib/major/` |
-| Spectator predictions / points | `src/lib/predictions/` |
-| Match / roster / result | `src/lib/matches/`, `src/lib/match-rosters/`, match actions |
-| Discipline / post-event / awards | corresponding `src/lib/` domain owners |
-| Scheduler / background recovery | `src/lib/scheduler/`, `src/lib/seasons/registration-recovery.ts` |
-| Persistence / migration | `src/db/schema/`, `drizzle/migrations/` |
+| CS2 map / position catalogs                 | `src/lib/config/cs2-maps.ts`, `src/lib/config/cs2-positions.ts`, `src/lib/maps.ts`                                               |
+| Identity / education / competitive          | `src/lib/identity/`, `src/lib/competitive/`, `src/lib/qualification/`                                                            |
+| Teams / CompetitionEntry / recruitment      | `src/lib/teams/`, `src/lib/competition-entries/`, `src/lib/recruitment/`                                                         |
+| Admin platform operations read model        | `src/lib/admin/platform-operations/`                                                                                             |
+| Rivals voting / draft                       | `src/lib/captains/`, `src/lib/draft/`, corresponding actions                                                                     |
+| Major prestart / runtime                    | `src/lib/major/`                                                                                                                 |
+| Spectator predictions / points              | `src/lib/predictions/`                                                                                                           |
+| Match / roster / result                     | `src/lib/matches/`, `src/lib/match-rosters/`, match actions                                                                      |
+| Discipline / post-event / awards            | corresponding `src/lib/` domain owners                                                                                           |
+| Scheduler / background recovery             | `src/lib/scheduler/`, `src/lib/seasons/registration-recovery.ts`                                                                 |
+| Persistence / migration                     | `src/db/schema/`, `drizzle/migrations/`                                                                                          |
 
 需要具体 owner 时先 repository search，再沿 tests 和 callers 确认；不要把本表扩成实时文件清单。
 

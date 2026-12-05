@@ -20,25 +20,42 @@ import { createLocalPool } from "./harness/database";
 
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn() }));
 
-const observation = vi.hoisted(() => ({ queries: [] as Array<{ query: string; params: unknown[] }> }));
-vi.mock("@/db/client", async importOriginal => {
+const observation = vi.hoisted(() => ({
+  queries: [] as Array<{ query: string; params: unknown[] }>,
+}));
+vi.mock("@/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/db/client")>();
   const { drizzle } = await import("drizzle-orm/node-postgres");
   const schema = await import("@/db/schema");
-  return { ...actual, db: drizzle((actual.db as typeof actual.db & { $client: Pool }).$client, {
-    schema, logger: { logQuery: (query, params) => observation.queries.push({ query, params }) },
-  }) };
+  return {
+    ...actual,
+    db: drizzle((actual.db as typeof actual.db & { $client: Pool }).$client, {
+      schema,
+      logger: { logQuery: (query, params) => observation.queries.push({ query, params }) },
+    }),
+  };
 });
 
 // Preserve the detailed view's lifecycle/count semantics while enforcing a
 // count-only database response: directory cards must not fetch player payloads.
 async function expectOverviewMatches(season: MajorPublicParticipantSeason) {
-  const { teams: _teams, matchCount: _matches, finishedMatchCount: _finished, ...expected } = await getMajorPublicParticipantSummary(season);
-  void _teams; void _matches; void _finished;
+  const {
+    teams: _teams,
+    matchCount: _matches,
+    finishedMatchCount: _finished,
+    ...expected
+  } = await getMajorPublicParticipantSummary(season);
+  void _teams;
+  void _matches;
+  void _finished;
   observation.queries = [];
   const actual = await getMajorPublicParticipantOverview(season);
   expect(actual).toEqual(expected);
-  const rosterReads = observation.queries.map(({ query }) => query).filter(query => /from "(?:competition_entry_roster_members|event_roster_members)"/.test(query));
+  const rosterReads = observation.queries
+    .map(({ query }) => query)
+    .filter((query) =>
+      /from "(?:competition_entry_roster_members|event_roster_members)"/.test(query),
+    );
   expect(rosterReads).toHaveLength(actual.teamCount ? 1 : 0);
   for (const query of rosterReads) expect(query.split(" from ")[0]).toBe("select count(*)");
   return actual;
@@ -100,26 +117,33 @@ async function insertFixture(pool: Pool): Promise<Fixture> {
   const eventRosterIds = entries.slice(0, entrantCapacity).map(() => randomUUID());
   const userIds = entries.flatMap((entry) => entry.userIds);
   for (const entry of entries) entry.participantIds = entry.userIds.map(() => randomUUID());
-  const userRows = entries.flatMap((entry, entryIndex) => entry.userIds.map((userId, userIndex) => ({
-    userId,
-    email: `major-public-${entryIndex}-${userIndex}-${seasonId}@local.test`,
-    displayName: `公开选手 ${entryIndex}-${userIndex}`,
-    perfectName: `完美选手 ${entryIndex}-${userIndex}`,
-    steam64: entryIndex === 0 && userIndex === 1 ? "76561198000000001" : null,
-    avatarUrl: entryIndex === 0 && userIndex === 1 ? "https://cdn.test/major-player-0-1.webp" : null,
-  })));
-  const participantRows = entries.flatMap((entry) => entry.userIds.map((userId, userIndex) => ({
-    participantId: entry.participantIds[userIndex]!,
-    entryId: entry.entryId,
-    userId,
-    invitedByUserId: entry.userIds[0]!,
-  })));
-  const rosterRows = entries.flatMap((entry) => entry.userIds.slice(0, 5).map((userId, userIndex) => ({
-    id: randomUUID(),
-    revisionId: entry.revisionId,
-    participantId: entry.participantIds[userIndex]!,
-    userId,
-  })));
+  const userRows = entries.flatMap((entry, entryIndex) =>
+    entry.userIds.map((userId, userIndex) => ({
+      userId,
+      email: `major-public-${entryIndex}-${userIndex}-${seasonId}@local.test`,
+      displayName: `公开选手 ${entryIndex}-${userIndex}`,
+      perfectName: `完美选手 ${entryIndex}-${userIndex}`,
+      steam64: entryIndex === 0 && userIndex === 1 ? "76561198000000001" : null,
+      avatarUrl:
+        entryIndex === 0 && userIndex === 1 ? "https://cdn.test/major-player-0-1.webp" : null,
+    })),
+  );
+  const participantRows = entries.flatMap((entry) =>
+    entry.userIds.map((userId, userIndex) => ({
+      participantId: entry.participantIds[userIndex]!,
+      entryId: entry.entryId,
+      userId,
+      invitedByUserId: entry.userIds[0]!,
+    })),
+  );
+  const rosterRows = entries.flatMap((entry) =>
+    entry.userIds.slice(0, 5).map((userId, userIndex) => ({
+      id: randomUUID(),
+      revisionId: entry.revisionId,
+      participantId: entry.participantIds[userIndex]!,
+      userId,
+    })),
+  );
 
   try {
     await client.query("BEGIN");
@@ -273,12 +297,14 @@ async function insertFixture(pool: Pool): Promise<Fixture> {
 async function makeOfficialFacts(pool: Pool, fixture: Fixture): Promise<void> {
   const client = await pool.connect();
   const officialEntries = fixture.entries.slice(0, fixture.entrantIds.length);
-  const rosterRows = officialEntries.flatMap((entry, index) => entry.userIds.slice(1, 6).map((userId, userIndex) => ({
-    id: randomUUID(),
-    eventRosterId: fixture.eventRosterIds[index]!,
-    participantId: entry.participantIds[userIndex + 1]!,
-    userId,
-  })));
+  const rosterRows = officialEntries.flatMap((entry, index) =>
+    entry.userIds.slice(1, 6).map((userId, userIndex) => ({
+      id: randomUUID(),
+      eventRosterId: fixture.eventRosterIds[index]!,
+      participantId: entry.participantIds[userIndex + 1]!,
+      userId,
+    })),
+  );
   try {
     await client.query("BEGIN");
     await client.query(
@@ -407,21 +433,44 @@ async function cleanupFixture(pool: Pool, fixture: Fixture): Promise<void> {
     await client.query("BEGIN");
     await client.query("SET LOCAL session_replication_role = replica");
     await client.query("DELETE FROM matches WHERE season_id = $1", [fixture.season.id]);
-    await client.query("DELETE FROM major_tournament_seeds WHERE season_id = $1", [fixture.season.id]);
-    await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [fixture.season.id]);
+    await client.query("DELETE FROM major_tournament_seeds WHERE season_id = $1", [
+      fixture.season.id,
+    ]);
+    await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [
+      fixture.season.id,
+    ]);
+    await client.query("DELETE FROM event_roster_members WHERE event_roster_id = ANY($1::uuid[])", [
+      fixture.eventRosterIds,
+    ]);
+    await client.query("DELETE FROM event_rosters WHERE entry_id = ANY($1::uuid[])", [
+      fixture.entries.map((entry) => entry.entryId),
+    ]);
+    await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [
+      fixture.season.id,
+    ]);
     await client.query(
-      "DELETE FROM event_roster_members WHERE event_roster_id = ANY($1::uuid[])",
-      [fixture.eventRosterIds],
+      "DELETE FROM competition_entry_roster_members WHERE revision_id = ANY($1::uuid[])",
+      [fixture.entries.map((entry) => entry.revisionId)],
     );
-    await client.query("DELETE FROM event_rosters WHERE entry_id = ANY($1::uuid[])", [fixture.entries.map((entry) => entry.entryId)]);
-    await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [fixture.season.id]);
-    await client.query("DELETE FROM competition_entry_roster_members WHERE revision_id = ANY($1::uuid[])", [fixture.entries.map((entry) => entry.revisionId)]);
-    await client.query("DELETE FROM competition_entry_representative_changes WHERE entry_id = ANY($1::uuid[])", [fixture.entries.map((entry) => entry.entryId)]);
-    await client.query("DELETE FROM competition_entry_participants WHERE entry_id = ANY($1::uuid[])", [fixture.entries.map((entry) => entry.entryId)]);
-    await client.query("DELETE FROM competition_entry_roster_revisions WHERE entry_id = ANY($1::uuid[])", [fixture.entries.map((entry) => entry.entryId)]);
-    await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [fixture.season.id]);
+    await client.query(
+      "DELETE FROM competition_entry_representative_changes WHERE entry_id = ANY($1::uuid[])",
+      [fixture.entries.map((entry) => entry.entryId)],
+    );
+    await client.query(
+      "DELETE FROM competition_entry_participants WHERE entry_id = ANY($1::uuid[])",
+      [fixture.entries.map((entry) => entry.entryId)],
+    );
+    await client.query(
+      "DELETE FROM competition_entry_roster_revisions WHERE entry_id = ANY($1::uuid[])",
+      [fixture.entries.map((entry) => entry.entryId)],
+    );
+    await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [
+      fixture.season.id,
+    ]);
     await client.query("DELETE FROM steam_profiles WHERE steam64 = $1", ["76561198000000001"]);
-    await client.query("DELETE FROM season_registrations WHERE season_id = $1", [fixture.season.id]);
+    await client.query("DELETE FROM season_registrations WHERE season_id = $1", [
+      fixture.season.id,
+    ]);
     await client.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [fixture.userIds]);
     await client.query("DELETE FROM seasons WHERE id = $1", [fixture.season.id]);
     await client.query("COMMIT");
@@ -436,16 +485,29 @@ describe("Major public participant read model PostgreSQL integration", () => {
     const fixture = await insertFixture(pool);
     try {
       expect(await getParticipantSummary(fixture.season)).toEqual({ count: 0, hasPlayers: false });
-      await pool.query(`INSERT INTO season_registrations (user_id, season_id, primary_position, secondary_position, peak_rank, peak_rank_season, peak_rating, current_season_peak_rank, current_rating, gameplay_style, status)
+      await pool.query(
+        `INSERT INTO season_registrations (user_id, season_id, primary_position, secondary_position, peak_rank, peak_rank_season, peak_rating, current_season_peak_rank, current_rating, gameplay_style, status)
         SELECT user_id, $1, 'opener', 'closer', 'A', 'S1', 1, 'A', 1, 'fixture', status::registration_status
-        FROM unnest($2::uuid[], $3::text[]) AS rows(user_id, status)`, [fixture.season.id, fixture.entries[0]!.userIds.slice(0, 4), ['pending', 'approved', 'rejected', 'waitlisted']]);
-      expect(await getParticipantSummary({ id: fixture.season.id, registrationMode: 'solo' })).toEqual({ count: 1, hasPlayers: true });
+        FROM unnest($2::uuid[], $3::text[]) AS rows(user_id, status)`,
+        [
+          fixture.season.id,
+          fixture.entries[0]!.userIds.slice(0, 4),
+          ["pending", "approved", "rejected", "waitlisted"],
+        ],
+      );
+      expect(
+        await getParticipantSummary({ id: fixture.season.id, registrationMode: "solo" }),
+      ).toEqual({ count: 1, hasPlayers: true });
       await expectOverviewMatches({ ...fixture.season, id: randomUUID() });
       await expectOverviewMatches(fixture.season);
       const approvedIds = fixture.entries.map((entry) => entry.entryId);
       const officialIds = approvedIds.slice(0, fixture.entrantIds.length);
       const unselectedIds = approvedIds.slice(fixture.entrantIds.length);
-      const candidate = await expectRosterSources(() => getMajorPublicParticipantSummary(fixture.season), approvedIds, []);
+      const candidate = await expectRosterSources(
+        () => getMajorPublicParticipantSummary(fixture.season),
+        approvedIds,
+        [],
+      );
       expect(candidate.phase).toBe("approved_candidates");
       expect(candidate.teams).toHaveLength(34);
       expect(candidate.playerCount).toBe(34 * 5);
@@ -454,9 +516,16 @@ describe("Major public participant read model PostgreSQL integration", () => {
 
       const candidatePlayers = candidate.teams.flatMap((team) => team.roster);
       expect(candidatePlayers).toHaveLength(34 * 5);
-      expect(candidatePlayers.find((player) => player.userId === fixture.entries[0]?.userIds[1])?.avatarUrl).toBe("https://cdn.test/major-player-0-1.webp");
+      expect(
+        candidatePlayers.find((player) => player.userId === fixture.entries[0]?.userIds[1])
+          ?.avatarUrl,
+      ).toBe("https://cdn.test/major-player-0-1.webp");
 
-      const candidateDetail = await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, fixture.entries[32]!.entryId), [fixture.entries[32]!.entryId], []);
+      const candidateDetail = await expectRosterSources(
+        () => getMajorPublicParticipantTeam(fixture.season, fixture.entries[32]!.entryId),
+        [fixture.entries[32]!.entryId],
+        [],
+      );
       expect(candidateDetail?.participation).toMatchObject({
         label: "已通过报名审核",
         detail: "已通过报名审核，正赛资格待确认。",
@@ -466,21 +535,40 @@ describe("Major public participant read model PostgreSQL integration", () => {
       await makeOfficialFacts(pool, fixture);
       // A completed qualification match between two eliminated entries remains
       // part of the event even though neither is in the final entrant directory.
-      await pool.query("INSERT INTO matches (id, season_id, entry_a_id, entry_b_id, stage, status, score_a, score_b, completed_at) VALUES ($1,$2,$3,$4,'play-in','finished',1,0,now())",
-        [randomUUID(), fixture.season.id, fixture.entries[32]!.entryId, fixture.entries[33]!.entryId]);
+      await pool.query(
+        "INSERT INTO matches (id, season_id, entry_a_id, entry_b_id, stage, status, score_a, score_b, completed_at) VALUES ($1,$2,$3,$4,'play-in','finished',1,0,now())",
+        [
+          randomUUID(),
+          fixture.season.id,
+          fixture.entries[32]!.entryId,
+          fixture.entries[33]!.entryId,
+        ],
+      );
       const withEliminatedHistory = await getMajorPublicParticipantSummary(fixture.season);
       expect(withEliminatedHistory.teamCount).toBe(32);
       expect(withEliminatedHistory.matchCount).toBe(1);
       expect(withEliminatedHistory.finishedMatchCount).toBe(1);
 
-      await pool.query("UPDATE event_roster_members SET is_primary_starter = false WHERE event_roster_id = $1 AND user_id = $2", [fixture.eventRosterIds[0], fixture.entries[0]!.userIds[5]]);
+      await pool.query(
+        "UPDATE event_roster_members SET is_primary_starter = false WHERE event_roster_id = $1 AND user_id = $2",
+        [fixture.eventRosterIds[0], fixture.entries[0]!.userIds[5]],
+      );
       await expectOverviewMatches(fixture.season);
       expect(await getParticipantSummary(fixture.season)).toEqual({ count: 160, hasPlayers: true });
-      expect(await getParticipantSummary({ id: randomUUID(), registrationMode: 'team' })).toEqual({ count: 0, hasPlayers: false });
-      await pool.query('UPDATE event_roster_members SET is_current = false WHERE event_roster_id = $1 AND user_id = $2', [fixture.eventRosterIds[0], fixture.entries[0]!.userIds[1]]);
+      expect(await getParticipantSummary({ id: randomUUID(), registrationMode: "team" })).toEqual({
+        count: 0,
+        hasPlayers: false,
+      });
+      await pool.query(
+        "UPDATE event_roster_members SET is_current = false WHERE event_roster_id = $1 AND user_id = $2",
+        [fixture.eventRosterIds[0], fixture.entries[0]!.userIds[1]],
+      );
       await expectOverviewMatches(fixture.season);
       expect(await getParticipantSummary(fixture.season)).toEqual({ count: 159, hasPlayers: true });
-      await pool.query('UPDATE event_roster_members SET is_current = true WHERE event_roster_id = $1 AND user_id = $2', [fixture.eventRosterIds[0], fixture.entries[0]!.userIds[1]]);
+      await pool.query(
+        "UPDATE event_roster_members SET is_current = true WHERE event_roster_id = $1 AND user_id = $2",
+        [fixture.eventRosterIds[0], fixture.entries[0]!.userIds[1]],
+      );
       // A previously approved team keeps its seat during an amendment. The
       // current draft and unconfirmed event roster are not the public source.
       const amended = fixture.entries[0]!;
@@ -489,10 +577,22 @@ describe("Major public participant read model PostgreSQL integration", () => {
       try {
         await amendmentClient.query("BEGIN");
         await amendmentClient.query("SET CONSTRAINTS ALL DEFERRED");
-        await amendmentClient.query("INSERT INTO competition_entry_roster_revisions (id, entry_id, revision_number, status, created_by) VALUES ($1, $2, 2, 'draft', $3)", [draftRevisionId, amended.entryId, ACTOR]);
-        await amendmentClient.query("INSERT INTO competition_entry_roster_members (id, revision_id, participant_id, user_id, is_primary_starter) VALUES ($1, $2, $3, $4, true)", [randomUUID(), draftRevisionId, amended.participantIds[5], amended.userIds[5]]);
-        await amendmentClient.query("UPDATE competition_entries SET registration_status = 'changes_requested', current_roster_revision_id = $2 WHERE id = $1", [amended.entryId, draftRevisionId]);
-        await amendmentClient.query("UPDATE event_rosters SET status = 'preparing', confirmed_at = NULL, confirmed_by = NULL WHERE id = $1", [fixture.eventRosterIds[0]]);
+        await amendmentClient.query(
+          "INSERT INTO competition_entry_roster_revisions (id, entry_id, revision_number, status, created_by) VALUES ($1, $2, 2, 'draft', $3)",
+          [draftRevisionId, amended.entryId, ACTOR],
+        );
+        await amendmentClient.query(
+          "INSERT INTO competition_entry_roster_members (id, revision_id, participant_id, user_id, is_primary_starter) VALUES ($1, $2, $3, $4, true)",
+          [randomUUID(), draftRevisionId, amended.participantIds[5], amended.userIds[5]],
+        );
+        await amendmentClient.query(
+          "UPDATE competition_entries SET registration_status = 'changes_requested', current_roster_revision_id = $2 WHERE id = $1",
+          [amended.entryId, draftRevisionId],
+        );
+        await amendmentClient.query(
+          "UPDATE event_rosters SET status = 'preparing', confirmed_at = NULL, confirmed_by = NULL WHERE id = $1",
+          [fixture.eventRosterIds[0]],
+        );
         await amendmentClient.query("COMMIT");
       } catch (error) {
         await amendmentClient.query("ROLLBACK");
@@ -502,28 +602,78 @@ describe("Major public participant read model PostgreSQL integration", () => {
       }
       try {
         for (const status of ["changes_requested", "submitted"]) {
-          await pool.query("UPDATE competition_entries SET registration_status = $1, current_roster_revision_id = $2 WHERE id = $3", [status, draftRevisionId, amended.entryId]);
-          const pending = await expectRosterSources(() => getMajorPublicParticipantSummary(fixture.season), [amended.entryId, ...unselectedIds], officialIds.slice(1));
+          await pool.query(
+            "UPDATE competition_entries SET registration_status = $1, current_roster_revision_id = $2 WHERE id = $3",
+            [status, draftRevisionId, amended.entryId],
+          );
+          const pending = await expectRosterSources(
+            () => getMajorPublicParticipantSummary(fixture.season),
+            [amended.entryId, ...unselectedIds],
+            officialIds.slice(1),
+          );
           expect(pending.phase).toBe("final_entrants");
           expect(pending.teamCount).toBe(32);
-          expect(pending.teams.find((team) => team.entry.id === amended.entryId)?.roster).toEqual(candidate.teams.find((team) => team.entry.id === amended.entryId)?.roster);
+          expect(pending.teams.find((team) => team.entry.id === amended.entryId)?.roster).toEqual(
+            candidate.teams.find((team) => team.entry.id === amended.entryId)?.roster,
+          );
           await expectOverviewMatches(fixture.season);
-          await expect(getPublicTournamentTeamDetail({ seasonId: fixture.season.id, teamId: amended.entryId }, "public")).resolves.toBeDefined();
-          expect(await db.query.competitionEntries.findMany({ where: and(eq(competitionEntries.id, amended.entryId), publicCompetitionEntryIdentityCondition()), columns: { id: true } })).toEqual([{ id: amended.entryId }]);
+          await expect(
+            getPublicTournamentTeamDetail(
+              { seasonId: fixture.season.id, teamId: amended.entryId },
+              "public",
+            ),
+          ).resolves.toBeDefined();
+          expect(
+            await db.query.competitionEntries.findMany({
+              where: and(
+                eq(competitionEntries.id, amended.entryId),
+                publicCompetitionEntryIdentityCondition(),
+              ),
+              columns: { id: true },
+            }),
+          ).toEqual([{ id: amended.entryId }]);
         }
-        await pool.query("UPDATE competition_entries SET approved_roster_revision_id = NULL WHERE id = $1", [amended.entryId]);
+        await pool.query(
+          "UPDATE competition_entries SET approved_roster_revision_id = NULL WHERE id = $1",
+          [amended.entryId],
+        );
         expect(await getMajorPublicParticipantTeam(fixture.season, amended.entryId)).toBeNull();
-        await expect(getPublicTournamentTeamDetail({ seasonId: fixture.season.id, teamId: amended.entryId }, "public")).rejects.toMatchObject({ code: "NOT_FOUND" });
-        expect(await db.query.competitionEntries.findMany({ where: and(eq(competitionEntries.id, amended.entryId), publicCompetitionEntryIdentityCondition()), columns: { id: true } })).toEqual([]);
+        await expect(
+          getPublicTournamentTeamDetail(
+            { seasonId: fixture.season.id, teamId: amended.entryId },
+            "public",
+          ),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+        expect(
+          await db.query.competitionEntries.findMany({
+            where: and(
+              eq(competitionEntries.id, amended.entryId),
+              publicCompetitionEntryIdentityCondition(),
+            ),
+            columns: { id: true },
+          }),
+        ).toEqual([]);
       } finally {
         const cleanupClient = await pool.connect();
         try {
           await cleanupClient.query("BEGIN");
           await cleanupClient.query("SET CONSTRAINTS ALL DEFERRED");
-          await cleanupClient.query("UPDATE competition_entries SET registration_status = 'approved', current_roster_revision_id = $2, approved_roster_revision_id = $2 WHERE id = $1", [amended.entryId, amended.revisionId]);
-          await cleanupClient.query("UPDATE event_rosters SET status = 'confirmed', confirmed_at = now(), confirmed_by = $2 WHERE id = $1", [fixture.eventRosterIds[0], ACTOR]);
-          await cleanupClient.query("DELETE FROM competition_entry_roster_members WHERE revision_id = $1", [draftRevisionId]);
-          await cleanupClient.query("DELETE FROM competition_entry_roster_revisions WHERE id = $1", [draftRevisionId]);
+          await cleanupClient.query(
+            "UPDATE competition_entries SET registration_status = 'approved', current_roster_revision_id = $2, approved_roster_revision_id = $2 WHERE id = $1",
+            [amended.entryId, amended.revisionId],
+          );
+          await cleanupClient.query(
+            "UPDATE event_rosters SET status = 'confirmed', confirmed_at = now(), confirmed_by = $2 WHERE id = $1",
+            [fixture.eventRosterIds[0], ACTOR],
+          );
+          await cleanupClient.query(
+            "DELETE FROM competition_entry_roster_members WHERE revision_id = $1",
+            [draftRevisionId],
+          );
+          await cleanupClient.query(
+            "DELETE FROM competition_entry_roster_revisions WHERE id = $1",
+            [draftRevisionId],
+          );
           await cleanupClient.query("COMMIT");
         } catch (error) {
           await cleanupClient.query("ROLLBACK");
@@ -532,73 +682,183 @@ describe("Major public participant read model PostgreSQL integration", () => {
           cleanupClient.release();
         }
       }
-      const partialEntrant = await pool.query("DELETE FROM major_tournament_entrants WHERE id = $1 RETURNING *", [fixture.entrantIds[0]]);
-      const partialSet = await expectRosterSources(() => getMajorPublicParticipantSummary(fixture.season), approvedIds, []);
+      const partialEntrant = await pool.query(
+        "DELETE FROM major_tournament_entrants WHERE id = $1 RETURNING *",
+        [fixture.entrantIds[0]],
+      );
+      const partialSet = await expectRosterSources(
+        () => getMajorPublicParticipantSummary(fixture.season),
+        approvedIds,
+        [],
+      );
       expect(partialSet.phase).toBe("approved_candidates");
-      const partialTeam = await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, fixture.entries[1]!.entryId), [fixture.entries[1]!.entryId], []);
-      expect(partialTeam?.roster).toEqual(candidate.teams.find((team) => team.entry.id === fixture.entries[1]!.entryId)?.roster);
-      await pool.query("INSERT INTO major_tournament_entrants SELECT * FROM json_populate_recordset(NULL::major_tournament_entrants, $1::json)", [JSON.stringify(partialEntrant.rows)]);
-      await pool.query("UPDATE competition_entries SET registration_status = 'draft' WHERE id = $1", [fixture.entries[0]!.entryId]);
+      const partialTeam = await expectRosterSources(
+        () => getMajorPublicParticipantTeam(fixture.season, fixture.entries[1]!.entryId),
+        [fixture.entries[1]!.entryId],
+        [],
+      );
+      expect(partialTeam?.roster).toEqual(
+        candidate.teams.find((team) => team.entry.id === fixture.entries[1]!.entryId)?.roster,
+      );
+      await pool.query(
+        "INSERT INTO major_tournament_entrants SELECT * FROM json_populate_recordset(NULL::major_tournament_entrants, $1::json)",
+        [JSON.stringify(partialEntrant.rows)],
+      );
+      await pool.query(
+        "UPDATE competition_entries SET registration_status = 'draft' WHERE id = $1",
+        [fixture.entries[0]!.entryId],
+      );
       expect((await expectOverviewMatches(fixture.season)).phase).toBe("approved_candidates");
       expect(await getParticipantSummary(fixture.season)).toEqual({ count: 155, hasPlayers: true });
-      await expectRosterSources(() => getMajorPublicParticipantSummary(fixture.season), approvedIds.slice(1), []);
-      await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, fixture.entries[1]!.entryId), [fixture.entries[1]!.entryId], []);
-      await pool.query("UPDATE competition_entries SET registration_status = 'approved' WHERE id = $1", [fixture.entries[0]!.entryId]);
-      const final = await expectRosterSources(() => getMajorPublicParticipantSummary(fixture.season), unselectedIds, officialIds);
+      await expectRosterSources(
+        () => getMajorPublicParticipantSummary(fixture.season),
+        approvedIds.slice(1),
+        [],
+      );
+      await expectRosterSources(
+        () => getMajorPublicParticipantTeam(fixture.season, fixture.entries[1]!.entryId),
+        [fixture.entries[1]!.entryId],
+        [],
+      );
+      await pool.query(
+        "UPDATE competition_entries SET registration_status = 'approved' WHERE id = $1",
+        [fixture.entries[0]!.entryId],
+      );
+      const final = await expectRosterSources(
+        () => getMajorPublicParticipantSummary(fixture.season),
+        unselectedIds,
+        officialIds,
+      );
       expect(final.phase).toBe("final_entrants");
       expect(final.teams).toHaveLength(32);
-      expect(final.teams.some((team) => team.entry.id === fixture.entries[32]?.entryId)).toBe(false);
+      expect(final.teams.some((team) => team.entry.id === fixture.entries[32]?.entryId)).toBe(
+        false,
+      );
       expect(final.playerCount).toBe(32 * 5);
       expect(final.teams.every((team) => team.rosterLabel === "当前参赛名单")).toBe(true);
-      expect(final.teams.find((team) => team.entry.id === fixture.entries[0]?.entryId)?.roster.some((member) => member.name === "公开选手 0-1")).toBe(true);
+      expect(
+        final.teams
+          .find((team) => team.entry.id === fixture.entries[0]?.entryId)
+          ?.roster.some((member) => member.name === "公开选手 0-1"),
+      ).toBe(true);
       const finalPlayers = final.teams.flatMap((team) => team.roster);
-      expect(finalPlayers.find((player) => player.userId === fixture.entries[0]?.userIds[1])?.avatarUrl).toBe("https://cdn.test/major-player-0-1.webp");
-      expect(finalPlayers.find((player) => player.userId === fixture.entries[0]!.userIds[5])?.isStarter).toBe(false);
+      expect(
+        finalPlayers.find((player) => player.userId === fixture.entries[0]?.userIds[1])?.avatarUrl,
+      ).toBe("https://cdn.test/major-player-0-1.webp");
+      expect(
+        finalPlayers.find((player) => player.userId === fixture.entries[0]!.userIds[5])?.isStarter,
+      ).toBe(false);
 
-      const unselectedDetail = await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, fixture.entries[32]!.entryId), [fixture.entries[32]!.entryId], []);
+      const unselectedDetail = await expectRosterSources(
+        () => getMajorPublicParticipantTeam(fixture.season, fixture.entries[32]!.entryId),
+        [fixture.entries[32]!.entryId],
+        [],
+      );
       expect(unselectedDetail?.roster).toEqual(candidateDetail?.roster);
-      expect(unselectedDetail?.participation.detail).toBe("已通过报名审核，但未进入本届正式参赛名单。");
-      const officialDetail = await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, fixture.entries[0]!.entryId), [], [fixture.entries[0]!.entryId]);
-      expect(officialDetail?.roster).toEqual(final.teams.find((team) => team.entry.id === fixture.entries[0]!.entryId)?.roster);
-      expect(await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, randomUUID()), [], [])).toBeNull();
+      expect(unselectedDetail?.participation.detail).toBe(
+        "已通过报名审核，但未进入本届正式参赛名单。",
+      );
+      const officialDetail = await expectRosterSources(
+        () => getMajorPublicParticipantTeam(fixture.season, fixture.entries[0]!.entryId),
+        [],
+        [fixture.entries[0]!.entryId],
+      );
+      expect(officialDetail?.roster).toEqual(
+        final.teams.find((team) => team.entry.id === fixture.entries[0]!.entryId)?.roster,
+      );
+      expect(
+        await expectRosterSources(
+          () => getMajorPublicParticipantTeam(fixture.season, randomUUID()),
+          [],
+          [],
+        ),
+      ).toBeNull();
 
       // A complete entrant set does not authorize falling back to an approved
       // roster when the official event roster is missing.
-      const missingRoster = await pool.query("SELECT * FROM event_rosters WHERE id = $1", [fixture.eventRosterIds[0]]);
-      const missingMembers = await pool.query("SELECT * FROM event_roster_members WHERE event_roster_id = $1", [fixture.eventRosterIds[0]]);
-      await pool.query("DELETE FROM event_roster_members WHERE event_roster_id = $1", [fixture.eventRosterIds[0]]);
+      const missingRoster = await pool.query("SELECT * FROM event_rosters WHERE id = $1", [
+        fixture.eventRosterIds[0],
+      ]);
+      const missingMembers = await pool.query(
+        "SELECT * FROM event_roster_members WHERE event_roster_id = $1",
+        [fixture.eventRosterIds[0]],
+      );
+      await pool.query("DELETE FROM event_roster_members WHERE event_roster_id = $1", [
+        fixture.eventRosterIds[0],
+      ]);
       await pool.query("DELETE FROM event_rosters WHERE id = $1", [fixture.eventRosterIds[0]]);
-      const missing = await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, fixture.entries[0]!.entryId), [], [fixture.entries[0]!.entryId]);
+      const missing = await expectRosterSources(
+        () => getMajorPublicParticipantTeam(fixture.season, fixture.entries[0]!.entryId),
+        [],
+        [fixture.entries[0]!.entryId],
+      );
       expect(missing?.roster).toEqual([]);
       expect(missing?.rosterStatus).toBeNull();
       expect(missing?.rosterLabel).toBe("当前参赛名单");
-      expect((await expectRosterSources(() => getMajorPublicParticipantSummary(fixture.season), unselectedIds, officialIds)).playerCount).toBe(155);
-      await pool.query("INSERT INTO event_rosters SELECT * FROM json_populate_recordset(NULL::event_rosters, $1::json)", [JSON.stringify(missingRoster.rows)]);
-      await pool.query("INSERT INTO event_roster_members SELECT * FROM json_populate_recordset(NULL::event_roster_members, $1::json)", [JSON.stringify(missingMembers.rows)]);
+      expect(
+        (
+          await expectRosterSources(
+            () => getMajorPublicParticipantSummary(fixture.season),
+            unselectedIds,
+            officialIds,
+          )
+        ).playerCount,
+      ).toBe(155);
+      await pool.query(
+        "INSERT INTO event_rosters SELECT * FROM json_populate_recordset(NULL::event_rosters, $1::json)",
+        [JSON.stringify(missingRoster.rows)],
+      );
+      await pool.query(
+        "INSERT INTO event_roster_members SELECT * FROM json_populate_recordset(NULL::event_roster_members, $1::json)",
+        [JSON.stringify(missingMembers.rows)],
+      );
 
       await addSeedFacts(pool, fixture, false);
       const partialSeeds = await getMajorPublicParticipantSummary(fixture.season);
-      expect(partialSeeds.teams.every((team) => team.seed === null && team.seedPresentation?.label === "种子待确认")).toBe(true);
+      expect(
+        partialSeeds.teams.every(
+          (team) => team.seed === null && team.seedPresentation?.label === "种子待确认",
+        ),
+      ).toBe(true);
 
       await addSeedFacts(pool, fixture, true);
       const confirmedSeeds = await getMajorPublicParticipantSummary(fixture.season);
-      expect(confirmedSeeds.teams.find((team) => team.entry.id === fixture.entries[0]?.entryId)?.seed).toBe(1);
-      expect(confirmedSeeds.teams.find((team) => team.entry.id === fixture.entries[31]?.entryId)?.seed).toBe(32);
+      expect(
+        confirmedSeeds.teams.find((team) => team.entry.id === fixture.entries[0]?.entryId)?.seed,
+      ).toBe(1);
+      expect(
+        confirmedSeeds.teams.find((team) => team.entry.id === fixture.entries[31]?.entryId)?.seed,
+      ).toBe(32);
 
       await freezeOfficialFacts(pool, fixture);
       expect(await getParticipantSummary(fixture.season)).toEqual({ count: 159, hasPlayers: true });
-      expect(await getParticipantSummary({ id: fixture.season.id, registrationMode: 'solo' })).toEqual({ count: 0, hasPlayers: false });
+      expect(
+        await getParticipantSummary({ id: fixture.season.id, registrationMode: "solo" }),
+      ).toEqual({ count: 0, hasPlayers: false });
       expect((await expectOverviewMatches(fixture.season)).playerCount).toBe(160);
-      const frozen = await expectRosterSources(() => getMajorPublicParticipantSummary(fixture.season), unselectedIds, officialIds);
+      const frozen = await expectRosterSources(
+        () => getMajorPublicParticipantSummary(fixture.season),
+        unselectedIds,
+        officialIds,
+      );
       expect(frozen.phase).toBe("rosters_frozen");
       expect(frozen.teams.every((team) => team.rosterLabel === "最终参赛名单")).toBe(true);
 
       const frozenTeam = frozen.teams.find((team) => team.entry.id === fixture.entries[0]?.entryId);
-      expect(frozenTeam?.roster.find((member) => member.userId === fixture.entries[0]?.userIds[1])?.isStarter).toBe(true);
+      expect(
+        frozenTeam?.roster.find((member) => member.userId === fixture.entries[0]?.userIds[1])
+          ?.isStarter,
+      ).toBe(true);
       const frozenPlayers = frozen.teams.flatMap((team) => team.roster);
-      const frozenDetail = await expectRosterSources(() => getMajorPublicParticipantTeam(fixture.season, fixture.entries[0]!.entryId), [], [fixture.entries[0]!.entryId]);
+      const frozenDetail = await expectRosterSources(
+        () => getMajorPublicParticipantTeam(fixture.season, fixture.entries[0]!.entryId),
+        [],
+        [fixture.entries[0]!.entryId],
+      );
       expect(frozenDetail?.roster).toEqual(frozenTeam?.roster);
-      expect(frozenPlayers.find((player) => player.userId === fixture.entries[0]?.userIds[1])?.avatarUrl).toBe("https://cdn.test/major-player-0-1.webp");
+      expect(
+        frozenPlayers.find((player) => player.userId === fixture.entries[0]?.userIds[1])?.avatarUrl,
+      ).toBe("https://cdn.test/major-player-0-1.webp");
     } finally {
       await cleanupFixture(pool, fixture);
       await pool.end();

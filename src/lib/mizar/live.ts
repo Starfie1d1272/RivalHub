@@ -14,8 +14,10 @@ import {
   users,
 } from "@/db/schema";
 import {
+  recordLiveDropReason,
   recordLiveIngestOutcome,
   recordLiveIngestStage,
+  type LiveDropReason,
   type LiveIngestOutcome,
 } from "@/lib/observability/server";
 import { beginRuntimeResource } from "@/lib/observability/runtime-resources";
@@ -139,28 +141,43 @@ export async function ingestMizarLive(
         CASE WHEN ${lineupMismatchOnly}
           THEN COALESCE((SELECT jsonb_object_agg("steam64", "userId") FROM roster), '{}'::jsonb)
           ELSE '{}'::jsonb END AS identities`);
-      const { installationId, match, source, publicMatch, mapCompleted, identities: identityRows } = authority.rows[0]!;
+      const {
+        installationId,
+        match,
+        source,
+        publicMatch,
+        mapCompleted,
+        identities: identityRows,
+      } = authority.rows[0]!;
       if (!installationId) throw new AppError(ErrorCode.FORBIDDEN, "制播设备连接已撤销。");
+      // Authentication and source authority are the only 403 boundaries. A
+      // live frame that cannot contribute data is dropped with 200 so Mizar
+      // keeps streaming until the match/capability facts recover.
       if (
-        !match ||
-        match.status !== "in_progress" ||
-        match.format !== snapshot.format ||
         !source ||
         source.installationId !== installationId ||
         source.authorityRevision !== authorityRevision ||
         source.producerInstanceId !== snapshot.cursor.producerInstanceId ||
-        source.liveSessionId !== snapshot.cursor.liveSessionId ||
-        !snapshot.capability.telemetryFresh ||
-        !snapshot.capability.contextFresh ||
-        (snapshot.capability.identity !== "matched" && !lineupMismatchOnly) ||
-        !snapshot.capability.lineupComplete ||
-        !snapshot.capability.canonicalTeams
+        source.liveSessionId !== snapshot.cursor.liveSessionId
       ) {
-        throw new AppError(ErrorCode.FORBIDDEN, "实时数据源或本场首发校验未通过。");
+        throw new AppError(ErrorCode.FORBIDDEN, "实时数据源校验未通过。");
       }
+      // current_source is keyed by current_match, so a valid source implies its match row.
+      const currentMatch = match!;
+      const dropFrame = (reason: LiveDropReason) => {
+        recordLiveDropReason(reason);
+        return { accepted: false as const, reason: "delivery_dropped" as const };
+      };
+      if (currentMatch.status !== "in_progress") return dropFrame("match_not_in_progress");
+      if (currentMatch.format !== snapshot.format) return dropFrame("format_mismatch");
+      if (!snapshot.capability.telemetryFresh) return dropFrame("telemetry_stale");
+      if (!snapshot.capability.contextFresh) return dropFrame("context_stale");
+      if (snapshot.capability.identity !== "matched" && !lineupMismatchOnly)
+        return dropFrame("identity_unmatched");
+      if (!snapshot.capability.canonicalTeams) return dropFrame("teams_uncanonical");
       if (
-        ![match.entryAId, match.entryBId].includes(snapshot.teams.ct.entryId ?? "") ||
-        ![match.entryAId, match.entryBId].includes(snapshot.teams.t.entryId ?? "") ||
+        ![currentMatch.entryAId, currentMatch.entryBId].includes(snapshot.teams.ct.entryId ?? "") ||
+        ![currentMatch.entryAId, currentMatch.entryBId].includes(snapshot.teams.t.entryId ?? "") ||
         snapshot.teams.ct.entryId === snapshot.teams.t.entryId
       )
         throw new AppError(ErrorCode.VALIDATION_FAILED, "实时队伍不匹配。");
@@ -176,14 +193,18 @@ export async function ingestMizarLive(
         new Date().toISOString(),
         identities,
       );
-      if (!publicMatch || mapCompleted || (source.currentMapId && source.currentMapId !== snapshot.map.mapId))
-        return { accepted: false, reason: "delivery_dropped" };
-      if (!storeLiveSnapshot(payload, {
-        seasonId: snapshot.competitionId,
-        installationId,
-        leaseExpiresAt: Date.parse(source.leaseExpiresAt),
-      }))
-        return { accepted: false, reason: "delivery_dropped" };
+      if (!publicMatch) return dropFrame("public_match_unavailable");
+      if (mapCompleted) return dropFrame("map_completed");
+      if (source.currentMapId && source.currentMapId !== snapshot.map.mapId)
+        return dropFrame("map_mismatch");
+      if (
+        !storeLiveSnapshot(payload, {
+          seasonId: snapshot.competitionId,
+          installationId,
+          leaseExpiresAt: Date.parse(source.leaseExpiresAt),
+        })
+      )
+        return dropFrame("store_rejected");
       recordLiveIngestStage("published", performance.now() - receivedAt);
       return { accepted: true };
     });

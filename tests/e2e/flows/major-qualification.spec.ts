@@ -2,31 +2,16 @@ import { expect, signInProgrammatically, test } from "../fixtures";
 
 test.use({ scenarioProfile: "major-qualification" });
 
-test("管理员预览并确认 30 队到 Major 24 的 Play-in 配置与首轮对阵", async ({
-  page,
-  scenario,
-}) => {
+test("管理员预览并确认 30 队到 Major 24 的 Play-in 配置与首轮对阵", async ({ page, scenario }) => {
   test.setTimeout(120_000);
   const admin = scenario.accounts.find((account) => account.key === "admin");
-  if (!admin)
-    throw new Error(`E2E scenario ${scenario.scenarioId} 缺少管理员账号。`);
+  if (!admin) throw new Error(`E2E scenario ${scenario.scenarioId} 缺少管理员账号。`);
 
-  await signInProgrammatically(
-    page,
-    admin,
-    scenario,
-    `/admin/${scenario.slug}/prestart`,
-  );
-  await expect(
-    page.getByRole("button", { name: "预览 Play-in 配置" }),
-  ).toBeVisible();
+  await signInProgrammatically(page, admin, scenario, `/admin/${scenario.slug}/prestart`);
+  await expect(page.getByRole("button", { name: "预览 Play-in 配置" })).toBeVisible();
   await page.getByRole("combobox", { name: "赛制" }).click();
-  await page
-    .getByRole("option", { name: /Short Swiss BO1 · 2 胜晋级 \/ 2 负淘汰/ })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "预览 Play-in 配置" }),
-  ).toBeDisabled();
+  await page.getByRole("option", { name: /Short Swiss BO1 · 2 胜晋级 \/ 2 负淘汰/ }).click();
+  await expect(page.getByRole("button", { name: "预览 Play-in 配置" })).toBeDisabled();
   await page.getByRole("button", { name: "保存草稿" }).click();
   await expect(page.getByRole("status")).toContainText("已保存");
   await page.reload();
@@ -38,19 +23,15 @@ test("管理员预览并确认 30 队到 Major 24 的 Play-in 配置与首轮对
   await expect(configurationPreview.getByText(/正赛容量\s*24/)).toBeVisible();
   await expect(configurationPreview.getByText(/已批准候选\s*30/)).toBeVisible();
   await expect(configurationPreview.getByText(/直通正赛\s*18/)).toBeVisible();
-  await expect(
-    configurationPreview.getByText(/参加 Play-in\s*12/),
-  ).toBeVisible();
+  await expect(configurationPreview.getByText(/参加 Play-in\s*12/)).toBeVisible();
   await expect(configurationPreview.getByText(/晋级名额\s*6/)).toBeVisible();
-  await expect(
-    configurationPreview.getByRole("row").filter({ hasText: "P18" }),
-  ).toContainText("直通正赛");
-  await expect(
-    configurationPreview.getByRole("row").filter({ hasText: "P19" }),
-  ).toContainText("Play-in");
-  await configurationPreview
-    .getByRole("button", { name: "确认并锁定配置" })
-    .click();
+  await expect(configurationPreview.getByRole("row").filter({ hasText: "P18" })).toContainText(
+    "直通正赛",
+  );
+  await expect(configurationPreview.getByRole("row").filter({ hasText: "P19" })).toContainText(
+    "Play-in",
+  );
+  await configurationPreview.getByRole("button", { name: "确认并锁定配置" }).click();
   await expect(configurationPreview).not.toBeVisible();
   await page.getByRole("button", { name: "预览首轮对阵" }).click();
   const roundPreview = page.getByRole("dialog", { name: "第 1 轮对阵预览" });

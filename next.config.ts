@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-const isCIE2E = ["1", "true"].includes(process.env.CI ?? "")
-  && process.env.RIVALHUB_E2E_AUTH_BOOTSTRAP === "1";
+const isCIE2E =
+  ["1", "true"].includes(process.env.CI ?? "") && process.env.RIVALHUB_E2E_AUTH_BOOTSTRAP === "1";
 
 const nextConfig: NextConfig = {
   // Local fixtures use 127.0.0.1 even when the dev runner starts from localhost.

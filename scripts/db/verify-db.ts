@@ -13,13 +13,17 @@ async function main(): Promise<void> {
     const { rows } = await pool.query<{ hash: string; when: string }>(
       'SELECT hash, created_at::text AS "when" FROM drizzle.__drizzle_migrations ORDER BY created_at',
     );
-    const actual = rows.map(row => ({ hash: row.hash, when: Number(row.when) }));
+    const actual = rows.map((row) => ({ hash: row.hash, when: Number(row.when) }));
     if (actual.length !== expected.length || !isMigrationLedgerPrefix(actual, expected)) {
       throw new Error("Drizzle migration ledger does not match the active migration chain.");
     }
-    const fixture = await pool.query("SELECT id FROM public.seasons WHERE slug = 'local-major-2027'");
+    const fixture = await pool.query(
+      "SELECT id FROM public.seasons WHERE slug = 'local-major-2027'",
+    );
     if (fixture.rowCount !== 1) throw new Error("Expected one local Major fixture.");
-    console.log(`PostgreSQL verification passed: ${expected.length} migrations and the local Major fixture.`);
+    console.log(
+      `PostgreSQL verification passed: ${expected.length} migrations and the local Major fixture.`,
+    );
   } finally {
     await pool.end();
   }

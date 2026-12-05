@@ -3,7 +3,9 @@ import { describeAuditDetail } from "@/lib/audit/detail";
 import { reliableEventKindV1Schema } from "@/lib/mizar/protocol";
 
 function eventLabel(kind: unknown) {
-  return describeAuditDetail("mizar.reliable.accept", { kind }, new Map()).fields.find(field => field.label === "事件")?.value;
+  return describeAuditDetail("mizar.reliable.accept", { kind }, new Map()).fields.find(
+    (field) => field.label === "事件",
+  )?.value;
 }
 
 describe("Mizar reliable audit detail", () => {

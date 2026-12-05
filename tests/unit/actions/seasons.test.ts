@@ -1,13 +1,50 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppError, ErrorCode } from "@/lib/errors";
 
-const mocks = vi.hoisted(() => ({ authorize: vi.fn(), find: vi.fn(), transaction: vi.fn(), select: vi.fn(), insert: vi.fn(), update: vi.fn(), remove: vi.fn(), execute: vi.fn(), revalidate: vi.fn() }));
-vi.mock("@/lib/auth/session", () => ({ requireSuperAdmin: mocks.authorize, auditActorId: vi.fn(), requireAuth: vi.fn(), requireAdmin: vi.fn(), requireSeasonAdmin: vi.fn(), getUserSession: vi.fn() }));
-vi.mock("@/db/client", () => ({ db: { query: { seasons: { findFirst: mocks.find } }, transaction: mocks.transaction, select: mocks.select, insert: mocks.insert, update: mocks.update, delete: mocks.remove, execute: mocks.execute } }));
+const mocks = vi.hoisted(() => ({
+  authorize: vi.fn(),
+  find: vi.fn(),
+  transaction: vi.fn(),
+  select: vi.fn(),
+  insert: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  execute: vi.fn(),
+  revalidate: vi.fn(),
+}));
+vi.mock("@/lib/auth/session", () => ({
+  requireSuperAdmin: mocks.authorize,
+  auditActorId: vi.fn(),
+  requireAuth: vi.fn(),
+  requireAdmin: vi.fn(),
+  requireSeasonAdmin: vi.fn(),
+  getUserSession: vi.fn(),
+}));
+vi.mock("@/db/client", () => ({
+  db: {
+    query: { seasons: { findFirst: mocks.find } },
+    transaction: mocks.transaction,
+    select: mocks.select,
+    insert: mocks.insert,
+    update: mocks.update,
+    delete: mocks.remove,
+    execute: mocks.execute,
+  },
+}));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate, updateTag: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-import { createSeason, updateSeason, openSeasonRegistration, publishSeason, deleteSeason, revertSeasonToDraft, revertSeasonToRegistration, forceFinishSeason, archiveSeason } from "@/actions/seasons";
+import {
+  createSeason,
+  updateSeason,
+  openSeasonRegistration,
+  publishSeason,
+  deleteSeason,
+  revertSeasonToDraft,
+  revertSeasonToRegistration,
+  forceFinishSeason,
+  archiveSeason,
+} from "@/actions/seasons";
 
 const SEASON_ID = "00000000-0000-0000-0000-000000000001";
 const CONFIRMATION = { seasonId: SEASON_ID, expectedVersion: "0".repeat(64) };
@@ -59,18 +96,24 @@ describe("season mutation authorization boundary", () => {
     ["revert registration", () => revertSeasonToRegistration(SEASON_ID)],
     ["finish", () => forceFinishSeason(SEASON_ID)],
     ["archive", () => archiveSeason(SEASON_ID)],
-  ] as const)("rejects %s before reads, writes, audit or revalidation", async (_operation, mutate) => {
-    vi.clearAllMocks();
-    mocks.authorize.mockRejectedValue(new AppError(ErrorCode.FORBIDDEN, "forbidden"));
+  ] as const)(
+    "rejects %s before reads, writes, audit or revalidation",
+    async (_operation, mutate) => {
+      vi.clearAllMocks();
+      mocks.authorize.mockRejectedValue(new AppError(ErrorCode.FORBIDDEN, "forbidden"));
 
-    await expect(mutate()).resolves.toMatchObject({ success: false, error: { code: ErrorCode.FORBIDDEN } });
-    expect(mocks.transaction).not.toHaveBeenCalled();
-    expect(mocks.find).not.toHaveBeenCalled();
-    expect(mocks.select).not.toHaveBeenCalled();
-    expect(mocks.insert).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
-    expect(mocks.remove).not.toHaveBeenCalled();
-    expect(mocks.execute).not.toHaveBeenCalled();
-    expect(mocks.revalidate).not.toHaveBeenCalled();
-  });
+      await expect(mutate()).resolves.toMatchObject({
+        success: false,
+        error: { code: ErrorCode.FORBIDDEN },
+      });
+      expect(mocks.transaction).not.toHaveBeenCalled();
+      expect(mocks.find).not.toHaveBeenCalled();
+      expect(mocks.select).not.toHaveBeenCalled();
+      expect(mocks.insert).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.remove).not.toHaveBeenCalled();
+      expect(mocks.execute).not.toHaveBeenCalled();
+      expect(mocks.revalidate).not.toHaveBeenCalled();
+    },
+  );
 });

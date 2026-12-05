@@ -23,9 +23,7 @@ import {
   CommittedDefaultLineupsError,
   DefaultLineupMaterializationError,
 } from "@/lib/matches/default-lineup-error";
-import {
-  purgeExpiredEducationEvidence,
-} from "@/lib/education/retention";
+import { purgeExpiredEducationEvidence } from "@/lib/education/retention";
 import { ensureRegistrationOpenForParticipantInTx } from "@/lib/seasons/registration-recovery";
 import {
   revalidateMatchPaths,

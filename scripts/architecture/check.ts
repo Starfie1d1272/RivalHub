@@ -2,13 +2,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { extname, join, posix, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { checkDomainDependencies, type DomainModule, type DomainReport } from "./domain-dependencies";
+import {
+  checkDomainDependencies,
+  type DomainModule,
+  type DomainReport,
+} from "./domain-dependencies";
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
 const CLIENT_BOUNDARY_PATHS = ["src/db/"];
-const SERVER_OWNER_PATHS = [
-  "src/lib/observability/server.ts",
-];
+const SERVER_OWNER_PATHS = ["src/lib/observability/server.ts"];
 
 export type ArchitectureRuleId =
   | "ARCH_CLIENT_SERVER"
@@ -90,12 +92,18 @@ export function checkArchitecture(options: ArchitectureCheckOptions = {}): Archi
       checkCanonicalProvider(record, edge.specifier, report);
       if (!record.path.startsWith("src/db/schema/")) continue;
       const target = resolveLocalModule(record.path, edge.specifier, graph.records, graph.resolver);
-      if (target && (
-        (target.path.startsWith("src/lib/bracket/") && target.path !== "src/lib/bracket/storage-contract.ts") ||
-        target.path === "src/lib/competition-qualification/eligibility.ts"
-      )) {
-        report({ ruleId: "ARCH_SCHEMA_CONTRACT", file: record.path, target: target.path,
-          message: "Schema 只依赖持久化值契约。" });
+      if (
+        target &&
+        ((target.path.startsWith("src/lib/bracket/") &&
+          target.path !== "src/lib/bracket/storage-contract.ts") ||
+          target.path === "src/lib/competition-qualification/eligibility.ts")
+      ) {
+        report({
+          ruleId: "ARCH_SCHEMA_CONTRACT",
+          file: record.path,
+          target: target.path,
+          message: "Schema 只依赖持久化值契约。",
+        });
       }
     }
     checkAuditWriter(record, report);
@@ -117,17 +125,27 @@ export function checkArchitecture(options: ArchitectureCheckOptions = {}): Archi
   const domainModules = new Map<string, DomainModule>();
   for (const record of records.values()) {
     for (const line of record.computedImports) {
-      report({ ruleId: "ARCH_UNKNOWN_MODULE", file: record.path,
-        message: `第 ${line} 行的动态 import/require 必须使用可解析的字面量。` });
+      report({
+        ruleId: "ARCH_UNKNOWN_MODULE",
+        file: record.path,
+        message: `第 ${line} 行的动态 import/require 必须使用可解析的字面量。`,
+      });
     }
     const externalRuntime: string[] = [];
-    const edges = record.allEdges.flatMap(edge => {
+    const edges = record.allEdges.flatMap((edge) => {
       const target = resolveLocalModule(record.path, edge.specifier, records, graph.resolver);
       if (!target) {
-        if (edge.runtime && (edge.specifier.startsWith("@/") || /^\.\.?\//.test(edge.specifier))
-          && !/\.(css|json|png|svg|woff2|jpe?g|webp)$/.test(edge.specifier)) {
-          report({ ruleId: "ARCH_UNKNOWN_MODULE", file: record.path, target: edge.specifier,
-            message: "运行时本地模块必须解析到检查范围内的源码。" });
+        if (
+          edge.runtime &&
+          (edge.specifier.startsWith("@/") || /^\.\.?\//.test(edge.specifier)) &&
+          !/\.(css|json|png|svg|woff2|jpe?g|webp)$/.test(edge.specifier)
+        ) {
+          report({
+            ruleId: "ARCH_UNKNOWN_MODULE",
+            file: record.path,
+            target: edge.specifier,
+            message: "运行时本地模块必须解析到检查范围内的源码。",
+          });
         } else if (edge.runtime) {
           externalRuntime.push(edge.specifier);
         }
@@ -137,43 +155,87 @@ export function checkArchitecture(options: ArchitectureCheckOptions = {}): Archi
       const kind = !edge.runtime ? "type" : serverActionProxy ? "proxy" : "runtime";
       return [{ target: target.path, kind } as const];
     });
-    domainModules.set(record.path, { serverOnly: isClientForbiddenTarget(record) || record.useServer, edges, externalRuntime });
+    domainModules.set(record.path, {
+      serverOnly: isClientForbiddenTarget(record) || record.useServer,
+      edges,
+      externalRuntime,
+    });
   }
   const domainReport = checkDomainDependencies(domainModules, report, !options.files);
   options.onDomainReport?.(domainReport);
 
   return graph.violations.sort((a, b) =>
-    `${a.file}|${a.ruleId}|${a.target ?? ""}`.localeCompare(`${b.file}|${b.ruleId}|${b.target ?? ""}`),
+    `${a.file}|${a.ruleId}|${a.target ?? ""}`.localeCompare(
+      `${b.file}|${b.ruleId}|${b.target ?? ""}`,
+    ),
   );
 }
 
 /** UI entrypoints consume domain summaries, never own SQL metric definitions. */
-function checkPageAggregates(record: SourceRecord, report: (violation: ArchitectureViolation) => void): void {
+function checkPageAggregates(
+  record: SourceRecord,
+  report: (violation: ArchitectureViolation) => void,
+): void {
   if (!record.path.startsWith("src/app/") && !record.path.startsWith("src/components/")) return;
-  const aggregateNames = new Set(["count", "countDistinct", "sum", "sumDistinct", "avg", "avgDistinct", "min", "max"]);
+  const aggregateNames = new Set([
+    "count",
+    "countDistinct",
+    "sum",
+    "sumDistinct",
+    "avg",
+    "avgDistinct",
+    "min",
+    "max",
+  ]);
   for (const node of record.ast.statements) {
-    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)
-      || node.moduleSpecifier.text !== "drizzle-orm") continue;
+    if (
+      !ts.isImportDeclaration(node) ||
+      !ts.isStringLiteral(node.moduleSpecifier) ||
+      node.moduleSpecifier.text !== "drizzle-orm"
+    )
+      continue;
     const bindings = node.importClause?.namedBindings;
-    if (bindings && ts.isNamedImports(bindings) && bindings.elements.some(element => aggregateNames.has((element.propertyName ?? element.name).text))) {
-      report({ ruleId: "ARCH_PAGE_AGGREGATE", file: record.path,
-        message: "页面/组件必须消费领域 read model 的指标，不能直接定义数据库聚合。" });
+    if (
+      bindings &&
+      ts.isNamedImports(bindings) &&
+      bindings.elements.some((element) =>
+        aggregateNames.has((element.propertyName ?? element.name).text),
+      )
+    ) {
+      report({
+        ruleId: "ARCH_PAGE_AGGREGATE",
+        file: record.path,
+        message: "页面/组件必须消费领域 read model 的指标，不能直接定义数据库聚合。",
+      });
     }
   }
   const visit = (node: ts.Node): void => {
-    if (ts.isTaggedTemplateExpression(node) && /\b(count|sum|avg|min|max)\s*\(/i.test(node.template.getText(record.ast))) {
-      report({ ruleId: "ARCH_PAGE_AGGREGATE", file: record.path,
-        message: "SQL 聚合指标必须由领域 read model 统一拥有，不能写在页面/组件内。" });
+    if (
+      ts.isTaggedTemplateExpression(node) &&
+      /\b(count|sum|avg|min|max)\s*\(/i.test(node.template.getText(record.ast))
+    ) {
+      report({
+        ruleId: "ARCH_PAGE_AGGREGATE",
+        file: record.path,
+        message: "SQL 聚合指标必须由领域 read model 统一拥有，不能写在页面/组件内。",
+      });
     }
     ts.forEachChild(node, visit);
   };
   visit(record.ast);
 }
 
-function checkAuditWriter(record: SourceRecord, report: (violation: ArchitectureViolation) => void): void {
+function checkAuditWriter(
+  record: SourceRecord,
+  report: (violation: ArchitectureViolation) => void,
+): void {
   if (record.path === "src/lib/audit/write.ts") return;
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "insert") {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "insert"
+    ) {
       const target = node.arguments[0];
       if (target && ts.isIdentifier(target) && target.text === "auditLogs") {
         report({
@@ -194,30 +256,48 @@ export function formatArchitectureViolation(violation: ArchitectureViolation): s
   return `${violation.ruleId} ${violation.file}${target}: ${violation.message}`;
 }
 
-function loadRecords(options: ArchitectureCheckOptions, rootDir: string): Map<string, SourceRecord> {
+function loadRecords(
+  options: ArchitectureCheckOptions,
+  rootDir: string,
+): Map<string, SourceRecord> {
   const files = options.files
     ? new Map(Object.entries(options.files).map(([path, source]) => [normalizePath(path), source]))
     : readRepositoryFiles(resolve(rootDir, "src"));
 
   return new Map(
     [...files.entries()]
-      .filter(([path]) => path.startsWith("src/") && isSourcePath(path) && !/\.d\.[cm]?ts$/.test(path))
-      .filter(([path]) => !/\/(?:__tests__|test|tests)\//.test(path) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path))
+      .filter(
+        ([path]) => path.startsWith("src/") && isSourcePath(path) && !/\.d\.[cm]?ts$/.test(path),
+      )
+      .filter(
+        ([path]) =>
+          !/\/(?:__tests__|test|tests)\//.test(path) &&
+          !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path),
+      )
       .map(([path, source]) => {
-        const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, scriptKind(path));
-        const { edges: allEdges, computedImports } = moduleEdges(ast);
-        const runtimeEdges = allEdges.filter((edge) => edge.runtime);
-        return [path, {
+        const ast = ts.createSourceFile(
           path,
           source,
-          ast,
-          useClient: hasDirective(ast, "use client"),
-          useServer: hasDirective(ast, "use server"),
-          serverOnly: runtimeEdges.some((edge) => edge.specifier === "server-only"),
-          allEdges,
-          runtimeEdges,
-          computedImports,
-        } satisfies SourceRecord];
+          ts.ScriptTarget.Latest,
+          true,
+          scriptKind(path),
+        );
+        const { edges: allEdges, computedImports } = moduleEdges(ast);
+        const runtimeEdges = allEdges.filter((edge) => edge.runtime);
+        return [
+          path,
+          {
+            path,
+            source,
+            ast,
+            useClient: hasDirective(ast, "use client"),
+            useServer: hasDirective(ast, "use server"),
+            serverOnly: runtimeEdges.some((edge) => edge.specifier === "server-only"),
+            allEdges,
+            runtimeEdges,
+            computedImports,
+          } satisfies SourceRecord,
+        ];
       }),
   );
 }
@@ -233,35 +313,49 @@ function createModuleResolver(rootDir: string, files?: Record<string, string>): 
 
   const hasInMemoryFileUnder = (directory: string) => {
     const normalizedDirectory = normalizeAbsolutePath(directory).replace(/[\\/]$/, "");
-    return [...inMemoryFiles.keys()].some((fileName) => fileName.startsWith(`${normalizedDirectory}/`));
+    return [...inMemoryFiles.keys()].some((fileName) =>
+      fileName.startsWith(`${normalizedDirectory}/`),
+    );
   };
 
   const host: ts.ModuleResolutionHost = {
-    fileExists: (fileName) => inMemoryFiles.has(normalizeAbsolutePath(fileName)) || ts.sys.fileExists(fileName),
-    readFile: (fileName) => inMemoryFiles.get(normalizeAbsolutePath(fileName)) ?? ts.sys.readFile(fileName),
-    directoryExists: (directory) => hasInMemoryFileUnder(directory) || ts.sys.directoryExists(directory),
+    fileExists: (fileName) =>
+      inMemoryFiles.has(normalizeAbsolutePath(fileName)) || ts.sys.fileExists(fileName),
+    readFile: (fileName) =>
+      inMemoryFiles.get(normalizeAbsolutePath(fileName)) ?? ts.sys.readFile(fileName),
+    directoryExists: (directory) =>
+      hasInMemoryFileUnder(directory) || ts.sys.directoryExists(directory),
     realpath: (fileName) => ts.sys.realpath?.(fileName) ?? fileName,
   };
 
-  const configPath = ts.findConfigFile(rootDir, ts.sys.fileExists, "tsconfig.app.json")
-    ?? ts.findConfigFile(rootDir, ts.sys.fileExists, "tsconfig.json");
+  const configPath =
+    ts.findConfigFile(rootDir, ts.sys.fileExists, "tsconfig.app.json") ??
+    ts.findConfigFile(rootDir, ts.sys.fileExists, "tsconfig.json");
   if (!configPath) {
-    throw new Error(`Architecture checker could not find tsconfig.app.json or tsconfig.json under ${rootDir}`);
+    throw new Error(
+      `Architecture checker could not find tsconfig.app.json or tsconfig.json under ${rootDir}`,
+    );
   }
 
-  const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-      throw new Error(
-        `Architecture checker could not parse ${configPath}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
-      );
+  const parsed = ts.getParsedCommandLineOfConfigFile(
+    configPath,
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+        throw new Error(
+          `Architecture checker could not parse ${configPath}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
+        );
+      },
     },
-  });
+  );
   if (!parsed) {
     throw new Error(`Architecture checker could not parse ${configPath}`);
   }
 
-  const canonicalName = ts.sys.useCaseSensitiveFileNames ? (name: string) => name : (name: string) => name.toLowerCase();
+  const canonicalName = ts.sys.useCaseSensitiveFileNames
+    ? (name: string) => name
+    : (name: string) => name.toLowerCase();
   const moduleCache = ts.createModuleResolutionCache(rootDir, canonicalName, parsed.options);
   return { rootDir, compilerOptions: parsed.options, host, moduleCache, cache: new Map() };
 }
@@ -315,23 +409,36 @@ function moduleEdges(ast: ts.SourceFile) {
   for (const statement of ast.statements) {
     if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
       add(statement.moduleSpecifier.text, isRuntimeImport(statement));
-    } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) {
+    } else if (
+      ts.isExportDeclaration(statement) &&
+      statement.moduleSpecifier &&
+      ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
       add(statement.moduleSpecifier.text, isRuntimeExport(statement));
-    } else if (ts.isImportEqualsDeclaration(statement) && ts.isExternalModuleReference(statement.moduleReference)) {
+    } else if (
+      ts.isImportEqualsDeclaration(statement) &&
+      ts.isExternalModuleReference(statement.moduleReference)
+    ) {
       const expression = statement.moduleReference.expression;
       if (expression && ts.isStringLiteral(expression)) add(expression.text, !statement.isTypeOnly);
     }
   }
 
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
-      || ts.isIdentifier(node.expression) && node.expression.text === "require")) {
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
       const argument = node.arguments[0];
       if (argument && ts.isStringLiteralLike(argument)) add(argument.text, true);
       else computedImports.push(ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1);
     }
-    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)
-      && ts.isStringLiteral(node.argument.literal)) {
+    if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
       add(node.argument.literal.text, false);
     }
     ts.forEachChild(node, visit);
@@ -344,7 +451,8 @@ function isRuntimeImport(statement: ts.ImportDeclaration): boolean {
   const clause = statement.importClause;
   if (!clause) return true;
   if (clause.isTypeOnly) return false;
-  if (clause.name || clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) return true;
+  if (clause.name || (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)))
+    return true;
   return clause.namedBindings
     ? clause.namedBindings.elements.some((element) => !element.isTypeOnly)
     : true;
@@ -376,7 +484,8 @@ function checkCanonicalProvider(
       ruleId: "ARCH_CANONICAL_PROVIDER",
       file: record.path,
       target: specifier,
-      message: "brackets-manager 只能由 src/lib/bracket/ adapter 持有；调用方应依赖 canonical bracket owner。",
+      message:
+        "brackets-manager 只能由 src/lib/bracket/ adapter 持有；调用方应依赖 canonical bracket owner。",
     });
   } else if (specifier.startsWith("@supabase/") && record.path.startsWith("src/")) {
     report({
@@ -400,12 +509,17 @@ function traverseLibrary(
   for (const edge of record.runtimeEdges) {
     const target = resolveLocalModule(record.path, edge.specifier, graph.records, graph.resolver);
     if (!target) continue;
-    if (target.path.startsWith("src/actions/") || target.path.startsWith("src/app/") || target.path.startsWith("src/components/")) {
+    if (
+      target.path.startsWith("src/actions/") ||
+      target.path.startsWith("src/app/") ||
+      target.path.startsWith("src/components/")
+    ) {
       report({
         ruleId: "ARCH_LIB_ENTRYPOINT",
         file: record.path,
         target: target.path,
-        message: "src/lib/ canonical domain/library code 不能依赖 action、app 或 component entrypoint；让 entrypoint 调用 lib owner。",
+        message:
+          "src/lib/ canonical domain/library code 不能依赖 action、app 或 component entrypoint；让 entrypoint 调用 lib owner。",
       });
     }
     traverseLibrary(target, graph, visited, report);
@@ -439,7 +553,8 @@ function traverseClient(
         ruleId: "ARCH_CLIENT_SERVER",
         file: record.path,
         target: target.path,
-        message: "use client graph 不能到达 server-only、数据库、secret/provider 或 observability server facade；通过 use server action 返回显式 DTO。",
+        message:
+          "use client graph 不能到达 server-only、数据库、secret/provider 或 observability server facade；通过 use server action 返回显式 DTO。",
       });
       continue;
     }
@@ -448,9 +563,11 @@ function traverseClient(
 }
 
 function isClientForbiddenTarget(record: SourceRecord): boolean {
-  return record.serverOnly
-    || CLIENT_BOUNDARY_PATHS.some((prefix) => record.path.startsWith(prefix))
-    || SERVER_OWNER_PATHS.includes(record.path);
+  return (
+    record.serverOnly ||
+    CLIENT_BOUNDARY_PATHS.some((prefix) => record.path.startsWith(prefix)) ||
+    SERVER_OWNER_PATHS.includes(record.path)
+  );
 }
 
 function resolveLocalModule(

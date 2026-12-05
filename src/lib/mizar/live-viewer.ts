@@ -1,4 +1,8 @@
-import { initialLiveViewerState, receivePublicLive, type LiveViewerState } from "./live-viewer-state";
+import {
+  initialLiveViewerState,
+  receivePublicLive,
+  type LiveViewerState,
+} from "./live-viewer-state";
 
 export interface ViewerEnvironment {
   fetch: typeof fetch;
@@ -6,7 +10,10 @@ export interface ViewerEnvironment {
   visible: () => boolean;
   onResume: (callback: () => void) => () => void;
   share?: (matchId: string, signal: AbortSignal, poll: () => Promise<void>) => Promise<void>;
-  relay?: (matchId: string, receive: (frame: unknown) => void) => {
+  relay?: (
+    matchId: string,
+    receive: (frame: unknown) => void,
+  ) => {
     send: (frame: unknown) => void;
     close: () => void;
   };
@@ -33,10 +40,16 @@ export function connectLiveViewer(
       return;
     }
     if (
-      typeof frame !== "object" || !frame || !("snapshot" in frame) ||
-      !("ageMs" in frame) || typeof frame.ageMs !== "number" ||
-      !Number.isFinite(frame.ageMs) || frame.ageMs < 0 || frame.ageMs >= 10_000
-    ) return;
+      typeof frame !== "object" ||
+      !frame ||
+      !("snapshot" in frame) ||
+      !("ageMs" in frame) ||
+      typeof frame.ageMs !== "number" ||
+      !Number.isFinite(frame.ageMs) ||
+      frame.ageMs < 0 ||
+      frame.ageMs >= 10_000
+    )
+      return;
     const next = receivePublicLive(state, frame.snapshot, matchId, environment.now() - frame.ageMs);
     if (next !== state) {
       state = next;
@@ -83,9 +96,11 @@ export function connectLiveViewer(
     if (controller) return;
     const { signal } = (controller = new AbortController());
     if (environment.share && relay)
-      void environment.share(matchId, signal, () => poll(signal)).catch(() => {
-        if (!signal.aborted) return poll(signal);
-      });
+      void environment
+        .share(matchId, signal, () => poll(signal))
+        .catch(() => {
+          if (!signal.aborted) return poll(signal);
+        });
     else void poll(signal);
   }
   const unsubscribe = environment.onResume(updateVisibility);
@@ -103,23 +118,29 @@ export function browserViewerEnvironment(): ViewerEnvironment {
     fetch: window.fetch.bind(window),
     now: () => performance.now(),
     visible: () => document.visibilityState === "visible" && navigator.onLine,
-    ...(navigator.locks && typeof BroadcastChannel !== "undefined" && {
-      share: (matchId, signal, poll) =>
-        navigator.locks.request(`rivalhub.live:${matchId}`, { signal }, poll),
-      relay(matchId, receive) {
-        const channel = new BroadcastChannel(`rivalhub.live:${matchId}`);
-        channel.onmessage = (event: MessageEvent<{ frame: unknown; sentAt: number }>) => {
-          const { frame, sentAt } = event.data;
-          receive(frame && typeof frame === "object" && "ageMs" in frame && typeof frame.ageMs === "number"
-            ? { ...frame, ageMs: frame.ageMs + Math.max(0, Date.now() - sentAt) }
-            : frame);
-        };
-        return {
-          send: (frame) => channel.postMessage({ frame, sentAt: Date.now() }),
-          close: () => channel.close(),
-        };
-      },
-    }),
+    ...(navigator.locks &&
+      typeof BroadcastChannel !== "undefined" && {
+        share: (matchId, signal, poll) =>
+          navigator.locks.request(`rivalhub.live:${matchId}`, { signal }, poll),
+        relay(matchId, receive) {
+          const channel = new BroadcastChannel(`rivalhub.live:${matchId}`);
+          channel.onmessage = (event: MessageEvent<{ frame: unknown; sentAt: number }>) => {
+            const { frame, sentAt } = event.data;
+            receive(
+              frame &&
+                typeof frame === "object" &&
+                "ageMs" in frame &&
+                typeof frame.ageMs === "number"
+                ? { ...frame, ageMs: frame.ageMs + Math.max(0, Date.now() - sentAt) }
+                : frame,
+            );
+          };
+          return {
+            send: (frame) => channel.postMessage({ frame, sentAt: Date.now() }),
+            close: () => channel.close(),
+          };
+        },
+      }),
     onResume(callback) {
       document.addEventListener("visibilitychange", callback);
       window.addEventListener("online", callback);

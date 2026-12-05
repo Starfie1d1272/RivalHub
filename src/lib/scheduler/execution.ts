@@ -5,7 +5,12 @@ import { AppError, ErrorCode } from "@/lib/errors";
 import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { captureException } from "@/lib/observability/server";
 import { getSchedulerRoute, type SchedulerJobKey, type SchedulerSource } from "./definitions";
-import { markBusinessTransition, markEndpointStarted, markJobFailed, markJobSucceeded } from "./health";
+import {
+  markBusinessTransition,
+  markEndpointStarted,
+  markJobFailed,
+  markJobSucceeded,
+} from "./health";
 import { runningSchedulerJobs } from "./runtime";
 
 export interface SchedulerRunnerResult<T> {
@@ -22,8 +27,10 @@ export async function executeScheduledJob<T>(
   const authError = validateCronAuth(request);
   if (authError) return authError;
 
-  return executeScheduledJobCore(jobKey, "in-process", runner)
-    ?? NextResponse.json({ error: "Scheduler job is already running" }, { status: 409 });
+  return (
+    executeScheduledJobCore(jobKey, "in-process", runner) ??
+    NextResponse.json({ error: "Scheduler job is already running" }, { status: 409 })
+  );
 }
 
 export async function executeScheduledJobManually<T>(

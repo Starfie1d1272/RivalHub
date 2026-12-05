@@ -15,9 +15,11 @@ it("reads only the current instance's allowlisted public configuration", () => {
     turnstileSiteKey: "fixture",
     authEmailResendCooldownSeconds: 75,
   });
-  expect(readPublicRuntimeConfig({
-    ...env,
-    NEXT_PUBLIC_APP_URL: "https://other.example",
-    NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS: "-1",
-  })).toMatchObject({ appOrigin: "https://other.example", authEmailResendCooldownSeconds: 60 });
+  expect(
+    readPublicRuntimeConfig({
+      ...env,
+      NEXT_PUBLIC_APP_URL: "https://other.example",
+      NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS: "-1",
+    }),
+  ).toMatchObject({ appOrigin: "https://other.example", authEmailResendCooldownSeconds: 60 });
 });

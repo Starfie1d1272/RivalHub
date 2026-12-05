@@ -9,13 +9,22 @@ import { requestCompetitionEntryRosterChangeInTx } from "../../../src/lib/compet
 import { confirmCompetitionEntryParticipationInTx } from "../../../src/lib/competition-entries/commands";
 import { saveMajorPrestartRosterInTx } from "../../../src/lib/major/prestart-roster";
 import { lockMajorPrestartEntrantsInTx } from "../../../src/lib/major/prestart-entrants";
-import { confirmMajorTournamentSeedsInTx, saveMajorTournamentSeedsInTx } from "../../../src/lib/major/prestart-seeds";
+import {
+  confirmMajorTournamentSeedsInTx,
+  saveMajorTournamentSeedsInTx,
+} from "../../../src/lib/major/prestart-seeds";
 import { startMajorInTransaction } from "../../../src/lib/major/start";
 import { finalizeMajorSwissRoundInTransaction } from "../../../src/lib/major/swiss-runtime";
 import { transitionMajorSwissStageInTransaction } from "../../../src/lib/major/stage-transition";
-import { finalizeMajorPlayoffRoundInTransaction, startMajorPlayoffInTransaction } from "../../../src/lib/major/playoff-runtime";
+import {
+  finalizeMajorPlayoffRoundInTransaction,
+  startMajorPlayoffInTransaction,
+} from "../../../src/lib/major/playoff-runtime";
 import { AppError, ErrorCode } from "../../../src/lib/errors";
-import { createMajor24Capabilities, createMajorDefaultCapabilities } from "../../../src/lib/competition/templates";
+import {
+  createMajor24Capabilities,
+  createMajorDefaultCapabilities,
+} from "../../../src/lib/competition/templates";
 import type { CompetitiveProfileConfig } from "../../../src/types/season";
 import { createPerfectWorldRankOrder } from "../../../src/lib/config/perfect-world";
 import {
@@ -23,11 +32,17 @@ import {
   planResultCorrectionInTx,
 } from "../../../src/lib/match-corrections/service";
 import { confirmMajorFinalResultInTx } from "../../../src/lib/postevent/service";
-import { confirmMatchRosterInTx, persistMatchRosterInTx } from "../../../src/lib/match-rosters/service";
+import {
+  confirmMatchRosterInTx,
+  persistMatchRosterInTx,
+} from "../../../src/lib/match-rosters/service";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "../../../src/lib/matches/locking";
 import { applyMatchStatusTransitionInTx } from "../../../src/lib/matches/lifecycle";
 import { openSeasonRegistrationInTx } from "../../../src/lib/seasons/lifecycle";
-import { deleteCompetitivePlatformCatalog, seedCompetitivePlatformCatalog } from "./harness/competitive-catalog-fixtures";
+import {
+  deleteCompetitivePlatformCatalog,
+  seedCompetitivePlatformCatalog,
+} from "./harness/competitive-catalog-fixtures";
 import { capturePostgresError, localDatabaseUrl, testSteam64 } from "./harness/database";
 
 const GOLDEN_PROFILE: CompetitiveProfileConfig = {
@@ -45,8 +60,11 @@ const ISSUE_461_PRIOR_SEASONS = {
 } as const;
 
 function deterministicUuid(scope: string): string {
-  const hex = createHash("sha256").update(`rivalhub-golden-major:${scope}`).digest("hex").slice(0, 32);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${(parseInt(hex.slice(16, 18), 16) & 0x3f | 0x80).toString(16).padStart(2, "0")}${hex.slice(18, 20)}-${hex.slice(20)}`;
+  const hex = createHash("sha256")
+    .update(`rivalhub-golden-major:${scope}`)
+    .digest("hex")
+    .slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((parseInt(hex.slice(16, 18), 16) & 0x3f) | 0x80).toString(16).padStart(2, "0")}${hex.slice(18, 20)}-${hex.slice(20)}`;
 }
 
 const databaseUrl = localDatabaseUrl();
@@ -72,8 +90,11 @@ function postgresErrorCode(error: unknown): string | undefined {
 function postgresErrorDetail(error: unknown): string {
   if (typeof error !== "object" || error === null) return String(error);
   const candidate = error as { message?: unknown; detail?: unknown; cause?: unknown };
-  const direct = [candidate.message, candidate.detail].filter((value): value is string => typeof value === "string");
-  if (candidate.cause) return [...direct, postgresErrorDetail(candidate.cause)].filter(Boolean).join(" | ");
+  const direct = [candidate.message, candidate.detail].filter(
+    (value): value is string => typeof value === "string",
+  );
+  if (candidate.cause)
+    return [...direct, postgresErrorDetail(candidate.cause)].filter(Boolean).join(" | ");
   return direct.join(" | ");
 }
 
@@ -85,7 +106,9 @@ function assertNoConcurrencyTimeout(
     if (result.status !== "rejected") continue;
     const code = postgresErrorCode(result.reason);
     if (code === "40P01" || code === "55P03" || code === "57014") {
-      throw new Error(`${label} 出现 PostgreSQL 并发错误 ${code}，不得把死锁或 timeout 当作预期结果：${postgresErrorDetail(result.reason)}`);
+      throw new Error(
+        `${label} 出现 PostgreSQL 并发错误 ${code}，不得把死锁或 timeout 当作预期结果：${postgresErrorDetail(result.reason)}`,
+      );
     }
   }
 }
@@ -99,19 +122,35 @@ interface MajorFixture {
 async function prepareReadyMajor(
   pool: Pool,
   label: string,
-  options: { editablePrestart?: boolean; distinctRecommendationGroups?: boolean; registrationFreeze?: boolean; profile?: "major24" | "major32" } = {},
+  options: {
+    editablePrestart?: boolean;
+    distinctRecommendationGroups?: boolean;
+    registrationFreeze?: boolean;
+    profile?: "major24" | "major32";
+  } = {},
 ): Promise<MajorFixture> {
   const client = await pool.connect();
   const seasonId = deterministicUuid(`${label}/season`);
   const entrantCapacity = options.profile === "major24" ? 24 : 32;
-  const entryIds = Array.from({ length: entrantCapacity }, (_, index) => deterministicUuid(`${label}/entry/${index + 1}`));
-  const eventRosterIds = Array.from({ length: entrantCapacity }, (_, index) => deterministicUuid(`${label}/event-roster/${index + 1}`));
-  const revisionIds = Array.from({ length: entrantCapacity }, (_, index) => deterministicUuid(`${label}/revision/${index + 1}`));
-  const userIds = Array.from({ length: entrantCapacity * 5 }, (_, index) => deterministicUuid(`${label}/user/${index + 1}`));
+  const entryIds = Array.from({ length: entrantCapacity }, (_, index) =>
+    deterministicUuid(`${label}/entry/${index + 1}`),
+  );
+  const eventRosterIds = Array.from({ length: entrantCapacity }, (_, index) =>
+    deterministicUuid(`${label}/event-roster/${index + 1}`),
+  );
+  const revisionIds = Array.from({ length: entrantCapacity }, (_, index) =>
+    deterministicUuid(`${label}/revision/${index + 1}`),
+  );
+  const userIds = Array.from({ length: entrantCapacity * 5 }, (_, index) =>
+    deterministicUuid(`${label}/user/${index + 1}`),
+  );
   const registrationFreeze = options.registrationFreeze === true;
   const profilePlatform = registrationFreeze ? "perfect_world" : GOLDEN_PROFILE.platform;
-  const profileRankOrder = registrationFreeze ? createPerfectWorldRankOrder() : GOLDEN_PROFILE.rankOrder;
-  const capabilities = options.profile === "major24" ? createMajor24Capabilities() : createMajorDefaultCapabilities();
+  const profileRankOrder = registrationFreeze
+    ? createPerfectWorldRankOrder()
+    : GOLDEN_PROFILE.rankOrder;
+  const capabilities =
+    options.profile === "major24" ? createMajor24Capabilities() : createMajorDefaultCapabilities();
   capabilities.teamRegistrationConfig.competitiveProfile = registrationFreeze
     ? { platform: profilePlatform, currentSeasonKey: "", previousSeasonKey: "", rankOrder: [] }
     : GOLDEN_PROFILE;
@@ -133,37 +172,80 @@ async function prepareReadyMajor(
   );
   const njuInstitutionId = njuInstitution.rows[0]?.id;
   const externalInstitutionId = externalInstitution.rows[0]?.id;
-  if (!njuInstitutionId || !externalInstitutionId) throw new Error("Golden fixture 缺少学校目录基线。 ");
+  if (!njuInstitutionId || !externalInstitutionId)
+    throw new Error("Golden fixture 缺少学校目录基线。 ");
 
   try {
     await client.query("BEGIN");
     if (registrationFreeze) {
-      await seedCompetitivePlatformCatalog(client, "perfect_world", [
-        { seasonKey: ISSUE_461_PRIOR_SEASONS.perfect, label: "Issue 461 prior Perfect", sortOrder: -1, isCurrent: false },
-      ], profileRankOrder);
-      await seedCompetitivePlatformCatalog(client, "fivee", [
-        { seasonKey: ISSUE_461_PRIOR_SEASONS.fivee, label: "Issue 461 prior 5E", sortOrder: -1, isCurrent: false },
-      ], []);
+      await seedCompetitivePlatformCatalog(
+        client,
+        "perfect_world",
+        [
+          {
+            seasonKey: ISSUE_461_PRIOR_SEASONS.perfect,
+            label: "Issue 461 prior Perfect",
+            sortOrder: -1,
+            isCurrent: false,
+          },
+        ],
+        profileRankOrder,
+      );
+      await seedCompetitivePlatformCatalog(
+        client,
+        "fivee",
+        [
+          {
+            seasonKey: ISSUE_461_PRIOR_SEASONS.fivee,
+            label: "Issue 461 prior 5E",
+            sortOrder: -1,
+            isCurrent: false,
+          },
+        ],
+        [],
+      );
       const liveSeasons = async (platform: string): Promise<string[]> => {
-        const rows = await client.query<{ season_key: string; sort_order: number; is_current: boolean }>(
+        const rows = await client.query<{
+          season_key: string;
+          sort_order: number;
+          is_current: boolean;
+        }>(
           "SELECT season_key, sort_order, is_current FROM competitive_platform_seasons WHERE platform = $1 AND active = true ORDER BY sort_order",
           [platform],
         );
         const current = rows.rows.find((row) => row.is_current);
         if (!current) throw new Error(`Issue 461 fixture 缺少 ${platform} 当前赛季。`);
-        const beforeCurrent = rows.rows.filter((row) => row.sort_order < current.sort_order).sort((left, right) => right.sort_order - left.sort_order);
+        const beforeCurrent = rows.rows
+          .filter((row) => row.sort_order < current.sort_order)
+          .sort((left, right) => right.sort_order - left.sort_order);
         const previous = beforeCurrent[0];
         const prior = beforeCurrent[1];
-        if (!previous || !prior) throw new Error(`Issue 461 fixture 的 ${platform} 目录缺少 previous/prior 赛季。`);
+        if (!previous || !prior)
+          throw new Error(`Issue 461 fixture 的 ${platform} 目录缺少 previous/prior 赛季。`);
         return [prior.season_key, previous.season_key, current.season_key];
       };
       primarySeasonKeys = await liveSeasons("perfect_world");
       fallbackSeasonKeys = await liveSeasons("fivee");
     } else {
-      await seedCompetitivePlatformCatalog(client, GOLDEN_PROFILE.platform, [
-        { seasonKey: GOLDEN_PROFILE.previousSeasonKey, label: "Golden previous", sortOrder: 0, isCurrent: false },
-        { seasonKey: GOLDEN_PROFILE.currentSeasonKey, label: "Golden current", sortOrder: 1, isCurrent: true },
-      ], profileRankOrder);
+      await seedCompetitivePlatformCatalog(
+        client,
+        GOLDEN_PROFILE.platform,
+        [
+          {
+            seasonKey: GOLDEN_PROFILE.previousSeasonKey,
+            label: "Golden previous",
+            sortOrder: 0,
+            isCurrent: false,
+          },
+          {
+            seasonKey: GOLDEN_PROFILE.currentSeasonKey,
+            label: "Golden current",
+            sortOrder: 1,
+            isCurrent: true,
+          },
+        ],
+        profileRankOrder,
+      );
     }
     await client.query(
       `INSERT INTO seasons (
@@ -171,11 +253,19 @@ async function prepareReadyMajor(
         stage_plan, registration_config, team_registration_config, affiliation_rules, min_team_size, max_team_size, starter_count, positions, registration_opens_at, registration_opened_at
       ) VALUES ($1, $2, 'Local Major Start', 'Major', 'major', 'registration', $3, $4, $5, $6::json, $7::json, $8::json, $9::json, $10, $11, $12, $13::text[], now(), ${registrationFreeze ? "NULL" : "now()"})`,
       [
-        seasonId, `${registrationFreeze ? "local-major-start-" : "local-golden-major-2026-08-"}${label}`,
-        capabilities.registrationMode, capabilities.hasCaptainVoting, capabilities.hasDraft,
-        JSON.stringify(capabilities.stagePlan), JSON.stringify(capabilities.registrationConfig),
-        JSON.stringify(capabilities.teamRegistrationConfig), JSON.stringify(capabilities.affiliationRules),
-        capabilities.minTeamSize, capabilities.maxTeamSize, capabilities.starterCount, capabilities.positions,
+        seasonId,
+        `${registrationFreeze ? "local-major-start-" : "local-golden-major-2026-08-"}${label}`,
+        capabilities.registrationMode,
+        capabilities.hasCaptainVoting,
+        capabilities.hasDraft,
+        JSON.stringify(capabilities.stagePlan),
+        JSON.stringify(capabilities.registrationConfig),
+        JSON.stringify(capabilities.teamRegistrationConfig),
+        JSON.stringify(capabilities.affiliationRules),
+        capabilities.minTeamSize,
+        capabilities.maxTeamSize,
+        capabilities.starterCount,
+        capabilities.positions,
       ],
     );
     await client.query(
@@ -217,13 +307,26 @@ async function prepareReadyMajor(
       const teamIndex = Math.floor(index / 5);
       const isHome = index % 5 < 3;
       const rank = registrationFreeze
-        ? isHome ? "钻石S" : "A++"
+        ? isHome
+          ? "钻石S"
+          : "A++"
         : options.distinctRecommendationGroups
-          ? teamIndex === 0 ? profileRankOrder[10]! : profileRankOrder[7]!
-          : isHome ? profileRankOrder[10]! : profileRankOrder[7]!;
-      const stars = registrationFreeze ? isHome ? 34 : null : isHome ? 10 : null;
+          ? teamIndex === 0
+            ? profileRankOrder[10]!
+            : profileRankOrder[7]!
+          : isHome
+            ? profileRankOrder[10]!
+            : profileRankOrder[7]!;
+      const stars = registrationFreeze ? (isHome ? 34 : null) : isHome ? 10 : null;
       const primaryFacts: FixtureRankFact[] = [
-        { id: deterministicUuid(`${label}/rank/${index + 1}/historical`), kind: "historical_peak" as const, seasonKey: null, rank, rating: isHome ? "1800.00" : "1500.00", stars },
+        {
+          id: deterministicUuid(`${label}/rank/${index + 1}/historical`),
+          kind: "historical_peak" as const,
+          seasonKey: null,
+          rank,
+          rating: isHome ? "1800.00" : "1500.00",
+          stars,
+        },
         ...primarySeasonKeys.map((seasonKey, seasonIndex) => ({
           id: deterministicUuid(`${label}/rank/${index + 1}/primary-${seasonIndex}`),
           kind: "season_peak" as const,
@@ -234,26 +337,48 @@ async function prepareReadyMajor(
           isFallback: false,
         })),
       ].map((fact) => ({ ...fact, isFallback: false }));
-      const fallbackFacts: FixtureRankFact[] = registrationFreeze && !isHome
-        ? [
-            { id: deterministicUuid(`${label}/rank/${index + 1}/fallback-historical`), kind: "historical_peak", seasonKey: null, rank: "SS", rating: "2200.00", stars: 35, isFallback: true },
-            ...fallbackSeasonKeys.map((seasonKey, seasonIndex) => ({
-              id: deterministicUuid(`${label}/rank/${index + 1}/fallback-${seasonIndex}`),
-              kind: "season_peak" as const,
-              seasonKey,
-              rank: "SS",
-              rating: "2200.00",
-              stars: 35,
-              isFallback: true,
-            })),
-          ]
-        : [];
-      return [...primaryFacts, ...fallbackFacts].map(({ isFallback, ...fact }) => ({ ...fact, userId, platform: isFallback ? "fivee" : profilePlatform }));
+      const fallbackFacts: FixtureRankFact[] =
+        registrationFreeze && !isHome
+          ? [
+              {
+                id: deterministicUuid(`${label}/rank/${index + 1}/fallback-historical`),
+                kind: "historical_peak",
+                seasonKey: null,
+                rank: "SS",
+                rating: "2200.00",
+                stars: 35,
+                isFallback: true,
+              },
+              ...fallbackSeasonKeys.map((seasonKey, seasonIndex) => ({
+                id: deterministicUuid(`${label}/rank/${index + 1}/fallback-${seasonIndex}`),
+                kind: "season_peak" as const,
+                seasonKey,
+                rank: "SS",
+                rating: "2200.00",
+                stars: 35,
+                isFallback: true,
+              })),
+            ]
+          : [];
+      return [...primaryFacts, ...fallbackFacts].map(({ isFallback, ...fact }) => ({
+        ...fact,
+        userId,
+        platform: isFallback ? "fivee" : profilePlatform,
+      }));
     });
     await client.query(
       `INSERT INTO competitive_rank_facts (id, user_id, platform, kind, platform_season_key, rank, rating, stars)
        VALUES ${rankRows.map((_, index) => `($${index * 8 + 1}, $${index * 8 + 2}, $${index * 8 + 3}, $${index * 8 + 4}, $${index * 8 + 5}, $${index * 8 + 6}, $${index * 8 + 7}, $${index * 8 + 8})`).join(", ")}`,
-      rankRows.flatMap((row) => [row.id, row.userId, row.platform, row.kind, row.seasonKey, row.rank, row.rating, row.stars]),
+      rankRows.flatMap((row) => [
+        row.id,
+        row.userId,
+        row.platform,
+        row.kind,
+        row.seasonKey,
+        row.rank,
+        row.rating,
+        row.stars,
+      ]),
     );
     for (let index = 0; index < entrantCapacity; index += 1) {
       const entryId = entryIds[index]!;
@@ -261,7 +386,14 @@ async function prepareReadyMajor(
       await client.query(
         `INSERT INTO competition_entries (id, competition_id, source, name, representative_user_id, current_roster_revision_id, approved_roster_revision_id, registration_status, perfect_team_id)
          VALUES ($1, $2, 'event_native', $3, $4, $5, $5, 'approved', $6)`,
-        [entryId, seasonId, `Golden Team ${index + 1}`, memberUsers[0], revisionIds[index], `golden-team-${index + 1}`],
+        [
+          entryId,
+          seasonId,
+          `Golden Team ${index + 1}`,
+          memberUsers[0],
+          revisionIds[index],
+          `golden-team-${index + 1}`,
+        ],
       );
       await client.query(
         "INSERT INTO competition_entry_representative_changes (entry_id, from_user_id, to_user_id, changed_by_actor_id) VALUES ($1, NULL, $2, 'local-admin')",
@@ -271,7 +403,12 @@ async function prepareReadyMajor(
         await client.query(
           `INSERT INTO competition_entry_participants (id, entry_id, user_id, status, confirmed_at, invited_by_user_id)
            VALUES ($1, $2, $3, 'confirmed', now(), $4)`,
-          [deterministicUuid(`${label}/participant/${index * 5 + offset + 1}`), entryId, memberUsers[offset], memberUsers[0]],
+          [
+            deterministicUuid(`${label}/participant/${index * 5 + offset + 1}`),
+            entryId,
+            memberUsers[offset],
+            memberUsers[0],
+          ],
         );
       }
       await client.query(
@@ -283,7 +420,12 @@ async function prepareReadyMajor(
         await client.query(
           `INSERT INTO competition_entry_roster_members (revision_id, participant_id, user_id, is_primary_starter)
            VALUES ($1, $2, $3, $4)`,
-          [revisionIds[index], deterministicUuid(`${label}/participant/${index * 5 + offset + 1}`), memberUsers[offset], true],
+          [
+            revisionIds[index],
+            deterministicUuid(`${label}/participant/${index * 5 + offset + 1}`),
+            memberUsers[offset],
+            true,
+          ],
         );
       }
       await client.query(
@@ -296,16 +438,29 @@ async function prepareReadyMajor(
         await client.query(
           `INSERT INTO event_roster_members (id, event_roster_id, participant_id, user_id, education_verification_id, is_primary_starter)
            VALUES ($1, $2, $3, $4, $5, $6)`,
-          [deterministicUuid(`${label}/event-roster-member/${index * 5 + offset + 1}`), eventRosterIds[index], deterministicUuid(`${label}/participant/${index * 5 + offset + 1}`), memberUsers[offset], verificationId, true],
+          [
+            deterministicUuid(`${label}/event-roster-member/${index * 5 + offset + 1}`),
+            eventRosterIds[index],
+            deterministicUuid(`${label}/participant/${index * 5 + offset + 1}`),
+            memberUsers[offset],
+            verificationId,
+            true,
+          ],
         );
       }
       if (!options.editablePrestart) {
-        await client.query(`UPDATE event_rosters SET status = 'confirmed', confirmed_at = now(), confirmed_by = 'local-admin' WHERE id = $1`, [eventRosterIds[index]]);
+        await client.query(
+          `UPDATE event_rosters SET status = 'confirmed', confirmed_at = now(), confirmed_by = 'local-admin' WHERE id = $1`,
+          [eventRosterIds[index]],
+        );
       }
     }
     await client.query(
       "INSERT INTO major_prestart_states (season_id, seed_override_reason, seeds_confirmed_at, seeds_confirmed_by) VALUES ($1, $2, now(), 'local-admin')",
-      [seasonId, options.editablePrestart ? null : "Golden fixture final seed order reviewed by committee"],
+      [
+        seasonId,
+        options.editablePrestart ? null : "Golden fixture final seed order reviewed by committee",
+      ],
     );
     for (let index = 0; index < entrantCapacity; index += 1) {
       const entrant = await client.query<{ id: string }>(
@@ -330,7 +485,9 @@ async function prepareReadyMajor(
   if (registrationFreeze) {
     const database = drizzle(pool, { schema });
     try {
-      await database.transaction((tx) => openSeasonRegistrationInTx(tx, { seasonId, actorId: "local-admin", mode: "scheduled" }));
+      await database.transaction((tx) =>
+        openSeasonRegistrationInTx(tx, { seasonId, actorId: "local-admin", mode: "scheduled" }),
+      );
     } catch (error) {
       await cleanupMajorFixture(pool, { seasonId, userIds, cleanupCatalogSeasons });
       throw error;
@@ -338,7 +495,9 @@ async function prepareReadyMajor(
   }
   if (!options.editablePrestart) {
     const database = drizzle(pool, { schema });
-    await database.transaction((tx) => lockMajorPrestartEntrantsInTx(tx, { seasonId, actorId: "local-admin" }));
+    await database.transaction((tx) =>
+      lockMajorPrestartEntrantsInTx(tx, { seasonId, actorId: "local-admin" }),
+    );
   }
   return { seasonId, userIds, cleanupCatalogSeasons };
 }
@@ -347,52 +506,96 @@ async function cleanupMajorFixture(pool: Pool, fixture: MajorFixture): Promise<v
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("DELETE FROM match_roster_players WHERE roster_id IN (SELECT id FROM match_rosters WHERE match_id IN (SELECT id FROM matches WHERE season_id = $1))", [fixture.seasonId]);
-    await client.query("DELETE FROM match_rosters WHERE match_id IN (SELECT id FROM matches WHERE season_id = $1)", [fixture.seasonId]);
+    await client.query(
+      "DELETE FROM match_roster_players WHERE roster_id IN (SELECT id FROM match_rosters WHERE match_id IN (SELECT id FROM matches WHERE season_id = $1))",
+      [fixture.seasonId],
+    );
+    await client.query(
+      "DELETE FROM match_rosters WHERE match_id IN (SELECT id FROM matches WHERE season_id = $1)",
+      [fixture.seasonId],
+    );
     await client.query("DELETE FROM matches WHERE season_id = $1", [fixture.seasonId]);
     await client.query("DELETE FROM tournament_honors WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM post_event_adjudications WHERE season_id = $1", [fixture.seasonId]);
+    await client.query("DELETE FROM post_event_adjudications WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
     await client.query("DELETE FROM major_final_results WHERE season_id = $1", [fixture.seasonId]);
-    await client.query(`DELETE FROM major_stage_entrants e USING major_stage_runs r
-      WHERE e.stage_run_id = r.id AND r.season_id = $1`, [fixture.seasonId]);
+    await client.query(
+      `DELETE FROM major_stage_entrants e USING major_stage_runs r
+      WHERE e.stage_run_id = r.id AND r.season_id = $1`,
+      [fixture.seasonId],
+    );
     await client.query("DELETE FROM major_stage_runs WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM major_seed_recommendation_snapshots WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM major_tournament_seeds WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [fixture.seasonId]);
+    await client.query("DELETE FROM major_seed_recommendation_snapshots WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
+    await client.query("DELETE FROM major_tournament_seeds WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
+    await client.query("DELETE FROM major_tournament_entrants WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
+    await client.query("DELETE FROM major_prestart_states WHERE season_id = $1", [
+      fixture.seasonId,
+    ]);
     // Frozen-roster immutability and append-only provenance are intentional in
     // normal operation; local teardown bypasses row triggers for its own rows.
     await client.query("SET LOCAL session_replication_role = replica");
-    await client.query(`DELETE FROM event_roster_members WHERE event_roster_id IN (
+    await client.query(
+      `DELETE FROM event_roster_members WHERE event_roster_id IN (
       SELECT id FROM event_rosters WHERE entry_id IN (
         SELECT id FROM competition_entries WHERE competition_id = $1
       )
-    )`, [fixture.seasonId]);
-    await client.query(`DELETE FROM event_rosters WHERE entry_id IN (
+    )`,
+      [fixture.seasonId],
+    );
+    await client.query(
+      `DELETE FROM event_rosters WHERE entry_id IN (
       SELECT id FROM competition_entries WHERE competition_id = $1
-    )`, [fixture.seasonId]);
-    await client.query(`DELETE FROM competition_entry_roster_members WHERE revision_id IN (
+    )`,
+      [fixture.seasonId],
+    );
+    await client.query(
+      `DELETE FROM competition_entry_roster_members WHERE revision_id IN (
       SELECT id FROM competition_entry_roster_revisions WHERE entry_id IN (
         SELECT id FROM competition_entries WHERE competition_id = $1
       )
-    )`, [fixture.seasonId]);
-    await client.query(`DELETE FROM competition_entry_roster_revisions WHERE entry_id IN (
+    )`,
+      [fixture.seasonId],
+    );
+    await client.query(
+      `DELETE FROM competition_entry_roster_revisions WHERE entry_id IN (
       SELECT id FROM competition_entries WHERE competition_id = $1
-    )`, [fixture.seasonId]);
-    await client.query(`DELETE FROM competition_entry_participants WHERE entry_id IN (
+    )`,
+      [fixture.seasonId],
+    );
+    await client.query(
+      `DELETE FROM competition_entry_participants WHERE entry_id IN (
       SELECT id FROM competition_entries WHERE competition_id = $1
-    )`, [fixture.seasonId]);
-    await client.query(`DELETE FROM competition_entry_representative_changes WHERE entry_id IN (
+    )`,
+      [fixture.seasonId],
+    );
+    await client.query(
+      `DELETE FROM competition_entry_representative_changes WHERE entry_id IN (
       SELECT id FROM competition_entries WHERE competition_id = $1
-    )`, [fixture.seasonId]);
-    await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [fixture.seasonId]);
+    )`,
+      [fixture.seasonId],
+    );
+    await client.query("DELETE FROM competition_entries WHERE competition_id = $1", [
+      fixture.seasonId,
+    ]);
     await client.query("DELETE FROM audit_logs WHERE season_id = $1", [fixture.seasonId]);
     await client.query("DELETE FROM seasons WHERE id = $1", [fixture.seasonId]);
-    await client.query("DELETE FROM education_verifications WHERE user_id = ANY($1::uuid[])", [fixture.userIds]);
-    await client.query("DELETE FROM competitive_rank_facts WHERE user_id = ANY($1::uuid[])", [fixture.userIds]);
+    await client.query("DELETE FROM education_verifications WHERE user_id = ANY($1::uuid[])", [
+      fixture.userIds,
+    ]);
+    await client.query("DELETE FROM competitive_rank_facts WHERE user_id = ANY($1::uuid[])", [
+      fixture.userIds,
+    ]);
     await client.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [fixture.userIds]);
     if (fixture.cleanupCatalogSeasons) {
-      for (const cleanup of fixture.cleanupCatalogSeasons) await deleteCompetitivePlatformCatalog(client, cleanup.platform, cleanup.seasonKeys);
+      for (const cleanup of fixture.cleanupCatalogSeasons)
+        await deleteCompetitivePlatformCatalog(client, cleanup.platform, cleanup.seasonKeys);
     } else {
       await deleteCompetitivePlatformCatalog(client, GOLDEN_PROFILE.platform);
     }
@@ -429,7 +632,9 @@ async function cleanupStaleMajorStartFixtures(pool: Pool): Promise<void> {
           : undefined,
       });
     }
-    await deleteCompetitivePlatformCatalog(pool, "perfect_world", [ISSUE_461_PRIOR_SEASONS.perfect]);
+    await deleteCompetitivePlatformCatalog(pool, "perfect_world", [
+      ISSUE_461_PRIOR_SEASONS.perfect,
+    ]);
     await deleteCompetitivePlatformCatalog(pool, "fivee", [ISSUE_461_PRIOR_SEASONS.fivee]);
   } finally {
     client.release();
@@ -459,8 +664,8 @@ async function finishSwissRound(pool: Pool, stageRunId: string, round: number): 
     for (let index = 0; index < roundMatches.rows.length; index += 1) {
       const match = roundMatches.rows[index];
       const teamAWins = (round + index) % 2 === 0;
-      const scoreA = match.format === "bo1" ? (teamAWins ? 1 : 0) : (teamAWins ? 2 : 1);
-      const scoreB = match.format === "bo1" ? (teamAWins ? 0 : 1) : (teamAWins ? 1 : 2);
+      const scoreA = match.format === "bo1" ? (teamAWins ? 1 : 0) : teamAWins ? 2 : 1;
+      const scoreB = match.format === "bo1" ? (teamAWins ? 0 : 1) : teamAWins ? 1 : 2;
       await client.query(
         `UPDATE matches SET score_a = $2, score_b = $3, status = 'finished', completed_at = now(), updated_at = now() WHERE id = $1`,
         [match.id, scoreA, scoreB],
@@ -482,16 +687,27 @@ async function exerciseSwissRuntime(
   );
   const stageRunId = stageRun.rows[0]?.id;
   if (!stageRunId) throw new Error("Stage 1 StageRun 不存在。 ");
-  await expectSwissRuntimeFailure(() => database.transaction((tx) => finalizeMajorSwissRoundInTransaction(tx, {
-    seasonId: fixture.seasonId, stageRunId, expectedRound: 1, actorId: "local-admin",
-  })));
+  await expectSwissRuntimeFailure(() =>
+    database.transaction((tx) =>
+      finalizeMajorSwissRoundInTransaction(tx, {
+        seasonId: fixture.seasonId,
+        stageRunId,
+        expectedRound: 1,
+        actorId: "local-admin",
+      }),
+    ),
+  );
 
   await finishSwissRound(pool, stageRunId, 1);
   const client = await pool.connect();
   let correctionTargetId: string;
   let correctionProposal: { scoreA: number; scoreB: number };
   try {
-    const target = await client.query<{ id: string; score_a: number | null; score_b: number | null }>(
+    const target = await client.query<{
+      id: string;
+      score_a: number | null;
+      score_b: number | null;
+    }>(
       `SELECT id, score_a, score_b FROM matches WHERE season_id = $1 AND ownership = 'major_stage' AND round = 1 ORDER BY managed_key LIMIT 1`,
       [fixture.seasonId],
     );
@@ -501,56 +717,87 @@ async function exerciseSwissRuntime(
     if (row.score_a === null || row.score_b === null || row.score_a === row.score_b) {
       throw new Error("结果更正验证目标缺少合法的 BO1 系列赛比分。 ");
     }
-    correctionProposal = row.score_a > row.score_b
-      ? { scoreA: 0, scoreB: 1 }
-      : { scoreA: 1, scoreB: 0 };
+    correctionProposal =
+      row.score_a > row.score_b ? { scoreA: 0, scoreB: 1 } : { scoreA: 1, scoreB: 0 };
     await client.query("BEGIN");
     const malformed = await capturePostgresError(client, () =>
-      client.query("UPDATE matches SET score_a = 0, score_b = 0 WHERE id = $1", [correctionTargetId]),
+      client.query("UPDATE matches SET score_a = 0, score_b = 0 WHERE id = $1", [
+        correctionTargetId,
+      ]),
     );
     await client.query("ROLLBACK");
     if (postgresErrorCode(malformed) !== "23514") {
-      throw new Error(`数据库应拒绝非法 BO1 系列赛比分，实际错误：${postgresErrorDetail(malformed)}`);
+      throw new Error(
+        `数据库应拒绝非法 BO1 系列赛比分，实际错误：${postgresErrorDetail(malformed)}`,
+      );
     }
   } finally {
     client.release();
   }
-  const correctionPlan = await database.transaction((tx) => planResultCorrectionInTx(tx, {
-    matchId: correctionTargetId,
-    proposal: correctionProposal,
-  }));
+  const correctionPlan = await database.transaction((tx) =>
+    planResultCorrectionInTx(tx, {
+      matchId: correctionTargetId,
+      proposal: correctionProposal,
+    }),
+  );
   if (!correctionPlan.winnerChanges || correctionPlan.blockedReasons.length > 0) {
     throw new Error("Golden rehearsal 的合法 BO1 系列赛结果更正不应被错误阻断。 ");
   }
-  const appliedCorrection = await database.transaction((tx) => applyResultCorrectionInTx(tx, {
-    matchId: correctionTargetId,
-    proposal: correctionProposal,
-    actorId: "local-admin",
-    confirmRecovery: true,
-  }));
-  const repeatedCorrection = await database.transaction((tx) => applyResultCorrectionInTx(tx, {
-    matchId: correctionTargetId,
-    proposal: correctionProposal,
-    actorId: "local-admin-retry",
-    confirmRecovery: true,
-  }));
+  const appliedCorrection = await database.transaction((tx) =>
+    applyResultCorrectionInTx(tx, {
+      matchId: correctionTargetId,
+      proposal: correctionProposal,
+      actorId: "local-admin",
+      confirmRecovery: true,
+    }),
+  );
+  const repeatedCorrection = await database.transaction((tx) =>
+    applyResultCorrectionInTx(tx, {
+      matchId: correctionTargetId,
+      proposal: correctionProposal,
+      actorId: "local-admin-retry",
+      confirmRecovery: true,
+    }),
+  );
   if (appliedCorrection.alreadyApplied || repeatedCorrection.alreadyApplied !== true) {
     throw new Error("Golden rehearsal 的结果更正重试没有保持幂等。 ");
   }
 
   const concurrent = await Promise.all([
-    database.transaction((tx) => finalizeMajorSwissRoundInTransaction(tx, { seasonId: fixture.seasonId, stageRunId, expectedRound: 1, actorId: "local-admin-a" })),
-    database.transaction((tx) => finalizeMajorSwissRoundInTransaction(tx, { seasonId: fixture.seasonId, stageRunId, expectedRound: 1, actorId: "local-admin-b" })),
+    database.transaction((tx) =>
+      finalizeMajorSwissRoundInTransaction(tx, {
+        seasonId: fixture.seasonId,
+        stageRunId,
+        expectedRound: 1,
+        actorId: "local-admin-a",
+      }),
+    ),
+    database.transaction((tx) =>
+      finalizeMajorSwissRoundInTransaction(tx, {
+        seasonId: fixture.seasonId,
+        stageRunId,
+        expectedRound: 1,
+        actorId: "local-admin-b",
+      }),
+    ),
   ]);
-  if (concurrent.filter((result) => !result.alreadyFinalized).length !== 1 || concurrent.some((result) => result.createdNextRound !== 8 && !result.alreadyFinalized)) {
+  if (
+    concurrent.filter((result) => !result.alreadyFinalized).length !== 1 ||
+    concurrent.some((result) => result.createdNextRound !== 8 && !result.alreadyFinalized)
+  ) {
     throw new Error("并发确认没有收敛到一次 R2 托管比赛生成。 ");
   }
 
   for (const round of [2, 3, 4, 5] as const) {
     await finishSwissRound(pool, stageRunId, round);
-    const result = await database.transaction((tx) => finalizeMajorSwissRoundInTransaction(tx, {
-      seasonId: fixture.seasonId, stageRunId, expectedRound: round, actorId: "local-admin",
-    }));
+    const result = await database.transaction((tx) =>
+      finalizeMajorSwissRoundInTransaction(tx, {
+        seasonId: fixture.seasonId,
+        stageRunId,
+        expectedRound: round,
+        actorId: "local-admin",
+      }),
+    );
     const expectedNextCount = ({ 2: 8, 3: 6, 4: 3, 5: 0 } as const)[round];
     if (result.createdNextRound !== expectedNextCount || result.stageComplete !== (round === 5)) {
       throw new Error(`第 ${round} 轮确认没有生成预期的下一轮或完成状态。`);
@@ -559,7 +806,17 @@ async function exerciseSwissRuntime(
 
   const verifyClient = await pool.connect();
   try {
-    const facts = await verifyClient.query<{ finalized_round: number; total_matches: string; r1: string; r2: string; r3: string; r4: string; r5: string; audits: string }>(`
+    const facts = await verifyClient.query<{
+      finalized_round: number;
+      total_matches: string;
+      r1: string;
+      r2: string;
+      r3: string;
+      r4: string;
+      r5: string;
+      audits: string;
+    }>(
+      `
       SELECT
         (SELECT finalized_round FROM major_stage_runs WHERE id = $1) AS finalized_round,
         (SELECT count(*) FROM matches WHERE major_stage_run_id = $1 AND ownership = 'major_stage') AS total_matches,
@@ -569,10 +826,24 @@ async function exerciseSwissRuntime(
         (SELECT count(*) FROM matches WHERE major_stage_run_id = $1 AND ownership = 'major_stage' AND round = 4) AS r4,
         (SELECT count(*) FROM matches WHERE major_stage_run_id = $1 AND ownership = 'major_stage' AND round = 5) AS r5,
         (SELECT count(*) FROM audit_logs WHERE target_id = $1::text AND action = 'major.swiss.finalize_round') AS audits
-    `, [stageRunId]);
+    `,
+      [stageRunId],
+    );
     const fact = facts.rows[0];
-    if (!fact || fact.finalized_round !== 5 || fact.total_matches !== "33" || fact.r1 !== "8" || fact.r2 !== "8" || fact.r3 !== "8" || fact.r4 !== "6" || fact.r5 !== "3" || fact.audits !== "5") {
-      throw new Error("Swiss 本地流程没有形成完整的 1→5 轮 canonical managed match 与确认审计事实。 ");
+    if (
+      !fact ||
+      fact.finalized_round !== 5 ||
+      fact.total_matches !== "33" ||
+      fact.r1 !== "8" ||
+      fact.r2 !== "8" ||
+      fact.r3 !== "8" ||
+      fact.r4 !== "6" ||
+      fact.r5 !== "3" ||
+      fact.audits !== "5"
+    ) {
+      throw new Error(
+        "Swiss 本地流程没有形成完整的 1→5 轮 canonical managed match 与确认审计事实。 ",
+      );
     }
   } finally {
     verifyClient.release();
@@ -588,16 +859,28 @@ async function completeSwissStage(
 ): Promise<void> {
   for (const round of [1, 2, 3, 4, 5] as const) {
     await finishSwissRound(pool, stageRunId, round);
-    const result = await database.transaction((tx) => finalizeMajorSwissRoundInTransaction(tx, {
-      seasonId, stageRunId, expectedRound: round, actorId: "local-admin",
-    }));
-    if (result.stageRunId !== stageRunId || result.createdNextRound !== ({ 1: 8, 2: 8, 3: 6, 4: 3, 5: 0 } as const)[round]) {
+    const result = await database.transaction((tx) =>
+      finalizeMajorSwissRoundInTransaction(tx, {
+        seasonId,
+        stageRunId,
+        expectedRound: round,
+        actorId: "local-admin",
+      }),
+    );
+    if (
+      result.stageRunId !== stageRunId ||
+      result.createdNextRound !== ({ 1: 8, 2: 8, 3: 6, 4: 3, 5: 0 } as const)[round]
+    ) {
       throw new Error("后续 Swiss StageRun 没有按其自身身份完整生成托管比赛。 ");
     }
   }
 }
 
-async function finishPlayoffRound(pool: Pool, stageRunId: string, round: "quarterfinal" | "semifinal" | "third_place" | "final"): Promise<void> {
+async function finishPlayoffRound(
+  pool: Pool,
+  stageRunId: string,
+  round: "quarterfinal" | "semifinal" | "third_place" | "final",
+): Promise<void> {
   const client = await pool.connect();
   try {
     const result = await client.query<{ id: string; format: "bo3" | "bo5" }>(
@@ -607,11 +890,14 @@ async function finishPlayoffRound(pool: Pool, stageRunId: string, round: "quarte
     if (result.rows.length === 0) throw new Error(`${round} 没有可完成的托管淘汰赛比赛。 `);
     for (const [index, match] of result.rows.entries()) {
       const winsA = index % 2 === 0;
-      await client.query("UPDATE matches SET score_a = $2, score_b = $3, status = 'finished', completed_at = now(), updated_at = now() WHERE id = $1", [
-        match.id,
-        match.format === "bo5" ? (winsA ? 3 : 2) : (winsA ? 2 : 1),
-        match.format === "bo5" ? (winsA ? 2 : 3) : (winsA ? 1 : 2),
-      ]);
+      await client.query(
+        "UPDATE matches SET score_a = $2, score_b = $3, status = 'finished', completed_at = now(), updated_at = now() WHERE id = $1",
+        [
+          match.id,
+          match.format === "bo5" ? (winsA ? 3 : 2) : winsA ? 2 : 1,
+          match.format === "bo5" ? (winsA ? 2 : 3) : winsA ? 1 : 2,
+        ],
+      );
     }
   } finally {
     client.release();
@@ -625,10 +911,14 @@ async function exerciseMajor24Lifecycle(
 ): Promise<void> {
   const fixture = await prepareReadyMajor(pool, "major24-full-lifecycle", { profile: "major24" });
   fixtures.push(fixture);
-  const start = await database.transaction((tx) => startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }));
-  if (!start.created || start.matchCount !== 8) throw new Error("Major-24 开赛没有创建 8 场 BO3 首轮比赛。");
+  const start = await database.transaction((tx) =>
+    startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }),
+  );
+  if (!start.created || start.matchCount !== 8)
+    throw new Error("Major-24 开赛没有创建 8 场 BO3 首轮比赛。");
 
-  const opening = await pool.query<{ entrants: string; seeds: number[]; allBo3: boolean }>(`
+  const opening = await pool.query<{ entrants: string; seeds: number[]; allBo3: boolean }>(
+    `
     SELECT
       (SELECT count(*)::text FROM major_stage_entrants WHERE stage_run_id = $1) AS entrants,
       (SELECT array_agg(t.seed ORDER BY t.seed) FROM major_stage_entrants e
@@ -636,18 +926,36 @@ async function exerciseMajor24Lifecycle(
         JOIN major_tournament_seeds t ON t.tournament_entrant_id = te.id
         WHERE e.stage_run_id = $1) AS seeds,
       (SELECT bool_and(format = 'bo3') FROM matches WHERE major_stage_run_id = $1) AS "allBo3"
-  `, [start.stageRunId]);
+  `,
+    [start.stageRunId],
+  );
   const openingFact = opening.rows[0];
-  if (!openingFact || openingFact.entrants !== "16" || openingFact.seeds?.[0] !== 9 || openingFact.seeds.at(-1) !== 24 || !openingFact.allBo3) {
+  if (
+    !openingFact ||
+    openingFact.entrants !== "16" ||
+    openingFact.seeds?.[0] !== 9 ||
+    openingFact.seeds.at(-1) !== 24 ||
+    !openingFact.allBo3
+  ) {
     throw new Error("Major-24 Stage 1 没有冻结 9–24 队并按 BO3 开赛。");
   }
 
   await completeSwissStage(database, pool, fixture.seasonId, start.stageRunId);
-  const stage2 = await database.transaction((tx) => transitionMajorSwissStageInTransaction(tx, {
-    seasonId: fixture.seasonId, sourceStageRunId: start.stageRunId, actorId: "local-admin",
-  }));
-  if (!stage2.created || stage2.stageKey !== "stage2" || stage2.matchCount !== 8) throw new Error("Major-24 Stage 1 完成后没有进入 Stage 2。");
-  const cohorts = await pool.query<{ entrant_count: string; direct_count: string; qualifier_count: string }>(`
+  const stage2 = await database.transaction((tx) =>
+    transitionMajorSwissStageInTransaction(tx, {
+      seasonId: fixture.seasonId,
+      sourceStageRunId: start.stageRunId,
+      actorId: "local-admin",
+    }),
+  );
+  if (!stage2.created || stage2.stageKey !== "stage2" || stage2.matchCount !== 8)
+    throw new Error("Major-24 Stage 1 完成后没有进入 Stage 2。");
+  const cohorts = await pool.query<{
+    entrant_count: string;
+    direct_count: string;
+    qualifier_count: string;
+  }>(
+    `
     SELECT
       count(*)::text AS entrant_count,
       count(*) FILTER (WHERE s.seed BETWEEN 1 AND 8)::text AS direct_count,
@@ -656,43 +964,99 @@ async function exerciseMajor24Lifecycle(
     JOIN major_tournament_entrants te ON te.id = e.tournament_entrant_id
     JOIN major_tournament_seeds s ON s.tournament_entrant_id = te.id
     WHERE e.stage_run_id = $1
-  `, [stage2.stageRunId]);
+  `,
+    [stage2.stageRunId],
+  );
   const cohortFact = cohorts.rows[0];
-  if (!cohortFact || cohortFact.entrant_count !== "16" || cohortFact.direct_count !== "8" || cohortFact.qualifier_count !== "8") {
+  if (
+    !cohortFact ||
+    cohortFact.entrant_count !== "16" ||
+    cohortFact.direct_count !== "8" ||
+    cohortFact.qualifier_count !== "8"
+  ) {
     throw new Error("Major-24 Stage 2 没有包含 #1–8 直入队和 Stage 1 的 8 支晋级队。");
   }
 
   await completeSwissStage(database, pool, fixture.seasonId, stage2.stageRunId);
   const playoffStarts = await Promise.all([
-    database.transaction((tx) => startMajorPlayoffInTransaction(tx, { seasonId: fixture.seasonId, sourceStageRunId: stage2.stageRunId, actorId: "local-admin-a" })),
-    database.transaction((tx) => startMajorPlayoffInTransaction(tx, { seasonId: fixture.seasonId, sourceStageRunId: stage2.stageRunId, actorId: "local-admin-b" })),
+    database.transaction((tx) =>
+      startMajorPlayoffInTransaction(tx, {
+        seasonId: fixture.seasonId,
+        sourceStageRunId: stage2.stageRunId,
+        actorId: "local-admin-a",
+      }),
+    ),
+    database.transaction((tx) =>
+      startMajorPlayoffInTransaction(tx, {
+        seasonId: fixture.seasonId,
+        sourceStageRunId: stage2.stageRunId,
+        actorId: "local-admin-b",
+      }),
+    ),
   ]);
-  if (playoffStarts.filter((result) => result.created).length !== 1 || new Set(playoffStarts.map((result) => result.stageRunId)).size !== 1) {
+  if (
+    playoffStarts.filter((result) => result.created).length !== 1 ||
+    new Set(playoffStarts.map((result) => result.stageRunId)).size !== 1
+  ) {
     throw new Error("Major-24 Stage 2→Playoffs 重试没有收敛到唯一 StageRun。");
   }
   const playoffRunId = playoffStarts[0]!.stageRunId;
   for (const round of ["quarterfinal", "semifinal", "final"] as const) {
     await finishPlayoffRound(pool, playoffRunId, round);
-    const finalized = await database.transaction((tx) => finalizeMajorPlayoffRoundInTransaction(tx, {
-      seasonId: fixture.seasonId, stageRunId: playoffRunId, expectedRound: round, actorId: "local-admin",
-    }));
-    if (finalized.createdNextRound !== ({ quarterfinal: 2, semifinal: 1, final: 0 } as const)[round] || finalized.resultPendingConfirmation !== (round === "final")) {
+    const finalized = await database.transaction((tx) =>
+      finalizeMajorPlayoffRoundInTransaction(tx, {
+        seasonId: fixture.seasonId,
+        stageRunId: playoffRunId,
+        expectedRound: round,
+        actorId: "local-admin",
+      }),
+    );
+    if (
+      finalized.createdNextRound !==
+        ({ quarterfinal: 2, semifinal: 1, final: 0 } as const)[round] ||
+      finalized.resultPendingConfirmation !== (round === "final")
+    ) {
       throw new Error(`Major-24 ${round} 没有生成预期的 Playoffs 后续事实或最终结果。`);
     }
   }
-  const result = await pool.query<{ status: string; groups: Array<{ from: number; to: number; entryIds: string[] }> }>(
+  const result = await pool.query<{
+    status: string;
+    groups: Array<{ from: number; to: number; entryIds: string[] }>;
+  }>(
     "SELECT status, placement_groups AS groups FROM major_final_results WHERE season_id = $1 AND playoff_stage_run_id = $2",
     [fixture.seasonId, playoffRunId],
   );
   const finalResult = result.rows[0];
   const ranges = finalResult?.groups.map(({ from, to }) => [from, to]);
   const finalEntryIds = finalResult?.groups.flatMap((group) => group.entryIds) ?? [];
-  if (finalResult?.status !== "pending_confirmation" || JSON.stringify(ranges) !== JSON.stringify([[1, 1], [2, 2], [3, 4], [5, 8], [9, 11], [12, 14], [15, 16], [17, 19], [20, 22], [23, 24]]) || finalEntryIds.length !== 24 || new Set(finalEntryIds).size !== 24) {
+  if (
+    finalResult?.status !== "pending_confirmation" ||
+    JSON.stringify(ranges) !==
+      JSON.stringify([
+        [1, 1],
+        [2, 2],
+        [3, 4],
+        [5, 8],
+        [9, 11],
+        [12, 14],
+        [15, 16],
+        [17, 19],
+        [20, 22],
+        [23, 24],
+      ]) ||
+    finalEntryIds.length !== 24 ||
+    new Set(finalEntryIds).size !== 24
+  ) {
     throw new Error("Major-24 最终名次没有按两个 Swiss Stage 和 Playoffs 精确覆盖 24 队。");
   }
-  const confirmation = await database.transaction((tx) => confirmMajorFinalResultInTx(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }));
-  const retryConfirmation = await database.transaction((tx) => confirmMajorFinalResultInTx(tx, { seasonId: fixture.seasonId, actorId: "local-admin-retry" }));
-  if (confirmation.alreadyConfirmed || !retryConfirmation.alreadyConfirmed) throw new Error("Major-24 最终结果确认重试没有保持幂等。");
+  const confirmation = await database.transaction((tx) =>
+    confirmMajorFinalResultInTx(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }),
+  );
+  const retryConfirmation = await database.transaction((tx) =>
+    confirmMajorFinalResultInTx(tx, { seasonId: fixture.seasonId, actorId: "local-admin-retry" }),
+  );
+  if (confirmation.alreadyConfirmed || !retryConfirmation.alreadyConfirmed)
+    throw new Error("Major-24 最终结果确认重试没有保持幂等。");
 }
 
 async function exercisePlayoffRuntime(
@@ -702,10 +1066,28 @@ async function exercisePlayoffRuntime(
   stage3RunId: string,
 ): Promise<void> {
   const starts = await Promise.all([
-    database.transaction((tx) => startMajorPlayoffInTransaction(tx, { seasonId, sourceStageRunId: stage3RunId, actorId: "local-admin-a", hasThirdPlaceMatch: true })),
-    database.transaction((tx) => startMajorPlayoffInTransaction(tx, { seasonId, sourceStageRunId: stage3RunId, actorId: "local-admin-b", hasThirdPlaceMatch: true })),
+    database.transaction((tx) =>
+      startMajorPlayoffInTransaction(tx, {
+        seasonId,
+        sourceStageRunId: stage3RunId,
+        actorId: "local-admin-a",
+        hasThirdPlaceMatch: true,
+      }),
+    ),
+    database.transaction((tx) =>
+      startMajorPlayoffInTransaction(tx, {
+        seasonId,
+        sourceStageRunId: stage3RunId,
+        actorId: "local-admin-b",
+        hasThirdPlaceMatch: true,
+      }),
+    ),
   ]);
-  if (starts.filter((result) => result.created).length !== 1 || new Set(starts.map((result) => result.stageRunId)).size !== 1 || starts.some((result) => result.matchCount !== 4)) {
+  if (
+    starts.filter((result) => result.created).length !== 1 ||
+    new Set(starts.map((result) => result.stageRunId)).size !== 1 ||
+    starts.some((result) => result.matchCount !== 4)
+  ) {
     throw new Error("并发 Stage 3→Playoff 没有收敛到唯一的淘汰赛 StageRun。 ");
   }
   const playoffRunId = starts[0]!.stageRunId;
@@ -714,15 +1096,30 @@ async function exercisePlayoffRuntime(
     if (round === "final") {
       await finishPlayoffRound(pool, playoffRunId, "third_place");
     }
-    const result = await database.transaction((tx) => finalizeMajorPlayoffRoundInTransaction(tx, {
-      seasonId, stageRunId: playoffRunId, expectedRound: round, actorId: "local-admin",
-    }));
+    const result = await database.transaction((tx) =>
+      finalizeMajorPlayoffRoundInTransaction(tx, {
+        seasonId,
+        stageRunId: playoffRunId,
+        expectedRound: round,
+        actorId: "local-admin",
+      }),
+    );
     const expectedNext = ({ quarterfinal: 2, semifinal: 2, final: 0 } as const)[round];
-    if (result.createdNextRound !== expectedNext || result.resultPendingConfirmation !== (round === "final")) {
+    if (
+      result.createdNextRound !== expectedNext ||
+      result.resultPendingConfirmation !== (round === "final")
+    ) {
       throw new Error(`${round} 没有生成预期的下一轮或待确认赛事结果。 `);
     }
   }
-  const facts = await pool.query<{ matches: string; champion: string | null; status: string | null; has_three_four: boolean; groups: string }>(`
+  const facts = await pool.query<{
+    matches: string;
+    champion: string | null;
+    status: string | null;
+    has_three_four: boolean;
+    groups: string;
+  }>(
+    `
       SELECT
         (SELECT count(*) FROM matches WHERE major_stage_run_id = $1 AND ownership = 'major_stage') AS matches,
       (SELECT champion_entry_id::text FROM major_final_results WHERE playoff_stage_run_id = $1) AS champion,
@@ -730,14 +1127,31 @@ async function exercisePlayoffRuntime(
       (SELECT EXISTS(SELECT 1 FROM major_final_results, jsonb_to_recordset(placement_groups) AS p("from" integer, "to" integer, "entryIds" jsonb) WHERE playoff_stage_run_id = $1 AND p."from" = 3 AND p."to" = 3)
         AND EXISTS(SELECT 1 FROM major_final_results, jsonb_to_recordset(placement_groups) AS p("from" integer, "to" integer, "entryIds" jsonb) WHERE playoff_stage_run_id = $1 AND p."from" = 4 AND p."to" = 4)) AS has_three_four,
       (SELECT jsonb_array_length(placement_groups)::text FROM major_final_results WHERE playoff_stage_run_id = $1) AS groups
-  `, [playoffRunId]);
+  `,
+    [playoffRunId],
+  );
   const fact = facts.rows[0];
-  if (!fact || fact.matches !== "8" || !fact.champion || fact.status !== "pending_confirmation" || !fact.has_three_four || fact.groups !== "14") {
+  if (
+    !fact ||
+    fact.matches !== "8" ||
+    !fact.champion ||
+    fact.status !== "pending_confirmation" ||
+    !fact.has_three_four ||
+    fact.groups !== "14"
+  ) {
     throw new Error("淘汰赛没有持久化八场比赛、冠军、3–4 名次区间与待确认正式结果。 ");
   }
-  const firstConfirmation = await database.transaction((tx) => confirmMajorFinalResultInTx(tx, { seasonId, actorId: "local-admin" }));
-  const repeatedConfirmation = await database.transaction((tx) => confirmMajorFinalResultInTx(tx, { seasonId, actorId: "local-admin-retry" }));
-  if (firstConfirmation.alreadyConfirmed || !repeatedConfirmation.alreadyConfirmed || firstConfirmation.resultId !== repeatedConfirmation.resultId) {
+  const firstConfirmation = await database.transaction((tx) =>
+    confirmMajorFinalResultInTx(tx, { seasonId, actorId: "local-admin" }),
+  );
+  const repeatedConfirmation = await database.transaction((tx) =>
+    confirmMajorFinalResultInTx(tx, { seasonId, actorId: "local-admin-retry" }),
+  );
+  if (
+    firstConfirmation.alreadyConfirmed ||
+    !repeatedConfirmation.alreadyConfirmed ||
+    firstConfirmation.resultId !== repeatedConfirmation.resultId
+  ) {
     throw new Error("最终结果确认重试没有返回同一结果。");
   }
 }
@@ -748,9 +1162,16 @@ async function expectMajorStartFailure(
   keyword: string,
 ): Promise<void> {
   try {
-    await database.transaction((tx) => startMajorInTransaction(tx, { seasonId, actorId: "local-admin" }));
+    await database.transaction((tx) =>
+      startMajorInTransaction(tx, { seasonId, actorId: "local-admin" }),
+    );
   } catch (error) {
-    if (error instanceof AppError && error.code === ErrorCode.VALIDATION_FAILED && error.message.includes(keyword)) return;
+    if (
+      error instanceof AppError &&
+      error.code === ErrorCode.VALIDATION_FAILED &&
+      error.message.includes(keyword)
+    )
+      return;
     throw error;
   }
   throw new Error(`预期 startMajorInTransaction 因「${keyword}」被拒绝，但操作成功。`);
@@ -760,15 +1181,29 @@ async function expectMajorStartFailure(
 async function assertNoStartFacts(pool: Pool, seasonId: string): Promise<void> {
   const client = await pool.connect();
   try {
-    const facts = await client.query<{ status: string; runs: string; matches: string; seeds_locked: boolean }>(`
+    const facts = await client.query<{
+      status: string;
+      runs: string;
+      matches: string;
+      seeds_locked: boolean;
+    }>(
+      `
       SELECT
         (SELECT status FROM seasons WHERE id = $1) AS status,
         (SELECT count(*) FROM major_stage_runs WHERE season_id = $1) AS runs,
         (SELECT count(*) FROM matches WHERE season_id = $1 AND ownership = 'major_stage') AS matches,
         (SELECT seeds_locked_at IS NOT NULL FROM major_prestart_states WHERE season_id = $1) AS seeds_locked
-    `, [seasonId]);
+    `,
+      [seasonId],
+    );
     const fact = facts.rows[0];
-    if (!fact || fact.status !== "registration" || fact.runs !== "0" || fact.matches !== "0" || fact.seeds_locked) {
+    if (
+      !fact ||
+      fact.status !== "registration" ||
+      fact.runs !== "0" ||
+      fact.matches !== "0" ||
+      fact.seeds_locked
+    ) {
       throw new Error("开赛被拒绝后仍留下了部分开赛事实。");
     }
   } finally {
@@ -789,22 +1224,34 @@ async function assertSeedMutationsBlockedBySnapshot(
      ORDER BY s.seed`,
     [seasonId],
   );
-  const beforeState = await pool.query<{ reason: string | null; confirmedAt: Date | null; saveAudits: string }>(
+  const beforeState = await pool.query<{
+    reason: string | null;
+    confirmedAt: Date | null;
+    saveAudits: string;
+  }>(
     `SELECT seed_override_reason AS reason, seeds_confirmed_at AS "confirmedAt",
        (SELECT count(*)::text FROM audit_logs WHERE season_id = $1 AND action = 'major_prestart.save_tournament_seeds') AS "saveAudits"
      FROM major_prestart_states WHERE season_id = $1`,
     [seasonId],
   );
-  const rejectedSave = await database.transaction((tx) => saveMajorTournamentSeedsInTx(tx, {
-    seasonId,
-    entryIds: beforeSeeds.rows.map((row) => row.entryId),
-    actorId: "integration-admin",
-  })).catch((caught: unknown) => caught);
+  const rejectedSave = await database
+    .transaction((tx) =>
+      saveMajorTournamentSeedsInTx(tx, {
+        seasonId,
+        entryIds: beforeSeeds.rows.map((row) => row.entryId),
+        actorId: "integration-admin",
+      }),
+    )
+    .catch((caught: unknown) => caught);
   expect(rejectedSave).toMatchObject({ code: ErrorCode.VALIDATION_FAILED });
-  const rejectedConfirm = await database.transaction((tx) => confirmMajorTournamentSeedsInTx(tx, {
-    seasonId,
-    actorId: "integration-admin",
-  })).catch((caught: unknown) => caught);
+  const rejectedConfirm = await database
+    .transaction((tx) =>
+      confirmMajorTournamentSeedsInTx(tx, {
+        seasonId,
+        actorId: "integration-admin",
+      }),
+    )
+    .catch((caught: unknown) => caught);
   expect(rejectedConfirm).toMatchObject({ code: ErrorCode.VALIDATION_FAILED });
 
   const afterSeeds = await pool.query<{ entryId: string; seed: number }>(
@@ -815,7 +1262,11 @@ async function assertSeedMutationsBlockedBySnapshot(
      ORDER BY s.seed`,
     [seasonId],
   );
-  const afterState = await pool.query<{ reason: string | null; confirmedAt: Date | null; saveAudits: string }>(
+  const afterState = await pool.query<{
+    reason: string | null;
+    confirmedAt: Date | null;
+    saveAudits: string;
+  }>(
     `SELECT seed_override_reason AS reason, seeds_confirmed_at AS "confirmedAt",
        (SELECT count(*)::text FROM audit_logs WHERE season_id = $1 AND action = 'major_prestart.save_tournament_seeds') AS "saveAudits"
      FROM major_prestart_states WHERE season_id = $1`,
@@ -826,7 +1277,9 @@ async function assertSeedMutationsBlockedBySnapshot(
     reason: beforeState.rows[0]?.reason,
     saveAudits: beforeState.rows[0]?.saveAudits,
   });
-  expect(afterState.rows[0]?.confirmedAt?.getTime()).toBe(beforeState.rows[0]?.confirmedAt?.getTime());
+  expect(afterState.rows[0]?.confirmedAt?.getTime()).toBe(
+    beforeState.rows[0]?.confirmedAt?.getTime(),
+  );
 }
 
 /** Snapshot、最终种子与确认事实都是 independent start gates。 */
@@ -837,14 +1290,19 @@ async function exerciseSeedRecommendationReadinessBoundaries(
 ): Promise<void> {
   const missingSnapshot = await prepareReadyMajor(pool, "seed-snapshot-missing");
   fixtures.push(missingSnapshot);
-  await pool.query("DELETE FROM major_seed_recommendation_snapshots WHERE season_id = $1", [missingSnapshot.seasonId]);
+  await pool.query("DELETE FROM major_seed_recommendation_snapshots WHERE season_id = $1", [
+    missingSnapshot.seasonId,
+  ]);
   await assertSeedMutationsBlockedBySnapshot(database, pool, missingSnapshot.seasonId);
   await expectMajorStartFailure(database, missingSnapshot.seasonId, "系统种子参考");
   await assertNoStartFacts(pool, missingSnapshot.seasonId);
 
   const malformedSnapshot = await prepareReadyMajor(pool, "seed-snapshot-malformed");
   fixtures.push(malformedSnapshot);
-  await pool.query("UPDATE major_seed_recommendation_snapshots SET context = '{}'::jsonb WHERE season_id = $1", [malformedSnapshot.seasonId]);
+  await pool.query(
+    "UPDATE major_seed_recommendation_snapshots SET context = '{}'::jsonb WHERE season_id = $1",
+    [malformedSnapshot.seasonId],
+  );
   await assertSeedMutationsBlockedBySnapshot(database, pool, malformedSnapshot.seasonId);
   await expectMajorStartFailure(database, malformedSnapshot.seasonId, "系统种子参考");
   await assertNoStartFacts(pool, malformedSnapshot.seasonId);
@@ -861,7 +1319,9 @@ async function exerciseSeedRecommendationReadinessBoundaries(
 
   const incompleteSeeds = await prepareReadyMajor(pool, "seed-final-incomplete");
   fixtures.push(incompleteSeeds);
-  await pool.query("DELETE FROM major_tournament_seeds WHERE season_id = $1 AND seed = 32", [incompleteSeeds.seasonId]);
+  await pool.query("DELETE FROM major_tournament_seeds WHERE season_id = $1 AND seed = 32", [
+    incompleteSeeds.seasonId,
+  ]);
   await expectMajorStartFailure(database, incompleteSeeds.seasonId, "赛事种子");
   await assertNoStartFacts(pool, incompleteSeeds.seasonId);
 
@@ -873,8 +1333,6 @@ async function exerciseSeedRecommendationReadinessBoundaries(
   );
   await expectMajorStartFailure(database, unconfirmedSeeds.seasonId, "重新确认");
   await assertNoStartFacts(pool, unconfirmedSeeds.seasonId);
-
-
 }
 
 async function exerciseCommitteeFinalSeeds(
@@ -882,7 +1340,9 @@ async function exerciseCommitteeFinalSeeds(
   pool: Pool,
   fixtures: MajorFixture[],
 ): Promise<void> {
-  const fixture = await prepareReadyMajor(pool, "seed-override-persistence", { distinctRecommendationGroups: true });
+  const fixture = await prepareReadyMajor(pool, "seed-override-persistence", {
+    distinctRecommendationGroups: true,
+  });
   fixtures.push(fixture);
   const beforeSnapshot = await pool.query<{ recommendations: unknown }>(
     "SELECT recommendations FROM major_seed_recommendation_snapshots WHERE season_id = $1",
@@ -900,12 +1360,20 @@ async function exerciseCommitteeFinalSeeds(
   const divergentOrder = seedRows.rows.map((row) => row.entryId);
   [divergentOrder[0], divergentOrder[3]] = [divergentOrder[3]!, divergentOrder[0]!];
 
-  await database.transaction((tx) => saveMajorTournamentSeedsInTx(tx, {
-    seasonId: fixture.seasonId,
-    entryIds: divergentOrder,
-    actorId: "integration-admin",
-  }));
-  const persisted = await pool.query<{ reason: string | null; confirmedAt: Date | null; auditReason: string | null; diverged: string; recommendations: unknown }>(
+  await database.transaction((tx) =>
+    saveMajorTournamentSeedsInTx(tx, {
+      seasonId: fixture.seasonId,
+      entryIds: divergentOrder,
+      actorId: "integration-admin",
+    }),
+  );
+  const persisted = await pool.query<{
+    reason: string | null;
+    confirmedAt: Date | null;
+    auditReason: string | null;
+    diverged: string;
+    recommendations: unknown;
+  }>(
     `SELECT
        (SELECT seed_override_reason FROM major_prestart_states WHERE season_id = $1) AS reason,
        (SELECT seeds_confirmed_at FROM major_prestart_states WHERE season_id = $1) AS "confirmedAt",
@@ -922,10 +1390,23 @@ async function exerciseCommitteeFinalSeeds(
   });
   expect(persisted.rows[0]?.recommendations).toEqual(beforeSnapshot.rows[0]?.recommendations);
   // Historical notes survive save. Confirmation and start also work with no note.
-  await pool.query("UPDATE major_prestart_states SET seed_override_reason = NULL WHERE season_id = $1", [fixture.seasonId]);
-  await database.transaction((tx) => confirmMajorTournamentSeedsInTx(tx, { seasonId: fixture.seasonId, actorId: "integration-admin" }));
-  await database.transaction((tx) => startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "integration-admin" }));
-  expect((await pool.query("SELECT status FROM seasons WHERE id = $1", [fixture.seasonId])).rows[0].status).toBe("playing");
+  await pool.query(
+    "UPDATE major_prestart_states SET seed_override_reason = NULL WHERE season_id = $1",
+    [fixture.seasonId],
+  );
+  await database.transaction((tx) =>
+    confirmMajorTournamentSeedsInTx(tx, {
+      seasonId: fixture.seasonId,
+      actorId: "integration-admin",
+    }),
+  );
+  await database.transaction((tx) =>
+    startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "integration-admin" }),
+  );
+  expect(
+    (await pool.query("SELECT status FROM seasons WHERE id = $1", [fixture.seasonId])).rows[0]
+      .status,
+  ).toBe("playing");
 }
 
 /**
@@ -943,12 +1424,16 @@ async function exerciseStartVsRosterChangeConcurrency(
   const entryId = deterministicUuid("start-remediation-concurrency/entry/1");
   const representativeUserId = fixture.userIds[0]!;
   const results = await Promise.allSettled([
-    runConcurrencyTransaction(database, (tx) => startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-start" })),
-    runConcurrencyTransaction(database, (tx) => requestCompetitionEntryRosterChangeInTx(tx, {
-      entryId,
-      representativeUserId,
-      actorId: representativeUserId,
-    })),
+    runConcurrencyTransaction(database, (tx) =>
+      startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-start" }),
+    ),
+    runConcurrencyTransaction(database, (tx) =>
+      requestCompetitionEntryRosterChangeInTx(tx, {
+        entryId,
+        representativeUserId,
+        actorId: representativeUserId,
+      }),
+    ),
   ]);
   assertNoConcurrencyTimeout(results, "start vs roster change");
 
@@ -960,19 +1445,35 @@ async function exerciseStartVsRosterChangeConcurrency(
     if (!startResult.value.created || startResult.value.matchCount !== 8) {
       throw new Error("start vs roster change 的 start 胜出路径未形成完整的 Stage 1。 ");
     }
-    if (!(rosterResult.reason instanceof AppError) || rosterResult.reason.code !== ErrorCode.REGISTRATION_INVALID_TRANSITION) {
+    if (
+      !(rosterResult.reason instanceof AppError) ||
+      rosterResult.reason.code !== ErrorCode.REGISTRATION_INVALID_TRANSITION
+    ) {
       throw new Error("start 胜出后，event roster 已冻结时的 roster change 应得到明确业务拒绝。 ");
     }
   } else if (startResult?.status === "rejected" && rosterResult?.status === "fulfilled") {
     startWon = false;
-    if (!(startResult?.reason instanceof AppError) || startResult.reason.code !== ErrorCode.VALIDATION_FAILED || !startResult.reason.message.includes("名单补正")) {
+    if (
+      !(startResult?.reason instanceof AppError) ||
+      startResult.reason.code !== ErrorCode.VALIDATION_FAILED ||
+      !startResult.reason.message.includes("名单补正")
+    ) {
       throw new Error("roster change 胜出后，start 应得到明确的 coherence/validation 拒绝。 ");
     }
   } else {
     throw new Error("start vs roster change 没有收敛为一个明确的胜者。 ");
   }
 
-  const facts = await pool.query<{ status: string; runs: string; matches: string; seedsLocked: boolean; entryStatus: string; rosterStatus: string; confirmedAt: Date | null }>(`
+  const facts = await pool.query<{
+    status: string;
+    runs: string;
+    matches: string;
+    seedsLocked: boolean;
+    entryStatus: string;
+    rosterStatus: string;
+    confirmedAt: Date | null;
+  }>(
+    `
     SELECT
       (SELECT status FROM seasons WHERE id = $1) AS status,
       (SELECT count(*) FROM major_stage_runs WHERE season_id = $1) AS runs,
@@ -980,14 +1481,30 @@ async function exerciseStartVsRosterChangeConcurrency(
       (SELECT seeds_locked_at IS NOT NULL FROM major_prestart_states WHERE season_id = $1) AS "seedsLocked",
       (SELECT registration_status FROM competition_entries WHERE id = $2) AS "entryStatus",
       (SELECT status FROM event_rosters WHERE entry_id = $2) AS "rosterStatus"
-  `, [fixture.seasonId, entryId]);
+  `,
+    [fixture.seasonId, entryId],
+  );
   const fact = facts.rows[0];
   if (!fact) throw new Error("start vs roster change 缺少最终事实。 ");
   if (startWon) {
-    if (fact.status !== "playing" || fact.runs !== "1" || fact.matches !== "8" || !fact.seedsLocked || fact.entryStatus !== "approved" || fact.rosterStatus !== "frozen") {
+    if (
+      fact.status !== "playing" ||
+      fact.runs !== "1" ||
+      fact.matches !== "8" ||
+      !fact.seedsLocked ||
+      fact.entryStatus !== "approved" ||
+      fact.rosterStatus !== "frozen"
+    ) {
       throw new Error("start 胜出后存在部分开赛、Entry 或冻结名单事实不一致。 ");
     }
-  } else if (fact.status !== "registration" || fact.runs !== "0" || fact.matches !== "0" || fact.seedsLocked || fact.entryStatus !== "changes_requested" || fact.rosterStatus === "frozen") {
+  } else if (
+    fact.status !== "registration" ||
+    fact.runs !== "0" ||
+    fact.matches !== "0" ||
+    fact.seedsLocked ||
+    fact.entryStatus !== "changes_requested" ||
+    fact.rosterStatus === "frozen"
+  ) {
     throw new Error("roster change 胜出后仍存在部分开赛或 stale frozen roster 事实。 ");
   }
 }
@@ -1002,24 +1519,30 @@ async function exerciseSaveVsRosterChangeConcurrency(
   pool: Pool,
   fixtures: MajorFixture[],
 ): Promise<void> {
-  const fixture = await prepareReadyMajor(pool, "save-remediation-concurrency", { editablePrestart: true });
+  const fixture = await prepareReadyMajor(pool, "save-remediation-concurrency", {
+    editablePrestart: true,
+  });
   fixtures.push(fixture);
   const entryId = deterministicUuid("save-remediation-concurrency/entry/1");
   const entrantId = deterministicUuid("save-remediation-concurrency/entrant/1");
   const userIds = fixture.userIds.slice(0, 5);
   const results = await Promise.allSettled([
-    runConcurrencyTransaction(database, (tx) => saveMajorPrestartRosterInTx(tx, {
-      seasonId: fixture.seasonId,
-      entrantId,
-      userIds,
-      reason: "并发名单补正测试",
-      actorId: "local-save",
-    })),
-    runConcurrencyTransaction(database, (tx) => requestCompetitionEntryRosterChangeInTx(tx, {
-      entryId,
-      representativeUserId: userIds[0]!,
-      actorId: userIds[0]!,
-    })),
+    runConcurrencyTransaction(database, (tx) =>
+      saveMajorPrestartRosterInTx(tx, {
+        seasonId: fixture.seasonId,
+        entrantId,
+        userIds,
+        reason: "并发名单补正测试",
+        actorId: "local-save",
+      }),
+    ),
+    runConcurrencyTransaction(database, (tx) =>
+      requestCompetitionEntryRosterChangeInTx(tx, {
+        entryId,
+        representativeUserId: userIds[0]!,
+        actorId: userIds[0]!,
+      }),
+    ),
   ]);
   assertNoConcurrencyTimeout(results, "save vs roster change");
 
@@ -1030,7 +1553,12 @@ async function exerciseSaveVsRosterChangeConcurrency(
       : new Error(`save vs roster change 的 roster change 失败：${String(requestResult?.reason)}`);
   }
   const saveResult = results[0];
-  if (saveResult?.status === "rejected" && (!(saveResult.reason instanceof AppError) || saveResult.reason.code !== ErrorCode.VALIDATION_FAILED || !saveResult.reason.message.includes("名单补正"))) {
+  if (
+    saveResult?.status === "rejected" &&
+    (!(saveResult.reason instanceof AppError) ||
+      saveResult.reason.code !== ErrorCode.VALIDATION_FAILED ||
+      !saveResult.reason.message.includes("名单补正"))
+  ) {
     throw saveResult.reason instanceof Error
       ? saveResult.reason
       : new Error(`save vs roster change 的 save 失败：${String(saveResult.reason)}`);
@@ -1039,7 +1567,14 @@ async function exerciseSaveVsRosterChangeConcurrency(
     throw new Error("save vs roster change 缺少 save transaction 结果。 ");
   }
 
-  const facts = await pool.query<{ entryStatus: string; rosterStatus: string; sourceRevisionId: string | null; approvedRevisionId: string | null; confirmedAt: Date | null }>(`
+  const facts = await pool.query<{
+    entryStatus: string;
+    rosterStatus: string;
+    sourceRevisionId: string | null;
+    approvedRevisionId: string | null;
+    confirmedAt: Date | null;
+  }>(
+    `
     SELECT
       e.registration_status AS "entryStatus",
       r.status AS "rosterStatus",
@@ -1050,10 +1585,19 @@ async function exerciseSaveVsRosterChangeConcurrency(
     LEFT JOIN competition_entry_roster_revisions approved
       ON approved.id = e.approved_roster_revision_id AND approved.entry_id = e.id
     WHERE e.id = $1
-  `, [entryId]);
+  `,
+    [entryId],
+  );
   const fact = facts.rows[0];
-  if (!fact || fact.entryStatus !== "changes_requested" || fact.rosterStatus === "frozen" || fact.sourceRevisionId !== fact.approvedRevisionId) {
-    throw new Error("save vs roster change 后 Entry、event roster、approved revision 与 confirmation 不一致。 ");
+  if (
+    !fact ||
+    fact.entryStatus !== "changes_requested" ||
+    fact.rosterStatus === "frozen" ||
+    fact.sourceRevisionId !== fact.approvedRevisionId
+  ) {
+    throw new Error(
+      "save vs roster change 后 Entry、event roster、approved revision 与 confirmation 不一致。 ",
+    );
   }
 }
 
@@ -1069,16 +1613,46 @@ async function exerciseSelfRosterChangeDeadline(
   fixtures.push(fixture);
   const entryId = deterministicUuid(`${label}/entry/1`);
   const representativeUserId = fixture.userIds[0]!;
-  await pool.query("UPDATE seasons SET registration_opened_at = NULL WHERE id = $1", [fixture.seasonId]);
-  await expect(database.transaction((tx) => requestCompetitionEntryRosterChangeInTx(tx, { entryId, representativeUserId, actorId: representativeUserId })))
-    .rejects.toMatchObject({ code: ErrorCode.VALIDATION_FAILED });
-  await pool.query("UPDATE seasons SET registration_opened_at = now() WHERE id = $1", [fixture.seasonId]);
-  await database.transaction((tx) => requestCompetitionEntryRosterChangeInTx(tx, { entryId, representativeUserId, actorId: representativeUserId }));
-  const origin = await pool.query<{ origin: string }>("SELECT r.origin::text AS origin FROM competition_entries e INNER JOIN competition_entry_roster_revisions r ON r.id = e.current_roster_revision_id WHERE e.id = $1", [entryId]);
+  await pool.query("UPDATE seasons SET registration_opened_at = NULL WHERE id = $1", [
+    fixture.seasonId,
+  ]);
+  await expect(
+    database.transaction((tx) =>
+      requestCompetitionEntryRosterChangeInTx(tx, {
+        entryId,
+        representativeUserId,
+        actorId: representativeUserId,
+      }),
+    ),
+  ).rejects.toMatchObject({ code: ErrorCode.VALIDATION_FAILED });
+  await pool.query("UPDATE seasons SET registration_opened_at = now() WHERE id = $1", [
+    fixture.seasonId,
+  ]);
+  await database.transaction((tx) =>
+    requestCompetitionEntryRosterChangeInTx(tx, {
+      entryId,
+      representativeUserId,
+      actorId: representativeUserId,
+    }),
+  );
+  const origin = await pool.query<{ origin: string }>(
+    "SELECT r.origin::text AS origin FROM competition_entries e INNER JOIN competition_entry_roster_revisions r ON r.id = e.current_roster_revision_id WHERE e.id = $1",
+    [entryId],
+  );
   expect(origin.rows[0]?.origin).toBe("self_roster_change");
-  await pool.query("UPDATE seasons SET roster_change_closes_at = now() - interval '1 second' WHERE id = $1", [fixture.seasonId]);
-  await expect(database.transaction((tx) => confirmCompetitionEntryParticipationInTx(tx, { entryId, userId: representativeUserId, actorId: representativeUserId })))
-    .rejects.toMatchObject({ code: ErrorCode.REGISTRATION_CLOSED });
+  await pool.query(
+    "UPDATE seasons SET roster_change_closes_at = now() - interval '1 second' WHERE id = $1",
+    [fixture.seasonId],
+  );
+  await expect(
+    database.transaction((tx) =>
+      confirmCompetitionEntryParticipationInTx(tx, {
+        entryId,
+        userId: representativeUserId,
+        actorId: representativeUserId,
+      }),
+    ),
+  ).rejects.toMatchObject({ code: ErrorCode.REGISTRATION_CLOSED });
 }
 
 /**
@@ -1101,7 +1675,7 @@ async function exerciseStaleRosterCoherence(
   // other 31 entrants ready, so the final resync still exercises a complete
   // Major start rather than failing on unrelated fixture readiness.
   await pool.query(
-     `UPDATE event_rosters
+    `UPDATE event_rosters
      SET status = 'confirmed', confirmed_at = now(), confirmed_by = 'local-admin'
      WHERE entry_id <> $1
        AND entry_id IN (SELECT id FROM competition_entries WHERE competition_id = $2)`,
@@ -1128,7 +1702,10 @@ async function exerciseStaleRosterCoherence(
   await assertNoStartFacts(pool, fixture.seasonId);
 
   // Case 2：补正完成并获得 approved revision 2，但 event roster 仍指向 revision 1 → 仍被拒绝。
-  await pool.query("UPDATE competition_entries SET registration_status = 'approved' WHERE id = $1", [entryId]);
+  await pool.query(
+    "UPDATE competition_entries SET registration_status = 'approved' WHERE id = $1",
+    [entryId],
+  );
   const revisionTransition = await pool.connect();
   try {
     await revisionTransition.query("BEGIN");
@@ -1137,7 +1714,10 @@ async function exerciseStaleRosterCoherence(
        VALUES ($1, $2, 2, 'approved', 'local-admin', now())`,
       [nextRevisionId, entryId],
     );
-    await revisionTransition.query("UPDATE competition_entries SET current_roster_revision_id = $2, approved_roster_revision_id = $2 WHERE id = $1", [entryId, nextRevisionId]);
+    await revisionTransition.query(
+      "UPDATE competition_entries SET current_roster_revision_id = $2, approved_roster_revision_id = $2 WHERE id = $1",
+      [entryId, nextRevisionId],
+    );
     await revisionTransition.query("COMMIT");
   } catch (error) {
     await revisionTransition.query("ROLLBACK");
@@ -1150,17 +1730,32 @@ async function exerciseStaleRosterCoherence(
 
   // Case 3 / Scenario B：显式重同步 event roster 到 revision 2 → 开赛成功，
   // 且冻结的赛事名单事实消费重同步后的 revision。
-  const revisionMembers = await pool.query<{ participant_id: string; user_id: string; is_primary_starter: boolean }>(
+  const revisionMembers = await pool.query<{
+    participant_id: string;
+    user_id: string;
+    is_primary_starter: boolean;
+  }>(
     "SELECT participant_id, user_id, is_primary_starter FROM competition_entry_roster_members WHERE revision_id = $1 ORDER BY user_id",
     [revisionId],
   );
-  if (revisionMembers.rows.length !== 5) throw new Error("coherence fixture 的 revision 1 成员数异常。 ");
+  if (revisionMembers.rows.length !== 5)
+    throw new Error("coherence fixture 的 revision 1 成员数异常。 ");
   await pool.query(
     `INSERT INTO competition_entry_roster_members (revision_id, participant_id, user_id, is_primary_starter)
      VALUES ${revisionMembers.rows.map((_, index) => `($1, $${index * 3 + 2}, $${index * 3 + 3}, $${index * 3 + 4})`).join(", ")}`,
-    [nextRevisionId, ...revisionMembers.rows.flatMap((row) => [row.participant_id, row.user_id, row.is_primary_starter])],
+    [
+      nextRevisionId,
+      ...revisionMembers.rows.flatMap((row) => [
+        row.participant_id,
+        row.user_id,
+        row.is_primary_starter,
+      ]),
+    ],
   );
-  await pool.query("UPDATE event_rosters SET source_roster_revision_id = $1 WHERE id = $2", [nextRevisionId, eventRosterId]);
+  await pool.query("UPDATE event_rosters SET source_roster_revision_id = $1 WHERE id = $2", [
+    nextRevisionId,
+    eventRosterId,
+  ]);
   await pool.query(
     "UPDATE event_rosters SET status = 'confirmed', confirmed_at = now(), confirmed_by = 'local-admin' WHERE id = $1",
     [eventRosterId],
@@ -1173,13 +1768,18 @@ async function exerciseStaleRosterCoherence(
     "UPDATE major_prestart_states SET entrants_locked_at = NULL, entrants_locked_by = NULL WHERE season_id = $1",
     [fixture.seasonId],
   );
-  await database.transaction((tx) => lockMajorPrestartEntrantsInTx(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }));
+  await database.transaction((tx) =>
+    lockMajorPrestartEntrantsInTx(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }),
+  );
   await pool.query(
     "UPDATE major_prestart_states SET seed_override_reason = '重同步后保留赛委会最终种子顺序' WHERE season_id = $1",
     [fixture.seasonId],
   );
-  const result = await database.transaction((tx) => startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }));
-  if (!result.created || result.matchCount !== 8) throw new Error("重同步后开赛应成功创建 Stage 1。 ");
+  const result = await database.transaction((tx) =>
+    startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }),
+  );
+  if (!result.created || result.matchCount !== 8)
+    throw new Error("重同步后开赛应成功创建 Stage 1。 ");
   const synced = await pool.query<{ source: string; status: string }>(
     "SELECT source_roster_revision_id::text AS source, status::text AS status FROM event_rosters WHERE id = $1",
     [eventRosterId],
@@ -1202,10 +1802,30 @@ async function exerciseMissingCompetitiveProfile(
   fixtures.push(fixture);
   const incompleteProfiles: Array<null | CompetitiveProfileConfig> = [
     null,
-    { platform: "", currentSeasonKey: GOLDEN_PROFILE.currentSeasonKey, previousSeasonKey: GOLDEN_PROFILE.previousSeasonKey, rankOrder: GOLDEN_PROFILE.rankOrder },
-    { platform: GOLDEN_PROFILE.platform, currentSeasonKey: "", previousSeasonKey: GOLDEN_PROFILE.previousSeasonKey, rankOrder: GOLDEN_PROFILE.rankOrder },
-    { platform: GOLDEN_PROFILE.platform, currentSeasonKey: GOLDEN_PROFILE.currentSeasonKey, previousSeasonKey: "", rankOrder: GOLDEN_PROFILE.rankOrder },
-    { platform: GOLDEN_PROFILE.platform, currentSeasonKey: GOLDEN_PROFILE.currentSeasonKey, previousSeasonKey: GOLDEN_PROFILE.previousSeasonKey, rankOrder: [] },
+    {
+      platform: "",
+      currentSeasonKey: GOLDEN_PROFILE.currentSeasonKey,
+      previousSeasonKey: GOLDEN_PROFILE.previousSeasonKey,
+      rankOrder: GOLDEN_PROFILE.rankOrder,
+    },
+    {
+      platform: GOLDEN_PROFILE.platform,
+      currentSeasonKey: "",
+      previousSeasonKey: GOLDEN_PROFILE.previousSeasonKey,
+      rankOrder: GOLDEN_PROFILE.rankOrder,
+    },
+    {
+      platform: GOLDEN_PROFILE.platform,
+      currentSeasonKey: GOLDEN_PROFILE.currentSeasonKey,
+      previousSeasonKey: "",
+      rankOrder: GOLDEN_PROFILE.rankOrder,
+    },
+    {
+      platform: GOLDEN_PROFILE.platform,
+      currentSeasonKey: GOLDEN_PROFILE.currentSeasonKey,
+      previousSeasonKey: GOLDEN_PROFILE.previousSeasonKey,
+      rankOrder: [],
+    },
   ];
   for (const profile of incompleteProfiles) {
     await pool.query(
@@ -1259,21 +1879,58 @@ async function exerciseStartQualification(
   await pool.query(
     `INSERT INTO competitive_rank_facts (id, user_id, platform, kind, platform_season_key, rank, rating, stars)
      VALUES ($1, $2, $3, 'season_peak', $4, $5, $6, $7)`,
-    [deterministicUuid("qualification/restored-current"), victim, platform, currentKey, originalFact.rank, originalFact.rating, originalFact.stars],
+    [
+      deterministicUuid("qualification/restored-current"),
+      victim,
+      platform,
+      currentKey,
+      originalFact.rank,
+      originalFact.rating,
+      originalFact.stars,
+    ],
   );
-  const result = await database.transaction((tx) => startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }));
+  const result = await database.transaction((tx) =>
+    startMajorInTransaction(tx, { seasonId: fixture.seasonId, actorId: "local-admin" }),
+  );
   if (!result.created || result.matchCount !== 8) throw new Error("恢复合法事实后开赛应成功。 ");
-  const snapshotRow = await pool.query<{ rule_snapshot: { frozenCompetitiveFacts?: Array<{ userId: string; historicalPeak: { rank: string; rating: number } | null; previousSeasonPeak: { rank: string; rating: number } | null; currentSeasonPeak: { rank: string; rating: number; sourcePlatform?: string; sourceSeasonKey?: string | null; sourceRank?: string; conversionVersion?: string | null } | null }> } }>(
-    "SELECT rule_snapshot FROM major_stage_runs WHERE id = $1",
-    [result.stageRunId],
+  const snapshotRow = await pool.query<{
+    rule_snapshot: {
+      frozenCompetitiveFacts?: Array<{
+        userId: string;
+        historicalPeak: { rank: string; rating: number } | null;
+        previousSeasonPeak: { rank: string; rating: number } | null;
+        currentSeasonPeak: {
+          rank: string;
+          rating: number;
+          sourcePlatform?: string;
+          sourceSeasonKey?: string | null;
+          sourceRank?: string;
+          conversionVersion?: string | null;
+        } | null;
+      }>;
+    };
+  }>("SELECT rule_snapshot FROM major_stage_runs WHERE id = $1", [result.stageRunId]);
+  const frozenFact = snapshotRow.rows[0]?.rule_snapshot?.frozenCompetitiveFacts?.find(
+    (row) => row.userId === victim,
   );
-  const frozenFact = snapshotRow.rows[0]?.rule_snapshot?.frozenCompetitiveFacts?.find((row) => row.userId === victim);
   if (!frozenFact) throw new Error("StageRun 冻结竞技事实缺少 victim。 ");
-  if (frozenFact.currentSeasonPeak?.rank !== originalFact.rank || frozenFact.currentSeasonPeak?.rating !== Number(originalFact.rating)) {
-    throw new Error(`冻结的当前赛季事实与通过 qualification 的 facts 不一致：${JSON.stringify(frozenFact)}`);
+  if (
+    frozenFact.currentSeasonPeak?.rank !== originalFact.rank ||
+    frozenFact.currentSeasonPeak?.rating !== Number(originalFact.rating)
+  ) {
+    throw new Error(
+      `冻结的当前赛季事实与通过 qualification 的 facts 不一致：${JSON.stringify(frozenFact)}`,
+    );
   }
-  if (frozenFact.currentSeasonPeak.sourcePlatform !== platform || frozenFact.currentSeasonPeak.sourceSeasonKey !== currentKey || frozenFact.currentSeasonPeak.sourceRank !== originalFact.rank || frozenFact.currentSeasonPeak.conversionVersion !== null) {
-    throw new Error(`冻结的当前赛季事实缺少可解释的来源：${JSON.stringify(frozenFact.currentSeasonPeak)}`);
+  if (
+    frozenFact.currentSeasonPeak.sourcePlatform !== platform ||
+    frozenFact.currentSeasonPeak.sourceSeasonKey !== currentKey ||
+    frozenFact.currentSeasonPeak.sourceRank !== originalFact.rank ||
+    frozenFact.currentSeasonPeak.conversionVersion !== null
+  ) {
+    throw new Error(
+      `冻结的当前赛季事实缺少可解释的来源：${JSON.stringify(frozenFact.currentSeasonPeak)}`,
+    );
   }
   if (!frozenFact.historicalPeak || !frozenFact.previousSeasonPeak) {
     throw new Error("StageRun 冻结竞技事实缺少历史/上赛季峰值。 ");
@@ -1285,11 +1942,18 @@ async function exerciseStartQualification(
     "UPDATE competitive_rank_facts SET rank = 'live-mutated-after-start' WHERE user_id = $1 AND platform = $2 AND kind = 'season_peak' AND platform_season_key = $3",
     [victim, platform, currentKey],
   );
-  const snapshotAfterMutation = await pool.query<{ rule_snapshot: { frozenCompetitiveFacts?: Array<{ userId: string; currentSeasonPeak: { rank: string; rating: number } | null }> } }>(
-    "SELECT rule_snapshot FROM major_stage_runs WHERE id = $1",
-    [result.stageRunId],
-  );
-  const frozenAfterMutation = snapshotAfterMutation.rows[0]?.rule_snapshot?.frozenCompetitiveFacts?.find((row) => row.userId === victim);
+  const snapshotAfterMutation = await pool.query<{
+    rule_snapshot: {
+      frozenCompetitiveFacts?: Array<{
+        userId: string;
+        currentSeasonPeak: { rank: string; rating: number } | null;
+      }>;
+    };
+  }>("SELECT rule_snapshot FROM major_stage_runs WHERE id = $1", [result.stageRunId]);
+  const frozenAfterMutation =
+    snapshotAfterMutation.rows[0]?.rule_snapshot?.frozenCompetitiveFacts?.find(
+      (row) => row.userId === victim,
+    );
   if (frozenAfterMutation?.currentSeasonPeak?.rank !== originalFact.rank) {
     throw new Error("开赛后的 live facts 变化不得改写 StageRun 冻结竞技事实。 ");
   }
@@ -1322,13 +1986,17 @@ async function exerciseStrongestEquivalentFullChain(
   pool: Pool,
   fixtures: MajorFixture[],
 ): Promise<void> {
-  const fixture = await prepareReadyMajor(pool, "strongest-equivalent-full-chain", { registrationFreeze: true });
+  const fixture = await prepareReadyMajor(pool, "strongest-equivalent-full-chain", {
+    registrationFreeze: true,
+  });
   fixtures.push(fixture);
 
-  const started = await database.transaction((tx) => startMajorInTransaction(tx, {
-    seasonId: fixture.seasonId,
-    actorId: "local-admin",
-  }));
+  const started = await database.transaction((tx) =>
+    startMajorInTransaction(tx, {
+      seasonId: fixture.seasonId,
+      actorId: "local-admin",
+    }),
+  );
   if (!started.created || started.matchCount !== 8) {
     throw new Error("#461 strongest-equivalent fixture 未形成首轮 8 场托管比赛。 ");
   }
@@ -1343,14 +2011,17 @@ async function exerciseStrongestEquivalentFullChain(
     frozenCompetitiveFacts?: Issue461FrozenPlayer[];
   };
   type Issue461SeedContext = {
-    competitiveContext?: Issue461CompetitiveProfile & { evidencePolicy?: { sourceSelection?: string } };
+    competitiveContext?: Issue461CompetitiveProfile & {
+      evidencePolicy?: { sourceSelection?: string };
+    };
   };
   const frozen = await pool.query<{
     registrationOpenedAt: Date | null;
     teamRegistrationConfig: { competitiveProfile?: Issue461CompetitiveProfile };
     seedContext: Issue461SeedContext | null;
     ruleSnapshot: Issue461Snapshot;
-  }>(`
+  }>(
+    `
     SELECT
       s.registration_opened_at AS "registrationOpenedAt",
       s.team_registration_config AS "teamRegistrationConfig",
@@ -1360,36 +2031,89 @@ async function exerciseStrongestEquivalentFullChain(
     INNER JOIN major_stage_runs run ON run.id = $2
     LEFT JOIN major_seed_recommendation_snapshots snapshot ON snapshot.season_id = s.id
     WHERE s.id = $1
-  `, [fixture.seasonId, started.stageRunId]);
+  `,
+    [fixture.seasonId, started.stageRunId],
+  );
   const frozenRow = frozen.rows[0];
   const eventProfile = frozenRow?.teamRegistrationConfig.competitiveProfile;
   const seedProfile = frozenRow?.seedContext?.competitiveContext;
   const runProfile = frozenRow?.ruleSnapshot.competitiveProfile;
-  if (!frozenRow?.registrationOpenedAt || eventProfile?.evidencePolicy?.sourceSelection !== "strongest_equivalent" || eventProfile.fallbackConversion?.version !== "2026.09" || seedProfile?.evidencePolicy?.sourceSelection !== "strongest_equivalent" || seedProfile.fallbackConversion?.version !== "2026.09" || runProfile?.evidencePolicy?.sourceSelection !== "strongest_equivalent" || runProfile.fallbackConversion?.version !== "2026.09") {
-    throw new Error("#461 的 sourceSelection 或 5E 换算版本没有沿 registration → seed snapshot → StageRun 冻结。 ");
+  if (
+    !frozenRow?.registrationOpenedAt ||
+    eventProfile?.evidencePolicy?.sourceSelection !== "strongest_equivalent" ||
+    eventProfile.fallbackConversion?.version !== "2026.09" ||
+    seedProfile?.evidencePolicy?.sourceSelection !== "strongest_equivalent" ||
+    seedProfile.fallbackConversion?.version !== "2026.09" ||
+    runProfile?.evidencePolicy?.sourceSelection !== "strongest_equivalent" ||
+    runProfile.fallbackConversion?.version !== "2026.09"
+  ) {
+    throw new Error(
+      "#461 的 sourceSelection 或 5E 换算版本没有沿 registration → seed snapshot → StageRun 冻结。 ",
+    );
   }
-  if (frozenRow.ruleSnapshot.qualificationPolicy?.externalStrengthGap?.enabled !== true || frozenRow.ruleSnapshot.qualificationPolicy.externalStrengthGap.maxGap !== 3) {
+  if (
+    frozenRow.ruleSnapshot.qualificationPolicy?.externalStrengthGap?.enabled !== true ||
+    frozenRow.ruleSnapshot.qualificationPolicy.externalStrengthGap.maxGap !== 3
+  ) {
     throw new Error("#461 StageRun 没有冻结 +3 外校实力规则。 ");
   }
 
-  const external = frozenRow.ruleSnapshot.frozenCompetitiveFacts?.find((fact) => fact.userId === fixture.userIds[3]);
-  const home = frozenRow.ruleSnapshot.frozenCompetitiveFacts?.find((fact) => fact.userId === fixture.userIds[0]);
-  if (!external || !home) throw new Error("#461 StageRun 冻结竞技事实缺少 home/external 代表选手。 ");
-  const selectedExternalPeaks = [external.historicalPeak, external.previousSeasonPeak, external.currentSeasonPeak, ...(external.recentSeasonPeaks ?? [])];
-  if (selectedExternalPeaks.length !== 5 || selectedExternalPeaks.some((peak) => !peak || peak.rank !== "钻石S" || peak.stars !== 37 || peak.sourcePlatform !== "fivee" || peak.sourceRank !== "SS" || peak.sourceStars !== 35 || peak.conversionVersion !== "2026.09" || peak.ratingComparable !== false)) {
-    throw new Error(`#461 没有在每个 evidence slot 选中 5E→Perfect 的最强等效事实：${JSON.stringify(selectedExternalPeaks)}`);
+  const external = frozenRow.ruleSnapshot.frozenCompetitiveFacts?.find(
+    (fact) => fact.userId === fixture.userIds[3],
+  );
+  const home = frozenRow.ruleSnapshot.frozenCompetitiveFacts?.find(
+    (fact) => fact.userId === fixture.userIds[0],
+  );
+  if (!external || !home)
+    throw new Error("#461 StageRun 冻结竞技事实缺少 home/external 代表选手。 ");
+  const selectedExternalPeaks = [
+    external.historicalPeak,
+    external.previousSeasonPeak,
+    external.currentSeasonPeak,
+    ...(external.recentSeasonPeaks ?? []),
+  ];
+  if (
+    selectedExternalPeaks.length !== 5 ||
+    selectedExternalPeaks.some(
+      (peak) =>
+        !peak ||
+        peak.rank !== "钻石S" ||
+        peak.stars !== 37 ||
+        peak.sourcePlatform !== "fivee" ||
+        peak.sourceRank !== "SS" ||
+        peak.sourceStars !== 35 ||
+        peak.conversionVersion !== "2026.09" ||
+        peak.ratingComparable !== false,
+    )
+  ) {
+    throw new Error(
+      `#461 没有在每个 evidence slot 选中 5E→Perfect 的最强等效事实：${JSON.stringify(selectedExternalPeaks)}`,
+    );
   }
-  if (home.historicalPeak?.rank !== "钻石S" || home.historicalPeak.stars !== 34 || home.historicalPeak.sourcePlatform !== "perfect_world" || home.historicalPeak.sourceRank !== "钻石S" || home.historicalPeak.sourceStars !== null || home.historicalPeak.conversionVersion !== null || external.historicalPeak?.stars !== home.historicalPeak.stars + 3) {
-    throw new Error("#461 real-PG qualification 没有保留 native Perfect 与 5E 等效事实的目标星数 provenance。 ");
+  if (
+    home.historicalPeak?.rank !== "钻石S" ||
+    home.historicalPeak.stars !== 34 ||
+    home.historicalPeak.sourcePlatform !== "perfect_world" ||
+    home.historicalPeak.sourceRank !== "钻石S" ||
+    home.historicalPeak.sourceStars !== null ||
+    home.historicalPeak.conversionVersion !== null ||
+    external.historicalPeak?.stars !== home.historicalPeak.stars + 3
+  ) {
+    throw new Error(
+      "#461 real-PG qualification 没有保留 native Perfect 与 5E 等效事实的目标星数 provenance。 ",
+    );
   }
 
-  const firstMatch = await pool.query<{ id: string; entryAId: string; entryBId: string }>(`
+  const firstMatch = await pool.query<{ id: string; entryAId: string; entryBId: string }>(
+    `
     SELECT id, entry_a_id AS "entryAId", entry_b_id AS "entryBId"
     FROM matches
     WHERE major_stage_run_id = $1 AND ownership = 'major_stage'
     ORDER BY managed_key
     LIMIT 1
-  `, [started.stageRunId]);
+  `,
+    [started.stageRunId],
+  );
   const matchRef = firstMatch.rows[0];
   if (!matchRef) throw new Error("#461 缺少用于 match replay 的首轮比赛。 ");
 
@@ -1399,10 +2123,16 @@ async function exerciseStrongestEquivalentFullChain(
       const members = await tx
         .select({ id: schema.eventRosterMembers.id })
         .from(schema.eventRosterMembers)
-        .innerJoin(schema.eventRosters, eq(schema.eventRosters.id, schema.eventRosterMembers.eventRosterId))
-        .where(and(eq(schema.eventRosters.entryId, entryId), eq(schema.eventRosters.status, "frozen")))
+        .innerJoin(
+          schema.eventRosters,
+          eq(schema.eventRosters.id, schema.eventRosterMembers.eventRosterId),
+        )
+        .where(
+          and(eq(schema.eventRosters.entryId, entryId), eq(schema.eventRosters.status, "frozen")),
+        )
         .limit(5);
-      if (members.length !== 5) throw new Error("#461 match replay fixture 的 frozen event roster 不是 5 名队员。 ");
+      if (members.length !== 5)
+        throw new Error("#461 match replay fixture 的 frozen event roster 不是 5 名队员。 ");
       const persisted = await persistMatchRosterInTx(tx, {
         match,
         entryId,
@@ -1412,12 +2142,27 @@ async function exerciseStrongestEquivalentFullChain(
       });
       await confirmMatchRosterInTx(tx, { rosterId: persisted.rosterId, actorId: "local-admin" });
     }
-    return applyMatchStatusTransitionInTx(tx, { matchId: match.id, nextStatus: "in_progress", actorId: "local-admin" });
+    return applyMatchStatusTransitionInTx(tx, {
+      matchId: match.id,
+      nextStatus: "in_progress",
+      actorId: "local-admin",
+    });
   });
-  if (replay.to !== "in_progress" || !replay.lineups || replay.lineups.length !== 2 || replay.lineups.some((lineup) => lineup.status !== "confirmed" || lineup.starterIds.length !== 5)) {
+  if (
+    replay.to !== "in_progress" ||
+    !replay.lineups ||
+    replay.lineups.length !== 2 ||
+    replay.lineups.some((lineup) => lineup.status !== "confirmed" || lineup.starterIds.length !== 5)
+  ) {
     throw new Error("#461 match replay 没有从两个 confirmed roster 进入 in_progress。 ");
   }
-  const replayFacts = await pool.query<{ status: string; rosters: string; confirmed: string; startAudits: string }>(`
+  const replayFacts = await pool.query<{
+    status: string;
+    rosters: string;
+    confirmed: string;
+    startAudits: string;
+  }>(
+    `
     SELECT
       m.status::text AS status,
       (SELECT count(*)::text FROM match_rosters WHERE match_id = m.id) AS rosters,
@@ -1425,9 +2170,17 @@ async function exerciseStrongestEquivalentFullChain(
       (SELECT count(*)::text FROM audit_logs WHERE target_id = m.id::text AND action = 'match.start') AS "startAudits"
     FROM matches m
     WHERE m.id = $1
-  `, [matchRef.id]);
+  `,
+    [matchRef.id],
+  );
   const replayFact = replayFacts.rows[0];
-  if (!replayFact || replayFact.status !== "in_progress" || replayFact.rosters !== "2" || replayFact.confirmed !== "2" || replayFact.startAudits !== "1") {
+  if (
+    !replayFact ||
+    replayFact.status !== "in_progress" ||
+    replayFact.rosters !== "2" ||
+    replayFact.confirmed !== "2" ||
+    replayFact.startAudits !== "1"
+  ) {
     throw new Error("#461 match replay 没有留下两个 confirmed roster 与 match.start 审计事实。 ");
   }
 }
@@ -1440,19 +2193,42 @@ interface MajorLifecycleContext {
 }
 
 async function startAndVerifyMajor(context: MajorLifecycleContext): Promise<void> {
-    const ready = await prepareReadyMajor(context.pool, "retry");
-    context.fixtures.push(ready);
-    const retryResults = await Promise.all([
-      context.database.transaction((tx) => startMajorInTransaction(tx, { seasonId: ready.seasonId, actorId: "local-admin-a" })),
-      context.database.transaction((tx) => startMajorInTransaction(tx, { seasonId: ready.seasonId, actorId: "local-admin-b" })),
-    ]);
-    if (retryResults.filter((result) => result.created).length !== 1 || retryResults.some((result) => result.matchCount !== 8)) {
-      throw new Error("并发重试没有收敛到一个 Stage 1 运行和 8 场比赛。");
-    }
+  const ready = await prepareReadyMajor(context.pool, "retry");
+  context.fixtures.push(ready);
+  const retryResults = await Promise.all([
+    context.database.transaction((tx) =>
+      startMajorInTransaction(tx, { seasonId: ready.seasonId, actorId: "local-admin-a" }),
+    ),
+    context.database.transaction((tx) =>
+      startMajorInTransaction(tx, { seasonId: ready.seasonId, actorId: "local-admin-b" }),
+    ),
+  ]);
+  if (
+    retryResults.filter((result) => result.created).length !== 1 ||
+    retryResults.some((result) => result.matchCount !== 8)
+  ) {
+    throw new Error("并发重试没有收敛到一个 Stage 1 运行和 8 场比赛。");
+  }
 
-    const client = await context.pool.connect();
-    try {
-      const started = await client.query<{ status: string; runs: string; entrants: string; matches: string; audits: string; seeds_locked: boolean; rule_snapshot: { version?: number; affiliationRules?: Array<{ institutionCode?: string; minRosterMembers?: number; minStartingMembers?: number }> } }>(`
+  const client = await context.pool.connect();
+  try {
+    const started = await client.query<{
+      status: string;
+      runs: string;
+      entrants: string;
+      matches: string;
+      audits: string;
+      seeds_locked: boolean;
+      rule_snapshot: {
+        version?: number;
+        affiliationRules?: Array<{
+          institutionCode?: string;
+          minRosterMembers?: number;
+          minStartingMembers?: number;
+        }>;
+      };
+    }>(
+      `
         SELECT
           (SELECT status FROM seasons WHERE id = $1) AS status,
           (SELECT count(*) FROM major_stage_runs WHERE season_id = $1) AS runs,
@@ -1461,82 +2237,163 @@ async function startAndVerifyMajor(context: MajorLifecycleContext): Promise<void
           (SELECT count(*) FROM audit_logs WHERE season_id = $1 AND action = 'major.start') AS audits,
           (SELECT seeds_locked_at IS NOT NULL FROM major_prestart_states WHERE season_id = $1) AS seeds_locked,
           (SELECT rule_snapshot FROM major_stage_runs WHERE season_id = $1) AS rule_snapshot
-      `, [ready.seasonId]);
-      const facts = started.rows[0];
-      const frozenNjuRule = facts?.rule_snapshot?.affiliationRules?.find((rule) => rule.institutionCode === "4132010284");
-      if (facts?.status !== "playing" || facts.runs !== "1" || facts.entrants !== "16" || facts.matches !== "8" || facts.audits !== "1" || !facts.seeds_locked || facts.rule_snapshot?.version !== 4 || frozenNjuRule?.minRosterMembers !== 3 || frozenNjuRule.minStartingMembers !== 3) {
-        throw new Error("正式开赛没有完整固化状态、入口、比赛或审计事实。");
-      }
-      const firstMatch = await client.query<{ major_stage_run_id: string; entry_a_id: string; entry_b_id: string; stage: string; format: string }>(
-        "SELECT major_stage_run_id, entry_a_id, entry_b_id, stage, format FROM matches WHERE season_id = $1 AND ownership = 'major_stage' ORDER BY managed_key LIMIT 1",
-        [ready.seasonId],
-      );
-      const match = firstMatch.rows[0];
-      if (!match) throw new Error("未找到已生成的 managed match。");
-      await client.query("BEGIN");
-      const duplicateManagedMatch = await capturePostgresError(client, () => client.query(
+      `,
+      [ready.seasonId],
+    );
+    const facts = started.rows[0];
+    const frozenNjuRule = facts?.rule_snapshot?.affiliationRules?.find(
+      (rule) => rule.institutionCode === "4132010284",
+    );
+    if (
+      facts?.status !== "playing" ||
+      facts.runs !== "1" ||
+      facts.entrants !== "16" ||
+      facts.matches !== "8" ||
+      facts.audits !== "1" ||
+      !facts.seeds_locked ||
+      facts.rule_snapshot?.version !== 4 ||
+      frozenNjuRule?.minRosterMembers !== 3 ||
+      frozenNjuRule.minStartingMembers !== 3
+    ) {
+      throw new Error("正式开赛没有完整固化状态、入口、比赛或审计事实。");
+    }
+    const firstMatch = await client.query<{
+      major_stage_run_id: string;
+      entry_a_id: string;
+      entry_b_id: string;
+      stage: string;
+      format: string;
+    }>(
+      "SELECT major_stage_run_id, entry_a_id, entry_b_id, stage, format FROM matches WHERE season_id = $1 AND ownership = 'major_stage' ORDER BY managed_key LIMIT 1",
+      [ready.seasonId],
+    );
+    const match = firstMatch.rows[0];
+    if (!match) throw new Error("未找到已生成的 managed match。");
+    await client.query("BEGIN");
+    const duplicateManagedMatch = await capturePostgresError(client, () =>
+      client.query(
         `INSERT INTO matches (season_id, entry_a_id, entry_b_id, stage, round, format, ownership, major_stage_run_id, managed_key)
          VALUES ($1, $2, $3, $4, 1, $5, 'major_stage', $6, 'r1-1')`,
-        [ready.seasonId, match.entry_a_id, match.entry_b_id, match.stage, match.format, match.major_stage_run_id],
-      ));
-      expect(duplicateManagedMatch).toMatchObject({ code: "23505" });
-      await client.query("ROLLBACK");
-    } finally {
-      client.release();
-    }
-    context.ready = ready;
+        [
+          ready.seasonId,
+          match.entry_a_id,
+          match.entry_b_id,
+          match.stage,
+          match.format,
+          match.major_stage_run_id,
+        ],
+      ),
+    );
+    expect(duplicateManagedMatch).toMatchObject({ code: "23505" });
+    await client.query("ROLLBACK");
+  } finally {
+    client.release();
+  }
+  context.ready = ready;
 }
 
 async function advanceMajorStagesAndPlayoff(context: MajorLifecycleContext): Promise<void> {
-    const ready = context.ready;
-    if (!ready) throw new Error("Stage 1 fixture 尚未启动。");
-    const stage1RunId = await exerciseSwissRuntime(context.database, context.pool, ready);
-    const stage2Transitions = await Promise.all([
-      context.database.transaction((tx) => transitionMajorSwissStageInTransaction(tx, {
-        seasonId: ready.seasonId, sourceStageRunId: stage1RunId, actorId: "local-admin-a",
-      })),
-      context.database.transaction((tx) => transitionMajorSwissStageInTransaction(tx, {
-        seasonId: ready.seasonId, sourceStageRunId: stage1RunId, actorId: "local-admin-b",
-      })),
-    ]);
-    if (stage2Transitions.filter((result) => result.created).length !== 1 || new Set(stage2Transitions.map((result) => result.stageRunId)).size !== 1 || stage2Transitions.some((result) => result.stageKey !== "stage2" || result.matchCount !== 8)) {
-      throw new Error("并发 Stage 1→Stage 2 切换没有收敛到唯一的 StageRun 和首轮比赛。 ");
-    }
-    const stage2RunId = stage2Transitions[0]!.stageRunId;
-    await completeSwissStage(context.database, context.pool, ready.seasonId, stage2RunId);
-    const stage3Transition = await context.database.transaction((tx) => transitionMajorSwissStageInTransaction(tx, {
-      seasonId: ready.seasonId, sourceStageRunId: stage2RunId, actorId: "local-admin",
-    }));
-    if (!stage3Transition.created || stage3Transition.stageKey !== "stage3" || stage3Transition.matchCount !== 8) {
-      throw new Error("Stage 2→Stage 3 没有创建完整的下一 StageRun。 ");
-    }
-    await completeSwissStage(context.database, context.pool, ready.seasonId, stage3Transition.stageRunId);
-    const stageTransitionFacts = await context.pool.query<{ runs: string; entrants: string; matches: string; complete_runs: string; transitions: string }>(`
+  const ready = context.ready;
+  if (!ready) throw new Error("Stage 1 fixture 尚未启动。");
+  const stage1RunId = await exerciseSwissRuntime(context.database, context.pool, ready);
+  const stage2Transitions = await Promise.all([
+    context.database.transaction((tx) =>
+      transitionMajorSwissStageInTransaction(tx, {
+        seasonId: ready.seasonId,
+        sourceStageRunId: stage1RunId,
+        actorId: "local-admin-a",
+      }),
+    ),
+    context.database.transaction((tx) =>
+      transitionMajorSwissStageInTransaction(tx, {
+        seasonId: ready.seasonId,
+        sourceStageRunId: stage1RunId,
+        actorId: "local-admin-b",
+      }),
+    ),
+  ]);
+  if (
+    stage2Transitions.filter((result) => result.created).length !== 1 ||
+    new Set(stage2Transitions.map((result) => result.stageRunId)).size !== 1 ||
+    stage2Transitions.some((result) => result.stageKey !== "stage2" || result.matchCount !== 8)
+  ) {
+    throw new Error("并发 Stage 1→Stage 2 切换没有收敛到唯一的 StageRun 和首轮比赛。 ");
+  }
+  const stage2RunId = stage2Transitions[0]!.stageRunId;
+  await completeSwissStage(context.database, context.pool, ready.seasonId, stage2RunId);
+  const stage3Transition = await context.database.transaction((tx) =>
+    transitionMajorSwissStageInTransaction(tx, {
+      seasonId: ready.seasonId,
+      sourceStageRunId: stage2RunId,
+      actorId: "local-admin",
+    }),
+  );
+  if (
+    !stage3Transition.created ||
+    stage3Transition.stageKey !== "stage3" ||
+    stage3Transition.matchCount !== 8
+  ) {
+    throw new Error("Stage 2→Stage 3 没有创建完整的下一 StageRun。 ");
+  }
+  await completeSwissStage(
+    context.database,
+    context.pool,
+    ready.seasonId,
+    stage3Transition.stageRunId,
+  );
+  const stageTransitionFacts = await context.pool.query<{
+    runs: string;
+    entrants: string;
+    matches: string;
+    complete_runs: string;
+    transitions: string;
+  }>(
+    `
       SELECT
         (SELECT count(*) FROM major_stage_runs WHERE season_id = $1) AS runs,
         (SELECT count(*) FROM major_stage_entrants e INNER JOIN major_stage_runs r ON r.id = e.stage_run_id WHERE r.season_id = $1) AS entrants,
         (SELECT count(*) FROM matches WHERE season_id = $1 AND ownership = 'major_stage') AS matches,
         (SELECT count(*) FROM major_stage_runs WHERE season_id = $1 AND finalized_round = 5) AS complete_runs,
         (SELECT count(*) FROM audit_logs WHERE season_id = $1 AND action = 'major.stage.transition') AS transitions
-    `, [ready.seasonId]);
-    const transitionFacts = stageTransitionFacts.rows[0];
-    if (!transitionFacts || transitionFacts.runs !== "3" || transitionFacts.entrants !== "48" || transitionFacts.matches !== "99" || transitionFacts.complete_runs !== "3" || transitionFacts.transitions !== "2") {
-      throw new Error("三阶段连续运行没有形成逐 StageRun 隔离的 canonical entrants、比赛和切换审计事实。 ");
-    }
-    await exercisePlayoffRuntime(context.database, context.pool, ready.seasonId, stage3Transition.stageRunId);
+    `,
+    [ready.seasonId],
+  );
+  const transitionFacts = stageTransitionFacts.rows[0];
+  if (
+    !transitionFacts ||
+    transitionFacts.runs !== "3" ||
+    transitionFacts.entrants !== "48" ||
+    transitionFacts.matches !== "99" ||
+    transitionFacts.complete_runs !== "3" ||
+    transitionFacts.transitions !== "2"
+  ) {
+    throw new Error(
+      "三阶段连续运行没有形成逐 StageRun 隔离的 canonical entrants、比赛和切换审计事实。 ",
+    );
+  }
+  await exercisePlayoffRuntime(
+    context.database,
+    context.pool,
+    ready.seasonId,
+    stage3Transition.stageRunId,
+  );
 }
 
 async function exerciseStartFailureBoundaries(context: MajorLifecycleContext): Promise<void> {
-    const rollback = await prepareReadyMajor(context.pool, "rollback");
-    context.fixtures.push(rollback);
-    await exerciseSeedRecommendationReadinessBoundaries(context.database, context.pool, context.fixtures);
-    await exerciseCommitteeFinalSeeds(context.database, context.pool, context.fixtures);
-    await exerciseMissingCompetitiveProfile(context.database, context.pool, context.fixtures);
-    await exerciseStaleRosterCoherence(context.database, context.pool, context.fixtures);
-    await exerciseStartQualification(context.database, context.pool, context.fixtures);
-    const triggerClient = await context.pool.connect();
-    try {
-      await triggerClient.query(`
+  const rollback = await prepareReadyMajor(context.pool, "rollback");
+  context.fixtures.push(rollback);
+  await exerciseSeedRecommendationReadinessBoundaries(
+    context.database,
+    context.pool,
+    context.fixtures,
+  );
+  await exerciseCommitteeFinalSeeds(context.database, context.pool, context.fixtures);
+  await exerciseMissingCompetitiveProfile(context.database, context.pool, context.fixtures);
+  await exerciseStaleRosterCoherence(context.database, context.pool, context.fixtures);
+  await exerciseStartQualification(context.database, context.pool, context.fixtures);
+  const triggerClient = await context.pool.connect();
+  try {
+    await triggerClient.query(`
         CREATE FUNCTION fail_local_major_start_match() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN RAISE EXCEPTION 'local major start rollback sentinel'; END;
         $$;
@@ -1544,33 +2401,53 @@ async function exerciseStartFailureBoundaries(context: MajorLifecycleContext): P
         FOR EACH ROW WHEN (NEW.ownership = 'major_stage' AND NEW.season_id = '${rollback.seasonId}'::uuid)
         EXECUTE FUNCTION fail_local_major_start_match();
       `);
-      await context.database.transaction((tx) => startMajorInTransaction(tx, { seasonId: rollback.seasonId, actorId: "local-admin" }))
-        .then(() => { throw new Error("预期启动事务因 sentinel 回滚，但操作成功。"); })
-        .catch((error) => {
-          // drizzle 会把 pg 错误包装成 DrizzleQueryError，sentinel 文本在 cause 里。
-          const message = [
-            error instanceof Error ? error.message : String(error),
-            error instanceof Error && error.cause instanceof Error ? error.cause.message : "",
-          ].join(" ");
-          if (!message.includes("rollback sentinel")) throw error;
-        });
-      const rolledBack = await triggerClient.query<{ status: string; runs: string; entrants: string; matches: string; seeds_locked: boolean }>(`
+    await context.database
+      .transaction((tx) =>
+        startMajorInTransaction(tx, { seasonId: rollback.seasonId, actorId: "local-admin" }),
+      )
+      .then(() => {
+        throw new Error("预期启动事务因 sentinel 回滚，但操作成功。");
+      })
+      .catch((error) => {
+        // drizzle 会把 pg 错误包装成 DrizzleQueryError，sentinel 文本在 cause 里。
+        const message = [
+          error instanceof Error ? error.message : String(error),
+          error instanceof Error && error.cause instanceof Error ? error.cause.message : "",
+        ].join(" ");
+        if (!message.includes("rollback sentinel")) throw error;
+      });
+    const rolledBack = await triggerClient.query<{
+      status: string;
+      runs: string;
+      entrants: string;
+      matches: string;
+      seeds_locked: boolean;
+    }>(
+      `
         SELECT
           (SELECT status FROM seasons WHERE id = $1) AS status,
           (SELECT count(*) FROM major_stage_runs WHERE season_id = $1) AS runs,
           (SELECT count(*) FROM major_stage_entrants e INNER JOIN major_stage_runs r ON r.id = e.stage_run_id WHERE r.season_id = $1) AS entrants,
           (SELECT count(*) FROM matches WHERE season_id = $1 AND ownership = 'major_stage') AS matches,
           (SELECT seeds_locked_at IS NOT NULL FROM major_prestart_states WHERE season_id = $1) AS seeds_locked
-      `, [rollback.seasonId]);
-      const facts = rolledBack.rows[0];
-      if (facts?.status !== "registration" || facts.runs !== "0" || facts.entrants !== "0" || facts.matches !== "0" || facts.seeds_locked) {
-        throw new Error("Stage 1 创建失败后存在部分提交，违反原子回滚要求。");
-      }
-    } finally {
-      await triggerClient.query("DROP TRIGGER IF EXISTS fail_local_major_start_match ON matches");
-      await triggerClient.query("DROP FUNCTION IF EXISTS fail_local_major_start_match()");
-      triggerClient.release();
+      `,
+      [rollback.seasonId],
+    );
+    const facts = rolledBack.rows[0];
+    if (
+      facts?.status !== "registration" ||
+      facts.runs !== "0" ||
+      facts.entrants !== "0" ||
+      facts.matches !== "0" ||
+      facts.seeds_locked
+    ) {
+      throw new Error("Stage 1 创建失败后存在部分提交，违反原子回滚要求。");
     }
+  } finally {
+    await triggerClient.query("DROP TRIGGER IF EXISTS fail_local_major_start_match ON matches");
+    await triggerClient.query("DROP FUNCTION IF EXISTS fail_local_major_start_match()");
+    triggerClient.release();
+  }
 }
 
 describe("Major lifecycle PostgreSQL invariants", { concurrent: false }, () => {

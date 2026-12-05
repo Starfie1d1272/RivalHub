@@ -7,7 +7,9 @@ export async function assertPageResponse(response: Response | null): Promise<voi
   if (!response) throw new Error("Page navigation returned no document response");
   if (response.ok()) return;
   const pathname = new URL(response.url()).pathname;
-  throw new Error(`Page ${pathname} returned HTTP ${response.status()}; inspect next-server.safe.log and error-context.md for compilation/runtime diagnostics.`);
+  throw new Error(
+    `Page ${pathname} returned HTTP ${response.status()}; inspect next-server.safe.log and error-context.md for compilation/runtime diagnostics.`,
+  );
 }
 
 export async function navigateAndWaitForResponse(
@@ -19,17 +21,22 @@ export async function navigateAndWaitForResponse(
   let onResponse: (response: Response) => void = () => {};
   let onPageError: (error: Error) => void = () => {};
   const response = new Promise<Response>((resolve, reject) => {
-    onResponse = value => { if (predicate(value)) resolve(value); };
-    onPageError = error => reject(new Error(`Page compilation/runtime error: ${redactText(error.message).slice(0, 2000)}`));
+    onResponse = (value) => {
+      if (predicate(value)) resolve(value);
+    };
+    onPageError = (error) =>
+      reject(
+        new Error(`Page compilation/runtime error: ${redactText(error.message).slice(0, 2000)}`),
+      );
     page.on("response", onResponse);
     page.on("pageerror", onPageError);
-    timer = setTimeout(() => reject(new Error("Page loaded but expected response was not received within 30000ms")), 30000);
+    timer = setTimeout(
+      () => reject(new Error("Page loaded but expected response was not received within 30000ms")),
+      30000,
+    );
   });
   try {
-    const [result] = await Promise.all([
-      response,
-      page.goto(url).then(assertPageResponse),
-    ]);
+    const [result] = await Promise.all([response, page.goto(url).then(assertPageResponse)]);
     return result;
   } finally {
     clearTimeout(timer);

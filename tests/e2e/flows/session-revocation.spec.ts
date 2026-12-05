@@ -5,9 +5,15 @@ import { assertLocalDatabaseUrl } from "../../../scripts/db/local-environment";
 
 test.use({ scenarioProfile: "auth" });
 
-test("logout rejects a saved cookie while another login survives", async ({ page, browser, scenario }) => {
+test("logout rejects a saved cookie while another login survives", async ({
+  page,
+  browser,
+  scenario,
+}) => {
   const account = scenario.accounts[0]!;
-  const otherContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" });
+  const otherContext = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
+  });
   const other = await otherContext.newPage();
   try {
     await Promise.all([
@@ -24,12 +30,20 @@ test("logout rejects a saved cookie while another login survives", async ({ page
     await other.reload();
     await expect(other).toHaveURL(/\/settings\/security$/);
     await expect(other.getByLabel("原密码", { exact: true })).toBeVisible();
-  } finally { await otherContext.close(); }
+  } finally {
+    await otherContext.close();
+  }
 });
 
-test("changing password revokes both prior logins and rejects saved cookies", async ({ page, browser, scenario }) => {
+test("changing password revokes both prior logins and rejects saved cookies", async ({
+  page,
+  browser,
+  scenario,
+}) => {
   const account = scenario.accounts[0]!;
-  const otherContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" });
+  const otherContext = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
+  });
   const other = await otherContext.newPage();
   try {
     await Promise.all([
@@ -47,13 +61,26 @@ test("changing password revokes both prior logins and rejects saved cookies", as
     await page.context().addCookies(beforeChange);
     await page.goto("/settings/security");
     await expect(page).toHaveURL(/\/login/);
-    await signInProgrammatically(page, account, { ...scenario, password: "New-Session-Password-7!" }, "/settings/security");
-  } finally { await otherContext.close(); }
+    await signInProgrammatically(
+      page,
+      account,
+      { ...scenario, password: "New-Session-Password-7!" },
+      "/settings/security",
+    );
+  } finally {
+    await otherContext.close();
+  }
 });
 
-test("local email recovery through the real browser form revokes both prior application sessions", async ({ page, browser, scenario }) => {
+test("local email recovery through the real browser form revokes both prior application sessions", async ({
+  page,
+  browser,
+  scenario,
+}) => {
   const account = scenario.accounts[0]!;
-  const otherContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" });
+  const otherContext = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
+  });
   const other = await otherContext.newPage();
   try {
     await Promise.all([
@@ -63,7 +90,10 @@ test("local email recovery through the real browser form revokes both prior appl
     const saved = await page.context().cookies();
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest("hex");
-    const pool = new Pool({ connectionString: assertLocalDatabaseUrl(process.env.DATABASE_URL), ssl: false });
+    const pool = new Pool({
+      connectionString: assertLocalDatabaseUrl(process.env.DATABASE_URL),
+      ssl: false,
+    });
     try {
       const proof = await pool.query(
         `INSERT INTO auth_email_tokens (purpose, token_hash, email, user_id, credential_id, expires_at)
@@ -87,16 +117,29 @@ test("local email recovery through the real browser form revokes both prior appl
     await page.context().addCookies(saved);
     await page.goto("/settings/security");
     await expect(page).toHaveURL(/\/login/);
-    await signInProgrammatically(page, account, { ...scenario, password: "Recovered-Session-Password-8!" }, "/settings/security");
-  } finally { await otherContext.close(); }
+    await signInProgrammatically(
+      page,
+      account,
+      { ...scenario, password: "Recovered-Session-Password-8!" },
+      "/settings/security",
+    );
+  } finally {
+    await otherContext.close();
+  }
 });
 
 test.describe("administrator session revocation", () => {
   test.use({ scenarioProfile: "layout" });
-  test("administrator revokes the user's sessions and the user can log in again", async ({ page, browser, scenario }) => {
-    const admin = scenario.accounts.find(account => account.key === "admin")!;
-    const player = scenario.accounts.find(account => account.key === "player2")!;
-    const context = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" });
+  test("administrator revokes the user's sessions and the user can log in again", async ({
+    page,
+    browser,
+    scenario,
+  }) => {
+    const admin = scenario.accounts.find((account) => account.key === "admin")!;
+    const player = scenario.accounts.find((account) => account.key === "player2")!;
+    const context = await browser.newContext({
+      baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
+    });
     const userPage = await context.newPage();
     try {
       await signInProgrammatically(userPage, player, scenario, "/settings/security");

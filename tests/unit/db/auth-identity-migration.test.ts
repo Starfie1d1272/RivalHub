@@ -27,16 +27,44 @@ function authUser(id: string, data: Partial<SourceAuthUser> = {}): SourceAuthUse
 
 const owners: OwnerSnapshot = {
   users: [
-    { id: "canonical", auth_id: null, email: "canonical@example.test", status: "active", merged_into_user_id: null },
-    { id: "old", auth_id: "merged", email: "merged@example.test", status: "merged", merged_into_user_id: "canonical" },
-    { id: "legacy", auth_id: "legacy", email: "legacy@example.test", status: "active", merged_into_user_id: null },
+    {
+      id: "canonical",
+      auth_id: null,
+      email: "canonical@example.test",
+      status: "active",
+      merged_into_user_id: null,
+    },
+    {
+      id: "old",
+      auth_id: "merged",
+      email: "merged@example.test",
+      status: "merged",
+      merged_into_user_id: "canonical",
+    },
+    {
+      id: "legacy",
+      auth_id: "legacy",
+      email: "legacy@example.test",
+      status: "active",
+      merged_into_user_id: null,
+    },
   ],
-  identities: [{
-    user_id: "canonical", kind: "auth", provider: "supabase_auth", provider_subject: "bound",
-    normalized_value: "bound@example.test", status: "active",
-  }],
+  identities: [
+    {
+      user_id: "canonical",
+      kind: "auth",
+      provider: "supabase_auth",
+      provider_subject: "bound",
+      normalized_value: "bound@example.test",
+      status: "active",
+    },
+  ],
 };
-const canonical = new Map([["old", "canonical"], ["canonical", "canonical"], ["legacy", "legacy"]]);
+const canonical = new Map([
+  ["old", "canonical"],
+  ["canonical", "canonical"],
+  ["legacy", "legacy"],
+]);
 
 it("keeps bound, unbound, unverified, passwordless, merged and revoked rows with their original IDs", () => {
   const source = [
@@ -50,7 +78,13 @@ it("keeps bound, unbound, unverified, passwordless, merged and revoked rows with
   ];
   const { credentials, summary } = planAuthMigration(source, owners, canonical);
   expect(credentials).toMatchObject([
-    { id: "bound", email: "bound@example.test", user_id: "canonical", password_hash: passwordHash, status: "active" },
+    {
+      id: "bound",
+      email: "bound@example.test",
+      user_id: "canonical",
+      password_hash: passwordHash,
+      status: "active",
+    },
     { id: "unbound", user_id: null, password_hash: passwordHash, status: "active" },
     { id: "unverified", user_id: null, email_confirmed_at: null, status: "active" },
     { id: "passwordless", user_id: "canonical", password_hash: null, status: "active" },
@@ -59,9 +93,22 @@ it("keeps bound, unbound, unverified, passwordless, merged and revoked rows with
     { id: "legacy", user_id: "legacy", status: "revoked" },
   ]);
   expect(summary).toMatchObject({
-    source: 7, active: 5, revoked: 2, bound: 4, unbound: 3, confirmed: 6, unconfirmed: 1,
-    withPassword: 6, withoutPassword: 1, merged: 1, softDeleted: 1, banned: 1, noEmail: 1,
-    duplicateSource: 0, ambiguousOwner: 0, unsupportedPasswordHash: 0,
+    source: 7,
+    active: 5,
+    revoked: 2,
+    bound: 4,
+    unbound: 3,
+    confirmed: 6,
+    unconfirmed: 1,
+    withPassword: 6,
+    withoutPassword: 1,
+    merged: 1,
+    softDeleted: 1,
+    banned: 1,
+    noEmail: 1,
+    duplicateSource: 0,
+    ambiguousOwner: 0,
+    unsupportedPasswordHash: 0,
   });
   expect(JSON.stringify(summary)).not.toContain(passwordHash);
 });
@@ -71,19 +118,36 @@ it("counts conflicts and identifies a withdrawn identity without treating a reti
     users: owners.users,
     identities: [
       ...owners.identities,
-      { user_id: "canonical", kind: "auth", provider: "supabase_auth",
-        provider_subject: "withdrawn", normalized_value: "withdrawn@example.test", status: "revoked" },
+      {
+        user_id: "canonical",
+        kind: "auth",
+        provider: "supabase_auth",
+        provider_subject: "withdrawn",
+        normalized_value: "withdrawn@example.test",
+        status: "revoked",
+      },
     ],
   };
-  const { credentials, summary } = planAuthMigration([
-    authUser("bound", { email: "legacy@example.test" }),
-    authUser("first", { email: "same@example.test" }),
-    authUser("second", { email: " SAME@example.test " }),
-    authUser("withdrawn"),
-  ], target, canonical);
-  expect(summary).toMatchObject({ source: 4, ambiguousOwner: 1, duplicateSource: 1, withdrawnIdentity: 1 });
-  expect(credentials.map(({ id, user_id }) => ({ id, user_id })))
-    .toEqual([{ id: "first", user_id: null }, { id: "withdrawn", user_id: "canonical" }]);
+  const { credentials, summary } = planAuthMigration(
+    [
+      authUser("bound", { email: "legacy@example.test" }),
+      authUser("first", { email: "same@example.test" }),
+      authUser("second", { email: " SAME@example.test " }),
+      authUser("withdrawn"),
+    ],
+    target,
+    canonical,
+  );
+  expect(summary).toMatchObject({
+    source: 4,
+    ambiguousOwner: 1,
+    duplicateSource: 1,
+    withdrawnIdentity: 1,
+  });
+  expect(credentials.map(({ id, user_id }) => ({ id, user_id }))).toEqual([
+    { id: "first", user_id: null },
+    { id: "withdrawn", user_id: "canonical" },
+  ]);
 });
 
 it.each([
@@ -93,19 +157,37 @@ it.each([
   "postgresql://private:private@127.0.0.1/postgres?host=db.project.supabase.co",
 ])("rejects hosted and overridden targets without logging the DSN", async (url) => {
   expect(() => requireAuthMigrationTarget(url)).toThrow(/hosted Supabase|connection overrides/);
-  const error: unknown = await runAuthMigration(["--apply"], { DATABASE_URL: url }).catch((failure: unknown) => failure);
+  const error: unknown = await runAuthMigration(["--apply"], { DATABASE_URL: url }).catch(
+    (failure: unknown) => failure,
+  );
   expect((error as Error).message).not.toContain("private");
   expect((error as Error).message).not.toContain(url);
 });
 
 it("accepts a self-hosted target and compares missing, identical and conflicting records by ID and email", () => {
-  expect(requireAuthMigrationTarget("postgres://rivalhub@postgres/rivalhub?sslmode=disable").hostname).toBe("postgres");
-  const desired = planAuthMigration([authUser("bound"), authUser("unbound")], owners, canonical).credentials;
-  expect(reconcileAuthCredentials(desired, [])).toEqual({ wouldInsert: 2, verified: 0, conflicts: 0 });
-  expect(reconcileAuthCredentials(desired, desired)).toEqual({ wouldInsert: 0, verified: 2, conflicts: 0 });
+  expect(
+    requireAuthMigrationTarget("postgres://rivalhub@postgres/rivalhub?sslmode=disable").hostname,
+  ).toBe("postgres");
+  const desired = planAuthMigration(
+    [authUser("bound"), authUser("unbound")],
+    owners,
+    canonical,
+  ).credentials;
+  expect(reconcileAuthCredentials(desired, [])).toEqual({
+    wouldInsert: 2,
+    verified: 0,
+    conflicts: 0,
+  });
+  expect(reconcileAuthCredentials(desired, desired)).toEqual({
+    wouldInsert: 0,
+    verified: 2,
+    conflicts: 0,
+  });
   const [bound, unbound] = desired;
-  expect(reconcileAuthCredentials(desired, [
-    { ...bound!, password_hash: "different hash" },
-    { ...unbound!, id: "unrelated" },
-  ])).toEqual({ wouldInsert: 0, verified: 0, conflicts: 2 });
+  expect(
+    reconcileAuthCredentials(desired, [
+      { ...bound!, password_hash: "different hash" },
+      { ...unbound!, id: "unrelated" },
+    ]),
+  ).toEqual({ wouldInsert: 0, verified: 0, conflicts: 2 });
 });

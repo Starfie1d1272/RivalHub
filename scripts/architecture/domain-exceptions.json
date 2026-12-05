@@ -4,9 +4,7 @@
     "owner": "BET 公开榜",
     "reason": "复用统计排名语义以形成公开支持排名。",
     "exit": "共享排名值契约明确后改为依赖该契约。",
-    "edges": [
-      ["src/lib/bet/free-ranking.ts", "src/lib/stats/ranking.ts"]
-    ]
+    "edges": [["src/lib/bet/free-ranking.ts", "src/lib/stats/ranking.ts"]]
   },
   {
     "rule": "ARCH_DOMAIN_DEPENDENCY",
@@ -49,8 +47,14 @@
     "edges": [
       ["src/lib/competition-entries/public-directory.ts", "src/lib/matches/read-official.ts"],
       ["src/lib/competition-entries/public-player-projection.ts", "src/lib/stats/public-query.ts"],
-      ["src/lib/competition-entries/public-team-context.ts", "src/lib/matches/competition-context.ts"],
-      ["src/lib/competition-entries/public-team-context.ts", "src/lib/matches/display-score-data.ts"],
+      [
+        "src/lib/competition-entries/public-team-context.ts",
+        "src/lib/matches/competition-context.ts"
+      ],
+      [
+        "src/lib/competition-entries/public-team-context.ts",
+        "src/lib/matches/display-score-data.ts"
+      ],
       ["src/lib/competition-entries/public-team-context.ts", "src/lib/matches/scope.ts"]
     ]
   },
@@ -75,7 +79,10 @@
     "edges": [
       ["src/lib/matches/detail-scoreboard.ts", "src/lib/stats/match-performance-query.ts"],
       ["src/lib/matches/detail-stats.ts", "src/lib/stats/aggregate.ts"],
-      ["src/lib/matches/lineup-comparison-query.ts", "src/lib/demo-integration/semantic-profile.ts"],
+      [
+        "src/lib/matches/lineup-comparison-query.ts",
+        "src/lib/demo-integration/semantic-profile.ts"
+      ],
       ["src/lib/matches/lineup-comparison-query.ts", "src/lib/stats/availability.ts"],
       ["src/lib/matches/lineup-comparison-query.ts", "src/lib/stats/leaderboard-query.ts"],
       ["src/lib/matches/lineup-comparison-query.ts", "src/lib/stats/projection-version.ts"],
@@ -94,7 +101,10 @@
     "exit": "更正 command 收敛到现有独立工作流后删去反向依赖，保留审计与恢复语义。",
     "edges": [
       ["src/lib/matches/series-score-correction.ts", "src/lib/demo-integration/revision.ts"],
-      ["src/lib/matches/series-score-correction.ts", "src/lib/match-corrections/series-completion.ts"]
+      [
+        "src/lib/matches/series-score-correction.ts",
+        "src/lib/match-corrections/series-completion.ts"
+      ]
     ]
   },
   {
@@ -102,9 +112,7 @@
     "owner": "参赛资格",
     "reason": "资格 owner 复用 Major 现有的完美平台实力计算。",
     "exit": "将共享实力计算移入竞技资格 owner，保持冻结输入和旧版本语义。",
-    "edges": [
-      ["src/lib/qualification/service.ts", "src/lib/major/player-strength.ts"]
-    ]
+    "edges": [["src/lib/qualification/service.ts", "src/lib/major/player-strength.ts"]]
   },
   {
     "rule": "ARCH_DOMAIN_DEPENDENCY",

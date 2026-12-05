@@ -19,7 +19,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   // Keep one baseline per browser project so a local macOS run can validate
   // the same deterministic reference that the Linux CI runner consumes.
-  snapshotPathTemplate: "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}{-projectName}{ext}",
+  snapshotPathTemplate:
+    "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}{-projectName}{ext}",
   projects: [
     {
       name: "chromium",

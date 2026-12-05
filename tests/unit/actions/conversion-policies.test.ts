@@ -56,8 +56,16 @@ describe("conversion policy action permissions", () => {
   });
 
   it.each([
-    ["create draft", () => createConversionPolicyDraftAction({ basePolicyId: POLICY_ID, version: "2026.10" }), createDraftMock],
-    ["update draft", () => updateConversionPolicyDraftAction({ id: POLICY_ID, mapping: {} }), updateDraftMock],
+    [
+      "create draft",
+      () => createConversionPolicyDraftAction({ basePolicyId: POLICY_ID, version: "2026.10" }),
+      createDraftMock,
+    ],
+    [
+      "update draft",
+      () => updateConversionPolicyDraftAction({ id: POLICY_ID, mapping: {} }),
+      updateDraftMock,
+    ],
     ["approve", () => approveConversionPolicyAction({ id: POLICY_ID }), approveMock],
     ["set current", () => setCurrentConversionPolicyAction({ id: POLICY_ID }), setCurrentMock],
     ["retire", () => retireConversionPolicyAction({ id: POLICY_ID }), retireMock],

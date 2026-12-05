@@ -115,7 +115,12 @@ export async function uploadTeamLogo(
   if (file.size > LOGO_MAX_BYTES) return failValidation("文件大小不能超过 1 MB");
   try {
     const session = await requireAuth();
-    const image = prepareStoredImage("team-logos", "immutable", Buffer.from(await file.arrayBuffer()), file.type);
+    const image = prepareStoredImage(
+      "team-logos",
+      "immutable",
+      Buffer.from(await file.arrayBuffer()),
+      file.type,
+    );
     const result = await db.transaction((tx) =>
       updateTeamLogoInTx(tx, {
         teamId,

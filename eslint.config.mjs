@@ -7,10 +7,14 @@ const eslintConfig = [
   {
     files: ["tests/e2e/**/*.ts"],
     rules: {
-      "no-restricted-syntax": ["error", {
-        selector: "CallExpression[callee.type='MemberExpression'][callee.property.name='waitForTimeout']",
-        message: "Wait for an observable condition; fixed browser sleeps hide races.",
-      }],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.type='MemberExpression'][callee.property.name='waitForTimeout']",
+          message: "Wait for an observable condition; fixed browser sleeps hide races.",
+        },
+      ],
     },
   },
   {
@@ -35,34 +39,50 @@ const eslintConfig = [
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "no-console": "error",
-      "no-restricted-globals": ["error", { name: "confirm", message: "Use InlineConfirm or AlertDialog instead." }],
-      "no-restricted-properties": ["error", { object: "window", property: "confirm", message: "Use InlineConfirm or AlertDialog instead." }],
-      "no-restricted-imports": ["error", {
-        paths: [
-          {
-            name: "brackets-manager",
-            message: "Use the canonical @/lib/bracket adapter; direct brackets-manager imports are only allowed under src/lib/bracket/.",
-          },
-          {
-            name: "@/db/client-runtime",
-            message: "Use the canonical server-only @/db/client facade; the runtime implementation is reserved for Node CLI entrypoints.",
-          },
-          {
-            name: "@/lib/observability/logger",
-            message: "Use the server-only @/lib/observability/server facade.",
-          },
-          {
-            name: "@/lib/observability/tracing",
-            message: "Use the server-only @/lib/observability/server facade.",
-          },
-        ],
-        patterns: [
-          {
-            group: ["**/db/client-runtime", "**/db/client-runtime.*"],
-            message: "Use the canonical server-only @/db/client facade; relative runtime imports are reserved for the facade and Node CLI entrypoints.",
-          },
-        ],
-      }],
+      "no-restricted-globals": [
+        "error",
+        { name: "confirm", message: "Use InlineConfirm or AlertDialog instead." },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "window",
+          property: "confirm",
+          message: "Use InlineConfirm or AlertDialog instead.",
+        },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "brackets-manager",
+              message:
+                "Use the canonical @/lib/bracket adapter; direct brackets-manager imports are only allowed under src/lib/bracket/.",
+            },
+            {
+              name: "@/db/client-runtime",
+              message:
+                "Use the canonical server-only @/db/client facade; the runtime implementation is reserved for Node CLI entrypoints.",
+            },
+            {
+              name: "@/lib/observability/logger",
+              message: "Use the server-only @/lib/observability/server facade.",
+            },
+            {
+              name: "@/lib/observability/tracing",
+              message: "Use the server-only @/lib/observability/server facade.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["**/db/client-runtime", "**/db/client-runtime.*"],
+              message:
+                "Use the canonical server-only @/db/client facade; relative runtime imports are reserved for the facade and Node CLI entrypoints.",
+            },
+          ],
+        },
+      ],
     },
   },
   {
@@ -76,14 +96,18 @@ const eslintConfig = [
     files: ["src/db/client.ts"],
     rules: {
       // The facade is the one source import allowed to reach the Node runtime.
-      "no-restricted-imports": ["error", {
-        paths: [
-          {
-            name: "brackets-manager",
-            message: "Use the canonical @/lib/bracket adapter; direct brackets-manager imports are only allowed under src/lib/bracket/.",
-          },
-        ],
-      }],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "brackets-manager",
+              message:
+                "Use the canonical @/lib/bracket adapter; direct brackets-manager imports are only allowed under src/lib/bracket/.",
+            },
+          ],
+        },
+      ],
     },
   },
   {
