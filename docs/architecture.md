@@ -4,7 +4,7 @@
 
 ## System shape
 
-RivalHub 使用 Next.js App Router、TypeScript、Drizzle/PostgreSQL 与 Supabase。页面默认是 Server Components；first-party mutation 通常通过 Server Actions，协议型 HTTP integration 可使用 Route Handler，但都必须委托同一个 canonical domain operation。
+RivalHub 使用 Next.js App Router、TypeScript、Drizzle/PostgreSQL 与 SMTP。页面默认是 Server Components；first-party mutation 通常通过 Server Actions，协议型 HTTP integration 可使用 Route Handler，但都必须委托同一个 canonical domain operation。
 
 ```text
 Browser
@@ -12,7 +12,7 @@ Browser
        ├─ Server Components ───────────────┐
        ├─ Server Actions / Route Handlers ─┼─ canonical domain owner
        └─ Client islands                   │     ├─ Drizzle → PostgreSQL
-                                           │     └─ Supabase Auth
+                                           │     └─ SMTP 认证邮件
                                            └─ explicit public projection
 ```
 
@@ -125,7 +125,7 @@ BET 排行榜由 `src/lib/bet/free-ranking.ts` 在同一个 read-only repeatable
 
 ## Security and operations
 
-- Supabase Auth 管理邮箱凭据；应用 session 只保存身份，当前角色和 season grants 每次从数据库读取。
+- 本地邮箱凭据由 PostgreSQL 管理，会话通过 iron-session cookie 与数据库注册表校验。角色及赛季授权从数据库读取。
 - 业务表默认 server-only；Data API/RLS terminal contract 见生成式 [`security/database-access-matrix.md`](./security/database-access-matrix.md)。新增 direct browser Data API 或 Realtime surface 必须同时定义最小 GRANT/RLS、consumer、一致性语义和正反例测试。
 - 管理 mutation 产生 `audit_logs` 业务审计；runtime logs/traces 由 `src/lib/observability/` 独立拥有。审计列表与详情共用服务端安全投影，只展示 action allowlist 中的字段，不返回 raw meta、设备凭据或内部标识。详情入口重新验证全局/本届管理员身份，并将赛事范围纳入查询；全局列表标注赛事。机器来源通过对应赛事的 Mizar installation 或 DAK pairing 解析，授权身份与设备执行身份分开显示，不推断当次设备操作人；已删除、历史或未支持目标使用明确状态。
 - 业务关键 scheduler 由 UTC registry、单 Node 进程调度循环、通过回环访问的 Cron Route Handler 和有界健康投影组成。自动与超管手动入口复用 runner 并共享任务级互斥。参与者报名恢复复用报名领域的开放规则。

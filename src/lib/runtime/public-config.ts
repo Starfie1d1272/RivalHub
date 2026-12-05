@@ -1,31 +1,21 @@
-import { requireSupabasePublicKey } from "./supabase-keys";
-
 export type PublicRuntimeConfig = {
   appOrigin: string;
-  supabaseUrl: string;
-  supabasePublishableKey: string;
   turnstileSiteKey: string;
   authEmailResendCooldownSeconds: number;
 };
 
 /** Read only explicitly public values; never serialize the environment itself. */
 export function readPublicRuntimeConfig(env: NodeJS.ProcessEnv): PublicRuntimeConfig {
-  const supabaseUrl = requireSupabaseOrigin(env.NEXT_PUBLIC_SUPABASE_URL);
-  const seconds = Number(env.NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS);
   return {
     appOrigin: requireApplicationOrigin(env),
-    supabaseUrl,
-    supabasePublishableKey: requireSupabasePublicKey(
-      env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      supabaseUrl,
-    ),
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "",
-    authEmailResendCooldownSeconds: Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60,
+    authEmailResendCooldownSeconds: readAuthEmailResendCooldown(env),
   };
 }
 
-export function requireSupabaseOrigin(value: string | undefined): string {
-  return requireHttpOrigin(value, "NEXT_PUBLIC_SUPABASE_URL");
+export function readAuthEmailResendCooldown(env: NodeJS.ProcessEnv = process.env): number {
+  const seconds = Number(env.NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS);
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60;
 }
 
 /** Dynamic lookup prevents Next from freezing public values into the build. */
@@ -37,7 +27,7 @@ export function requireApplicationOrigin(env: NodeJS.ProcessEnv = process.env): 
   return requireHttpOrigin(env.NEXT_PUBLIC_APP_URL, "NEXT_PUBLIC_APP_URL");
 }
 
-function requireHttpOrigin(value: string | undefined, name: string): string {
+export function requireHttpOrigin(value: string | undefined, name: string): string {
   const url = URL.parse(value?.trim() ?? "");
   if (!url) throw new Error(`${name} 必须是有效的 HTTP(S) origin。`);
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);

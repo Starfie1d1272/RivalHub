@@ -71,8 +71,15 @@ cat <<'CHECKS'
 Before accepting traffic:
   1. Select the matching image and compare the saved instance settings.
   2. Rotate ADMIN_SESSION_SECRET and verify old sessions are rejected.
-  3. Expire restored unconsumed email tokens and pending verification credentials.
-     Check the current Auth provider as well as any local credential tables.
+  3. With the restored app stopped, clear all restored email proofs and pending signups.
+     In the restored database, run:
+       BEGIN;
+       DELETE FROM public.auth_email_tokens;
+       DELETE FROM public.auth_pending_signups;
+       UPDATE public.identity_link_requests SET status = 'cancelled', completed_at = now()
+         WHERE status = 'pending';
+       COMMIT;
+     Verify both auth tables are empty before sending new email.
   4. Start in isolation with RIVALHUB_SCHEDULER_ENABLED=0. Check auth, match data
      and stored images, then enable scheduling and verify a successful run.
 CHECKS

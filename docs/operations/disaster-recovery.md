@@ -18,7 +18,7 @@ COMPOSE_PROJECT_NAME=rivalhub-restore scripts/ops/restore.sh \
   'rivalhub-self-hosted/<object>.tar.age' ./restored-metadata
 ```
 
-也可传入已有的本地 `.tar.age` 文件。使用旧口令模式生成的归档，须在隔离环境用原来的工具和口令解密，再用当前公钥重新加密。恢复先校验加密内容，再检查目标数据库为空并用单个 PostgreSQL 事务还原。输出目录必须是新目录，供对照实例配置与版本。开放访问前按脚本输出的检查清单核对同版镜像、登录、比赛和图片，轮换会话密钥，失效历史未消费邮件 Token 和待验证凭据。先在禁用自动调度的状态下验证，再启用调度并确认运行成功。当前 Supabase Auth 身份与配置由其自身的恢复流程管理。
+也可传入已有的本地 `.tar.age` 文件。使用旧口令模式生成的归档，须在隔离环境用原来的工具和口令解密，再用当前公钥重新加密。恢复先校验加密内容，再检查目标数据库为空并用单个 PostgreSQL 事务还原。输出目录必须是新目录，供对照实例配置与版本。开放访问前按脚本输出的检查清单核对同版镜像、登录、比赛和图片，轮换会话密钥，清空恢复库的 `auth_email_tokens` 与 `auth_pending_signups`，并取消恢复出的 pending `identity_link_requests`。先在禁用自动调度的状态下验证，再启用调度并确认运行成功。当前 Supabase Auth 身份与配置由其自身的恢复流程管理。
 
 ## 目标与当前边界
 

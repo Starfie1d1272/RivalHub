@@ -1,5 +1,5 @@
 import { OFFICIAL_PRODUCTION } from "../../../src/lib/runtime/official-deployment-profile.mjs";
-import { requireSupabaseSecretKey } from "../../../src/lib/runtime/supabase-keys";
+import { requireSupabaseSecretKey } from "../legacy-supabase-keys";
 import {
   assertProductionBackupDatabaseUrl,
   buildProductionEnvironment,

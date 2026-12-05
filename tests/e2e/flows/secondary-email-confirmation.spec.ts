@@ -1,8 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
 import { Pool } from "pg";
 import { assertLocalDatabaseUrl, assertLocalHttpUrl } from "../../../scripts/db/local-environment";
-import { requireSupabaseSecretKey } from "../../../src/lib/runtime/supabase-keys";
 import { expect, test } from "../fixtures";
 
 test.use({ scenarioProfile: "team-invite", trace: "off" });
@@ -12,15 +10,11 @@ test("错误账号的确认提交保留一次性票据给申请人", async ({ pa
   assertLocalHttpUrl(baseURL, "E2E app URL");
   const owner = scenario.accounts.find((account) => account.key === "player1")!;
   const other = scenario.accounts.find((account) => account.key === "player2")!;
-  const apiUrl = assertLocalHttpUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "local auth URL");
-  const service = createClient(apiUrl, requireSupabaseSecretKey(process.env.SUPABASE_SECRET_KEY, apiUrl), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   const pool = new Pool({ connectionString: assertLocalDatabaseUrl(process.env.DATABASE_URL), ssl: false });
   const requestId = randomUUID();
   const email = `secondary-${requestId}@fixture.invalid`;
-  const state = randomBytes(32).toString("base64url");
-  let authId: string | undefined;
+  const token = randomBytes(32).toString("base64url");
+  const hash = createHash("sha256").update(token).digest("hex");
 
   async function signIn(email: string) {
     const response = await page.request.post("/api/test/e2e/auth", { data: { email, password: scenario.password } });
@@ -28,23 +22,18 @@ test("错误账号的确认提交保留一次性票据给申请人", async ({ pa
   }
 
   try {
-    const created = await service.auth.admin.createUser({ email, email_confirm: true });
-    if (created.error) throw new Error("本地备用邮箱 fixture 创建失败");
-    authId = created.data.user.id;
-    const proof = await service.auth.admin.generateLink({ type: "magiclink", email });
-    if (proof.error) throw new Error("本地邮箱票据生成失败");
-
     await pool.query(
       `insert into identity_link_requests(id,user_id,normalized_email,state_token_hash,expires_at)
        values($1,$2,$3,$4,now()+interval '30 minutes')`,
-      [requestId, owner.userId, email, createHash("sha256").update(state).digest("hex")],
+      [requestId, owner.userId, email, hash],
+    );
+    await pool.query(
+      `insert into auth_email_tokens(purpose, token_hash, email, user_id, link_request_id, expires_at)
+       values('link_identity',$1,$2,$3,$4,now()+interval '30 minutes')`,
+      [hash, email, owner.userId, requestId],
     );
     const path = `/auth/confirmation?${new URLSearchParams({
-      flow: "link_identity",
-      request: requestId,
-      state,
-      token_hash: proof.data.properties.hashed_token,
-      type: "magiclink",
+      flow: "link_identity", request: requestId, token,
     })}`;
     const confirm = page.getByRole("button", { name: "验证并继续" });
     const wrongAccount = page.getByRole("alert").filter({ hasText: "登录发起绑定的 RivalHub 账号" });
@@ -72,6 +61,6 @@ test("错误账号的确认提交保留一次性票据给申请人", async ({ pa
     expect(identities.rows).toEqual([{ user_id: owner.userId }, { user_id: owner.userId }]);
   } finally {
     await pool.end();
-    if (authId) await service.auth.admin.deleteUser(authId);
+
   }
 });

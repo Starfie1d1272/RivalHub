@@ -827,6 +827,13 @@
       "when": 1796409471387,
       "tag": "0117_stored_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796444569410,
+      "tag": "0118_local_auth",
+      "breakpoints": true
     }
   ]
 }

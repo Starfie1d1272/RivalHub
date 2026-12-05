@@ -68,7 +68,7 @@ RLS、GRANT、trigger、policy、backfill 和 custom SQL 都进入 active migrat
 
 [Compose](../compose.yaml) 启动 Caddy、单个 Next.js standalone 应用和 PostgreSQL 17。Caddy 接收公网 80/443 并自动管理 TLS，PostgreSQL 独占内部数据库网络。系统保留一个数据库数据卷和两个 Caddy 状态卷。应用以非 root 用户运行，容器的 `/api/health` 检测 HTTP 存活。通过登录、比赛页和管理员定时任务状态确认业务就绪。
 
-在实例目录将 [`.env.example`](../.env.example) 复制为 `.env`，填写域名、独立的数据库口令和会话密钥。目前登录仍需 Supabase Auth 配置和该域名的 Auth redirect allowlist。首次创建数据卷时，PostgreSQL 初始化脚本创建应用登录和当前 Drizzle 链所需的角色，并将 `public` schema 所有权授予 `rivalhub`。已有数据卷如需补齐权限，在确认目标库后由数据库管理员在 `rivalhub` 库执行 `ALTER SCHEMA public OWNER TO rivalhub;`。将已有数据还原到空库，或通过同一源码版本的构建阶段执行 active Drizzle migrations：
+在实例目录将 [`.env.example`](../.env.example) 复制为 `.env`，填写域名、独立的数据库口令和会话密钥。配置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_FROM` 及邮件中继需要的 `SMTP_USER`、`SMTP_PASS`。邮件链接使用实例的 `NEXT_PUBLIC_APP_URL`。首次创建数据卷时，PostgreSQL 初始化脚本创建应用登录和当前 Drizzle 链所需的角色，并将 `public` schema 所有权授予 `rivalhub`。已有数据卷如需补齐权限，在确认目标库后由数据库管理员在 `rivalhub` 库执行 `ALTER SCHEMA public OWNER TO rivalhub;`。将已有数据还原到空库，或通过同一源码版本的构建阶段执行 active Drizzle migrations：
 
 ```sh
 docker compose up -d --wait postgres

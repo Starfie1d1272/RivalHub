@@ -10,7 +10,6 @@ import { invalidateConfirmedDemoIdentityInTx } from "./statistics-invalidation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB, TxDb } from "@/db/client";
 import {
-  applicationSessionControls,
   identityLinkRequests,
   userIdentities,
   userMergeAuthorizations,
@@ -708,17 +707,6 @@ export async function executeUserMergeInTx(
     .where(inArray(users.id, [input.canonicalUserId, input.mergedUserId].sort()))
     .orderBy(users.id)
     .for("update");
-  const pendingPassword = await tx
-    .select({ id: applicationSessionControls.userId })
-    .from(applicationSessionControls)
-    .where(
-      and(
-        inArray(applicationSessionControls.userId, [input.canonicalUserId, input.mergedUserId]),
-        sql`${applicationSessionControls.passwordMutationId} IS NOT NULL`,
-      ),
-    );
-  if (pendingPassword.length)
-    throw new AppError(ErrorCode.VALIDATION_FAILED, "账号正在更新密码，请稍后重新预检。 ");
   if (locked.length !== 2) throw new AppError(ErrorCode.NOT_FOUND, "归并候选账号不存在。");
   const preflight = await buildUserMergePreflight(
     tx,

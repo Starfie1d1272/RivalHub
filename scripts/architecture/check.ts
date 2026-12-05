@@ -7,7 +7,6 @@ import { checkDomainDependencies, type DomainModule, type DomainReport } from ".
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
 const CLIENT_BOUNDARY_PATHS = ["src/db/"];
 const SERVER_OWNER_PATHS = [
-  "src/lib/auth/supabase-server.ts",
   "src/lib/observability/server.ts",
 ];
 
@@ -372,26 +371,19 @@ function checkCanonicalProvider(
   specifier: string,
   report: (violation: ArchitectureViolation) => void,
 ) {
-  const owner = specifier === "brackets-manager"
-    ? record.path.startsWith("src/lib/bracket/")
-    : specifier === "@supabase/supabase-js"
-      ? record.path === "src/lib/auth/supabase.ts" || record.path === "src/lib/auth/supabase-server.ts"
-      : true;
-  if (owner) return;
-
-  if (specifier === "brackets-manager") {
+  if (specifier === "brackets-manager" && !record.path.startsWith("src/lib/bracket/")) {
     report({
       ruleId: "ARCH_CANONICAL_PROVIDER",
       file: record.path,
       target: specifier,
       message: "brackets-manager 只能由 src/lib/bracket/ adapter 持有；调用方应依赖 canonical bracket owner。",
     });
-  } else if (specifier === "@supabase/supabase-js") {
+  } else if (specifier.startsWith("@supabase/") && record.path.startsWith("src/")) {
     report({
       ruleId: "ARCH_CANONICAL_PROVIDER",
       file: record.path,
       target: specifier,
-      message: "Supabase SDK 只能由 browser/server auth owner 持有；调用方应依赖显式 auth adapter。",
+      message: "应用运行时使用本地认证和存储，Supabase SDK 仅供仓库脚本使用。",
     });
   }
 }

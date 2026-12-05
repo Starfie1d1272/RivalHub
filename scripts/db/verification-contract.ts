@@ -1,4 +1,4 @@
-import { requireSupabasePublicKey, requireSupabaseSecretKey } from "../../src/lib/runtime/supabase-keys";
+import { requireSupabasePublicKey, requireSupabaseSecretKey } from "./legacy-supabase-keys";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

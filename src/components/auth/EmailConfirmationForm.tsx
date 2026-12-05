@@ -14,11 +14,11 @@ const confirmEmailVerification = observeAction(
 
 interface Props {
   flow: "signup" | "reverify";
-  tokenHash: string;
+  token: string;
   next?: string;
 }
 
-export function EmailConfirmationForm({ flow, tokenHash, next }: Props) {
+export function EmailConfirmationForm({ flow, token, next }: Props) {
   const task = useTelemetryTask("account", "confirm-email");
   const [isPending, startTransition] = useTransition();
   const [failure, setFailure] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function EmailConfirmationForm({ flow, tokenHash, next }: Props) {
   function submit() {
     const taskToken = task.begin("submit");
     startTransition(async () => {
-      const result = await confirmEmailVerification(flow, tokenHash, next);
+      const result = await confirmEmailVerification(flow, token, next);
       if (!result.success) {
         setFailure(result.error.message);
         return;

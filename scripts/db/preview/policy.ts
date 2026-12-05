@@ -216,7 +216,7 @@ export const PREVIEW_SCHEMA_LIFECYCLE: readonly PreviewSchemaLifecycleTable[] = 
   },
 ] as const;
 
-export const EXCLUDED_TABLES = new Set(`stored_assets identity_link_requests user_identities user_merge_authorizations user_merge_ledger
+export const EXCLUDED_TABLES = new Set(`stored_assets auth_credentials auth_pending_signups auth_email_tokens identity_link_requests user_identities user_merge_authorizations user_merge_ledger
   institution_email_domains conversion_policies registration_drafts team_invitations recruitment_interests
   competition_entry_legacy_identities competition_entry_restriction_overrides major_prestart_issues major_seed_recommendation_snapshots
   audit_logs admin_invites admin_invite_claims season_admin_grants match_mvp_votes match_time_proposals

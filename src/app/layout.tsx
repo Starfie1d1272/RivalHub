@@ -14,7 +14,7 @@ import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
 import { PublicRuntimeConfigProvider } from "@/components/layout/PublicRuntimeConfig";
 import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
-import { assertPreviewAuthEnvironment, isPreview } from "@/lib/runtime/preview";
+import { isPreview } from "@/lib/runtime/preview";
 import { readPreviewMirrorIdentity } from "@/lib/preview/mirror-state";
 
 const siteTheme = "dark";
@@ -94,7 +94,6 @@ async function PreviewMirrorBanner() {
 
 async function RuntimeProviders({ children }: { children: React.ReactNode }) {
   await connection();
-  assertPreviewAuthEnvironment();
   return (
     <PublicRuntimeConfigProvider config={readPublicRuntimeConfig(process.env)}>
       {children}

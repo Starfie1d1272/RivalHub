@@ -1,5 +1,6 @@
-import { requireSupabaseSecretKey } from "../../src/lib/runtime/supabase-keys";
-import { createHash } from "node:crypto";
+import { hash } from "bcryptjs";
+import { requireSupabaseSecretKey } from "./legacy-supabase-keys";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -92,7 +93,8 @@ export async function createMajorBrowserScenarioFixture(
   try {
     await runPhase(scenario, "stale fixture cleanup", () => cleanupExistingScenario(scenario, auth, pool, staleAuthUserIds));
     scenario.authUserIds = [];
-    const authIds = await runPhase(scenario, "Auth setup", () => createAuthUsers(scenario, auth));
+    const authIds = new Map(scenario.accounts.map(({ email }) => [email, randomUUID()]));
+    scenario.authUserIds = [...authIds.values()];
     await runPhase(scenario, "DB setup", async () => {
       const client = await runPhase(scenario, "DB connection", () => pool.connect());
       try {
@@ -212,23 +214,6 @@ function openLocalDependencies(env: Readonly<Record<string, string | undefined>>
   };
 }
 
-async function createAuthUsers(scenario: ScenarioDefinition, auth: SupabaseClient): Promise<Map<string, string>> {
-  const authIds = new Map<string, string>();
-  for (const account of scenario.accounts) {
-    const created = await auth.auth.admin.createUser({
-      email: account.email,
-      password: scenario.password,
-      email_confirm: true,
-    });
-    if (created.error || !created.data.user) {
-      throw new Error(`Auth setup failed: ${safeErrorSummary(created.error ?? "missing user")}`);
-    }
-    authIds.set(account.email, created.data.user.id);
-    scenario.authUserIds.push(created.data.user.id);
-  }
-  return authIds;
-}
-
 async function cleanupExistingScenario(
   scenario: ScenarioDefinition,
   auth: SupabaseClient,
@@ -238,8 +223,7 @@ async function cleanupExistingScenario(
   const failures: string[] = [];
   for (const [phase, operation] of [
     ["Storage", () => removeScenarioStorageObjects(scenario, auth, pool)],
-    ["DB", () => removeScenarioDatabaseRows(pool, scenario)],
-    ["Auth", () => removeScenarioAuthUsers(auth, authUserIds)],
+    ["DB", () => removeScenarioDatabaseRows(pool, scenario, authUserIds)],
   ] as const) {
     try {
       await operation();
@@ -267,18 +251,12 @@ async function removeScenarioStorageObjects(scenario: ScenarioDefinition, auth: 
   if (error) throw new Error(`Storage cleanup failed: ${safeErrorSummary(error)}`);
 }
 
-async function removeScenarioAuthUsers(auth: SupabaseClient, authUserIds: readonly string[]): Promise<void> {
-  for (const userId of authUserIds) {
-    const result = await auth.auth.admin.deleteUser(userId);
-    if (result.error) throw new Error(`Auth cleanup failed: ${safeErrorSummary(result.error)}`);
-  }
-}
-
-async function removeScenarioDatabaseRows(pool: Pool, scenario: ScenarioDefinition): Promise<void> {
+async function removeScenarioDatabaseRows(pool: Pool, scenario: ScenarioDefinition, authUserIds: readonly string[]): Promise<void> {
   const ids = scenario.accounts.map((account) => account.userId);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("DELETE FROM auth_credentials WHERE id = ANY($1::uuid[]) OR user_id = ANY($2::uuid[])", [authUserIds, ids]);
     await removeFixtureDatabaseRows(client, scenario, ids);
     await client.query("COMMIT");
   } catch (error) {
@@ -346,6 +324,7 @@ async function removeFixtureDatabaseRows(client: PoolClient, scenario: ScenarioD
 async function insertFixture(client: PoolClient, scenario: ScenarioDefinition, authIds: Map<string, string>): Promise<void> {
   if (scenario.profile === "major-entry" || (scenario.profile === "layout" || scenario.profile === "stats") || scenario.profile === "major-prestart" || scenario.profile === "major-qualification") await insertMajorSeason(client, scenario);
 
+  const passwordHash = await hash(scenario.password, 10);
   for (const [index, account] of scenario.accounts.entries()) {
     const ready = account.key !== "player1";
     if (account.key === "admin") {
@@ -369,6 +348,10 @@ async function insertFixture(client: PoolClient, scenario: ScenarioDefinition, a
         );
       }
     }
+    await client.query(
+      "INSERT INTO auth_credentials(id, email, user_id, password_hash, email_confirmed_at) VALUES ($1, $2, $3, $4, now())",
+      [authIds.get(account.email), account.email, account.userId, passwordHash],
+    );
   }
 
   if (scenario.profile === "team-invite") await insertInvitationTeam(client, scenario);

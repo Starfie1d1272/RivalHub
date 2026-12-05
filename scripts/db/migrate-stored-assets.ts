@@ -5,7 +5,7 @@ import { db, closeDatabasePool } from "../../src/db/client-runtime";
 import { detectSupportedImage, prepareStoredImage, type StoredImage } from "../../src/lib/assets/image";
 import { insertStoredAssetInTx } from "../../src/lib/assets/storage";
 import { parsePublicAssetPath } from "../../src/lib/assets-reference";
-import { requireSupabaseOrigin } from "../../src/lib/runtime/public-config";
+import { requireHttpOrigin } from "../../src/lib/runtime/public-config";
 import { legacyPublicStorageReference } from "./legacy-storage-reference";
 
 type Scope = "teams" | "competition_entries" | "seasons" | "community_groups" | "education_verifications" | "side_a" | "side_b";
@@ -34,7 +34,7 @@ async function migrate() {
     throw new Error("Asset migration target cannot be a hosted Supabase database.");
   }
 
-  const sourceUrl = requireSupabaseOrigin(process.env.RIVALHUB_ASSET_SOURCE_URL);
+  const sourceUrl = requireHttpOrigin(process.env.RIVALHUB_ASSET_SOURCE_URL, "RIVALHUB_ASSET_SOURCE_URL");
   const key = process.env.RIVALHUB_ASSET_SOURCE_SECRET_KEY?.trim();
   if (!key) throw new Error("RIVALHUB_ASSET_SOURCE_SECRET_KEY is required");
   const source = createClient(sourceUrl, key, {

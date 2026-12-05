@@ -85,6 +85,7 @@ export async function resolveOrCreateCanonicalUserInTx(
     verifiedAt: Date;
     source: VerificationSource;
     allowCreate: boolean;
+    expectedUserId?: string | null;
     authenticationStartedAt: string;
   },
 ): Promise<typeof users.$inferSelect> {
@@ -122,11 +123,12 @@ export async function resolveOrCreateCanonicalUserInTx(
   for (const candidate of new Set([
     ...identityRows.map((row) => row.userId),
     ...legacyRows.map((row) => row.id),
+    ...(input.expectedUserId ? [input.expectedUserId] : []),
   ])) {
     const canonicalId = await resolveCanonicalUserId(tx, candidate);
     if (canonicalId) canonicalIds.add(canonicalId);
   }
-  if (canonicalIds.size > 1) {
+  if (canonicalIds.size > 1 || (input.expectedUserId && !canonicalIds.has(input.expectedUserId))) {
     throw new AppError(
       ErrorCode.INTERNAL_ERROR,
       "Auth identity 与 email identity 指向不同 canonical user，已拒绝登录绑定。",
@@ -187,7 +189,8 @@ export async function resolveOrCreateCanonicalUserInTx(
         ),
       );
     const legacyOwnsCredential =
-      user.authId === input.authId || normalizeEmail(user.email) === email;
+      user.authId === input.authId || normalizeEmail(user.email) === email ||
+      user.id === input.expectedUserId;
     if (
       current.some((row) => row.userId !== user!.id) ||
       (!legacyOwnsCredential && !current.some((row) => row.userId === user!.id))

@@ -135,10 +135,6 @@ export function LoginForm({
               window.location.href = redirectRef.current;
             }
           } else {
-            if (mode === "login" && result.error.code === "EMAIL_NOT_CONFIRMED") {
-              setAwaitingEmail(email.trim());
-              return;
-            }
             if (mode === "register") {
               setTurnstileToken("");
               setTurnstileResetKey((key) => key + 1);
@@ -337,7 +333,7 @@ export function LoginForm({
           value={password}
           onChange={setPassword}
           required
-          minLength={MIN_PASSWORD_LENGTH}
+          minLength={mode === "register" ? MIN_PASSWORD_LENGTH : undefined}
           autoComplete={mode === "register" ? "new-password" : "current-password"}
         />
 
@@ -382,6 +378,12 @@ export function LoginForm({
         >
           {isPending ? "处理中…" : mode === "login" ? "登录" : "注册"}
         </Button>
+
+        {mode === "login" && (
+          <Link href="/forgot-password" className="block text-center text-sm underline">
+            找回密码
+          </Link>
+        )}
 
         <p className="text-xs text-center text-[var(--color-fg-mid)]">
           {mode === "register" ? "已有账号？" : "首次参赛？"}

@@ -10,7 +10,8 @@
 | --- | --- | --- |
 | 赛事、名单、比赛、赛果、奖项；[domain model](../domain-model.md) | PostgreSQL 保存正式历史与冻结归属 | 发布后的正式 DTO 为 public；报名、审核、后台操作字段为 private |
 | 长期 Team / Player 展示；[身份展示](../../src/lib/identity/display-name.ts) | PostgreSQL 保存当前昵称、自述与组织身份 | 允许公开的资料为 public；整行用户资料不是公开 DTO |
-| 账号、凭据绑定与归并；[users](../../src/db/schema/users.ts)、[identity](../../src/db/schema/identity.ts)、[auth](../auth-and-permissions.md) | PostgreSQL 保存 canonical person、邮箱归属、外部身份、provenance；Supabase Auth 拥有密码/provider 身份 | 邮箱、Auth subject、归并证据为 private/sensitive，self / 授权管理员 / server-only |
+| 账号、凭据绑定与归并；[users](../../src/db/schema/users.ts)、[identity](../../src/db/schema/identity.ts)、[auth](../auth-and-permissions.md) | PostgreSQL 保存 canonical user、邮箱归属、外部身份、provenance 和 bcrypt 哈希 | 邮箱、Auth subject、归并证据为 private/sensitive，self / 授权管理员 / server-only |
+| 待确认注册及账号邮件证明；[local-auth](../../src/db/schema/local-auth.ts) | `auth_pending_signups` 暂存密码哈希，`auth_email_tokens` 仅保存 SHA-256 哈希 | sensitive/server-only。Token 明文仅用于发信及用户确认 |
 | 登录页面更新草稿；[login-update-draft](../../src/lib/auth/login-update-draft.ts) | 用户明确点击更新时仅将当前邮箱存入同标签页 sessionStorage，供更新后一次恢复 | 不保存密码、验证码、Turnstile/session票据；15分钟后读端拒绝，读取时删除、关闭标签页清除，不进入服务端、日志或备份；不自动重放提交 |
 | 联系方式、报名草稿、legacy studentId；[users](../../src/db/schema/users.ts)、[drafts](../../src/db/schema/registration-drafts.ts) | PostgreSQL 保存报名/联系资料；studentId 不作为 Major 资格依据 | private/sensitive，按报名管理权限读取；主动公布的赛事联系方式不使账号联系方式成为公开数据 |
 | 高校目录与认证结论；[education](../../src/db/schema/education.ts) | PostgreSQL 保存目录来源、认证结论与审核历史 | 目录和允许公开的身份结论为 public；审核备注等为 private |
@@ -40,6 +41,7 @@ DAK 是账号签发的设备授权。每次请求在原签发范围内核对账�
 | 类别 | 保留 / 触发 | 删除或匿名化 / evidence |
 | --- | --- | --- |
 | 正式赛事、冻结名单、赛果、奖项、裁决、积分账本 | 长期可追溯历史；改名、解绑、归档不是删除触发 | 正式更正/撤销由原 owner 与审计处理；不重写当时归属。账号删除后的匿名化范围尚需独立契约；见 [workflows](../workflows.md) |
+| 待确认注册与一次性邮件 Token | 注册暂存一小时。注册 Token 一小时，其余 30 分钟 | 每日清理删除过期数据，保留发信限流窗口内的 Token 记录。恢复后清空 Token 与待注册记录 |
 | 当前账号、联系方式、报名草稿、legacy 私有字段 | 按账号使用、办赛联系和报名续填目的保留，不设置统一定期删除 | identity/auth 处理凭据撤销、归并与会话失效；保留既有更新和删除行为，通用账号删除产品尚未实现 |
 | 教育目录、认证结论、审核历史 | 保留审核事实，与证据分开 | 清理 code/object 不删除学校、已通过/驳回、审核时间与结论 |
 | Completed 教育核验材料 | `reviewedAt` 达 canonical 七天 cutoff 后到期；pending 不按提交时间推断到期，缺审核时间不补造 | 新列表/搜索/签名请求不再提供到期 evidence。[retention](../../src/lib/education/retention.ts) 删除对象成功后才清 DB key，CHSI code 清空；失败交既有 scheduler 重试。管理员签名跳转标记为私有且禁止缓存，审计只记录操作者及认证记录标识。短期 URL 受 adapter TTL 和对象删除约束；[签名入口](../../src/lib/education/evidence-access.ts)、[列表 DB](../../tests/integration/db/education-admin-review.test.ts)、[清理 DB](../../tests/integration/db/education-manual-retention.test.ts) |
@@ -61,7 +63,7 @@ DAK 是账号签发的设备授权。每次请求在原签发范围内核对账�
 
 | 存储面 | Backup 删除/保留语义 | 恢复前边界 |
 | --- | --- | --- |
-| PostgreSQL public / Supabase auth | canonical encrypted backup 包含两者数据及私有字段/verifier hash；主库清理不修改已生成 immutable artifact | 按 exact migration/source 验证 Auth/业务关系。旧 snapshot 不含其创建后发生的撤销、归并或删除，不能声称自带最新状态 |
+| PostgreSQL public | Compose 加密备份包含业务数据、本地密码哈希及认证辅助表 | 恢复时核对凭据与业务账号映射，清除邮件证明并轮换会话密钥 |
 | 私有教育凭证与 code | 活跃材料按审核时间保留七天。加密备份的保留按备份策略执行 | 在隔离目标运行到期清理，再开放恢复实例 |
 | 公开图片 | 资产字节与业务引用属于同一 PostgreSQL 备份 | 恢复后核验图片与引用完整性 |
 | Encrypted recovery R2 | [R2 owner](../../scripts/db/recovery/r2-config.ts) 定义三十天 lifecycle/lock/private access | 需实际 rule/lock/domain read-back；代码/verify 不能代替其它 provider backup 的保留事实 |

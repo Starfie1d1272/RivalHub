@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { changeUserPassword as telemetry_changeUserPassword } from "@/actions/account";
 import { Field } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
-import { MIN_PASSWORD_LENGTH } from "@/lib/config/auth-config";
+import { isPasswordPolicySatisfied, MIN_PASSWORD_LENGTH, PASSWORD_POLICY_MESSAGE } from "@/lib/config/auth-config";
 import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
 import { observeAction } from "@/lib/telemetry/client";
 
@@ -28,6 +28,12 @@ export function ChangePasswordForm() {
     e.preventDefault();
     const taskToken = task.begin("submit");
 
+    if (!isPasswordPolicySatisfied(newPassword)) {
+      task.validation("password_policy", taskToken);
+      toast.error(PASSWORD_POLICY_MESSAGE);
+      return;
+    }
+
     if (newPassword !== confirmPassword) {
       task.validation("password_mismatch", taskToken);
       toast.error("两次输入的新密码不一致");
@@ -48,15 +54,13 @@ export function ChangePasswordForm() {
           setNewPassword("");
           setConfirmPassword("");
         } else {
-          if (result.error.code === "PASSWORD_UPDATE_OUTCOME_UNKNOWN")
-            setRecoveryGuidance(result.error.message);
           toast.error(result.error.message);
         }
       } catch {
         setRecoveryGuidance(
           committed
             ? "密码更新已确认，导航未完成。请停止提交；如登录受阻，请联系平台管理员。"
-            : "密码更新结果尚未确认。请停止提交，勿重复更新或尝试新旧密码；联系平台管理员核查账号服务与安全状态。",
+            : "连接已中断。请重新登录以确认密码更新结果。",
         );
       }
     });
@@ -101,6 +105,7 @@ export function ChangePasswordForm() {
         required
         minLength={MIN_PASSWORD_LENGTH}
       />
+      <p className="text-xs text-[var(--color-fg-mid)]">{PASSWORD_POLICY_MESSAGE}。</p>
       {recoveryGuidance && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
           {recoveryGuidance}

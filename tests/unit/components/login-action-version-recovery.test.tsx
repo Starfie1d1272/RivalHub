@@ -6,15 +6,15 @@ import type { LoginForm as LoginFormType } from "@/components/auth/LoginForm";
 let LoginForm: typeof LoginFormType;
 import { resetTelemetryIdentity } from "@/lib/telemetry/client";
 
-const actions = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), resend: vi.fn(), error: vi.fn() }));
+const actions = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), resend: vi.fn(), error: vi.fn(), cooldown: 60 }));
 vi.mock("@/components/layout/PublicRuntimeConfig", () => ({
-  usePublicRuntimeConfig: () => ({ authEmailResendCooldownSeconds: 60 }),
+  usePublicRuntimeConfig: () => ({ authEmailResendCooldownSeconds: actions.cooldown }),
 }));
 vi.mock("@/actions/auth", () => ({ loginWithPassword: actions.login, signUp: actions.register, resendSignupConfirmation: actions.resend }));
 vi.mock("sonner", () => ({ toast: { error: actions.error } }));
 vi.mock("@/components/auth/TurnstileWidget", () => ({ TurnstileWidget: ({ onVerify }: { onVerify: (token: string) => void }) => <button type="button" onClick={() => onVerify("fixture-provider-token")}>合成验证</button> }));
 beforeEach(async () => { vi.resetModules(); ({ LoginForm } = await import("@/components/auth/LoginForm")); });
-afterEach(() => { cleanup(); resetTelemetryIdentity(); vi.unstubAllGlobals(); sessionStorage.clear(); vi.restoreAllMocks(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); resetTelemetryIdentity(); vi.unstubAllGlobals(); sessionStorage.clear(); vi.restoreAllMocks(); vi.clearAllMocks(); actions.cooldown = 60; });
 
 it("requires an explicit update, preserves only email and never replays the rejected login", async () => {
   actions.login.mockRejectedValue(new UnrecognizedActionError("fixture"));
@@ -57,12 +57,15 @@ it("clears both registration passwords and does not preserve a provider token on
 });
 
 it("offers the same explicit recovery for a missing resend action without resending", async () => {
-  actions.login.mockResolvedValue({ success: false, error: { code: "EMAIL_NOT_CONFIRMED", message: "fixture" } });
+  actions.cooldown = 0;
+  actions.register.mockResolvedValue({ success: true, data: { email: "local@example.test" } });
   actions.resend.mockRejectedValue(new UnrecognizedActionError("fixture"));
-  const user = userEvent.setup(); render(<LoginForm />);
+  const user = userEvent.setup(); render(<LoginForm initialMode="register" />);
   await user.type(screen.getByLabelText("邮箱地址"), "local@example.test");
   await user.type(screen.getByLabelText("密码", { exact: true }), "PrivatePassword123!");
-  await user.click(screen.getAllByRole("button", { name: "登录" }).at(-1)!);
+  await user.type(screen.getByLabelText("确认密码"), "PrivatePassword123!");
+  await user.click(screen.getByRole("button", { name: "合成验证" }));
+  await user.click(screen.getAllByRole("button", { name: "注册" }).at(-1)!);
   await user.click(await screen.findByRole("button", { name: "重新发送验证邮件" }));
   expect(await screen.findByRole("status")).toHaveTextContent("页面版本已更新");
   expect(screen.getByRole("button", { name: "重新发送验证邮件" })).toBeDisabled();

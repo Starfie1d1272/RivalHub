@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { assertProductionReleaseBuild } from "./release/production-deployment";
-import { assertPreviewAuthEnvironment, assertPreviewDatabaseUrl } from "../src/lib/runtime/preview";
+import { assertPreviewDatabaseUrl } from "../src/lib/runtime/preview";
 
 const projectRoot = resolve(process.cwd());
 const binSuffix = process.platform === "win32" ? ".cmd" : "";
@@ -10,7 +10,6 @@ try {
   assertProductionReleaseBuild(process.env);
   if (process.env.VERCEL_ENV === "preview") {
     assertPreviewDatabaseUrl(process.env.DATABASE_URL ?? "", process.env);
-    assertPreviewAuthEnvironment(process.env);
   }
   run(resolve(projectRoot, `node_modules/.bin/next${binSuffix}`), ["build"], process.env);
   run(process.execPath, [resolve(projectRoot, "scripts/report-build-footprint.mjs")], process.env);

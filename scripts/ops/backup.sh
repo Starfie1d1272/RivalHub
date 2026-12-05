@@ -20,7 +20,7 @@ docker compose exec -T rivalhub node -p '"app_version=" + require("./package.jso
 docker compose exec -T rivalhub node -e '
   const keys = [
     "NEXT_PUBLIC_APP_URL", "RIVALHUB_OWNER_EMAIL", "RIVALHUB_SCHEDULER_ENABLED",
-    "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+    "SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_FROM",
     "NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS", "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
   ];
   console.log(JSON.stringify(Object.fromEntries(keys.map(key => [key, process.env[key]])), null, 2));

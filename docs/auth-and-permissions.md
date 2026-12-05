@@ -5,17 +5,11 @@
 
 ## Account path
 
-RivalHub 使用 Supabase Auth email/password + `public.users` + `rivalhub-session`：
+业务账号以 `users.id` 为准。每个登录邮箱在 `auth_credentials` 中持有自己的 bcrypt 哈希。应用通过 `user_identities`、既有兼容字段与归并别名确定 canonical user。归并后的多组活跃凭据可以独立登录。
 
-```text
-signup → confirmation email → explicit confirmation → application session
-login  → password authentication → application session
-forgot password → recovery email → /reset-password
-```
+注册在 `auth_pending_signups` 暂存邮箱和密码哈希。SMTP 邮件送达后，用户主动提交确认，应用在一个 PostgreSQL 事务内消费 Token、创建正式凭据、同步业务身份和签发数据库会话。响应写入 `rivalhub-session` cookie。注册和找回请求统一返回通用提示，邮箱发信共用冷却窗口及每小时五封的上限。
 
-恢复邮件通过 Supabase `.ConfirmationURL` 回到该环境 `NEXT_PUBLIC_APP_URL` 下的 `/reset-password`，保留应用签发的 `token` 查询参数。每个环境的 Auth redirect 配置须允许这一回跳并保留查询参数。恢复上下文绑定邮箱与数据库签发时间，一小时内有效。存量缺少应用恢复上下文的邮件需要重新申请。
-
-注册不会直接根据 signup response 建立应用身份或 session；确认/登录成功后才同步 `public.users`。对外提示不得泄露账号是否已存在等可枚举状态。 Supabase 登录/注册返回的合法 HTTP 5xx 归类为账号服务暂时不可用，记录同一排查编号及安全 HTTP 状态；不将其当成邮箱/密码错误或用户注册输入错误；注册结果可能无法确认时先检查验证邮件，再按提示重试或联系管理员。预期凭据拒绝、邮箱未确认及注册防枚举结果继续使用各自产品提示。provider 原始 body、邮箱、密码与任意错误 message 不进入该诊断事件或浏览器。
+注册、找回密码、已有邮箱重新验证与二级邮箱绑定均使用 `auth_email_tokens`。数据库仅保存 32 字节随机 Token 的 SHA-256 哈希。确认页的 GET 和找回表单的预核验只读取状态，显式提交才会在业务事务中消费 Token。注册链接有效期为一小时，其余三类为 30 分钟。每次改密或重置均校验新密码的 72 UTF-8 字节上限，登录保留历史 bcrypt 截断语义。
 
 Fresh deployment 的 owner bootstrap 只通过 `RIVALHUB_OWNER_EMAIL`：当尚无 `super_admin` 时，该邮箱的正常账号流程可在锁保护下完成首次提权；一旦已有 super admin，此路径失效。
 
@@ -47,7 +41,7 @@ Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身�
 
 教育证据是敏感的 server-only 数据。CHSI 与录取通知书提交必须重新验证当前 canonical user、verified email ownership 和 canonical institution；学校邮箱即时认证还必须命中 exact、active、auto-verify 且 `credentialType=student` 的 registry mapping。录取通知书图片只能由提交者经 Server Action 写入 private Storage，普通用户、season admin 和浏览器 Data API 没有 direct Storage 读策略；只有 `super_admin` 能通过受保护的 GET Route Handler 获取 60 秒 signed URL 并重定向至材料。object key、signed URL、原始文件名、图片内容和 CHSI code 不进入 public/client DTO 或 runtime log。人工审核在事务内锁定目标认证，再核对 pending 状态并提交结论与审计；并发审核只能产生一次有效结论。
 
-管理员邀请只给正常 Supabase 用户授予 `season_admin` scope 或 `super_admin`。invite usage、claim ledger、并发上限和重复领取由 transaction + DB constraint 保护。超级管理员核对目标账号、全局权限和赛事授权后确认撤销。服务端禁止撤销本人，并按事务内读取的当前授权将目标设为普通用户、清除全部赛事授权和记录审计。
+管理员邀请只给已认证用户授予 `season_admin` scope 或 `super_admin`。invite usage、claim ledger、并发上限和重复领取由 transaction + DB constraint 保护。超级管理员核对目标账号、全局权限和赛事授权后确认撤销。服务端禁止撤销本人，并按事务内读取的当前授权将目标设为普通用户、清除全部赛事授权和记录审计。
 
 系统状态页中的 scheduler health 和“立即运行一次”属于 `requireSuperAdmin()` 保护的 break-glass 能力。人工运行通过 shared scheduler execution owner 调用 canonical runner，并写入 `scheduler.manual_trigger` audit；按钮不是授权边界，也不允许客户端直接调用数据库或 endpoint。
 
@@ -65,15 +59,13 @@ Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身�
 
 撤销备用邮箱前，确认窗口展示所选邮箱及该账号的全设备退出影响。旧应用会话在下一次服务端校验时失效。事务已完成但当前页面尚未退出时，界面提示用保留的邮箱重新登录。撤销结果尚未确认时，先核对绑定状态再继续。
 
-`src/lib/auth/session-registry.ts` 是唯一注册/校验/撤销 owner。颁发与撤销按 user row lock 串行；provider 验证前从数据库获取 authentication start timestamp，注册时与持久化撤销边界比较，避免旧登录请求在撤销后补发会话。时间比较留在 PostgreSQL，不将微秒精度降为 JavaScript Date 毫秒。注册时按用户清理过期记录，退出和全撤销直接删除对应记录。`user_sessions` 仅是在线心跳表，不承担认证。
+`src/lib/auth/session-registry.ts` 是唯一注册/校验/撤销 owner。颁发与撤销按 user row lock 串行；密码校验前从数据库获取 authentication start timestamp，注册时与持久化撤销边界比较，避免旧登录请求在撤销后补发会话。时间比较留在 PostgreSQL，不将微秒精度降为 JavaScript Date 毫秒。注册时按用户清理过期记录，退出和全撤销直接删除对应记录。`user_sessions` 仅是在线心跳表，不承担认证。
 
-密码更新先提交全撤销与 durable issuance block，再调用 Auth，最后重新推进撤销边界并解除 block。明确的 provider 拒绝不会报告成功，旧登录仍保持撤销；网络异常、5xx、数据库最终提交失败或进程中断时保留 block，避免跨系统未知结果下继续颁发会话。找回页只在本次回跳包含恢复上下文及 provider access token 时核验，将两者保存在当前页内存并清除地址栏中的凭据。录入前及提交时，服务端解封用途隔离的恢复上下文，经 Supabase `getUser(token)` 核对邮箱、有效 credential 归属及当前应用账号，使用邮件签发时间校验撤销边界。密码更新推进该边界，旧恢复上下文无法再次授权写入。
-
-外部 Auth Dashboard/API 修改密码不会自动触发应用数据库撤销。受支持操作必须配套调用管理员 `revokeUserSessions`，且在 provider 修改前后各撤销一次；不能将 provider refresh token 撤销等同于应用会话撤销。若有中断的密码更新，先确认 provider 请求已终止并核实结果，再由 super admin 通过「所有用户 → 退出旧登录」对照待核查更新选择结果与核查来源、填写记录编号，并确认恢复登录。服务端核对待核查更新 ID，在同一事务内解除阻断、再次全撤销和写入审计。数据库备份可能携带历史注册记录；灾难恢复切换前必须轮换 `ADMIN_SESSION_SECRET`，避免恢复已撤销 cookie 的有效性。
+改密根据当前会话登录的凭据核验原密码，找回通过 Token 证明邮箱归属。未验证的存量邮箱在找回时确认归属并设置新密码。密码写入、相关邮件凭据失效、canonical user 的全会话撤销与审计在同一事务提交。Cookie 在提交后清除。灾难恢复切换前必须轮换 `ADMIN_SESSION_SECRET` 并清理恢复出的邮件 Token 与待注册记录。
 
 ## Data API baseline
 
-业务数据库默认 **server-only**：`anon` / `authenticated` 对 application-owned public tables 无业务 grants，RLS 默认 deny。应用账号流程通过服务端调用 Supabase Auth。公开比赛用独立 receive-only viewer client 订阅 private Broadcast。服务端对符合 `issueLiveViewerToken` 范围的 in_progress 比赛签发五分钟单场 viewer token：公开 playing 赛事比赛、registration 阶段关联本届已开始且未完成 Qualification run 的正式 Play-in，以及 registration/voting/drafting 阶段的测试赛。未进行、未公开或不满足对应运行范围的比赛不能取得凭据。独立客户端通过 accessToken callback 使用该 token，不持久化会话或覆盖登录身份。Realtime 仅允许匹配 topic 的 Broadcast SELECT，不授予 INSERT；详情页与可见赛程行复用同一 receive-only viewer contract；重连与续期等待下一份 heartbeat，不读取快照历史。
+业务数据库默认 **server-only**。应用自有业务表启用 RLS，并撤销 `anon`、`authenticated` 和 PUBLIC 的直接授权。公开比赛直播通过应用 HTTP 读取进程内快照。
 
 如果未来新增 direct Data API 或 Realtime surface，同一变更必须同时定义：
 
@@ -88,7 +80,7 @@ Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身�
 
 ## Secrets
 
-- `SUPABASE_SECRET_KEY`、`ADMIN_SESSION_SECRET` 和 Turnstile secret 只在服务端使用。Hosted 不接受 legacy API key fallback。
+- `SMTP_USER`、`SMTP_PASS`、`ADMIN_SESSION_SECRET` 和 Turnstile secret 只在服务端使用。
 - `/api/cron/<job-key>` 仅接受调度循环生成的进程内 bearer 凭据。超级管理员通过受保护的 Server Action 手动执行，系统记录执行审计。
 - `scheduled_job_health` 是 server-only 的有界当前投影，默认 RLS deny 且撤销 `anon`/`authenticated` grants；不提供浏览器 Data API 或 Realtime surface。
 - secret 不进入 `NEXT_PUBLIC_*`、Client props、Issue/PR、fixture 或日志。
@@ -98,9 +90,7 @@ Server Action 返回赛事范围的读取 DTO 时，也必须在 action 自身�
 
 ## Preview personas
 
-Preview 固定使用 `rivalhub-dev` 的 Auth。refresh 会提供 deterministic `player`、`invited`、`captain`、`season-admin`、`super-admin` 便捷测试账号：队长优先绑定当前赛事 linked Team 的 captain，season-admin 获得当前赛季 grant，super-admin 独立选择。它们使用公开、统一、可重置的 disposable fixture credential，不是安全边界；Linux Preview 的访问控制由反向代理独立密码保护，见 [Linux 托管](./operations/standby.md#preview-安装与更新)。它们不是唯一允许登录的账号；正常 dev 注册、登录、重置和业务写入都可用。
-
-Preview 仅可配置 dev-scoped Supabase URL、publishable/secret credential、独立 `ADMIN_SESSION_SECRET` 与必要的 dev/sandbox provider credential；Hosted 不接受 legacy API key fallback；Local Supabase adapter 将 loopback provider key 映射到同一 canonical 变量，JWT-shaped local keys 仅在 loopback URL 下接受。privileged credential 可以存在，但其权限必须只限 `rivalhub-dev`；production credential 永远不得进入 Preview。
+Preview 仍沿用独立数据库隔离约束。旧镜像工具生成的 Supabase persona 供旧认证路径使用。本地认证构建需要在目标实例准备对应的本地测试凭据。公开 fixture 密码由 [Preview Mirror](operations/preview-mirror.md) 维护。
 
 ## 在线活跃状态
 

@@ -4,10 +4,10 @@
 
 ## 结论
 
-- 当前 active chain 的 130 张 application-owned `public` base table 全部归类为 `server_only`。业务数据库只由 server-side Drizzle 访问，browser Data API consumer 为零。
+- 当前 active chain 的 133 张 application-owned `public` base table 全部归类为 `server_only`。业务数据库只由 server-side Drizzle 访问，browser Data API consumer 为零。
 - `users`、`user_sessions`、`admin_invites`、`admin_invite_claims`、`season_admin_grants`、`audit_logs`、education evidence、Major prestart/runtime 和 bracket runtime 均按高敏感 server-only 处理。
 - 通用 provider bracket state 按 `(competition_id, stage_key)` 归属 canonical logical Stage；Major Swiss standings 只由 StageRun entrants、managed matches 与 finalized round 投影。
-- `DraftLiveRoom` 与 `CaptainVotingPanel` 继续使用 10 秒 polling；`ResetPasswordForm` 仅调用 Supabase Auth。比赛直播通过应用 HTTP 路由读取进程内快照。
+- `DraftLiveRoom` 与 `CaptainVotingPanel` 继续使用 10 秒 polling；`ResetPasswordForm` 通过 Server Action 使用本地密码恢复。比赛直播通过应用 HTTP 路由读取进程内快照。
 - `supabase_realtime` publication 不包含应用业务表。比赛直播应用流量使用 HTTP。
 
 ## Terminal access matrix
@@ -18,8 +18,11 @@
 | free_prediction_choices | 私有选择与锁定审计 | 免费预测 | src/lib/free-predictions/ | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 服务端授权选择与匿名聚合，不开放 Data API。 |
 | free_prediction_requests | 私有选择与锁定审计 | 免费预测 | src/lib/free-predictions/ | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 服务端授权选择与匿名聚合，不开放 Data API。 |
 | free_prediction_locks | 私有选择与锁定审计 | 免费预测 | src/lib/free-predictions/ | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 服务端授权选择与匿名聚合，不开放 Data API。 |
+| auth_credentials | 邮箱与 bcrypt 密码哈希 | 账号认证 | src/lib/auth/credentials.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 服务端登录与身份绑定。 |
+| auth_pending_signups | 待确认邮箱及 bcrypt 密码哈希 | 账号认证 | src/actions/auth.ts; src/actions/auth-confirmation.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 邮箱确认前暂存，到期后清理。 |
+| auth_email_tokens | 一次性邮件凭据哈希 | 账号认证 | src/lib/auth/email-tokens.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 服务端原子消费及按期清理。 |
 | application_sessions | 服务端会话注册表 | 账号认证 | src/lib/auth/session-registry.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 只经 cookie 加注册表校验，不开放 Data API。 |
-| application_session_controls | 撤销边界与密码更新阻断状态 | 账号认证 | src/lib/auth/session-registry.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 跨请求撤销与并发颁发边界，只允许服务端操作。 |
+| application_session_controls | 会话撤销边界 | 账号认证 | src/lib/auth/session-registry.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 跨请求撤销与并发颁发边界，只允许服务端操作。 |
 | lineup_population_state | 公开阵容历史总体版本 | 赛事统计 | src/lib/matches/lineup-comparison-query.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 事务内推进的缓存版本，无历史正文或身份资料。 |
 | statistics_projection_repair_cursors | 后台修复进度 | 赛事统计 | src/lib/stats/projection-backfill.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 后台有界扫描游标，不是统计或发布验收事实。 |
 | match_demo_stat_projections | 版本化每图统计与身份绑定 | 赛事统计 | src/lib/stats/projection.ts; src/lib/stats/tournament-query.ts | 无（仅服务端 Drizzle；浏览器不直连业务表） | 无（Realtime 已移除；使用现有 polling fallback） | 无 | 无 | 是 | 无（RLS deny） | 无 | server_only | 只经服务端验证当前来源与身份后返回公开统计 DTO。 |

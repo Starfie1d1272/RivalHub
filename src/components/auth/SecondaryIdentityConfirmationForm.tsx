@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { confirmSecondaryEmailIdentity as telemetry_confirmSecondaryEmailIdentity } from "@/actions/identity";
 import { Button } from "@/components/ui/button";
-import type { SecondaryEmailOtpType } from "@/lib/auth/secondary-email-otp";
 import { ErrorCode } from "@/lib/errors";
 import { withRegistrationReturnPath } from "@/lib/registrations/return-path";
 import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
@@ -17,16 +16,12 @@ const confirmSecondaryEmailIdentity = observeAction(
 );
 
 export function SecondaryIdentityConfirmationForm({
-  tokenHash,
+  token,
   requestId,
-  stateToken,
-  otpType,
   returnTo,
 }: {
-  tokenHash: string;
+  token: string;
   requestId: string;
-  stateToken: string;
-  otpType: SecondaryEmailOtpType;
   returnTo?: string | null;
 }) {
   const task = useTelemetryTask("account", "confirm-secondary");
@@ -37,10 +32,8 @@ export function SecondaryIdentityConfirmationForm({
     const taskToken = task.begin("submit");
     startTransition(async () => {
       const result = await confirmSecondaryEmailIdentity({
-        tokenHash,
+        token,
         requestId,
-        stateToken,
-        otpType,
         returnTo,
       });
       if (!result.success) {
