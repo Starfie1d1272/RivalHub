@@ -46,6 +46,28 @@ it("flushes the final idle window on a sampler tick, bounded and detached from r
   expect(logEvent).toHaveBeenCalledTimes(4);
 });
 
+it("aggregates drop reasons into the existing 60-second window without per-frame logs", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const { recordLiveDropReason, flushLiveIngestOutcomes } = await import("@/lib/observability/live-outcomes");
+  recordLiveDropReason("telemetry_stale");
+  recordLiveDropReason("telemetry_stale");
+  recordLiveDropReason("map_completed");
+  recordLiveDropReason("not-a-drop-reason" as never);
+  flushLiveIngestOutcomes(59_999);
+  expect(logEvent).not.toHaveBeenCalled();
+  now = 60_000;
+  flushLiveIngestOutcomes();
+  expect(vi.mocked(logEvent).mock.calls.map(([value]) => value)).toEqual([
+    { event: "mizar.live.drop_reason_window", scope: "match", operation: "live.ingest",
+      safeContext: { reason: "telemetry_stale", count: 2, phase: "periodic_window", durationMs: 60_000 } },
+    { event: "mizar.live.drop_reason_window", scope: "match", operation: "live.ingest",
+      safeContext: { reason: "map_completed", count: 1, phase: "periodic_window", durationMs: 60_000 } },
+  ]);
+  flushLiveIngestOutcomes(120_000);
+  expect(logEvent).toHaveBeenCalledTimes(2);
+});
+
 it("shares bounded counters across module reloads without installing timers", async () => {
   vi.spyOn(performance, "now").mockReturnValue(0);
   const timer = vi.spyOn(globalThis, "setInterval");

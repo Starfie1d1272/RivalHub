@@ -1,8 +1,9 @@
 # Sourced by backup.sh and restore.sh.
 
-# Parse standard KEY=VALUE lines without executing the file. Existing
-# environment variables win; comments, blank lines, and one layer of matching
-# single/double quotes are handled. Never uses source or eval.
+# Parse standard KEY=VALUE lines without executing the file. Only fields used
+# by backup/restore/Compose are exported; existing environment variables win.
+# Comments, blank lines, and one layer of matching quotes are handled. Never
+# uses source or eval.
 load_env_file() {
   local file="${1:-}" line key value
   [[ -n "$file" && -f "$file" ]] || return 0
@@ -13,6 +14,10 @@ load_env_file() {
     key="${line%%=*}"
     value="${line#*=}"
     [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    case "$key" in
+      RIVALHUB_*|AWS_*|COMPOSE_*|POSTGRES_*) ;;
+      *) continue ;;
+    esac
     [[ -n "${!key+x}" ]] && continue
     if (( ${#value} >= 2 )) && [[ "${value:0:1}" == "'" && "${value: -1}" == "'" ]]; then
       value="${value:1:${#value}-2}"
@@ -39,7 +44,6 @@ configure_backup_paths() {
   fi
   printf -v backup_key_pattern '^%s([0-9]{10})-[a-f0-9]{16}\.tar\.age$' "$backup_prefix"
 }
-configure_backup_paths
 
 r2() {
   : "${RIVALHUB_R2_BUCKET:?Set RIVALHUB_R2_BUCKET}"

@@ -4,11 +4,11 @@ import snapshot from "../../../fixtures/contracts/mizar-live-snapshot-v1.radar.j
 
 const transaction = vi.hoisted(() => vi.fn());
 const storeLiveSnapshot = vi.hoisted(() => vi.fn(() => true));
-const logEvent = vi.hoisted(() => vi.fn());
+const recordLiveDropReason = vi.hoisted(() => vi.fn());
 vi.mock("@/db/client", () => ({ db: { transaction } }));
 vi.mock("@/lib/runtime/live-snapshots", () => ({ storeLiveSnapshot }));
 vi.mock("@/lib/observability/server", () => ({
-  logEvent,
+  recordLiveDropReason,
   recordLiveIngestOutcome: vi.fn(),
   recordLiveIngestStage: vi.fn(),
 }));
@@ -80,7 +80,7 @@ function replyWith(row: Authority) {
 beforeEach(() => {
   transaction.mockReset();
   storeLiveSnapshot.mockClear();
-  logEvent.mockClear();
+  recordLiveDropReason.mockClear();
 });
 
 it("drops an expired frame before requesting a connection", async () => {
@@ -132,16 +132,7 @@ it("drops an inapplicable match as 200 and records the concrete reason", async (
     },
   }));
   await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
-  expect(logEvent).toHaveBeenCalledWith(expect.objectContaining({
-    event: "mizar.live.delivery_dropped",
-    safeContext: { matchId: "match-1", reason: "match_not_in_progress" },
-  }));
-
-  replyWith(authority({ match: null }));
-  await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
-  expect(logEvent).toHaveBeenLastCalledWith(expect.objectContaining({
-    safeContext: { matchId: "match-1", reason: "match_missing" },
-  }));
+  expect(recordLiveDropReason).toHaveBeenCalledWith("match_not_in_progress");
 });
 
 it("drops stale capability facts without rejecting the Mizar stream", async () => {
@@ -163,10 +154,27 @@ it("drops stale capability facts without rejecting the Mizar stream", async () =
       accepted: false,
       reason: "delivery_dropped",
     });
-    expect(logEvent).toHaveBeenLastCalledWith(expect.objectContaining({
-      safeContext: { matchId: "match-1", reason: item.reason },
-    }));
+    expect(recordLiveDropReason).toHaveBeenLastCalledWith(item.reason);
   }
+});
+
+it("records each final publication drop reason without a per-frame log", async () => {
+  replyWith(authority({ publicMatch: false }));
+  await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+  expect(recordLiveDropReason).toHaveBeenLastCalledWith("public_match_unavailable");
+
+  replyWith(authority({ mapCompleted: true }));
+  await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+  expect(recordLiveDropReason).toHaveBeenLastCalledWith("map_completed");
+
+  replyWith(authority({ source: { ...authority().source!, currentMapId: "another-map" } }));
+  await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+  expect(recordLiveDropReason).toHaveBeenLastCalledWith("map_mismatch");
+
+  storeLiveSnapshot.mockReturnValueOnce(false);
+  replyWith(authority());
+  await expect(ingest("match-1")).resolves.toEqual({ accepted: false, reason: "delivery_dropped" });
+  expect(recordLiveDropReason).toHaveBeenLastCalledWith("store_rejected");
 });
 
 it("accepts an in-progress frame when a player is missing from the confirmed lineup", async () => {

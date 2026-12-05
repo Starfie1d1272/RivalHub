@@ -8,7 +8,9 @@ export { getRuntimeHealthSnapshot } from "./runtime-health";
 export {
   recordLiveIngestOutcome,
   recordLiveIngestStage,
+  recordLiveDropReason,
   flushLiveIngestOutcomes,
+  type LiveDropReason,
   type LiveIngestOutcome,
 } from "./live-outcomes";
 

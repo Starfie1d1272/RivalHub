@@ -14,9 +14,10 @@ import {
   users,
 } from "@/db/schema";
 import {
-  logEvent,
+  recordLiveDropReason,
   recordLiveIngestOutcome,
   recordLiveIngestStage,
+  type LiveDropReason,
   type LiveIngestOutcome,
 } from "@/lib/observability/server";
 import { beginRuntimeResource } from "@/lib/observability/runtime-resources";
@@ -154,28 +155,22 @@ export async function ingestMizarLive(
       ) {
         throw new AppError(ErrorCode.FORBIDDEN, "实时数据源校验未通过。");
       }
-      const dropFrame = (reason: string) => {
-        logEvent({
-          level: "info",
-          event: "mizar.live.delivery_dropped",
-          scope: "match",
-          operation: "live",
-          message: "实时帧未发布。",
-          safeContext: { matchId: snapshot.matchId, reason },
-        });
+      // current_source is keyed by current_match, so a valid source implies its match row.
+      const currentMatch = match!;
+      const dropFrame = (reason: LiveDropReason) => {
+        recordLiveDropReason(reason);
         return { accepted: false as const, reason: "delivery_dropped" as const };
       };
-      if (!match) return dropFrame("match_missing");
-      if (match.status !== "in_progress") return dropFrame("match_not_in_progress");
-      if (match.format !== snapshot.format) return dropFrame("format_mismatch");
+      if (currentMatch.status !== "in_progress") return dropFrame("match_not_in_progress");
+      if (currentMatch.format !== snapshot.format) return dropFrame("format_mismatch");
       if (!snapshot.capability.telemetryFresh) return dropFrame("telemetry_stale");
       if (!snapshot.capability.contextFresh) return dropFrame("context_stale");
       if (snapshot.capability.identity !== "matched" && !lineupMismatchOnly)
         return dropFrame("identity_unmatched");
       if (!snapshot.capability.canonicalTeams) return dropFrame("teams_uncanonical");
       if (
-        ![match.entryAId, match.entryBId].includes(snapshot.teams.ct.entryId ?? "") ||
-        ![match.entryAId, match.entryBId].includes(snapshot.teams.t.entryId ?? "") ||
+        ![currentMatch.entryAId, currentMatch.entryBId].includes(snapshot.teams.ct.entryId ?? "") ||
+        ![currentMatch.entryAId, currentMatch.entryBId].includes(snapshot.teams.t.entryId ?? "") ||
         snapshot.teams.ct.entryId === snapshot.teams.t.entryId
       )
         throw new AppError(ErrorCode.VALIDATION_FAILED, "实时队伍不匹配。");
@@ -191,14 +186,18 @@ export async function ingestMizarLive(
         new Date().toISOString(),
         identities,
       );
-      if (!publicMatch || mapCompleted || (source.currentMapId && source.currentMapId !== snapshot.map.mapId))
-        return { accepted: false, reason: "delivery_dropped" };
-      if (!storeLiveSnapshot(payload, {
-        seasonId: snapshot.competitionId,
-        installationId,
-        leaseExpiresAt: Date.parse(source.leaseExpiresAt),
-      }))
-        return { accepted: false, reason: "delivery_dropped" };
+      if (!publicMatch) return dropFrame("public_match_unavailable");
+      if (mapCompleted) return dropFrame("map_completed");
+      if (source.currentMapId && source.currentMapId !== snapshot.map.mapId)
+        return dropFrame("map_mismatch");
+      if (
+        !storeLiveSnapshot(payload, {
+          seasonId: snapshot.competitionId,
+          installationId,
+          leaseExpiresAt: Date.parse(source.leaseExpiresAt),
+        })
+      )
+        return dropFrame("store_rejected");
       recordLiveIngestStage("published", performance.now() - receivedAt);
       return { accepted: true };
     });
