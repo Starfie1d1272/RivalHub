@@ -88,7 +88,7 @@ RivalHub 面向高校和社区的 CS2 赛事运营，代码以 AGPL-3.0 开源�
 
 ## 快速自托管部署
 
-RivalHub 使用 Docker Compose 在一台 Linux 主机上运行 Caddy、应用和 PostgreSQL 17。业务数据、本地账号和图片附件保存在 PostgreSQL 中。预构建镜像支持 `linux/amd64`，部署主机只需拉取镜像。
+RivalHub 使用 Docker Compose 在一台 Linux 主机（`linux/amd64`）上运行 Caddy、应用和 PostgreSQL 17，2C2G 起即可部署。业务数据、本地账号和图片附件全部保存在 PostgreSQL 中，部署主机只需拉取预构建镜像。
 
 1. **获取部署文件**（宿主机需已安装 Docker 和支持 `up --wait` 的 Docker Compose，域名已解析到本机并开放 80/443）：
 
