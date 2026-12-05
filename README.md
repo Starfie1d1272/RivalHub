@@ -90,7 +90,9 @@ RivalHub 是一个面向高校与社区 CS2 赛事的开源运营平台，目前
 
 ## 快速自托管部署
 
-RivalHub 通过 Docker Compose 在单台 Linux 主机（`linux/amd64`）上运行 Caddy、Next.js 应用与 PostgreSQL 17。业务数据、本地账号和图片附件全部保存在 PostgreSQL 中，部署主机只需拉取预构建镜像。
+> 第一次自己买服务器、配域名？直接看 **[零基础高校办赛自托管教程](docs/getting-started-self-hosting.md)**，从买服务器、解析域名、配发信邮箱到上线建赛一步步带你跑通。
+
+RivalHub 通过 Docker Compose 在单台 Linux 主机（`linux/amd64`）上运行 Caddy、Next.js 应用与 PostgreSQL 17，2C2G 起即可部署。业务数据、本地账号和图片附件全部保存在 PostgreSQL 中，部署主机只需拉取预构建镜像。
 
 1. **获取部署文件**（宿主机需已安装 Docker 与支持 `up --wait` 的 Docker Compose，域名解析到本机并放行 80/443）：
 
@@ -149,6 +151,7 @@ pnpm dev:local
 
 | 文档 | 内容 |
 | --- | --- |
+| [`docs/getting-started-self-hosting.md`](./docs/getting-started-self-hosting.md) | 零基础高校办赛自托管教程（服务器、域名、发信与上线） |
 | [`docs/deployment.md`](./docs/deployment.md) | 自托管安装、复用宿主机 Caddy、升级与迁移切换 |
 | [`docs/operations/disaster-recovery.md`](./docs/operations/disaster-recovery.md) | 加密备份与空卷恢复 |
 | [`docs/operations/release.md`](./docs/operations/release.md) | OCI 镜像发布与回退流程 |

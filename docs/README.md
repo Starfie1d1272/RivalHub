@@ -6,6 +6,7 @@
 
 | 文档 | 适用场景 |
 | --- | --- |
+| [`getting-started-self-hosting.md`](./getting-started-self-hosting.md) | 零基础高校办赛者：从买服务器、域名、发信邮箱到上线建赛的保姆级教程 |
 | [`deployment.md`](./deployment.md) | 单机 Docker Compose 首次安装、复用宿主机 Caddy、日常升级与旧库切换 |
 | [`operations/disaster-recovery.md`](./operations/disaster-recovery.md) | 每日加密备份（R2 / 本地）与空卷恢复演练 |
 | [`operations/release.md`](./operations/release.md) | 打 Tag 发版、OCI 镜像与 GitHub Release 自动构建、版本回退 |

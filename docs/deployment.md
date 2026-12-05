@@ -1,5 +1,7 @@
 # RivalHub 自托管部署指南
 
+> 第一次部署网站、还不熟悉服务器、域名或 Docker？建议先看 [零基础高校办赛自托管教程](getting-started-self-hosting.md)。
+
 RivalHub 采用单机三容器架构（Caddy + Next.js 应用 + PostgreSQL 17）。Caddy 负责 80/443 HTTPS 反代，RivalHub 运行单个独立进程，PostgreSQL 仅在 Docker 内网中运行，统一存放业务数据、本地账号凭据和图片附件。数据卷包含 1 个数据库卷和 2 个 Caddy 证书/配置卷。
 
 ## 首次安装
