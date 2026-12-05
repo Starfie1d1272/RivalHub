@@ -1,4 +1,6 @@
 import "server-only";
+
+import { parsePublicAssetPath } from "@/lib/assets-reference";
 import { z } from "zod";
 import type { TxDb } from "@/db/client";
 import { matches } from "@/db/schema";
@@ -8,7 +10,7 @@ import { getMaxMaps } from "@/types/match";
 import { SUPPORTED_CS2_MAP_KEYS } from "@/lib/config/cs2-maps";
 
 const side = z
-  .object({ name: z.string().trim().min(1).max(120), logoUrl: z.url().nullable() })
+  .object({ name: z.string().trim().min(1).max(120), logoUrl: z.union([z.url(), z.string().refine((value) => Boolean(parsePublicAssetPath(value)))]).nullable() })
   .strict();
 const creationSchema = z
   .object({
@@ -34,7 +36,14 @@ export async function createUnassociatedMatchInTx(tx: TxDb, input: unknown, acto
   const { sides, mapPool, ...values } = creationSchema.parse(input);
   const [match] = await tx
     .insert(matches)
-    .values({ ...values, executionContext: { version: 1, sides, mapPool } })
+    .values({
+      ...values,
+      executionContext: {
+        version: 1,
+        sides,
+        mapPool,
+      },
+    })
     .returning();
   if (!match) throw new AppError(ErrorCode.INTERNAL_ERROR, "创建比赛失败。");
   await writeAuditInTx(tx, {

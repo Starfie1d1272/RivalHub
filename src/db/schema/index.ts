@@ -53,3 +53,7 @@ export * from "./bet";
 export * from "./free-predictions";
 
 export * from "./scoreboard-receipts";
+
+export * from "./stored-assets";
+
+export * from "./local-auth";

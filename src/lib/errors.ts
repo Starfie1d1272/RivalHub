@@ -21,9 +21,9 @@ export const ErrorCode = {
   VALIDATION_FAILED: "VALIDATION_FAILED",
   NOT_FOUND: "NOT_FOUND",
   INTERNAL_ERROR: "INTERNAL_ERROR",
-  PASSWORD_UPDATE_OUTCOME_UNKNOWN: "PASSWORD_UPDATE_OUTCOME_UNKNOWN",
   OCR_UNAVAILABLE: "OCR_UNAVAILABLE",
   EMAIL_NOT_CONFIRMED: "EMAIL_NOT_CONFIRMED",
+  AUTH_RATE_LIMITED: "AUTH_RATE_LIMITED",
   EMAIL_SEND_RATE_LIMITED: "EMAIL_SEND_RATE_LIMITED",
 
   // ── Steam identity ─────────────────────────────
@@ -127,9 +127,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   VALIDATION_FAILED: "输入校验失败",
   NOT_FOUND: "目标不存在",
   INTERNAL_ERROR: "服务器内部错误，请稍后重试",
-  PASSWORD_UPDATE_OUTCOME_UNKNOWN: "密码更新结果暂时无法确认，登录已暂停，请联系平台管理员核实",
   OCR_UNAVAILABLE: "OCR 服务暂时不可用，请稍后重试或联系管理员",
   EMAIL_NOT_CONFIRMED: "邮箱尚未验证，请先完成邮箱验证",
+  AUTH_RATE_LIMITED: "认证请求过于频繁，请稍后再试",
   EMAIL_SEND_RATE_LIMITED: "邮件发送过于频繁，请稍后再试",
 
   STEAM_PROFILE_CONFLICT: "该 Steam64 ID 已关联其他账户，请联系管理员处理。",

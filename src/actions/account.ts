@@ -3,16 +3,18 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
-import { users } from "@/db/schema";
-import { beginAuthentication } from "@/lib/auth/session-registry";
-import { signInFailure } from "@/lib/auth/sign-in-error";
-import { mutatePassword } from "@/lib/auth/password-mutation";
-import { createPublicAuthClient, createServiceClient } from "@/lib/auth/supabase-server";
-import { destroyUserSession, requireAuth } from "@/lib/auth/session";
+import { authCredentials, users } from "@/db/schema";
+import { beginAuthentication, readApplicationSession } from "@/lib/auth/session-registry";
+import { admitAuthEmail, admitAuthRequest } from "@/lib/auth/admission";
+import { authenticationError } from "@/lib/auth/action-error";
+import { lockCredentialOwnerInTx, readCredentialByEmail, updateCredentialPasswordInTx } from "@/lib/auth/credentials";
+import { lockAuthEmail } from "@/lib/auth/email-tokens";
+import { hashNewPassword, verifyPassword } from "@/lib/auth/password";
+import { clearUserSessionCookie, requireAuth, requireCredentialSession } from "@/lib/auth/session";
 import { ok, fail, type ActionResult } from "@/types/action";
 import { failValidation, actionError, isPgUniqueViolation } from "@/lib/action-utils";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { MIN_PASSWORD_LENGTH } from "@/lib/config/auth-config";
+import { isPasswordPolicySatisfied, PASSWORD_POLICY_MESSAGE } from "@/lib/config/auth-config";
 import { isHttpUrl } from "@/lib/external-url";
 import {
   normalizePlayerDeclaredProfile,
@@ -39,40 +41,42 @@ export async function changeUserPassword(
   oldPassword: string,
   newPassword: string,
 ): Promise<ActionResult<void>> {
-  if (!oldPassword) return failValidation("请输入原密码");
-  if (!newPassword || newPassword.length < MIN_PASSWORD_LENGTH)
-    return failValidation(`新密码至少 ${MIN_PASSWORD_LENGTH} 位`);
+  if (typeof oldPassword !== "string" || !oldPassword) return failValidation("请输入原密码");
+  if (typeof newPassword !== "string" || !isPasswordPolicySatisfied(newPassword))
+    return failValidation(PASSWORD_POLICY_MESSAGE);
   if (oldPassword === newPassword) return failValidation("新密码不能与原密码相同");
 
   try {
-    const session = await requireAuth();
+    await admitAuthRequest();
     const startedAt = await beginAuthentication(db);
-    const supabase = createServiceClient();
-
-    const [{ data: signInData, error: signInError }, userRow] = await Promise.all([
-      createPublicAuthClient().auth.signInWithPassword({
-        email: session.email,
-        password: oldPassword,
-      }),
-      db.query.users.findFirst({ where: eq(users.id, session.userId), columns: { authId: true } }),
-    ]);
-
-    if (signInError) {
-      return signInFailure(signInError, "auth.verify_password");
-    }
-    if (!userRow?.authId || signInData.user?.id !== userRow.authId) {
-      throw new AppError(ErrorCode.NOT_FOUND, "用户不存在");
-    }
-
-    await mutatePassword(session.userId, startedAt, "user.change_password", () =>
-      supabase.auth.admin.updateUserById(userRow.authId!, { password: newPassword }),
-    );
-    await destroyUserSession();
-
-    return ok(undefined);
-  } catch (e) {
-    return actionError("changeUserPassword", e);
+    const session = await requireCredentialSession();
+    const [lookup] = await db.select({ email: authCredentials.email }).from(authCredentials)
+      .where(eq(authCredentials.id, session.credentialId));
+    if (!lookup) throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
+    admitAuthEmail(lookup.email);
+    const hash = await hashNewPassword(newPassword);
+    await db.transaction(async (tx) => {
+      await lockAuthEmail(tx, lookup.email);
+      const credential = await readCredentialByEmail(tx, lookup.email);
+      if (credential?.id !== session.credentialId || credential.status !== "active" ||
+          !credential.emailConfirmedAt || !credential.passwordHash)
+        throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
+      const userId = await lockCredentialOwnerInTx(tx, credential, startedAt);
+      if (userId !== session.userId || !await readApplicationSession(tx, session.sessionId, session.userId))
+        throw new AppError(ErrorCode.UNAUTHORIZED, "请重新登录后再修改密码。");
+      if (!await verifyPassword(oldPassword, credential.passwordHash))
+        throw new AppError(ErrorCode.UNAUTHORIZED, "原密码错误。");
+      await updateCredentialPasswordInTx(tx, credential, hash, userId, "user.change_password");
+    });
+  } catch (error) {
+    return authenticationError("changeUserPassword", error);
   }
+  try {
+    await clearUserSessionCookie();
+  } catch (error) {
+    authenticationError("changeUserPassword", error, "after_commit");
+  }
+  return ok(undefined);
 }
 
 export interface ProfileInput {

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { runSchedulerJobManually as telemetry_runSchedulerJobManually } from "@/actions/scheduler";
 import { InlineConfirm, Panel, StatusPill } from "@/components/rivalhub";
-import { hasUnconfirmedDispatch } from "@/lib/service-health/contract";
 import type { SchedulerHealthView } from "@/lib/scheduler/admin";
 import { observeAction } from "@/lib/telemetry/client";
 
@@ -45,21 +44,21 @@ export function SchedulerHealthPanel({ jobs }: { jobs: SchedulerHealthView[] }) 
                   label={
                     job.status === "normal"
                       ? "正常"
-                      : hasUnconfirmedDispatch(job)
+                      : job.scheduledStartedAt
                         ? "需要关注"
                         : "未核验"
                   }
                   tone={
                     job.status === "normal"
                       ? "success"
-                      : hasUnconfirmedDispatch(job)
+                      : job.scheduledStartedAt
                         ? "warn"
                         : "neutral"
                   }
                 />
               </div>
               <p className="mt-1 text-xs text-[var(--color-fg-mid)]">
-                最近主调度唤醒：{formatHealthTime(job.primaryTriggeredAt)}
+                最近自动开始：{formatHealthTime(job.scheduledStartedAt)}
               </p>
             </div>
             <button
@@ -76,16 +75,12 @@ export function SchedulerHealthPanel({ jobs }: { jobs: SchedulerHealthView[] }) 
           </div>
           <dl className="grid gap-2 text-xs text-[var(--color-fg-mid)] sm:grid-cols-2">
             <div>
-              <dt className="inline">最近任务接口成功：</dt>
-              <dd className="inline">{formatHealthTime(job.endpointSucceededAt)}</dd>
+              <dt className="inline">最近自动成功：</dt>
+              <dd className="inline">{formatHealthTime(job.scheduledSucceededAt)}</dd>
             </div>
             <div>
               <dt className="inline">最近真实推进：</dt>
               <dd className="inline">{formatHealthTime(job.businessTransitionAt)}</dd>
-            </div>
-            <div>
-              <dt className="inline">最近兜底运行：</dt>
-              <dd className="inline">{formatHealthTime(job.watchdogSucceededAt)}</dd>
             </div>
             <div>
               <dt className="inline">最近人工运行：</dt>

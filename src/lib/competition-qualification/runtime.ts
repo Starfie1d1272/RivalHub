@@ -1,3 +1,4 @@
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import "server-only";
 
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -688,6 +689,7 @@ export async function completeCompetitionQualificationIfReadyInTx(
     .update(competitionQualificationRuns)
     .set({ completedAt: new Date(), updatedAt: new Date() })
     .where(eq(competitionQualificationRuns.id, run.id));
+  for (const match of linked) invalidateLiveSnapshot(match.id);
   return true;
 }
 

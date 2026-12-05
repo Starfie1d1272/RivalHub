@@ -56,7 +56,7 @@ optional prediction progression
 
 ## 3.x horizon
 
-3.0 的方向是支持高校和普通 CS2 社群的单组织独立实例，继续采用 Next 模块化单体与 Supabase。资格政策、资源身份和运行时公开配置、安装与迁移基线，以及 Hosted / 完整自托管的分别验收属于实施范围；方向不等于已交付或已支持。具体拆分、依赖、待合 PR 和验收状态见 [总控 #1326](https://github.com/Starfie1d1272/RivalHub/issues/1326)。
+3.0 的方向是支持高校和普通 CS2 社群的单组织独立实例，采用 Next 模块化单体与自托管 PostgreSQL。资格政策、资源身份和运行时公开配置、安装与迁移基线，以及 自托管安装和切换验收属于实施范围；方向不等于已交付或已支持。具体拆分、依赖、待合 PR 和验收状态见 [总控 #1326](https://github.com/Starfie1d1272/RivalHub/issues/1326)。
 
 同一实例承载多个组织、通用多游戏能力及更广泛的 API / Webhook 不属于上述单组织目标的隐含承诺。历史已发布赛事政策和冻结事实继续按原版本解释。
 

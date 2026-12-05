@@ -1,16 +1,15 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { prepareStoredImage } from "@/lib/assets/image";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db/client";
-import { communityGroups, seasonContacts, seasons } from "@/db/schema";
+import { seasonContacts, seasons } from "@/db/schema";
 import { actionError, failValidation } from "@/lib/action-utils";
 import { auditActorId, requireAdmin } from "@/lib/auth/session";
-import { LOGO_ALLOWED_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
+import { SUPPORTED_IMAGE_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
 import {
-  assertSeasonAccess,
   createCommunityGroupInTx,
   createSeasonContactInTx,
   deleteCommunityGroupInTx,
@@ -21,13 +20,9 @@ import {
   updateSeasonContactInTx,
   upsertSeasonPublicInfoInTx,
   replaceSeasonLogoInTx,
+  replaceCommunityGroupQrInTx,
 } from "@/lib/season-public-info/commands";
-import {
-  isSafePublicHref,
-  seasonPublicAssetUrl,
-  seasonLogoAssetPath,
-} from "@/lib/season-public-info/presentation";
-import { seasonPublicAssetsStorage } from "@/lib/season-public-info/storage";
+import { isSafePublicHref } from "@/lib/season-public-info/presentation";
 import { fail, ok, type ActionResult } from "@/types/action";
 import { updatePublicSeasonInfoTag, updatePublicSeasonTags } from "@/lib/revalidation";
 
@@ -156,12 +151,6 @@ export async function updateCommunityGroup(input: {
   if (!parsed.success) return failValidation("交流群信息无效。 ");
   try {
     const admin = await requireAdmin();
-    const [existing] = await db
-      .select()
-      .from(communityGroups)
-      .where(eq(communityGroups.id, parsed.data.id))
-      .limit(1);
-    if (!existing) return fail({ code: "NOT_FOUND", message: "交流群不存在。" });
     const row = await db.transaction((tx) =>
       updateCommunityGroupInTx(tx, context(admin), parsed.data.id, {
         label: parsed.data.label,
@@ -170,15 +159,9 @@ export async function updateCommunityGroup(input: {
         joinUrl: parsed.data.joinUrl,
         note: parsed.data.note,
         status: parsed.data.status,
-        qrImagePath: parsed.data.status === "closed" ? null : existing.qrImagePath,
       }),
     );
-    revalidateSeasonInfo(existing.seasonId, await seasonSlug(existing.seasonId));
-    if (
-      row.oldQrImagePath &&
-      (parsed.data.status === "closed" || row.row.qrImagePath !== row.oldQrImagePath)
-    )
-      await seasonPublicAssetsStorage.remove(row.oldQrImagePath);
+    revalidateSeasonInfo(row.seasonId, await seasonSlug(row.seasonId));
     return ok(undefined);
   } catch (error) {
     return actionError("updateCommunityGroup", error);
@@ -191,7 +174,6 @@ export async function deleteCommunityGroup(id: string): Promise<ActionResult<voi
     const admin = await requireAdmin();
     const row = await db.transaction((tx) => deleteCommunityGroupInTx(tx, context(admin), id));
     revalidateSeasonInfo(row.seasonId, await seasonSlug(row.seasonId));
-    if (row.qrImagePath) await seasonPublicAssetsStorage.remove(row.qrImagePath);
     return ok(undefined);
   } catch (error) {
     return actionError("deleteCommunityGroup", error);
@@ -223,42 +205,16 @@ export async function uploadCommunityGroupQr(
   const file = formData.get("file");
   if (!uuid.safeParse(groupId).success || !(file instanceof File))
     return failValidation("请提供有效的二维码图片。 ");
-  if (!(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type))
+  if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type))
     return failValidation("请上传 JPG、PNG 或 WebP 格式的图片。 ");
   if (file.size > LOGO_MAX_BYTES) return failValidation("二维码图片不能超过 1 MB。 ");
   try {
     const admin = await requireAdmin();
-    const [group] = await db
-      .select()
-      .from(communityGroups)
-      .where(eq(communityGroups.id, groupId))
-      .limit(1);
-    if (!group) return fail({ code: "NOT_FOUND", message: "交流群不存在。" });
-    assertSeasonAccess(context(admin), group.seasonId);
-    if (group.status === "closed")
-      return failValidation("已关闭的交流群不能上传二维码，请重新启用并配置加入方式。 ");
-    const extension =
-      file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-    const path = `${group.seasonId}/community-groups/${group.id}/${Date.now()}.${extension}`;
-    await seasonPublicAssetsStorage.upload(path, file, file.type);
-    try {
-      await db.transaction((tx) =>
-        updateCommunityGroupInTx(tx, context(admin), group.id, {
-          label: group.label,
-          audience: group.audience,
-          groupNumber: group.groupNumber,
-          joinUrl: group.joinUrl,
-          note: group.note,
-          status: group.status,
-          qrImagePath: path,
-        }),
-      );
-    } catch (error) {
-      await seasonPublicAssetsStorage.remove(path);
-      throw error;
-    }
+    const image = prepareStoredImage("season-public-assets", "revocable", Buffer.from(await file.arrayBuffer()), file.type);
+    const group = await db.transaction((tx) =>
+      replaceCommunityGroupQrInTx(tx, context(admin), groupId, image),
+    );
     revalidateSeasonInfo(group.seasonId, await seasonSlug(group.seasonId));
-    if (group.qrImagePath) await seasonPublicAssetsStorage.remove(group.qrImagePath);
     return ok(undefined);
   } catch (error) {
     return actionError("uploadCommunityGroupQr", error);
@@ -269,26 +225,10 @@ export async function removeCommunityGroupQr(groupId: string): Promise<ActionRes
   if (!uuid.safeParse(groupId).success) return failValidation("交流群标识无效。 ");
   try {
     const admin = await requireAdmin();
-    const [group] = await db
-      .select()
-      .from(communityGroups)
-      .where(eq(communityGroups.id, groupId))
-      .limit(1);
-    if (!group) return fail({ code: "NOT_FOUND", message: "交流群不存在。" });
-    assertSeasonAccess(context(admin), group.seasonId);
-    await db.transaction((tx) =>
-      updateCommunityGroupInTx(tx, context(admin), group.id, {
-        label: group.label,
-        audience: group.audience,
-        groupNumber: group.groupNumber,
-        joinUrl: group.joinUrl,
-        note: group.note,
-        status: group.status,
-        qrImagePath: null,
-      }),
+    const group = await db.transaction((tx) =>
+      replaceCommunityGroupQrInTx(tx, context(admin), groupId, null),
     );
     revalidateSeasonInfo(group.seasonId, await seasonSlug(group.seasonId));
-    if (group.qrImagePath) await seasonPublicAssetsStorage.remove(group.qrImagePath);
     return ok(undefined);
   } catch (error) {
     return actionError("removeCommunityGroupQr", error);
@@ -397,11 +337,6 @@ function revalidateSeasonLogo(seasonId: string, slug: string): void {
   revalidatePath(`/${slug}`, "layout");
 }
 
-// Storage failure after commit must not report a persisted replacement as failed.
-async function cleanupLogo(path: string | null): Promise<void> {
-  if (path) await seasonPublicAssetsStorage.remove(path).catch(() => undefined);
-}
-
 export async function uploadSeasonLogo(
   seasonId: string,
   formData: FormData,
@@ -409,31 +344,15 @@ export async function uploadSeasonLogo(
   const file = formData.get("file");
   if (!uuid.safeParse(seasonId).success || !(file instanceof File) || file.size === 0)
     return failValidation("请选择非空的赛事 Logo 图片。");
-  if (!(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type))
+  if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type))
     return failValidation("请上传 JPG、PNG 或 WebP 格式的图片。");
   if (file.size > LOGO_MAX_BYTES) return failValidation("赛事 Logo 不能超过 1 MB。");
   try {
     const admin = await requireAdmin();
-    const ctx = context(admin);
-    assertSeasonAccess(ctx, seasonId);
-    if (!(await seasonSlug(seasonId))) return fail({ code: "NOT_FOUND", message: "赛事不存在。" });
-    const extension =
-      file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-    const path = `${seasonId}/event-logo/${randomUUID()}.${extension}`;
-    const logoUrl = seasonPublicAssetUrl(path);
-    if (!logoUrl)
-      return fail({ code: "INTERNAL_ERROR", message: "赛事公开图片存储暂时不可用，请稍后重试。" });
-    await seasonPublicAssetsStorage.upload(path, file, file.type);
-    let updated;
-    try {
-      updated = await db.transaction((tx) => replaceSeasonLogoInTx(tx, ctx, seasonId, logoUrl));
-    } catch (error) {
-      await cleanupLogo(path);
-      throw error;
-    }
+    const image = prepareStoredImage("season-public-assets", "immutable", Buffer.from(await file.arrayBuffer()), file.type);
+    const updated = await db.transaction((tx) => replaceSeasonLogoInTx(tx, context(admin), seasonId, image));
     revalidateSeasonLogo(seasonId, updated.slug);
-    await cleanupLogo(seasonLogoAssetPath(updated.oldLogoUrl, seasonId));
-    return ok({ logoUrl });
+    return ok({ logoUrl: updated.logoUrl! });
   } catch (error) {
     return actionError("uploadSeasonLogo", error);
   }
@@ -447,7 +366,6 @@ export async function removeSeasonLogo(seasonId: string): Promise<ActionResult<v
       replaceSeasonLogoInTx(tx, context(admin), seasonId, null),
     );
     revalidateSeasonLogo(seasonId, updated.slug);
-    await cleanupLogo(seasonLogoAssetPath(updated.oldLogoUrl, seasonId));
     return ok(undefined);
   } catch (error) {
     return actionError("removeSeasonLogo", error);

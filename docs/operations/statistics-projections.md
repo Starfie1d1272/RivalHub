@@ -97,10 +97,10 @@ no occurrence arrays. Previous application writes are caught by the existing
 bounded repair job and the read-only coverage command.
 
 For existing projections, use `pnpm db:stats-projections:backfill` only for
-reducer rebuilds. The separate transport operation runs through the same target
-and write-confirmation checks: use `pnpm exec tsx scripts/db/production-stats-projections.ts transport-backfill`
-with optional `--apply`, `--limit N` and `--cursor <nextCursor>`. Local runs use
-`pnpm exec tsx scripts/db/run-server-cli.ts scripts/db/stats-projections.ts transport-backfill`.
+reducer rebuilds. For transport sidecars, use
+`pnpm exec tsx scripts/db/run-server-cli.ts scripts/db/stats-projections.ts transport-backfill`
+with optional `--apply`, `--limit N` and `--cursor <nextCursor>`. Run from the
+matching source in an operator environment connected to the intended instance.
 Dry-run reads only metadata, presence and sizes; `already` means presence, not
 verified integrity. Apply independently verifies each existing reducer version,
 checks existing sidecars, round-trips new ones and commits one map per transaction.
@@ -112,9 +112,11 @@ Oversized, busy or incompressible maps retain legacy facts. Equivalent sidecar w
 do not invalidate public caches. Deploy compatible readers before applying; rollback
 to the old application can retain sidecars because legacy performance remains intact.
 
-Production commands are `db:production:stats-projections:backfill` and
-`db:production:stats-projections:coverage`. The wrapper requires the normal
-production target checks and, for `--apply`,
+Use `pnpm db:stats-projections:backfill` and `pnpm db:stats-projections:coverage`
+for backfill and read-back. Set `DATABASE_URL` and `RIVALHUB_DB_TARGET=local`
+for an isolated loopback database. For protected production runs, set
+`RIVALHUB_DB_TARGET=production` and `RIVALHUB_PROTECTED_READ_ONLY_TARGET=production`
+for inspection. Apply requires `RIVALHUB_PROTECTED_WRITE_TARGET=production` and
 `RIVALHUB_STATS_PROJECTION_WRITE_CONFIRM=I_UNDERSTAND_STATS_PROJECTION_WRITE`.
 The registered repair job checks missing current-version projections periodically,
 including writes made by the previous application during release cutover. Its SQL
@@ -141,7 +143,7 @@ recovery and billing quota are separate from code deployment.
 
 `use cache: remote` uses Next.js's process-local handler on the current Linux
 production service. Entries and tag invalidation are not shared across instances;
-restart clears the cache. See [Linux hosting](./standby.md#公共缓存与验收). Fresh public event membership is read outside the cache and enters normalized platform/event keys; archived public events remain eligible and withdrawn drafts cannot reuse the previous aggregate. Statistics and compiled historical
+restart clears the cache. See [Compose deployment](../deployment.md). Fresh public event membership is read outside the cache and enters normalized platform/event keys; archived public events remain eligible and withdrawn drafts cannot reuse the previous aggregate. Statistics and compiled historical
 benchmarks use the platform statistics tag. Event statistics also have a per-event tag and a tag for cross-event identity or policy changes. Match delivery expires the affected match, event and platform results together. Fresh public-event membership still gates visibility. Authorized draft queries and
 viewer membership/invitation state bypass public caches. Mutations expire the tag
 immediately: Server Actions use `updateTag`, HTTP entrypoints use
@@ -178,7 +180,7 @@ not converted to valid zero statistics.
 
 ## Acceptance and diagnosis
 
-Use equal, representative windows and compare Supabase Shared Pooler Egress, not
+Use equal, representative windows and compare PostgreSQL traffic, not
 only query duration or database disk size. Query row counts alone do not measure
 bytes. `stats.public.read` spans describe actual cache fills; sampled active spans
 record `rivalhub.stats.projection_rows`, `projection_json_bytes` and

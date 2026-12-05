@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { ResetPasswordForm } from "@/components/auth/ResetPasswordForm";
 import { PageLayout } from "@/components/rivalhub";
+
+export const metadata: Metadata = { referrer: "no-referrer" };
 
 export default function ResetPasswordPage() {
   return (

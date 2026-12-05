@@ -8,13 +8,13 @@ import { eq, sql } from "drizzle-orm";
 import { STATISTICS_PROJECTION_VERSION } from "../../src/lib/stats/projection-version";
 import { matches, matchMaps, matchDemoStatProjections } from "../../src/db/schema";
 import { chromium, expect, type BrowserContext, type Page } from "@playwright/test";
-import { buildLocalAppEnvironment, parseLocalSupabaseStatus } from "../db/local-environment";
+import { buildLocalAppEnvironment } from "../db/local-environment";
 import { createMajorBrowserScenarioFixture, cleanupMajorBrowserScenarioFixture } from "../db/major-browser-fixture";
 import { createPredictionBrowserFixture, removePredictionBrowserFixture } from "../../tests/e2e/helpers/prediction-fixture";
 import { RUNTIME_RESOURCE_NAMES } from "../../src/lib/observability/runtime-resources";
 import { redactText } from "../../src/lib/observability/redact";
 import { operateBetInTx, joinBetInTx } from "../../src/lib/bet/service";
-import { db, disposeDatabaseBinding } from "../../src/db/client-runtime";
+import { db, closeDatabasePool } from "../../src/db/client-runtime";
 import { createLocalTelemetryResourceFixture } from "./local-telemetry-resource-fixture";
 import { parseResourceReading } from "./resource-readings";
 import { createStatisticsResourceFixture } from "./statistics-resource-fixture";
@@ -69,8 +69,7 @@ export async function runResourceIntegrationSmoke(image: string, seed: string, a
   };
   const mark = (phase: string) => report.timeline.push({ phase, atMs: performance.now() - started });
   const docker = (...args: string[]) => execute("docker", args);
-  const status = parseLocalSupabaseStatus(execute(resolve("node_modules/.bin/supabase"), ["status", "-o", "json"]));
-  const env = buildLocalAppEnvironment(status, { NODE_ENV: "production", RIVALHUB_RELEASE_TAG: releaseTag, RIVALHUB_RELEASE_COMMIT: sha });
+  const env = buildLocalAppEnvironment(process.env.RIVALHUB_LOCAL_DATABASE_URL, { NODE_ENV: "production", RIVALHUB_RELEASE_TAG: releaseTag, RIVALHUB_RELEASE_COMMIT: sha });
   const sensitive = Object.entries(env).filter(([key]) => /KEY|SECRET|PASSWORD|TOKEN/.test(key)).map(([, value]) => value).filter((value): value is string => Boolean(value));
   const safeError = (error: unknown) => {
     let message = error instanceof Error ? error.message : "UnknownError";
@@ -209,7 +208,7 @@ export async function runResourceIntegrationSmoke(image: string, seed: string, a
       projectionTextBytes: sql<string>`coalesce(sum(octet_length(${matchDemoStatProjections.facts}::text)),0)::text`,
     }).from(matchDemoStatProjections).where(eq(matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION));
     report.fixtureStats = { ...fixtureStats, ...(statistics?.measurement ?? {}), investigationProjectionRows: 100, investigationProjectionTextBytes: 4231115 };
-    await disposeDatabaseBinding();
+    await closeDatabasePool();
     phase = "fixture.telemetry";
     telemetry = await createLocalTelemetryResourceFixture(directory, seed, workload.ioDelayMs);
     sensitive.push(telemetry.secret);
@@ -419,7 +418,7 @@ export async function runResourceIntegrationSmoke(image: string, seed: string, a
     try { await live?.cleanup(); report.cleanup.mizar = true; } catch { report.cleanup.mizar = false; }
     try { if (predictionId) await removePredictionBrowserFixture(predictionId); report.cleanup.bet = true; } catch { report.cleanup.bet = false; }
     try { if (scenarioCreated) await cleanupMajorBrowserScenarioFixture(scenarioId, credentials, "stats", env); report.cleanup.auth = true; } catch { report.cleanup.auth = false; }
-    await disposeDatabaseBinding();
+    await closeDatabasePool();
     for (const file of ["application.env", "telemetry.key", "telemetry.pem"]) rmSync(resolve(directory, file), { force: true });
     report.passed &&= Object.values(report.cleanup).every(Boolean) && report.errors.length === 0;
     writeFileSync(resolve(directory, "report.json"), JSON.stringify(report, null, 2));

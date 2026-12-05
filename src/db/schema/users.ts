@@ -18,12 +18,12 @@ export const emailVerificationSourceEnum = pgEnum("email_verification_source", [
 ]);
 export const userStatusEnum = pgEnum("user_status", ["active", "merged"]);
 
-// 全局用户账号 — auth_id 只在已证明的 Supabase Auth 身份路径绑定
+// 全局用户账号 — auth_id 只在已核验的认证路径绑定
 export const users = pgTable(
   "users",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    authId: uuid("auth_id").unique(), // verified Supabase Auth identity; no cross-schema FK
+    authId: uuid("auth_id").unique(), // legacy auth subject retained for compatibility
     email: text("email").notNull().unique(),
     /** Null means the RivalHub ownership fact is unknown; do not infer it from Auth history. */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),

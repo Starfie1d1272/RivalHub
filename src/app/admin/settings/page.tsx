@@ -21,12 +21,6 @@ const ENV_VARS = [
     required: false,
   },
   {
-    key: "CRON_SECRET",
-    label: "定时任务服务凭据",
-    description: "用于生产环境业务定时任务；只展示是否配置，不展示凭据值。",
-    required: false,
-  },
-  {
     key: "SILICONFLOW_API_KEY",
     label: "SiliconFlow OCR API Key",
     description: "用于玩家数据截图 OCR 识别。已配置只表示存在，凭据有效性与账号权限尚未核验。",
@@ -140,8 +134,7 @@ export default async function AdminSettingsPage() {
       <section className="space-y-4">
         <h2 className="text-base font-semibold text-[var(--color-fg)]">密码管理</h2>
         <Panel contentClassName="p-4 text-sm text-[var(--color-fg-mid)]">
-          管理员账号统一使用 Supabase
-          Auth。请前往个人设置修改密码，权限变更会在下一次请求中从当前数据库事实读取。
+          管理员账号使用本站的邮箱和密码。请前往个人设置修改密码，权限变更会在下一次请求中从当前数据库事实读取。
         </Panel>
       </section>
 

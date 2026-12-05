@@ -819,7 +819,7 @@ export function observeAction<A extends unknown[], R>(
               ? value.error.code
               : "UNCLASSIFIED";
           finish(
-            code === "INTERNAL_ERROR" || code === "PASSWORD_UPDATE_OUTCOME_UNKNOWN"
+            code === "INTERNAL_ERROR"
               ? "unknown"
               : "rejected",
             code,

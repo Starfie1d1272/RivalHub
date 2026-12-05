@@ -2,7 +2,9 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool, type PoolClient } from "pg";
+import { postgresConnection } from "../../src/db/postgres-connection";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { sql } from "drizzle-orm";
 import { isMigrationLedgerPrefix, readMigrationLedger } from "./migration-ledger";
@@ -15,6 +17,8 @@ function stageMigrationPrefixes(migrations: string) {
     /ALTER\s+TYPE\b[\s\S]*?\bADD\s+VALUE\b/i.test(readFileSync(join(migrations, `${entry.tag}.sql`), "utf8"))
       ? [index + 1] : []);
   if (boundaries.at(-1) !== journal.entries.length) boundaries.push(journal.entries.length);
+  if (boundaries.length === 1) return { prefixes: [migrations] };
+
   const staging = mkdtempSync(join(tmpdir(), "rivalhub-migrations-"));
   try {
     const prefixes = boundaries.map((end) => {
@@ -44,8 +48,9 @@ export function runCanonicalMigrations(config: string, env: NodeJS.ProcessEnv, m
   if (result.signal || result.status !== 0) throw new Error("Canonical migration runner failed.");
 }
 
-/** Preview's checked-out connection uses the same transaction boundaries as CLI replay. */
-export async function migrateCanonicalDatabase(database: NodePgDatabase, migrationsFolder: string): Promise<void> {
+/** Replay the baseline and subsequent migrations against the exact Drizzle ledger. */
+async function migrateCanonicalDatabase(client: PoolClient, migrationsFolder: string): Promise<void> {
+  const database = drizzle(client);
   // Drizzle uses the latest timestamp to decide what to skip. An unknown or
   // reordered ledger must never be treated as a successful migration.
   const expected = readMigrationLedger(resolve(migrationsFolder));
@@ -59,6 +64,25 @@ export async function migrateCanonicalDatabase(database: NodePgDatabase, migrati
   try {
     for (const prefix of prefixes) await migrate(database, { migrationsFolder: prefix });
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    if (staging) rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+export async function migratePostgres(databaseUrl: string, migrationsFolder: string): Promise<void> {
+  const pool = new Pool({ ...postgresConnection(databaseUrl), max: 1, connectionTimeoutMillis: 10_000 });
+  try {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT pg_advisory_lock(hashtextextended('rivalhub:canonical-migrate', 0))");
+      try {
+        await migrateCanonicalDatabase(client, migrationsFolder);
+      } finally {
+        await client.query("SELECT pg_advisory_unlock(hashtextextended('rivalhub:canonical-migrate', 0))");
+      }
+    } finally {
+      client.release(true);
+    }
+  } finally {
+    await pool.end();
   }
 }

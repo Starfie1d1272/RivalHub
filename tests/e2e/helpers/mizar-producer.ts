@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { disposeDatabaseBinding } from "@/db/client-runtime";
+import { closeDatabasePool } from "@/db/client-runtime";
 import * as schema from "@/db/schema";
 import { hashCredential } from "@/lib/mizar/installation";
 import type { LiveSnapshotV1 } from "@/lib/mizar/protocol";
@@ -178,7 +178,7 @@ async function main() {
       await tx.delete(schema.seasons).where(eq(schema.seasons.id, f.seasonId));
       for (const id of f.fixtureUserIds) await tx.delete(schema.users).where(eq(schema.users.id, id));
     });
-    await disposeDatabaseBinding();
+    await closeDatabasePool();
     await rm(directory, { recursive: true, force: true });
   }
 }

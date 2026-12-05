@@ -1,125 +1,72 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
-import { z } from "zod";
-import { db } from "@/db/client";
-import { users, userIdentities } from "@/db/schema";
-import { actionError, failValidation } from "@/lib/action-utils";
-import { destroyUserSession, getUserSession } from "@/lib/auth/session";
+import { db, type DB } from "@/db/client";
+import { failValidation } from "@/lib/action-utils";
+import { admitAuthEmail, admitAuthRequest } from "@/lib/auth/admission";
+import { authenticationError } from "@/lib/auth/action-error";
+import { lockCredentialOwnerInTx, readCredentialByEmail, updateCredentialPasswordInTx } from "@/lib/auth/credentials";
+import { consumeEmailTokenInTx, invalidEmailToken, readEmailToken } from "@/lib/auth/email-tokens";
+import { hashNewPassword } from "@/lib/auth/password";
+import { clearUserSessionCookie, getUserSession } from "@/lib/auth/session";
 import { assertAuthenticationFence } from "@/lib/auth/session-registry";
-import { mutatePassword } from "@/lib/auth/password-mutation";
-import { readPasswordRecoveryIntent } from "@/lib/auth/password-recovery-intent";
-import { createPublicAuthClient, createServiceClient } from "@/lib/auth/supabase-server";
 import { isPasswordPolicySatisfied, PASSWORD_POLICY_MESSAGE } from "@/lib/config/auth-config";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { normalizeEmail } from "@/lib/utils/email";
+import { resolveCanonicalUserId } from "@/lib/identity/canonical";
 import { ok, type ActionResult } from "@/types/action";
 
-const recoveryProofSchema = z.object({
-  token: z.string().min(1).max(4096),
-  accessToken: z.string().min(1).max(16384),
-});
-
-export type PasswordRecoveryProof = z.infer<typeof recoveryProofSchema>;
-
-async function resolvePasswordRecovery(input: PasswordRecoveryProof) {
-  const proof = recoveryProofSchema.safeParse(input);
-  const invalidLink = "找回链接无效或已过期，请重新请求。";
-  if (!proof.success) throw new AppError(ErrorCode.UNAUTHORIZED, invalidLink);
-
-  const intent = await readPasswordRecoveryIntent(proof.data.token);
-  const { data, error } = await createPublicAuthClient().auth.getUser(proof.data.accessToken);
-  if (
-    error &&
-    (error.status === undefined ||
-      error.status < 400 ||
-      error.status === 408 ||
-      error.status === 429 ||
-      error.status >= 500)
-  ) {
-    throw new AppError(ErrorCode.INTERNAL_ERROR, "账号服务暂时无法核验找回链接。");
-  }
-  const user = data.user;
-  if (
-    error ||
-    !user?.email ||
-    !user.email_confirmed_at ||
-    normalizeEmail(user.email) !== intent.email
-  )
-    throw new AppError(ErrorCode.UNAUTHORIZED, invalidLink);
-
-  const [identity] = await db
-    .select({ userId: userIdentities.userId })
-    .from(userIdentities)
-    .innerJoin(users, eq(users.id, userIdentities.userId))
-    .where(
-      and(
-        eq(userIdentities.provider, "supabase_auth"),
-        eq(userIdentities.providerSubject, user.id),
-        eq(userIdentities.status, "active"),
-        eq(users.status, "active"),
-      ),
-    )
-    .limit(1);
-  const [legacy] = identity
-    ? []
-    : await db
-        .select({ userId: users.id })
-        .from(users)
-        .where(and(eq(users.authId, user.id), eq(users.status, "active")))
-        .limit(1);
-  const userId = identity?.userId ?? legacy?.userId;
-  if (!userId) throw new AppError(ErrorCode.UNAUTHORIZED, "该登录方式未绑定有效账号。");
-
-  const session = await getUserSession();
-  if (session && session.userId !== userId) {
-    throw new AppError(
-      ErrorCode.FORBIDDEN,
-      "当前登录的账号与找回链接不一致。请退出当前账号，再申请新的找回邮件。",
-    );
-  }
-  await assertAuthenticationFence(db, userId, intent.startedAt);
-  return {
-    userId,
-    authId: user.id,
-    email: intent.email,
-    startedAt: intent.startedAt,
-    signedIn: Boolean(session),
-  };
+async function readRecoveryCredential(
+  database: Pick<DB, "select">,
+  proof: Awaited<ReturnType<typeof readEmailToken>>,
+) {
+  const credential = await readCredentialByEmail(database, proof.email);
+  if (credential?.id !== proof.credentialId || credential?.status !== "active")
+    throw invalidEmailToken();
+  return credential;
 }
 
-export async function verifyPasswordRecovery(
-  proof: PasswordRecoveryProof,
-): Promise<ActionResult<{ email: string }>> {
+function assertRecoveryAccount(sessionUserId: string | undefined, credentialUserId: string | null) {
+  if (sessionUserId && sessionUserId !== credentialUserId)
+    throw new AppError(ErrorCode.FORBIDDEN, "当前登录的账号与找回链接不一致。请先退出当前账号。");
+}
+
+export async function verifyPasswordRecovery(token: string): Promise<ActionResult<{ email: string }>> {
   try {
-    const { email } = await resolvePasswordRecovery(proof);
-    return ok({ email });
+    const proof = await readEmailToken(db, "password_reset", token);
+    const credential = await readRecoveryCredential(db, proof);
+    const userId = credential.userId ? await resolveCanonicalUserId(db, credential.userId) : null;
+    assertRecoveryAccount((await getUserSession())?.userId, userId);
+    if (userId) await assertAuthenticationFence(db, userId, proof.proofStartedAt);
+    return ok({ email: credential.email });
   } catch (error) {
-    return actionError("verifyPasswordRecovery", error);
+    return authenticationError("verifyPasswordRecovery", error);
   }
 }
 
-export async function resetUserPassword(
-  proof: PasswordRecoveryProof,
-  password: string,
-): Promise<ActionResult<void>> {
+export async function resetUserPassword(token: string, password: string): Promise<ActionResult<void>> {
   if (typeof password !== "string" || !isPasswordPolicySatisfied(password))
     return failValidation(PASSWORD_POLICY_MESSAGE);
   try {
-    const recovery = await resolvePasswordRecovery(proof);
-    await mutatePassword(recovery.userId, recovery.startedAt, "user.reset_password", () =>
-      createServiceClient().auth.admin.updateUserById(recovery.authId, { password }),
-    );
-    if (recovery.signedIn) {
-      try {
-        await destroyUserSession();
-      } catch (error) {
-        // All application sessions were already revoked by the completed mutation.
-        actionError("resetUserPassword", error, "after_commit");
-      }
-    }
-    return ok(undefined);
+    await admitAuthRequest();
+    const proof = await readEmailToken(db, "password_reset", token);
+    admitAuthEmail(proof.email);
+    const session = await getUserSession();
+    const hash = await hashNewPassword(password);
+    await db.transaction(async (tx) => {
+      const proof = await consumeEmailTokenInTx(tx, "password_reset", token);
+      const credential = await readRecoveryCredential(tx, proof);
+      const userId = await lockCredentialOwnerInTx(tx, credential, proof.proofStartedAt);
+      assertRecoveryAccount(session?.userId, userId);
+      await updateCredentialPasswordInTx(
+        tx, credential, hash, userId, "user.reset_password", credential.emailConfirmedAt ?? proof.consumedAt,
+      );
+    });
   } catch (error) {
-    return actionError("resetUserPassword", error);
+    return authenticationError("resetUserPassword", error);
   }
+  try {
+    await clearUserSessionCookie();
+  } catch (error) {
+    authenticationError("resetUserPassword", error, "after_commit");
+  }
+  return ok(undefined);
 }

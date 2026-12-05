@@ -1,7 +1,5 @@
 import type { CommunityGroup, SeasonContact, SeasonPublicInfo } from "@/db/schema";
 
-export const SEASON_PUBLIC_ASSETS_BUCKET = "season-public-assets";
-
 export type PublicSeasonInfo = {
   rules: { label: string; href: string };
   groups: PublicCommunityGroup[];
@@ -58,14 +56,6 @@ export function isExternalPublicHref(value: string): boolean {
   return /^https?:\/\//i.test(value);
 }
 
-export function seasonPublicAssetUrl(path: string | null): string | null {
-  if (!path) return null;
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  if (!base) return null;
-  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
-  return `${base.replace(/\/$/, "")}/storage/v1/object/public/${SEASON_PUBLIC_ASSETS_BUCKET}/${encodedPath}`;
-}
-
 export function toPublicSeasonInfo(
   info: Pick<SeasonPublicInfo, "rulesLabel" | "rulesHref"> | null,
   groups: readonly Pick<
@@ -102,7 +92,7 @@ export function toPublicSeasonInfo(
               audience: group.audience,
               status: group.status,
               groupNumber: group.groupNumber,
-              qrImageUrl: seasonPublicAssetUrl(group.qrImagePath),
+              qrImageUrl: group.qrImagePath,
               joinUrl: safePublicHref(group.joinUrl),
               note: group.note,
             }
@@ -136,14 +126,4 @@ export function activeGroupCount(info: PublicSeasonInfo): number {
 
 export function hasPublicSeasonInfo(info: PublicSeasonInfo): boolean {
   return Boolean(info.rules.href) || activeGroupCount(info) > 0 || info.contacts.length > 0;
-}
-
-/** Cleanup may only delete objects owned by this event's logo upload workflow. */
-export function seasonLogoAssetPath(logoUrl: string | null, seasonId: string): string | null {
-  const prefix = seasonPublicAssetUrl(`${seasonId}/event-logo/`);
-  if (!prefix || !logoUrl?.startsWith(prefix)) return null;
-  const filename = logoUrl.slice(prefix.length);
-  return /^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(filename)
-    ? `${seasonId}/event-logo/${filename}`
-    : null;
 }

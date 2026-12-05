@@ -103,8 +103,6 @@ it("retries committed match statistics invalidation through the scheduler for ar
   expect((await watermark(f.matchId))?.affectedFacts).toEqual(["statistics"]);
   await db.update(schema.seasons).set({ status: "archived" }).where(eq(schema.seasons.id, f.seasonId));
   const before = (await readVetoRoomSnapshot(f.matchId)).session;
-  const due = await db.execute(sql`select public.scheduler_job_is_due('resolve-match-veto-timeouts', false) as due`);
-  expect(due.rows[0]!.due).toBe(true);
   cache.revalidateTag.mockImplementation((tag) => {
     if (tag === PUBLIC_STATS_TAG) throw new Error("cache delivery unavailable");
   });

@@ -3,7 +3,6 @@
 import {
   resetUserPassword as telemetry_resetUserPassword,
   verifyPasswordRecovery,
-  type PasswordRecoveryProof,
 } from "@/actions/password-recovery";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -29,29 +28,23 @@ const resetUserPassword = observeAction(
 type RecoveryView =
   | { kind: "checking" }
   | { kind: "ready"; email: string }
-  | { kind: "blocked"; message: string; next: "request" | "account" | "retry" | "support" };
+  | { kind: "blocked"; message: string; next: "request" | "account" | "retry" };
 
-function takeRecoveryProof(): PasswordRecoveryProof | null {
+function takeRecoveryProof(): string | null {
   const url = new URL(window.location.href);
-  const fragment = new URLSearchParams(url.hash.slice(1));
   const token = url.searchParams.get("token");
-  const accessToken = fragment.get("access_token");
-  if (url.searchParams.has("token") || url.hash) {
+  if (token) {
     url.searchParams.delete("token");
-    url.hash = "";
+    url.searchParams.delete("flow");
     window.history.replaceState(window.history.state, "", url.toString());
   }
-  return token && accessToken && fragment.get("type") === "recovery"
-    ? { token, accessToken }
-    : null;
+  return token;
 }
 
 function verificationFailure(error: ActionError): RecoveryView {
   const { code, message } = error;
   if (code === ErrorCode.UNAUTHORIZED) return { kind: "blocked", message, next: "request" };
   if (code === ErrorCode.FORBIDDEN) return { kind: "blocked", message, next: "account" };
-  if (code === ErrorCode.PASSWORD_UPDATE_OUTCOME_UNKNOWN)
-    return { kind: "blocked", message, next: "support" };
   return {
     kind: "blocked",
     message: `暂时无法核验找回链接，请稍后重试。${error.requestId ? `排查编号：${error.requestId}` : ""}`,
@@ -61,7 +54,7 @@ function verificationFailure(error: ActionError): RecoveryView {
 
 export function ResetPasswordForm() {
   const task = useTelemetryTask("account", "password-reset");
-  const proofRef = useRef<PasswordRecoveryProof | null | undefined>(undefined);
+  const proofRef = useRef<string | null | undefined>(undefined);
   const [verification, setVerification] = useState<RecoveryView>({ kind: "checking" });
   const [verificationAttempt, setVerificationAttempt] = useState(0);
   const [password, setPassword] = useState("");
@@ -147,7 +140,7 @@ export function ResetPasswordForm() {
         setRecoveryGuidance(
           committed
             ? "密码已更新。请关闭此页面，再用新密码登录。"
-            : "密码更新结果尚未确认。请停止提交，勿重复重置或尝试新旧密码；联系平台管理员核查账号服务与安全状态。",
+            : "连接已中断。若新密码已生效，请用它登录；也可以重新申请找回邮件。",
         );
       }
     });
@@ -180,7 +173,6 @@ export function ResetPasswordForm() {
             重新核验
           </Button>
         ) : (
-          verification.next !== "support" && (
             <Button asChild size="lg" className="w-full">
               <Link
                 href={verification.next === "account" ? "/settings/security" : "/forgot-password"}
@@ -189,7 +181,6 @@ export function ResetPasswordForm() {
                 {verification.next === "account" ? "查看当前账号" : "重新请求找回邮件"}
               </Link>
             </Button>
-          )
         )}
       </div>
     );

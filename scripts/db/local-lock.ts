@@ -61,12 +61,12 @@ export function acquireLocalVerificationLock(command: string): () => void {
           ", cwd " +
           observedOwner.cwd
         : "另一个 Local 验证进程";
-      console.warn("Local Supabase 共享验证锁已被 " + holder + " 占用，等待其完成。");
+      console.warn("本地 PostgreSQL 验证锁已被 " + holder + " 占用，等待其完成。");
       reportedWait = true;
     }
     if (Date.now() >= deadline) {
       throw new Error(
-        "Local Supabase 共享验证锁等待超过 15 分钟；请确认没有遗留的 Local 验证进程后再重试（锁路径：" +
+        "本地 PostgreSQL 验证锁等待超过 15 分钟；请确认没有遗留的 Local 验证进程后再重试（锁路径：" +
           LOCK_DIRECTORY +
           "）。",
       );

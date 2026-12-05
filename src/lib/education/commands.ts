@@ -9,8 +9,8 @@ import { db } from "@/db/client";
 import { educationVerifications, institutions, userIdentities, users } from "@/db/schema";
 import { auditActorId, type UserSession } from "@/lib/auth/session";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { logEvent } from "@/lib/observability/server";
-import { educationEvidenceStorage } from "./storage";
+import { prepareStoredImage } from "@/lib/assets/image";
+import { insertStoredAssetInTx } from "@/lib/assets/storage";
 import type { ValidatedEducationEvidenceFile } from "./validation";
 
 export type EducationSubmissionOutcome = "created" | "already_pending" | "already_approved";
@@ -118,7 +118,10 @@ export async function submitAdmissionNoticeEducationCommand(input: {
   file: ValidatedEducationEvidenceFile;
 }): Promise<EducationSubmissionOutcome> {
   const context = await requireEducationSubmissionContext(input.session, input.institutionId);
-  let attemptedObjectKey: string | undefined;
+  const verificationId = randomUUID();
+  const image = prepareStoredImage(
+    "education-evidence", "private", Buffer.from(await input.file.file.arrayBuffer()), input.file.mimeType,
+  );
 
   try {
     return await db.transaction(async (tx) => {
@@ -127,10 +130,7 @@ export async function submitAdmissionNoticeEducationCommand(input: {
       if (existingClaim === "approved") return "already_approved";
       if (existingClaim === "pending") return "already_pending";
 
-      const verificationId = randomUUID();
-      const objectKey = `${verificationId}/${randomUUID()}.${input.file.extension}`;
-      attemptedObjectKey = objectKey;
-      await educationEvidenceStorage.upload(objectKey, input.file.file, input.file.mimeType);
+      const asset = await insertStoredAssetInTx(tx, image);
 
       await tx.insert(educationVerifications).values({
         id: verificationId,
@@ -139,7 +139,7 @@ export async function submitAdmissionNoticeEducationCommand(input: {
         academicStatus: "enrolled",
         evidenceType: "manual_other",
         evidenceCode: null,
-        evidenceObjectKey: objectKey,
+        evidenceObjectKey: asset.id,
         status: "pending",
       });
       await insertEducationSubmissionAudit(tx, {
@@ -151,32 +151,12 @@ export async function submitAdmissionNoticeEducationCommand(input: {
       return "created";
     });
   } catch (error) {
-    const objectKey = attemptedObjectKey;
-    if (objectKey) {
-      try {
-        // Wait for the original transaction to release its lock before deciding
-        // whether a lost COMMIT response left a durable reference.
-        const referenced = await db.transaction(async (tx) => {
-          await lockEducationSubmissionInTx(tx, context);
-          return tx.query.educationVerifications.findFirst({
-            where: eq(educationVerifications.evidenceObjectKey, objectKey),
-            columns: { id: true },
-          });
-        });
-        if (referenced) return "created";
-        await educationEvidenceStorage.remove(objectKey);
-      } catch {
-        logEvent({
-          level: "error",
-          event: "education.evidence_storage.compensation_failure",
-          scope: "education",
-          operation: "manual_submit",
-          errorClass: "dependency",
-          retryable: true,
-          safeContext: { provider: "supabase", phase: "compensation" },
-        });
-      }
-    }
+    // A lost COMMIT response is resolvable by our preassigned verification ID.
+    const committed = await db.query.educationVerifications.findFirst({
+      where: eq(educationVerifications.id, verificationId),
+      columns: { id: true },
+    }).catch(() => null);
+    if (committed) return "created";
     throw error;
   }
 }

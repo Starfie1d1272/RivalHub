@@ -1,0 +1,7 @@
+{$RIVALHUB_DOMAIN} {
+	respond /api/cron/* 404
+	encode zstd gzip
+	reverse_proxy rivalhub:3000 {
+		header_up X-RivalHub-Client-IP {http.vars.client_ip}
+	}
+}

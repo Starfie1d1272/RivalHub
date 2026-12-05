@@ -12,14 +12,12 @@ import { OperationsProvider } from "@/components/operations/OperationsContext";
 import { Suspense } from "react";
 import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
-import { OFFICIAL_PRODUCTION } from "@/lib/runtime/official-deployment-profile.mjs";
-import { isPreview } from "@/lib/runtime/preview";
-import { readPreviewMirrorIdentity } from "@/lib/preview/mirror-state";
+import { PublicRuntimeConfigProvider } from "@/components/layout/PublicRuntimeConfig";
+import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
 
 const siteTheme = "dark";
 
-export const metadata: Metadata = {
-  metadataBase: new URL(OFFICIAL_PRODUCTION.origin),
+const siteMetadata: Metadata = {
   title: {
     template: APP_BRAND.titleTemplate,
     default: APP_BRAND.name,
@@ -40,6 +38,11 @@ export const metadata: Metadata = {
   },
 };
 
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return { ...siteMetadata, metadataBase: new URL(requireApplicationOrigin()) };
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -50,14 +53,15 @@ export default function RootLayout({
       <body className="antialiased min-h-screen flex flex-col">
         <ThemeProvider attribute="class" forcedTheme={siteTheme} enableSystem={false}>
           <OperationsProvider>
-            <Suspense fallback={null}>
-              <PreviewMirrorBanner />
-            </Suspense>
             <Header />
             <Suspense fallback={null}>
               <DeploymentUpdateNotice />
             </Suspense>
-            <main className="flex-1">{children}</main>
+            <main className="flex-1">
+              <Suspense fallback={null}>
+                <RuntimeProviders>{children}</RuntimeProviders>
+              </Suspense>
+            </main>
             <Footer />
             <Suspense fallback={null}>
               <GlobalInformationFeedbackLauncher />
@@ -70,15 +74,11 @@ export default function RootLayout({
   );
 }
 
-async function PreviewMirrorBanner() {
-  if (!isPreview()) return null;
+async function RuntimeProviders({ children }: { children: React.ReactNode }) {
   await connection();
-  const mirror = await readPreviewMirrorIdentity();
   return (
-    <aside className="border-b border-border bg-muted px-4 py-2 text-center text-xs text-muted-foreground">
-      <span className="font-mono">PR PREVIEW / DEV MIRROR</span> · source{" "}
-      {mirror?.sourceTag ?? "unknown"} · refreshed{" "}
-      {mirror?.refreshedAt.toLocaleString("zh-CN") ?? "unknown"}
-    </aside>
+    <PublicRuntimeConfigProvider config={readPublicRuntimeConfig(process.env)}>
+      {children}
+    </PublicRuntimeConfigProvider>
   );
 }

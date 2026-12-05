@@ -290,6 +290,10 @@ export const USER_REFERENCE_RULES: readonly UserReferenceRule[] = [
     label: "队伍邀请处理人",
     mode: "preserve",
   },
+  // Credential owners resolve through the alias. The merge's session fence
+  // invalidates proofs issued before it while token rows retain rate limits.
+  { table: "auth_credentials", column: "user_id", label: "本地登录凭据", mode: "preserve" },
+  { table: "auth_email_tokens", column: "user_id", label: "账号邮件令牌记录", mode: "preserve" },
   { table: "application_sessions", column: "user_id", label: "应用登录会话", mode: "delete" },
   {
     table: "application_session_controls",

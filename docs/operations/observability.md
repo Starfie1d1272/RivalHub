@@ -13,7 +13,7 @@ Next request / Server Action / Cron route
 canonical event ──► stdout / stderr ──► systemd journal
 ```
 
-- 应用不注册 OTel provider，不创建或导出 span，不发送 Better Stack 日志，也不加载 Vercel Analytics / Speed Insights。Preview 保留正常 Next 功能，不支持 Vercel collector。
+- 应用不注册 OTel provider，不创建或导出 span，结构化日志写到应用容器的 stdout/stderr。
 - 本地 JSON 日志保留异常分类、脱敏和 requestId；日志写入失败不改变请求结果。stdout/stderr 背压期间，logger 暂停向该流写入并统计丢弃数量，最多保留首条 error/fatal；流恢复后写出计数与保留的错误。进程退出或流持续阻塞可能丢失这些诊断，非 logger 的写入不受此机制约束。`onRequestError` 保留 Next 未处理异常捕获。
 - Next server code 通过带 `server-only` 的 `@/lib/observability/server` facade 访问日志和运行诊断；`src/db/client-runtime.ts` 同时用于显式 Node CLI。
 - 请求上下文通过进程共享的 AsyncLocalStorage 隔离并跨异步调用传播。周期健康采样与 LIVE 聚合退出请求上下文，避免关联到安装 timer 的请求。
@@ -51,13 +51,13 @@ LIVE 与可靠事件分别在 canonical ingest 的解析/基本 scope 检查通�
 
 公开统计资源计数放在实际 cache body 内，覆盖平台统计、阵容生涯与赛前阵容比较，异常仍在 finally 释放。阵容生涯可嵌套触发独立 benchmark fill，二者是不同 operation 的工作次数，不能相加当唯一请求数；lookup 减 fill 也不能推算精确 cache hit。未直接观测的 handler hit/evict、缓存驻留字节和逐 SQL 网络归属保持 unknown。上述低频事件复用原 stdout/journal 与 best-effort exporter；外部 sink 不可用时本地日志仍是证据来源，不增加 sink、timer 或逐请求成功日志。
 
-同一采样周期的 `runtime.pool.query` 复用既有 client wrapper 的完整 query/failure、returnedRows、queryMs 与 unsupported 累计计数，包含事务控制，不按请求归属、不估算网络字节。`returnedRows` 是驱动提供的 rowCount，不等于展开 JSON、压缩或供应商 Egress。其余输出 `runtime.pool.sample/acquire/hold/waiting`：只读现有 owner，不初始化 Pool 或执行 SQL；acquire/hold 为当前 pool generation 创建以来的累计计数和非累积桶（≤1/10/100/1000/>1000ms），pool 重建会归零。hold 在 release 时完成计数，inFlight/peak 包括仍持有的 lease；waitingPeak/waitingTotal 为每次 checkout 入队时观察到的等待人数（queued 含本次自己）的峰值/总和，不是时间加权等待人数，也不是等待时长。waiting 事件的固定人数桶为 0、1、2–4、5–10、>10；count 为 checkout 开始数，包含仍在等待的请求。当前 waiting 来自 pg 的瞬时队列。retiringTotal 单列旧池排空量，不把新旧 generation 累计值相加。原慢 acquire 日志与未知提交不重放、池配置均保留。
+同一采样周期的 `runtime.pool.query` 复用既有 client wrapper 的完整 query/failure、returnedRows、queryMs 与 unsupported 累计计数，包含事务控制，不按请求归属、不估算网络字节。`returnedRows` 是驱动提供的 rowCount，不等于展开 JSON、压缩或供应商 Egress。其余输出 `runtime.pool.sample/acquire/hold/waiting`：采样读取已有进程级 Pool，acquire/hold 为该池创建以来的累计计数和非累积桶（≤1/10/100/1000/>1000ms）。hold 在 release 时完成计数，inFlight/peak 包括仍持有的 lease；waitingPeak/waitingTotal 为每次 checkout 入队时观察到的等待人数（queued 含本次自己）的峰值/总和，不是时间加权等待人数，也不是等待时长。waiting 事件的固定人数桶为 0、1、2–4、5–10、>10；count 为 checkout 开始数，包含仍在等待的请求。当前 waiting 来自 pg 的瞬时队列。慢 acquire 继续记录等待与失败。
 
 共享资源观测由 server-only `src/lib/observability/runtime-resources.ts` 的 `beginRuntimeResource(name): () => void` 拥有；调用者在 finally 调用幂等 completion。固定 name 为 `telemetry.dashboard.fill`、`stats.public.fill`、`profile.public.read`、`mizar.live`、`mizar.reliable`，不接受动态 route/user/cache key。`getRuntimeResourceSnapshot()` 返回副本，只有进程生命周期的 inFlight、peak、完成 count、totalMs/maxMs；周期输出 `runtime.resource.sample`，operation 为该固定 name。本接口不改变准入/并发或业务语义，只有接入的 owner 才有覆盖，未接入不能解释为零负载。缓存 owner 的 resident 字节与填充 in-flight 峰值分别测量，不相加或据计数推算字节。
 
 现有隔离 production HTTP 资源驱动分别记录 DOM 到达、真实内容就绪与正文读取结束时间。统计需出现 fixture 的非空地图/选手/武器行，阵容需出现实际数值对比，队伍需出现非空打法图；标题或 Suspense 壳层不代表完成。规模种子复用 canonical Evidence、确认/promotion 与 projection reducer，不任意填充 JSON；报告保留 source hash、投影行/文本字节、重复使用的身份数与数据缺口。场景在任何页面预热前先运行两路 LIVE 与 BET/stats/telemetry 的冷混合，再分别记录其余页面冷旅程、暖混合、tag 失效、重启和停载恢复；并发冷启动的失败单独保留，不能用另一场景的成功消除。遥测页显式指定窗口，受控延迟仅施加于本地遥测 HTTPS provider，不代表东京数据库链路；HTTP 正文字节、SQL 行/JSON 文本字节与供应商 Egress 分开。
 
-隔离资源复现可使用 `scripts/observability/resource-baseline.mjs`：输入 canonical local wrapper 生成的本地 env 文件、已存在且兼容锁定 Node 的 Docker image ID 和证据目录；只接受 loopback DB/Supabase。构建前为本地 fixture 设置合法的专用 releaseTag（如 `v0.0.0-local-resource`）与当前 checkout exact SHA 的 releaseCommit，并将同一身份放入本地 env 文件；不创建 Git tag。readiness 只接受 release endpoint 的 2xx 与相同身份，身份缺失、旧构建或 HTTP 错误均失败；每个 fixture 请求只接受 200，错误样本先保留再使该轮/脚本失败。它启动实际 production Next build，在 512MiB、1 CPU、128 tasks、无 swap 下按交替顺序进行 sampler 开/关各三轮 process-cold、warm、12 并发匿名读取及 65 秒空闲恢复；原始结果标明 artifact cache 保留、cgroup observer 自身微小开销及 HTTP 状态。该 fixture 不替代带身份的 BET/profile、两路 LIVE、后台长查询组合或浏览器验收；需要各 domain fixture 接入后再做整轮资源集成。不要以测试中未 OOM 宣称已修复生产 OOM。
+隔离资源复现可使用 `scripts/observability/resource-baseline.mjs`：输入 canonical local wrapper 生成的本地 env 文件、已存在且兼容锁定 Node 的 Docker image ID 和证据目录；只接受 loopback PostgreSQL。构建前为本地 fixture 设置合法的专用 releaseTag（如 `v0.0.0-local-resource`）与当前 checkout exact SHA 的 releaseCommit，并将同一身份放入本地 env 文件；不创建 Git tag。readiness 只接受 release endpoint 的 2xx 与相同身份，身份缺失、旧构建或 HTTP 错误均失败；每个 fixture 请求只接受 200，错误样本先保留再使该轮/脚本失败。它启动实际 production Next build，在 512MiB、1 CPU、128 tasks、无 swap 下按交替顺序进行 sampler 开/关各三轮 process-cold、warm、12 并发匿名读取及 65 秒空闲恢复；原始结果标明 artifact cache 保留、cgroup observer 自身微小开销及 HTTP 状态。该 fixture 不替代带身份的 BET/profile、两路 LIVE、后台长查询组合或浏览器验收；需要各 domain fixture 接入后再做整轮资源集成。不要以测试中未 OOM 宣称已修复生产 OOM。
 
 数据库连接池数值由 `src/db/client-runtime.ts` 的 `getDatabasePoolSnapshot()` 拥有，经 `src/db/client.ts` 的 server-only facade 返回；读取 total/idle/waiting/max 不初始化 Pool、不连接数据库、不执行探测 SQL，也不返回连接地址或凭据。等待数只是当前连接请求队列长度，单次为零不能证明高峰期间没有等待。
 
@@ -75,13 +75,13 @@ LIVE 与可靠事件分别在 canonical ingest 的解析/基本 scope 检查通�
 | `errorClass` | `expected`、`application`、`dependency`、`database`、`security`、`invariant` |
 | `errorCode` / `retryable` | 稳定错误分类与是否可重试 |
 | `route` / `requestId` | 路由模板和请求关联 ID；不放 query string |
-| `release` / `deployment` / `environment` | commit（CLI deployment 无 commit metadata 时回退为 deployment）、Vercel deployment 与运行环境 |
+| `release` / `deployment` / `environment` | commit（CLI deployment 无 commit metadata 时回退为 deployment）、部署标识与运行环境 |
 | `durationMs` | 有边界的 operation duration |
 | `safeContext` | 仅 allowlist 中的低敏诊断字段 |
 
 预期业务结果必须继续通过 `ActionResult` 返回。例如权限不足、重复报名、验证码拒绝、重复邀请和 rate limit 都不是 exception capture 告警；可以按需记录为 `expected` 事件，但不应制造 5xx 噪音。
 
-非预期 Server Action 失败返回统一安全提示及可检索的 `requestId`；写入可能已完成，默认提示先刷新核对结果，避免盲目重试。密码更新由 `PasswordMutationError` 提供固定恢复指引：明确拒绝提示重新登录，结果未知保留 deny fence，返回 `PASSWORD_UPDATE_OUTCOME_UNKNOWN`，提示停止提交并联系平台管理员核查；密码表单持续展示指引与编号，不跳转成功页。`auth.password_update.failure` 与 UI 使用同一个 requestId，unknown 的 retryable=false。原始 cause 只留在服务端异常对象；该凭据边界的日志仅投影有界、允许的异常名称/错误代码/cause 链及整数 HTTP 状态，永不读取或输出 provider message、stack、body、邮箱、密码或 token。登录 429 是 expected 限流，0/未知失败是 dependency；只有官方 `invalid_credentials` 才归为无效凭据。管理员核查步骤见 [`auth-password-reconciliation.md`](auth-password-reconciliation.md)。Mizar HTTP 边界通过 `mizar.request.failure` 记录 auth/read/validate/domain/revalidation 阶段和同一关联编号；预期 4xx 不作为异常告警，非预期失败返回 500，并在安全响应与 `X-Request-Id` 中提供编号。
+非预期 Server Action 失败返回统一安全提示及可检索的 `requestId`；写入可能已完成，默认提示先刷新核对结果，避免盲目重试。本地认证记录安全的操作名与关联编号。SMTP 投递失败记录 `auth.mail.provider_failure` 与邮件用途。登录、发信和密码事务的错误日志省略 SQL 参数、SMTP 原始响应及邮箱、密码、Token 等凭据信息。Mizar HTTP 边界通过 `mizar.request.failure` 记录 auth/read/validate/domain/revalidation 阶段和同一关联编号；预期 4xx 不作为异常告警，非预期失败返回 500，并在安全响应与 `X-Request-Id` 中提供编号。
 
 DAK HTTP 五入口通过 `withIntegrationRequest()` 复用请求上下文与固定路由；handled 500 只由 `dak.request.failure` capture 一次，保留原始异常的脱敏 cause/SQLSTATE 与 auth/read/validate/domain/revalidation 阶段。既有 `error.code/message` 协议不增添字段，安全提示及 `X-Request-Id` 使用同一编号；导入后失效失败明确提示已收到提交，先查看保存结果并核对导入状态、不要重新上传；该已知状态不附加通用“稍后重试”前缀。预期 401/403/404/422 不产生 exception 告警，成功响应不变。
 
@@ -157,25 +157,25 @@ logEvent({
 
 默认首发后台补齐仅将名单资格 owner 的 `VALIDATION_FAILED` 视为正常等待；数据库、冻结事实缺失与其他系统异常由 `match.default_lineup.failure` 保留脱敏 cause/SQLSTATE 和排查编号。批次继续处理其他比赛及时间提议，先刷新已提交比赛，再将补齐系统失败交给 scheduler 健康 owner；后续提议读取失败也必须携带已提交比赛列表，由 runner 在报告原始故障前刷新；人工提示明确首发已保存，先核对首发与排期，不能指望重复运行修补丢失的页面失效。异常对象及内部目标列表不进入公开摘要。管理员先在比赛工作台核对已保存首发，超级管理员按编号排查服务，恢复后从 `/admin/settings` 定时任务健康的既有人工入口运行一次。仍未满足名单资格时按工作台提示处理；补齐复用原事务、资格 owner 和已有名单跳过规则，不能据故障自行造名单或绕过资格。
 
-Scheduler 的 `scheduled_job_health` 只保存有界 current projection，不是 runtime log 或 execution ledger。primary trigger、primary endpoint start/success、watchdog fallback/manual success、最近业务推进和最近失败分别由 shared scheduler owner 更新；fresh watchdog no-op 不写 projection。失败只保存稳定 source/code/classification，不保存 raw error、URL、Authorization 或 Vault secret。`jobKey`、`source` 等 safeContext 仍必须经过 allowlist。
+Scheduler 的 `scheduled_job_health` 保存自动开始与成功、人工成功、最近业务推进及失败。自动健康按各任务的新鲜度窗口和最近自动执行是否成功判定，异常原因以结构化日志为准。
 
 ## 服务健康与证据覆盖
 
 超级管理员在 `/admin/settings` 查看六组当前证据。认证、个人及团队报名提交、赛果更正使用产品遥测过去 24 小时的客户端 operation 聚合。来源不可用、未配置或窗口不完整、截断、过期时显示未核验；完整窗口没有调用显示暂无样本。未知结果显示需要关注，先核对业务事实与回执日志，不直接重放；只有待定结果时显示待确认，无法据此判断超时。成功或预期拒绝闭合的客户端样本显示正常，仅说明当前窗口的样本结果覆盖，不代表整体生产健康；拒绝不等于故障。进一步按版本和操作查看 `/admin/telemetry` 与 runtime logs，不以这些计数推算失败率或告警阈值。
 
-定时任务使用现有 scheduler 投影和各任务的 freshness 判定；缺记录或读取失败显示未核验，有主调度记录但判定 degraded 或派发未确认成功显示需要关注。检查主调度、派发和业务状态。完整性与依赖及备份保障不由本页自动读取，显示未核验；按运维记录核对 production 结构化日志与审计事实、公共资源真实 GET、可信 full backup 验证和 provider 控制台。外部告警未配置，应用不提供外部告警投递。
+定时任务使用现有 scheduler 投影和各任务的 freshness 判定；缺记录或读取失败显示未核验，有自动执行记录且最近一次执行尚未成功或已过期时显示需要关注。检查自动执行、人工结果和业务状态。完整性与依赖及备份保障不由本页自动读取，显示未核验；按运维记录核对 production 结构化日志与审计事实、公共资源真实 GET、可信 full backup 验证和 provider 控制台。外部告警未配置，应用不提供外部告警投递。
 
 ## 故障信号与验收
 
 应用不再提供外部告警投递。运维检查本地 `environment=production` 事件：application 代表意外应用故障，security/invariant 应先核对安全边界与审计事实；expected 拒绝不是系统故障。同一次请求可能经过多个错误边界，按 requestId 关联，不重复相加为唯一 incident 数。
 
-数据库故障继续使用 runtime owner 的稳定分类。`db.query.outcome_unknown` 表示结果无法确定，禁止自动重放；只有明确建立连接前的 ECONNREFUSED / ENOTFOUND 才可重试一次。已恢复 retry 与普通 SQL/schema 错误不能一概解释为连接性故障。
+进程池通过 `db.pool.error` 记录空闲连接故障，pg 移除故障连接并在后续 checkout 按需建连。查询错误传回调用方，连接池不重放语句。
 
 代码验证使用现有类型检查、定向测试与构建。发布后回读实际服务 journal，确认 requestId、脱敏异常、runtime health、DB 计数和 LIVE 窗口输出；同时独立确认 D1 产品遥测。没有运行环境证据时，不将本地验证称为 production 验收。
 
 ## 数据库流量短期分析
 
-常驻 Node 服务复用 60 秒 sampler 和 pg wrapper：Mizar manifest/schedule/live/reliable 等、DAK 入口、scheduler job、公开统计和 BET 的实际 cache fill 使用固定来源标签，其他为 unknown。请求排队时恢复提交者异步上下文，事务中的查询按发起上下文归属。采集 query 数、失败、pg rowCount 和耗时；自定义 Submittable 单列 unsupported。rowCount 包含写入影响行数，不等同返回行数。既有 `runtime.pool.query` 仍是 pool generation 分开的总分母。
+常驻 Node 服务复用 60 秒 sampler 和 pg wrapper：Mizar manifest/schedule/live/reliable 等、DAK 入口、scheduler job、公开统计和 BET 的实际 cache fill 使用固定来源标签，其他为 unknown。请求排队时恢复提交者异步上下文，事务中的查询按发起上下文归属。采集 query 数、失败、pg rowCount 和耗时；自定义 Submittable 单列 unsupported。rowCount 包含写入影响行数，不等同返回行数。`runtime.pool.query` 提供当前进程池的总计数。
 
 查询形态 ID 由本机规范化 SQL 结构计算：保留标识符，移除注释并规范化字面量和参数，仅摘要进入 D1，不传 SQL 或标识符文本。超过 token 预算归为 unknown，不把截断前缀当成完整形态。结构可能碰撞或合并，不能当作精确 SQL 标识，也不是 pg_stat_statements 的 queryid；每窗口最多保留 40 个形态/来源候选，按观察到的协议字节近似竞争；淘汰片段归入原来源的 overflow，封存期间暂停替换。重新入选只代表后续保留片段，形态值是下界而非精确排名；页面仅展示前 20。源码定位时 checkout 同一 release，在隔离测试中将候选的参数化 SQL 字符串传给 `src/lib/observability/db-traffic.ts` 的 `queryShape()`，只比较输出 hash；不要输出 SQL 或参数，也不能反推 SQL 或据指纹推断单个用户行为。
 

@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { LOGO_ALLOWED_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
+import { SUPPORTED_IMAGE_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
 import type { SeasonPublicInfoAdmin } from "@/lib/season-public-info/read-model";
 import { observeAction } from "@/lib/telemetry/client";
 
@@ -423,7 +423,7 @@ function GroupEditor({
                 toast.error("二维码图片不能超过 1 MB。 ");
                 return;
               }
-              if (!(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type)) {
+              if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
                 toast.error("请上传 JPG、PNG 或 WebP 格式的图片。 ");
                 return;
               }

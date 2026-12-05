@@ -34,7 +34,7 @@ import { assertLocalDatabaseUrl, buildLocalAppEnvironment } from "../../../scrip
 it("unseals a real application cookie, rechecks actual grants, and denies all three private readbacks after DB revocation", async () => {
   const databaseUrl = assertLocalDatabaseUrl(process.env.DATABASE_URL, "readback auth fixture");
   // Reuse the canonical local-only session configuration; no provider keys are needed.
-  const local = buildLocalAppEnvironment({ databaseUrl, apiUrl: "http://127.0.0.1:54321", publishableKey: "", serviceRoleKey: "" });
+  const local = buildLocalAppEnvironment(databaseUrl);
   const fixture = await seedFixture({ matchStatus: "scheduled", unboundSource: true, freezeEventRoster: true });
   // Reuse a normal non-representative fixture participant. No password, provider
   // credential, new privileged user or persistent secret is created.

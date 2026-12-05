@@ -6,11 +6,11 @@ Owner：`src/lib/telemetry/`；页面接入 `src/components/telemetry/`；独立
 
 ## 与现有采集的关系
 
-`src/lib/observability/` 负责服务端本地结构化日志、脱敏异常和 requestId。产品遥测补足页面耗时、筛选和显式业务操作基线，不把 runtime logs 复制到业务 PostgreSQL，也不增加点击级 Server Action、Vercel Function、Runtime Cache 写入或线上缓存策略。
+`src/lib/observability/` 负责服务端本地结构化日志、脱敏异常和 requestId。产品遥测补足页面耗时、筛选和显式业务操作基线，不把 runtime logs 复制到业务 PostgreSQL，也不增加点击级 Server Action或应用缓存写入或线上缓存策略。
 
 浏览器在 Header 已有的 request/Suspense island 中获得限定 RivalHub 的签名接收票据；首次签发复用已读取的 Header 授权投影。可见的长开页面另通过 独立 `POST /api/product-telemetry` 每约 20 小时续签一次，重新读取当前授权（无 Runtime Cache 写入）；续签失败最多每小时一次有界重试。它不是用户动作，也不是每点击/每批发送一次的 Vercel 请求。每分钟把内存队列的最多 32 条事件直传独立 Worker。页面隐藏/退出触发一次 best-effort flush；请求使用 keepalive、omit credentials、no-referrer 和 text/plain，避免携带 Cookie、来源 URL 或逐批预检。空队列没有请求。
 
-Worker 仅使用独立 D1：一个批次一行、服务端校验后写入、按账号/会话索引。没有 R2、KV、Queue、Durable Object、付费分析平台、Vercel Drain 或 Mizar 资源依赖。示例配置关闭 Workers observability，避免额外持久化传输票据/诊断正文。Mizar #398 的分支、接收协议、账号绑定与未批准留存不属于本实现。
+Worker 仅使用独立 D1：一个批次一行、服务端校验后写入、按账号/会话索引。没有 R2、KV、Queue、Durable Object、付费分析平台 或 Mizar 资源依赖。示例配置关闭 Workers observability，避免额外持久化传输票据/诊断正文。Mizar #398 的分支、接收协议、账号绑定与未批准留存不属于本实现。
 
 ## 采集覆盖与真实结果
 
@@ -75,7 +75,7 @@ v1 的 page/operation/error/ready/NAV_COMMIT 携带随机 navigationId、构建�
 
 票据是仅接收可用的签名 envelope，最长 24 小时；不授予业务或查询权限，不写入 D1/日志/sessionStorage。浏览器不持有签名密钥、账号 HMAC 密钥或查询凭据。常规 Header 重渲染或约 20 小时的低频自动续签可更新票据。隐藏页面不续签，重新可见时检查；续签网络等待最多五秒，超时/暂时故障保留状态并最多每小时重试。真正过期且无法续签时才暂停入队，恢复后继续；过期期间和隐藏页离线丢失不补造。身份切换会忽略旧续签响应，旧账号待完成动作不会进入新账号；同身份续签保持诊断会话和队列，未 ACK 批次仍使用原票据/批次 ID。角色是签发时快照，不用遥测做权限判断。
 
-登录、退出、账号归并成功时尽力送出原身份的末批，然后清空队列及会话，等待新的 Header 身份。身份切换后尚未完成的旧调用不会计入新账号。匿名会话不与登录账号拼接；不同产品、Preview、Production 必须使用不同的 account key、signing key、D1 和 operator key；不复用 Mizar 或 Auth secret。账号 HMAC 可关联同产品账号，属于假名化而非匿名数据。
+登录、退出、账号归并成功时尽力送出原身份的末批，然后清空队列及会话，等待新的 Header 身份。身份切换后尚未完成的旧调用不会计入新账号。匿名会话不与登录账号拼接；不同产品和彼此隔离的实例 必须使用不同的 account key、signing key、D1 和 operator key；不复用 Mizar 或 Auth secret。账号 HMAC 可关联同产品账号，属于假名化而非匿名数据。
 
 ## 交付、预算与免费边界
 
@@ -91,11 +91,11 @@ v1 的 page/operation/error/ready/NAV_COMMIT 携带随机 navigationId、构建�
 
 ## 原始数据压缩
 
-Worker 验证 JSON 白名单后，用原生 `CompressionStream("gzip")` 压缩每批原始事件，仅存 `events_gzip BLOB`，不再另存未压缩 events TEXT。客户端仍发送有界 text/plain JSON；没有引入压缩 SDK、额外点击请求或 Vercel 缓存写入。客户端 core gzip 只是脚本体积，不能证明原始数据已压缩。
+Worker 验证 JSON 白名单后，用原生 `CompressionStream("gzip")` 压缩每批原始事件，仅存 `events_gzip BLOB`，不再另存未压缩 events TEXT。客户端仍发送有界 text/plain JSON；没有引入压缩 SDK、额外点击请求或 应用缓存写入。客户端 core gzip 只是脚本体积，不能证明原始数据已压缩。
 
 `summary` 是同批次内的无身份维度/计数/耗时投影，与原始压缩数据同删，供明确获批后的日汇总读取，避免每天解压全部 raw。账号/会话索引保持可检索；受控查询每页最多二十批，逐批解压且每批解码上限 24 KiB，仍返回原 events JSON 供现有 CLI 使用。解压失败只使该次查询失败，不触发明文存储回退。压缩不是加密，也不改变访问权限、TTL 或恢复副本限制。
 
-新旧事件字节、gzip 字节、附加计数投影、含全部索引的 SQLite 空间、压缩 wall time 分开量测，见 [终审修正证据](../archive/product-telemetry-review-2026-10-17/README.md)。初始化 schema 使用 gzip 格式；已有数据库只应用对应的独立编号迁移，不重跑建表文件。性能事件扩展不修改该 schema。
+新旧事件字节、gzip 字节、附加计数投影、含全部索引的 SQLite 空间、压缩 wall time 分开量测，见 [历史量测](https://github.com/Starfie1d1272/RivalHub/tree/v2.27.3/docs/archive/product-telemetry-review-2026-10-17)。初始化 schema 使用 gzip 格式；已有数据库只应用对应的独立编号迁移，不重跑建表文件。性能事件扩展不修改该 schema。
 
 ## 保留、清理、恢复
 
@@ -184,7 +184,7 @@ pnpm telemetry:query usage
 2. 确认账号假名化目的、管理员查询权限及隐私说明；确认七天 active raw、物理清理时限、D1 恢复副本取舍、独立汇总的目的和具体保留天数；未获单独批准保持 SUMMARY_RETENTION_DAYS=0，不因 raw 获批而开启。未确认部署与 raw 保留时其余开关也保持 0。
 3. 由维护者批准并注入四类最小凭据：app/Worker 共用的 signing key、app/受控账号查询用 account key、独立 operator key、部署所需 provider 权限。本 PR 不创建持续凭据或授权。
 4. 复制 review-only `wrangler.example.jsonc` 到受控部署配置，填批准的 D1 ID；在新空的独立 D1 应用 schema.sql，检查 schema/索引和权限。此 SQL 不是 RivalHub PostgreSQL migration，不在应用 release 自动执行；后续演进需独立编号迁移，不重跑初始化文件。
-5. 经批准先在隔离 Preview 验收：身份切换、Major/Rivals、返回/筛选、业务拒绝/响应丢失、Worker 停机、重试去重、按账号/会话查询、跨 origin/无授权拒绝、七天读端边界、5,000 批集中到期、清理失败下继续接收与恢复前清理、26 小时同页采集及续签身份变化。
+5. 经批准先在隔离自托管实例 验收：身份切换、Major/Rivals、返回/筛选、业务拒绝/响应丢失、Worker 停机、重试去重、按账号/会话查询、跨 origin/无授权拒绝、七天读端边界、5,000 批集中到期、清理失败下继续接收与恢复前清理、26 小时同页采集及续签身份变化。
 6. 对比新旧构建的实际 Next 路由资源 gzip/加载与 hydration，结合现有 Speed Insights 复核（core 独立 bundle 量测不等于全站增量）。测量真实 Worker CPU/请求数、D1 rows_read/rows_written、数据库 size（含索引/实际获批天数的汇总）、各共享免费额度。核对每批最多 50 个 D1 查询限制，本实现通常 7 个以内；保留失效/拒绝请求开销。超过预算保持停收，绝不加付费能力。
 7. 单独批准生产部署后才能启用 PRODUCT_TELEMETRY_ENABLED、ACCEPTING、RETENTION_APPROVED；汇总天数需另行批准；核查 build release 标签与实际签名版本。小范围比较代表性等长窗口，不拿本地量测承诺线上成本。
 8. 回滚先停 app 采集/Worker ACCEPTING；不更改业务 cache，不撤掉既有原始清理。密钥轮换会使旧票据失效；账号 key 轮换会改变 lookup，需要明确旧七天窗口处理，不能建立永久映射补连。
@@ -205,7 +205,7 @@ pnpm dlx wrangler@4.151.1 d1 create rivalhub-product-telemetry-preview
 pnpm dlx wrangler@4.151.1 d1 create rivalhub-product-telemetry-production
 ```
 
-记录各新库返回的实际 UUID，再分别生成配置（以下为 Production；Preview 要用自己的 UUID 和固定 Preview origin）：
+记录各新库返回的实际 UUID，再分别生成配置（隔离应用使用自己的 UUID 和 origin）：
 
 ```sh
 pnpm exec tsx scripts/telemetry/prepare.ts config \
@@ -237,7 +237,7 @@ pnpm dlx wrangler@4.151.1 deploy --dry-run \
 
 所有值经批准后在受控终端生成/注入，不出现在参数、PR、构建日志或聊天中；每个环境各自生成三份至少 32 字节随机密钥。Worker secret 文件使用忽略目录和 0600 权限，注入后安全删除；不能复用 Mizar、应用会话或其他服务的密钥。
 
-| 用途 | Worker | Vercel 项目对应环境 | 受控运维终端 |
+| 用途 | Worker | Compose 应用环境 | 受控运维终端 |
 | --- | --- | --- | --- |
 | 接收票据验签 | secret `SIGNING_KEY` | Secret `PRODUCT_TELEMETRY_SIGNING_KEY`，与该 Worker 相同 | 不需要 |
 | RivalHub 账号 HMAC | 不需要 | Secret `PRODUCT_TELEMETRY_ACCOUNT_KEY` | 仅账号定位时使用同值 |
@@ -247,15 +247,15 @@ pnpm dlx wrangler@4.151.1 deploy --dry-run \
 | 允许的网站 | `ALLOWED_ORIGIN` | Config `PRODUCT_TELEMETRY_ORIGIN`，必须与 Worker 相同 | 同 origin |
 | 开关 | `ACCEPTING`、`RETENTION_APPROVED`、`SUMMARY_RETENTION_DAYS` | Config `PRODUCT_TELEMETRY_ENABLED=0`，经开流量许可后才为 `1` | 不需要 |
 
-Provider 权限与上表运行时密钥不同。先复用已有获批的访问；若需要新建 token，先明确到期时间、账户范围和用途并获批。读取资源需要 D1 Read / Workers Scripts Read；创建独立库、应用 schema 和部署所需的 D1 Edit / Workers Scripts Edit 可能覆盖账户内多项资源，不能声称按名称便自动隔离。若平台权限不能限到两个目标，由 owner 执行相应命令或明确批准账户范围；不因此索要 Global API Key、Zone、R2 或业务数据库权限。Vercel 只需目标 `rival-hub` 项目的指定 Production/固定 Preview 分支环境变量管理权限，不扩展到团队其他项目。
+Provider 权限与上表运行时密钥不同。先复用已有获批的访问；若需要新建 token，先明确到期时间、账户范围和用途并获批。读取资源需要 D1 Read / Workers Scripts Read；创建独立库、应用 schema 和部署所需的 D1 Edit / Workers Scripts Edit 可能覆盖账户内多项资源，不能声称按名称便自动隔离。若平台权限不能限到两个目标，由 owner 执行相应命令或明确批准账户范围；不因此索要 Global API Key、Zone、R2 或业务数据库权限。Compose 应用变量由对应实例的维护者管理。
 
 经批准可将只含 `SIGNING_KEY` / `ADMIN_KEY` 的受控 JSON 文件通过 `wrangler deploy --secrets-file <private-file>` 与全关配置一起部署，先检查未授权读取为 401、跨 origin 为 403、合法 origin 停收为 503。这个部署仍不接收事件。获得 raw 留存及 Preview 测试流量许可后，把 Preview 配置中的 `RETENTION_APPROVED`、`ACCEPTING` 改为 `1` 再部署；汇总仍为 `0`，Production 继续关闭。不能用默认全关文件覆盖已启用且有数据的接收端，否则会同时关闭清理。
 
-环境变量修改不会改变已经构建的应用。开流量需要为对应网站环境构建并部署新的候选，遵循 [发布规范](release.md) 的 smoke/routing 门槛；不可把已上线的 v2.18.0 当作 fresh retry 来绕过配置发布，same-tag resume 本就跳过构建。实际 Production 配置发布方式、exact commit/tag 和开流量时间须纳入同次确认。停收时先令 Worker `ACCEPTING=0`；已批准的 `RETENTION_APPROVED=1` 与小时清理应继续。
+遥测变量由应用在运行时读取。修改实例配置后重建对应的 Compose 应用容器，记录镜像 digest 和开流量时间。停收时先令 Worker `ACCEPTING=0`，保留已批准的数据清理。
 
 ### 如何证明浏览器、接收、存储和读取一致
 
-在经批准的隔离 Preview 配置发布后，向受控进程注入上表 URL/operator key，并设置 `TELEMETRY_EXPECTED_COMMIT`（40 位构建 commit）、`TELEMETRY_EXPECTED_ENVIRONMENT=preview` 及已批准测试的 `TELEMETRY_ALLOW_LIVE_SMOKE=1`，运行：
+在经批准的隔离自托管实例配置发布后，向受控进程注入上表 URL/operator key，并设置 `TELEMETRY_EXPECTED_COMMIT`（40 位构建 commit）、`TELEMETRY_EXPECTED_ENVIRONMENT=preview`（应用设 `PRODUCT_TELEMETRY_ENVIRONMENT=preview`） 及已批准测试的 `TELEMETRY_ALLOW_LIVE_SMOKE=1`，运行：
 
 ```sh
 pnpm exec tsx scripts/telemetry/verify-live.ts
@@ -263,7 +263,7 @@ pnpm exec tsx scripts/telemetry/verify-live.ts
 
 脚本使用新建匿名 Chromium 会话访问实际网站首页，不 mock fetch、不注入客户端或票据、不执行业务写入。它检查真实网站 bootstrap 指向指定接收端，等待页面 observer 正常的一分钟批量请求，确认 CORS、无 Cookie/referrer、204 ACK，再凭独立 operator key 按该浏览器 session 读取 `/admin/events`。只有同 batch ID、精确版本/环境、anonymous 身份及 gzip 解压后事件完全一致才通过；再验证无凭据读取 401、错误 origin 接收 403。输出只有布尔值、计数和版本，不输出 ticket、session、账号或原始事件。异常只报固定阶段，不保存 trace/HAR。该测试会产生少量**真实匿名遥测数据**并按同一七天策略过期，显式许可变量不能代替用户授权。测试超时/失败不应触发业务重放。
 
-这证明正常匿名页面链路，不替代登录账号、Major/Rivals、返回筛选和真实操作终态验收。后者在固定 Preview 上用获批测试账号按既有功能交互，确认同 operationId 的 start/result、账号和会话查询一致；不得用生产业务写入制造测试。到期、续签、配额、重试及维护故障使用已有 receiver/client/workerd 测试和隔离 Preview fixture 验证，不修改生产时钟、持久数据或保留开关。Production 开启后只运行匿名 smoke，并观察首个正常到期小时任务与 cleanup backlog。
+这证明正常匿名页面链路，不替代登录账号、Major/Rivals、返回筛选和真实操作终态验收。后者在隔离实例上用获批测试账号按既有功能交互，确认同 operationId 的 start/result、账号和会话查询一致；不得用生产业务写入制造测试。到期、续签、配额、重试及维护故障使用已有 receiver/client/workerd 测试和隔离自托管实例 fixture 验证，不修改生产时钟、持久数据或保留开关。Production 开启后只运行匿名 smoke，并观察首个正常到期小时任务与 cleanup backlog。
 
 真实用量证据需记录同一测试窗口前后 Workers 请求与 CPU 分位、D1 reads/writes/size（含索引）、网站新增请求/字节及 hydrate 影响。`/admin/usage` 的批数/未压缩 bytes 不是 provider 账单；5000 批是接收上限，不是承诺共享账户能承受的正常流量。缺少共享余量或实际 CPU/查询开销证据时保持停收，不能升级付费来补证据。汇总 `0` 时只可比较七天内仍可读的同长窗口；跨版本更长期比较必须另行批准具体汇总天数后启用，不能回补已经过期的原始事件。
 

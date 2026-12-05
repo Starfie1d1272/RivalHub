@@ -1,29 +1,10 @@
 import type { NextConfig } from "next";
 
-const localStorageImagePatterns =
-  process.env.RIVALHUB_DB_TARGET === "local"
-    ? [
-        {
-          protocol: "http" as const,
-          hostname: "127.0.0.1",
-          port: "54321",
-          pathname: "/storage/v1/object/public/**",
-        },
-        {
-          protocol: "http" as const,
-          hostname: "localhost",
-          port: "54321",
-          pathname: "/storage/v1/object/public/**",
-        },
-      ]
-    : [];
-
 const isCIE2E = ["1", "true"].includes(process.env.CI ?? "")
   && process.env.RIVALHUB_E2E_AUTH_BOOTSTRAP === "1";
 
 const nextConfig: NextConfig = {
-  // Local Supabase sends Auth callbacks to 127.0.0.1 even when Next's dev
-  // runner starts from localhost. Next only applies this list in development.
+  // Local fixtures use 127.0.0.1 even when the dev runner starts from localhost.
   ...(process.env.RIVALHUB_DB_TARGET === "local" ? { allowedDevOrigins: ["127.0.0.1"] } : {}),
   // Keep the framework rendering indicator from intercepting fixture clicks.
   // Next still surfaces compile/runtime errors when this indicator is disabled.
@@ -73,17 +54,10 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "*.supabase.co",
-        port: "",
-        pathname: "/storage/v1/object/public/**",
-      },
-      {
-        protocol: "https",
         hostname: "avatars.steamstatic.com",
         port: "",
         pathname: "/**",
       },
-      ...localStorageImagePatterns,
     ],
   },
 };

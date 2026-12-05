@@ -1,3 +1,4 @@
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import "server-only";
 import { mizarAuditActorId } from "@/lib/audit/people";
 import { and, eq, desc, asc, sql } from "drizzle-orm";
@@ -338,6 +339,7 @@ export async function claimMizarSource(
       .where(eq(matchLiveSessions.matchId, match.id))
       .orderBy(desc(matchLiveSessions.authorityRevision))
       .limit(1);
+    invalidateLiveSnapshot(match.id);
     const now = new Date();
     if (active)
       await tx
@@ -448,6 +450,7 @@ export async function releaseMizarSource(
         .where(identity);
       return previous?.closeReason === "released";
     }
+    invalidateLiveSnapshot(match.id);
     await writeAuditInTx(tx, {
       seasonId: competitionId,
       actorId: mizarAuditActorId(installationId),
@@ -560,6 +563,7 @@ export async function takeOverCurrentMap(
       )
     )
       throw new AppError(ErrorCode.VALIDATION_FAILED, "当前没有已核实的异常需要人工接管。");
+    invalidateLiveSnapshot(match.id);
     await tx
       .update(matchLiveSessions)
       .set({

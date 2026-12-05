@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Next.js-App_Router-black?logo=next.js" alt="Next.js" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Drizzle-ORM-C5F74F?logo=drizzle&logoColor=black" alt="Drizzle ORM" />
-  <img src="https://img.shields.io/badge/Supabase-Postgres%20%2F%20Auth-3FCF8E?logo=supabase&logoColor=white" alt="Supabase" />
+  <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
   <img src="https://img.shields.io/badge/pnpm-12-F69220?logo=pnpm&logoColor=white" alt="pnpm" />
   <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
 </p>
@@ -82,29 +82,24 @@ Rivals 与 Major 共用账号、长期 Team、比赛和数据基础设施，同�
 
 ## 项目范围
 
-RivalHub 2.x 先把官方实例和真实赛事运营做好。代码以 AGPL-3.0 开源，可用于阅读、研究、修改和本地开发；第三方 production self-hosting 暂不作为 2.x 的正式支持目标。
+RivalHub 面向高校和社区的 CS2 赛事运营，代码以 AGPL-3.0 开源。独立实例按下方步骤部署，生产切换和验收由实例维护者负责。
 
 后续产品方向见 [`docs/roadmap.md`](./docs/roadmap.md)，具体开发状态以 GitHub Issues 为准。
 
-## 本地开发
+## 部署与开发
 
-### 环境要求
+RivalHub 使用 Docker Compose 在一台主机运行 Caddy、Next.js 容器和 PostgreSQL 17。应用、认证与附件数据均保存在 PostgreSQL。镜像获取、首次安装和升级见 [自托管部署](docs/deployment.md)。
 
-| 依赖 | 版本 |
-| --- | --- |
-| Node.js | `26.x`（默认版本见 `.nvmrc`） |
-| pnpm | 见 `package.json` 的 `packageManager` |
-| Docker | Local Supabase 需要 |
+本地使用 `.nvmrc` 指定的 Node、`package.json` 指定的 pnpm 和独立 PostgreSQL 17。创建空开发库后运行：
 
-### 快速开始
-
-```bash
+```sh
 pnpm install --frozen-lockfile
-RIVALHUB_ALLOW_LOCAL_CONTAINERS=1 pnpm db:local:bootstrap
-RIVALHUB_ALLOW_LOCAL_CONTAINERS=1 pnpm dev:local
+export RIVALHUB_LOCAL_DATABASE_URL='postgresql://rivalhub@127.0.0.1:5432/rivalhub_dev'
+pnpm db:local:bootstrap
+pnpm dev:local
 ```
 
-本地开发使用仓库提供的 Local Supabase 配置。完整环境、数据库迁移、CI 和发布说明从 [`docs/README.md`](./docs/README.md) 进入对应文档。
+测试 SMTP、真实 PG 集成和浏览器验证见 [本地开发](docs/operations/local-development.md)。
 
 ## 文档
 

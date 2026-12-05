@@ -19,7 +19,6 @@ import {
 } from "@/lib/competitive/conversion-policy-admin";
 import { migrationFiles, replayMigration, withScratchDatabase } from "./harness/migration-replay";
 
-const TARGET_MIGRATION = "0052_gray_supernaut.sql";
 
 function eventPolicySnapshot(config: unknown) {
   const reference = extractConversionPolicyReference(config);
@@ -35,7 +34,7 @@ function eventPolicySnapshot(config: unknown) {
 describe("conversion policy admin lifecycle", () => {
   it("enforces the lifecycle in real PostgreSQL and preserves event references across current switches", async () => {
     await withScratchDatabase("rivalhub_conversion_policy_admin", async (client: Client) => {
-      for (const migration of migrationFiles((name) => /^\d{4}_.*\.sql$/.test(name)).filter((name) => name <= TARGET_MIGRATION)) {
+      for (const migration of migrationFiles((name) => /^\d{4}_.*\.sql$/.test(name))) {
         await replayMigration(client, migration);
       }
       const executor = drizzle(client, { schema });

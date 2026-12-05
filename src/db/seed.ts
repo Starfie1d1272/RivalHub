@@ -1,7 +1,7 @@
 /**
  * Application seed entrypoint.
  *
- * Administrator ownership is bootstrapped by the normal Supabase Auth owner
+ * Administrator ownership is bootstrapped by the local authentication owner
  * flow; local fixtures are maintained separately by seed-local-fixtures.ts.
  */
 import { logEvent } from "../lib/observability/logger";

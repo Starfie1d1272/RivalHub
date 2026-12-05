@@ -1,3 +1,4 @@
+import { invalidateSeasonLiveSnapshots } from "@/lib/runtime/live-snapshots";
 import { officialMatchCondition } from "@/lib/matches/scope";
 import "server-only";
 
@@ -97,6 +98,7 @@ export async function maybeFinishSeason(tx: TxDb, seasonId: string): Promise<str
     .update(seasons)
     .set({ status: "finished", updatedAt: new Date() })
     .where(eq(seasons.id, seasonId));
+  invalidateSeasonLiveSnapshots(seasonId);
 
   await writeAuditInTx(tx, {
     seasonId,

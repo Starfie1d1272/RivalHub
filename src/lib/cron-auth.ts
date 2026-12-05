@@ -1,13 +1,11 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
+import { isSchedulerAuthorization } from "@/lib/scheduler/runtime";
 import { logEvent } from "@/lib/observability/server";
 
 export function validateCronAuth(request: Request): Response | null {
-  const authHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+  if (!isSchedulerAuthorization(request.headers.get("authorization"))) {
     logEvent({
       level: "info",
       event: "cron.auth.rejected",

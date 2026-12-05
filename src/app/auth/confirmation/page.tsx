@@ -1,10 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { EmailConfirmationForm } from "@/components/auth/EmailConfirmationForm";
 import { SecondaryIdentityConfirmationForm } from "@/components/auth/SecondaryIdentityConfirmationForm";
 import { PageLayout } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
 import { db } from "@/db/client";
-import { secondaryEmailLinkProofSchema } from "@/lib/auth/secondary-email-otp";
+import { emailTokenSchema, secondaryEmailLinkProofSchema } from "@/lib/auth/email-token-format";
 import { getUserSession } from "@/lib/auth/session";
 import { ErrorCode, isAppErrorCode } from "@/lib/errors";
 import { assertSecondaryEmailLinkReady } from "@/lib/identity/linking";
@@ -14,21 +15,20 @@ import {
 } from "@/lib/registrations/return-path";
 
 export const instant = false;
+export const metadata: Metadata = { referrer: "no-referrer" };
 
 export default async function ConfirmationPage({
   searchParams,
 }: {
   searchParams: Promise<{
     flow?: string;
-    token_hash?: string;
+    token?: string;
     next?: string;
     request?: string;
-    state?: string;
-    type?: string;
     returnTo?: string | string[];
   }>;
 }) {
-  const { flow, token_hash: tokenHash, next, request, state, type, returnTo } = await searchParams;
+  const { flow, token, next, request, returnTo } = await searchParams;
   const confirmationFlow = flow === "signup" || flow === "reverify" ? flow : null;
 
   return (
@@ -38,17 +38,17 @@ export default async function ConfirmationPage({
           <>
             <h1 className="text-xl font-semibold">确认绑定身份</h1>
             <SecondaryEmailLink
-              proof={{ tokenHash, requestId: request, stateToken: state, otpType: type }}
+              proof={{ token, requestId: request }}
               returnTo={safeRegistrationReturnPath(returnTo)}
             />
           </>
-        ) : confirmationFlow && tokenHash ? (
+        ) : confirmationFlow && typeof token === "string" && emailTokenSchema.safeParse(token).success ? (
           <>
             <h1 className="text-xl font-semibold">确认邮箱</h1>
             <p className="text-sm text-[var(--color-fg-mid)]">
               请确认这是你本人发起的操作。点击下方按钮后，RivalHub 才会验证邮箱并登录。
             </p>
-            <EmailConfirmationForm flow={confirmationFlow} tokenHash={tokenHash} next={next} />
+            <EmailConfirmationForm flow={confirmationFlow} token={token} next={next} />
           </>
         ) : (
           <>
@@ -97,11 +97,11 @@ async function SecondaryEmailLink({
     );
   }
 
-  const { requestId, stateToken } = parsed.data;
+  const { requestId, token } = parsed.data;
   try {
     await assertSecondaryEmailLinkReady(db, {
       requestId,
-      stateToken,
+      stateToken: token,
       currentUserId: session.userId,
     });
   } catch (error) {

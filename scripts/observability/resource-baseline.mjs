@@ -30,9 +30,8 @@ async function main() {
   const env = Object.fromEntries(readFileSync(envFile, "utf8").split("\n").filter(Boolean).map(line => {
     const split = line.indexOf("="); return [line.slice(0, split), line.slice(split + 1)];
   }));
-  for (const key of ["DATABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"]) {
-    if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(env[key]).hostname)) throw new Error("Local fixture required");
-  }
+  if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(env.DATABASE_URL).hostname))
+    throw new Error("Local fixture required");
   if (env.RIVALHUB_DB_TARGET !== "local") throw new Error("Local target required");
   const root = process.cwd();
   const node = realpathSync("node_modules/.bin/node");

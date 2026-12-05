@@ -15,13 +15,9 @@ import { readVetoRoomSnapshot, reconcileVetoRoom, resolveVetoAppeal, rewindVetoR
 import { projectVetoRoomView } from "@/lib/matches/veto-room/read-model";
 import { VETO_APPEAL_CLOSURE_NOTE } from "@/lib/matches/veto-room/appeal-lifecycle";
 import { seedFixture, NOW } from "./harness/mizar";
-import { createLocalPool } from "./harness/database";
 import { runMatchVetoScheduledJob } from "@/lib/scheduler/runners";
-import { canPublishVetoAppealClosure } from "@/lib/matches/veto-room/lifecycle-publication";
-import { dispatchCommand } from "../../../scripts/db/scheduler";
-import { getSchedulerJobDefinition } from "@/lib/scheduler/definitions";
 
-// Real match locks, enum/check constraints, scheduler SQL and outbox behavior
+// Real match locks, enum/check constraints, scheduled runner and outbox behavior
 // cannot be proven by a resolver mock or a UI test.
 async function fixture() {
   const f = await seedFixture();
@@ -106,31 +102,20 @@ describe("BP appeal gameplay lifecycle", () => {
     expect((await appeals(f))[0]!.status).toBe("closed");
   });
 
-  it("recovers existing pending records from canonical gameplay facts and disables the scheduler due signal afterward", async () => {
+  it("recovers existing pending records from canonical gameplay facts and leaves no further work for the scheduler", async () => {
     // A worker can contain earlier reader0 history. Drain it through the real
     // future producer before asserting this fixture's global due transition.
     await runMatchVetoScheduledJob();
     await flushProjectionAcknowledgements();
     const f = await fixture();
     await submit(f);
-    const pool = createLocalPool();
-    try {
-      const due = async () => (await pool.query("SELECT public.scheduler_job_is_due('resolve-match-veto-timeouts', $1::boolean) AS due", [canPublishVetoAppealClosure()])).rows[0].due;
-      // Fresh fixture facts also create delivery work; drain that before
-      // isolating the gameplay/closure due signal. No lifecycle fact changes.
-      await deliverExistingFixtureVetoInvalidations();
-      expect(await due()).toBe(false);
-      await db.update(schema.matchMaps).set({ startedAt: NOW }).where(eq(schema.matchMaps.id, f.mapOneId));
-      expect(await due()).toBe(true);
-      expect(await runMatchVetoScheduledJob()).toMatchObject({ result: { changed: 1 }, businessTransitions: 1 });
-      await flushProjectionAcknowledgements();
-      expect(await reconcileVetoRoom(f.matchId)).toBe("idempotent");
-      expect((await appeals(f))[0]!.status).toBe("closed");
-      expect(await due()).toBe(false);
-      const command = dispatchCommand(getSchedulerJobDefinition("resolve-match-veto-timeouts")!);
-      expect(command).toContain(", true)");
-      expect((await pool.query(command)).rows[0].dispatch_rivalhub_scheduler_job).toBeNull();
-    } finally { await pool.end(); }
+    await deliverExistingFixtureVetoInvalidations();
+    await db.update(schema.matchMaps).set({ startedAt: NOW }).where(eq(schema.matchMaps.id, f.mapOneId));
+    expect(await runMatchVetoScheduledJob()).toMatchObject({ result: { changed: 1 }, businessTransitions: 1 });
+    await flushProjectionAcknowledgements();
+    expect(await reconcileVetoRoom(f.matchId)).toBe("idempotent");
+    expect((await appeals(f))[0]!.status).toBe("closed");
+    expect(await runMatchVetoScheduledJob()).toMatchObject({ result: { changed: 0 } });
   });
 
   it("serializes concurrent submission and actual start so no pending appeal survives", async () => {

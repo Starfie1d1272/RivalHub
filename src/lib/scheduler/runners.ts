@@ -1,4 +1,6 @@
+import { purgeOrphanedStoredAssets } from "@/lib/assets/storage";
 import "server-only";
+import { purgeExpiredLocalAuth } from "@/lib/auth/email-tokens";
 import { canPublishVetoAppealClosure } from "@/lib/matches/veto-room/lifecycle-publication";
 import { runPredictionReconciliationJob } from "@/lib/predictions/reconciliation";
 
@@ -23,7 +25,6 @@ import {
 } from "@/lib/matches/default-lineup-error";
 import {
   purgeExpiredEducationEvidence,
-  purgeOrphanedEducationEvidence,
 } from "@/lib/education/retention";
 import { ensureRegistrationOpenForParticipantInTx } from "@/lib/seasons/registration-recovery";
 import {
@@ -131,8 +132,9 @@ export async function runMatchTimeAutoAwardJob() {
 
 export async function runEducationEvidenceCleanupJob() {
   const cleared = await purgeExpiredEducationEvidence();
-  const orphansRemoved = await purgeOrphanedEducationEvidence();
-  return { result: { cleared, orphansRemoved }, businessTransitions: cleared };
+  const orphansRemoved = await purgeOrphanedStoredAssets();
+  const authCleanup = await purgeExpiredLocalAuth();
+  return { result: { cleared, orphansRemoved, ...authCleanup }, businessTransitions: cleared };
 }
 
 export async function runSteamProfileRefreshJob() {

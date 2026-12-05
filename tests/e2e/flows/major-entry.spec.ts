@@ -4,11 +4,11 @@ import { assertPageResponse } from "../helpers/page-health";
 test.use({ scenarioProfile: "major-entry" });
 
 /**
- * 2.0 真实用户任务 E2E（依赖 Local Supabase browser fixture）：
+ * 2.0 真实用户任务 E2E（依赖 本地 PostgreSQL browser fixture）：
  * 每个 test attempt 都创建自己的 Local DB/Auth scenario，结束后按
  * Storage → DB → Auth 顺序清理。
  *
- * 覆盖：auth boundary（未登录访问 /my/teams 被送回登录页）→ 真实 Supabase
+ * 覆盖：auth boundary（未登录访问 /my/teams 被送回登录页）→ 真实本地认证
  * 登录 → 队伍创建 → 在已发布 Major 的报名页
  * 创建 CompetitionEntry → 页面呈现与服务端 canonical 状态一致（待提交 + 报名检查），
  * 且 /my/competitions 与报名页读到同一份 Entry 状态。
@@ -24,7 +24,7 @@ test("队长可以登录、建立队伍并发起本届 Major 报名", async ({ p
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByText("邮箱地址")).toBeVisible();
 
-  // 真实 Supabase Auth 登录。“登录”同时命中模式切换 tab 与提交按钮，这里锁定 submit 按钮。
+  // 真实本地账号登录。“登录”同时命中模式切换 tab 与提交按钮，这里锁定 submit 按钮。
   await page.getByLabel("邮箱地址").fill(captain.email);
   await page.getByLabel("密码", { exact: true }).fill(scenario.password);
   await expect(page.getByLabel("邮箱地址")).toHaveValue(captain.email);

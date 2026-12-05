@@ -5,7 +5,6 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { eq } from "drizzle-orm";
 import { cache } from "react";
-import { createHmac } from "node:crypto";
 
 import { db } from "@/db/client";
 import { seasonAdminGrants, users } from "@/db/schema";
@@ -28,21 +27,8 @@ export interface CurrentUserAuthorization extends UserSession {
   seasonIds: string[];
 }
 
-type SessionPayload = Partial<UserSession> & { sessionId?: string } & Record<string, unknown>;
+type SessionPayload = Partial<UserSession> & { sessionId?: string; credentialId?: string } & Record<string, unknown>;
 const USER_SESSION_COOKIE_NAME = "rivalhub-session";
-
-/** Cache partition only, never authentication. The cookie/identity never leaves this owner. */
-export async function getOpaqueSessionCachePartition(): Promise<string | null> {
-  const secret = process.env.ADMIN_SESSION_SECRET;
-  if (!secret || secret.length < 32) return null;
-  const value = (await cookies()).get(USER_SESSION_COOKIE_NAME)?.value;
-  if (value && value.length > 16384) return null;
-  if (value && !(await getUserSession())) return null;
-  return createHmac("sha256", secret)
-    .update("public-live-cache:v1:")
-    .update(value ?? "anonymous")
-    .digest("hex");
-}
 
 function userSessionOptions() {
   const password = process.env.ADMIN_SESSION_SECRET;
@@ -65,19 +51,42 @@ function userSessionOptions() {
 
 // React cache memoizes this only for the current server render/request. It is
 // intentionally not Next's persistent or cross-request cache.
-export const getUserSession = cache(async (): Promise<UserSession | null> => {
-  // Partial prefetching can resolve cookies during a runtime shell prerender.
-  // Session unsealing reads the clock for expiry, so it needs a real request.
+const readSessionCookie = cache(async () => {
+  // Session unsealing reads the clock for expiry and needs a real request.
   await connection();
-  const session = await getIronSession<SessionPayload>(await cookies(), userSessionOptions());
+  return getIronSession<SessionPayload>(await cookies(), userSessionOptions());
+});
+
+export const getUserSession = cache(async (): Promise<UserSession | null> => {
+  const session = await readSessionCookie();
   if (!session.userId || !session.sessionId || !/^[0-9a-f-]{36}$/i.test(session.sessionId))
     return null;
   return readApplicationSession(db, session.sessionId, session.userId);
 });
 
+export async function requireCredentialSession() {
+  const user = await requireAuth();
+  const { sessionId, credentialId } = await readSessionCookie();
+  if (!sessionId || !credentialId)
+    throw new AppError(ErrorCode.UNAUTHORIZED, "请重新登录后再修改密码。");
+  return { ...user, sessionId, credentialId };
+}
+
 export async function createUserSession(
   user: UserSession,
   authenticationStartedAt: string,
+  credentialId?: string,
+): Promise<void> {
+  const sessionId = await db.transaction((tx) =>
+    issueApplicationSessionInTx(tx, user.userId, authenticationStartedAt),
+  );
+  await saveUserSessionCookie(user, sessionId, credentialId);
+}
+
+export async function saveUserSessionCookie(
+  user: UserSession,
+  sessionId: string,
+  credentialId?: string,
 ): Promise<void> {
   const session = await getIronSession<SessionPayload>(await cookies(), userSessionOptions());
 
@@ -87,9 +96,8 @@ export async function createUserSession(
   for (const key of Object.keys(session)) {
     if (!sessionMethods.has(key)) delete session[key];
   }
-  session.sessionId = await db.transaction((tx) =>
-    issueApplicationSessionInTx(tx, user.userId, authenticationStartedAt),
-  );
+  session.sessionId = sessionId;
+  if (credentialId) session.credentialId = credentialId;
   session.userId = user.userId;
   session.email = user.email;
   await session.save();
@@ -98,6 +106,11 @@ export async function createUserSession(
 export async function destroyUserSession(): Promise<void> {
   const session = await getIronSession<SessionPayload>(await cookies(), userSessionOptions());
   if (session.sessionId) await revokeApplicationSession(db, session.sessionId);
+  session.destroy();
+}
+
+export async function clearUserSessionCookie(): Promise<void> {
+  const session = await getIronSession<SessionPayload>(await cookies(), userSessionOptions());
   session.destroy();
 }
 

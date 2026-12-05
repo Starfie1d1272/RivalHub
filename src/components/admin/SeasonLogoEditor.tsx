@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useClientReady } from "@/components/rivalhub/useClientReady";
-import { LOGO_ALLOWED_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
+import { SUPPORTED_IMAGE_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
 import { observeAction } from "@/lib/telemetry/client";
 
 const uploadSeasonLogo = observeAction(
@@ -47,7 +47,7 @@ export function SeasonLogoEditor({
       <Input
         id={inputId}
         type="file"
-        accept={LOGO_ALLOWED_TYPES.join(",")}
+        accept={SUPPORTED_IMAGE_TYPES.join(",")}
         disabled={!ready || pending}
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -56,7 +56,7 @@ export function SeasonLogoEditor({
           if (
             !file.size ||
             file.size > LOGO_MAX_BYTES ||
-            !(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type)
+            !(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type)
           ) {
             toast.error("请选择非空的 JPG、PNG 或 WebP 图片，最大 1 MB。");
             return;

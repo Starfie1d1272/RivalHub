@@ -10,7 +10,7 @@ login  → password authentication → application session
 forgot password → recovery email → reset password
 ```
 
-Supabase Auth 负责登录身份；成功确认/登录后同步身份到对应的 `users.id` 并建立 `rivalhub-session`。用户可验证并绑定其他邮箱；其中任一已验证的学校邮箱都可完成学校邮箱教育认证，不要求替换当前登录邮箱。若该身份已属于另一个 user，系统建立短期双方控制授权，用户选择要保留的账号后查看归并影响；真实冲突会直接阻止执行。安全归并在单个事务内写入 alias ledger 与 audit，保留所选账号资料，归属不冲突的 person facts、登录身份和业务历史，关闭旧账号的临时状态，随后 session 解析到保留账号。长期资料、教育资格、竞技档案和 Team 独立于任何一届赛事维护；其中 `users` 拥有当前 player-declared profile，`season_registrations` 只保存报名当时的自述 snapshot；赛事只在需要时引用或冻结这些事实。
+本地密码或一次性邮件 Token 验证登录身份，匹配对应的 `users.id` 并建立 `rivalhub-session`。用户可验证并绑定其他邮箱；其中任一已验证的学校邮箱都可完成学校邮箱教育认证，不要求替换当前登录邮箱。若该身份已属于另一个 user，系统建立短期双方控制授权，用户选择要保留的账号后查看归并影响；真实冲突会直接阻止执行。安全归并在单个事务内写入 alias ledger 与 audit，保留所选账号资料，归属不冲突的 person facts、登录身份和业务历史，关闭旧账号的临时状态，随后旧会话失效，重新登录时凭据解析到保留账号。长期资料、教育资格、竞技档案和 Team 独立于任何一届赛事维护；其中 `users` 拥有当前 player-declared profile，`season_registrations` 只保存报名当时的自述 snapshot；赛事只在需要时引用或冻结这些事实。
 
 登录、注册或验证邮件重发遇到框架明确识别的旧页面 Action 时，页面提示用户主动更新并清空密码、确认密码与验证码状态。更新只在用户点击后发生；同一标签页最多保留 15 分钟的邮箱草稿，更新后一次性恢复邮箱，不保存密码、验证码或票据，也不自动重放原提交。普通传输错误继续沿用原有未知结果处理，不按错误文案猜测版本错配。
 

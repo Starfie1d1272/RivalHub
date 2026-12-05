@@ -17,6 +17,7 @@ export function mizarSnapshot(f: Fixture, seq = 1, producedAt = new Date().toISO
     matchId: f.matchId,
     competitionId: f.seasonId,
     format: "bo3",
+    map: { ...fixtureWire.map, mapId: f.mapOneId, name: "de_ancient" },
     producedAt,
     capability: { ...fixtureWire.capability, lineupComplete: true },
     cursor: {
@@ -52,6 +53,7 @@ export function mizarSnapshot(f: Fixture, seq = 1, producedAt = new Date().toISO
     })),
     radar: {
       ...fixtureWire.radar,
+      mapName: "de_ancient",
       players: Array.from({ length: 10 }, (_, i) => ({
         ...fixtureWire.radar.players[0],
         sourcePlayerId: `source-${i}`,

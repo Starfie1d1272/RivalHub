@@ -70,11 +70,9 @@ describe("BO3 presence production publisher",()=>{
     const original=await f.db.query.matches.findFirst({where:eq(schema.matches.id,f.matchId)});
     const [match]=await f.db.insert(schema.matches).values({seasonId:f.seasonId,entryAId:f.entryIds[0]!,entryBId:f.entryIds[1]!,stage:"stage1",majorStageRunId:original!.majorStageRunId,ownership:"major_stage",managedKey:randomUUID(),format:"bo3"}).returning();
     await f.db.update(schema.betPrograms).set({dirty:false,catalogVersion:2}).where(eq(schema.betPrograms.seasonId,f.seasonId));
-    expect((await f.db.execute(sql`select public.scheduler_job_is_due('reconcile-predictions') as due`)).rows[0]!.due).toBe(true);
     expect(await runBetReconciliationJob(f.db)).toBe(1);
     expect((await f.db.select().from(schema.betMarkets).where(eq(schema.betMarkets.matchId,match!.id))).filter(m=>m.type.startsWith("veto_")).map(m=>m.type)).toEqual(["veto_present"]);
     expect(await runBetReconciliationJob(f.db)).toBe(0);
-    expect((await f.db.execute(sql`select public.scheduler_job_is_due('reconcile-predictions') as due`)).rows[0]!.due).toBe(false);
   }));
   for(const kind of ["started","six","duplicate"] as const) it(`does not open a BO3 pool for ${kind} BP facts`,async()=>fixture(async f=>{
     const original=await f.db.query.matches.findFirst({where:eq(schema.matches.id,f.matchId)});

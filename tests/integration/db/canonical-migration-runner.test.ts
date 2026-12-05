@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runCanonicalMigrations } from "../../../scripts/db/canonical-migrate";
+import { migratePostgres, runCanonicalMigrations } from "../../../scripts/db/canonical-migrate";
+import { readMigrationLedger } from "../../../scripts/db/migration-ledger";
 import { localDatabaseUrl } from "./harness/database";
 import { withScratchDatabase } from "./harness/migration-replay";
 
@@ -43,3 +44,31 @@ describe("canonical migration CLI", () => {
     });
   }, 60_000);
 });
+
+it("waits on the PostgreSQL session lock before inspecting or replaying the ledger", async () => {
+  await withScratchDatabase("canonical_lock", async client => {
+    const url = new URL(localDatabaseUrl());
+    url.pathname = `/${client.database}`;
+    const lockKey = "hashtextextended('rivalhub:canonical-migrate', 0)";
+    await client.query(`SELECT pg_advisory_lock(${lockKey})`);
+    const attempts = Promise.allSettled([
+      migratePostgres(url.toString(), "drizzle/migrations"),
+      migratePostgres(url.toString(), "drizzle/migrations"),
+    ]);
+    try {
+      await expect.poll(async () => (await client.query(`
+        SELECT count(*)::int AS waiters FROM pg_locks
+        WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND locktype = 'advisory' AND NOT granted
+      `)).rows[0].waiters).toBe(2);
+      expect((await client.query("SELECT to_regclass('drizzle.__drizzle_migrations') AS ledger")).rows[0].ledger)
+        .toBeNull();
+    } finally {
+      await client.query(`SELECT pg_advisory_unlock(${lockKey})`);
+      const results = await attempts;
+      expect(results).toEqual(Array(2).fill({ status: "fulfilled", value: undefined }));
+    }
+    expect((await client.query("SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations")).rows[0].count)
+      .toBe(readMigrationLedger("drizzle/migrations").length);
+  });
+}, 30_000);

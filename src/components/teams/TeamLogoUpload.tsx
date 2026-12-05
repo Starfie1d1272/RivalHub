@@ -4,7 +4,7 @@ import React, { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/rivalhub";
 import { uploadTeamLogo as telemetry_uploadTeamLogo } from "@/actions/teams";
-import { LOGO_MAX_BYTES, LOGO_ALLOWED_TYPES } from "@/lib/config/upload-limits";
+import { LOGO_MAX_BYTES, SUPPORTED_IMAGE_TYPES } from "@/lib/config/upload-limits";
 import { TeamLogoImage } from "./TeamLogoImage";
 import { observeAction } from "@/lib/telemetry/client";
 
@@ -40,7 +40,7 @@ export function TeamLogoUpload({
       toast.error("文件大小不能超过 1 MB");
       return;
     }
-    if (!(LOGO_ALLOWED_TYPES as readonly string[]).includes(file.type)) {
+    if (!(SUPPORTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
       toast.error("请上传 JPG、PNG 或 WebP 格式图片");
       return;
     }

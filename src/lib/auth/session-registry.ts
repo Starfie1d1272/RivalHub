@@ -1,6 +1,5 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { DB, TxDb } from "@/db/client";
 import {
@@ -10,10 +9,8 @@ import {
 } from "@/db/schema";
 import { AppError, ErrorCode } from "@/lib/errors";
 
-import { PasswordMutationError } from "./password-error";
-
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
-/** Captured on the DB clock BEFORE provider verification; never accepted from the browser. */
+/** Captured on the DB clock BEFORE credential verification; never accepted from the browser. */
 export async function beginAuthentication(database: Pick<DB, "execute">): Promise<string> {
   const result = await database.execute<{ started_at: string }>(
     sql`SELECT clock_timestamp()::text AS started_at`,
@@ -47,11 +44,9 @@ export async function assertAuthenticationFence(
   const [control] = await database
     .select({
       stale: sql<boolean>`${controls.revokedBefore} >= ${startedAt}::timestamptz`,
-      pending: controls.passwordMutationId,
     })
     .from(controls)
     .where(eq(controls.userId, userId));
-  if (control?.pending) throw new PasswordMutationError("pending", undefined);
   if (control?.stale || (requireControl && !control)) {
     throw new AppError(ErrorCode.UNAUTHORIZED, "账号安全状态已改变，请重新登录或稍后重试。");
   }
@@ -112,33 +107,4 @@ export async function revokeAllApplicationSessionsInTx(tx: TxDb, userId: string)
     .set({ revokedBefore: sql`clock_timestamp()` })
     .where(eq(controls.userId, userId));
   await tx.delete(sessions).where(eq(sessions.userId, userId));
-}
-
-/** Commit BEFORE touching Auth: a crash or ambiguous provider outcome leaves issuance blocked. */
-export async function beginPasswordMutationInTx(
-  tx: TxDb,
-  userId: string,
-  startedAt: string,
-): Promise<string> {
-  await assertFreshAuthenticationInTx(tx, userId, startedAt);
-  await revokeAllApplicationSessionsInTx(tx, userId);
-  const mutationId = randomUUID();
-  await tx
-    .update(controls)
-    .set({ passwordMutationId: mutationId })
-    .where(eq(controls.userId, userId));
-  return mutationId;
-}
-
-export async function finishPasswordMutationInTx(
-  tx: TxDb,
-  userId: string,
-  mutationId: string,
-): Promise<void> {
-  await lockUser(tx, userId);
-  const [control] = await tx.select().from(controls).where(eq(controls.userId, userId));
-  if (control?.passwordMutationId !== mutationId)
-    throw new AppError(ErrorCode.UNAUTHORIZED, "密码更新状态已改变。");
-  await revokeAllApplicationSessionsInTx(tx, userId);
-  await tx.update(controls).set({ passwordMutationId: null }).where(eq(controls.userId, userId));
 }

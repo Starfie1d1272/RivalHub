@@ -1,3 +1,4 @@
+import { invalidateSeasonLiveSnapshots } from "@/lib/runtime/live-snapshots";
 import { and, count, desc, eq } from "drizzle-orm";
 import { writeAuditInTx } from "@/lib/audit/write";
 import type { AuditAction } from "@/lib/audit/presentation";
@@ -109,6 +110,7 @@ export async function transitionSeasonStatusInTx(
   if (!season) throw new AppError(ErrorCode.SEASON_NOT_FOUND, "赛季不存在。");
   if (season.status !== input.from)
     throw new AppError(ErrorCode.SEASON_INVALID_STATUS, input.failureMessage);
+  invalidateSeasonLiveSnapshots(season.id);
   await tx
     .update(seasons)
     .set({ status: input.to, updatedAt: new Date() })

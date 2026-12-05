@@ -11,7 +11,7 @@ it("preserves a committed write after response loss, SQL constraints, and transa
   const lostResponse = new Error("Connection terminated unexpectedly");
   const original = Pool.prototype.query;
   let dispatched = 0;
-  let runtimePool: Pool | undefined;
+  const { db, closeDatabasePool } = await import("@/db/client-runtime");
   await observer.query(`CREATE TABLE ${table} (id integer PRIMARY KEY)`);
   // Execute against PostgreSQL, then discard the committed response at the driver boundary.
   const spy = vi.spyOn(Pool.prototype, "query").mockImplementation(function (this: Pool, ...args: unknown[]) {
@@ -23,15 +23,11 @@ it("preserves a committed write after response loss, SQL constraints, and transa
     return result;
   } as Pool["query"]);
   try {
-    const { db } = await import("@/db/client-runtime");
-    const currentPool = () => (db as unknown as { $client: Pool }).$client;
-    runtimePool = currentPool();
-    const oldPool = runtimePool;
-    await expect(oldPool.query(`INSERT INTO ${table} VALUES (1) /* lose-response */`)).rejects.toBe(lostResponse);
+    const runtimePool = Reflect.get(db, "$client") as Pool;
+    await expect(runtimePool.query(`INSERT INTO ${table} VALUES (1) /* lose-response */`)).rejects.toBe(lostResponse);
     expect(dispatched).toBe(1);
     expect((await observer.query(`SELECT * FROM ${table}`)).rows).toEqual([{ id: 1 }]);
-    await vi.waitFor(() => expect(currentPool()).not.toBe(oldPool));
-    runtimePool = currentPool();
+    expect(Reflect.get(db, "$client")).toBe(runtimePool);
     await expect(runtimePool.query(`INSERT INTO ${table} VALUES (1)`)).rejects.toMatchObject({ code: "23505" });
     await expect(drizzle(runtimePool).transaction(async (tx) => {
       await tx.execute(sql.raw(`INSERT INTO ${table} VALUES (2)`));
@@ -40,7 +36,7 @@ it("preserves a committed write after response loss, SQL constraints, and transa
     expect((await observer.query(`SELECT * FROM ${table}`)).rows).toEqual([{ id: 1 }]);
   } finally {
     spy.mockRestore();
-    await runtimePool?.end();
+    await closeDatabasePool();
     await observer.query(`DROP TABLE ${table}`);
     await observer.end();
   }

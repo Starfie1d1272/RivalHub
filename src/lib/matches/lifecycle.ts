@@ -1,3 +1,4 @@
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import "server-only";
 import { eq } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
@@ -51,6 +52,7 @@ export async function applyMatchStatusTransitionInTx(
           .returning({ userId: matchCommentators.userId })
       : [];
 
+  if (args.nextStatus === "cancelled") invalidateLiveSnapshot(args.matchId);
   await tx.update(matches).set(patch).where(eq(matches.id, args.matchId));
 
   await writeAuditInTx(tx, {

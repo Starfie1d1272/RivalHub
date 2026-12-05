@@ -17,28 +17,32 @@
 
 ## Tooling & Verification
 
-### 1. Production 只读诊断
-```bash
-pnpm db:production:steam-profile:remediation
-```
-该命令只在 `REPEATABLE READ READ ONLY` 事务中检查 duplicate Steam64 的 user IDs、invalid 值和 `migrationReady`。Local PostgreSQL 可通过 loopback URL 运行：
-```bash
-pnpm db:steam-profile:remediation
+在受控运维终端使用实例对应的源码。本地验证为下列命令提供 `DATABASE_URL`，指向隔离的 loopback 库。回填还需配置 `STEAM_API_KEY`。
+
+```sh
+export RIVALHUB_DB_TARGET=local
 ```
 
-### 2. Cache backfill
-当需要为 active primary 批量补充或更新官方资料缓存时运行：
-```bash
-pnpm db:production:steam-profile:backfill
-pnpm db:production:steam-profile:backfill --apply
-```
-`--apply` 要求显式设置 `RIVALHUB_STEAM_PROFILE_WRITE_CONFIRM=I_UNDERSTAND_STEAM_PROFILE_CACHE_WRITE`。backfill 仅向 `steam_profiles` 写入成功解析的官方资料，不修改 `users.steam64`，不建立 gameplay mapping，不合并账户。
+1. **只读诊断。** 在 `REPEATABLE READ READ ONLY` 事务中检查重复、格式无效的 Steam64 和 `migrationReady`。
 
-### 3. Coverage verify
-```bash
-pnpm db:production:steam-profile:coverage
-```
-在 `REPEATABLE READ READ ONLY` 事务中验证所有 active current-primary `users.steam64` 是否均已存在于 `steam_profiles` 缓存中。
+   ```sh
+   pnpm db:steam-profile:remediation
+   ```
+
+2. **补齐缓存。** 先运行 dry run。确认目标后执行写入，工具只更新成功解析的官方资料缓存。
+
+   ```sh
+   pnpm db:steam-profile:backfill
+   pnpm db:steam-profile:backfill --apply
+   ```
+
+3. **回读覆盖率。** 核对活跃用户当前的 primary Steam64 是否都存在于 `steam_profiles`。
+
+   ```sh
+   pnpm db:steam-profile:coverage
+   ```
+
+生产执行由实例维护者从受控终端运行。只读操作声明 `RIVALHUB_DB_TARGET=production` 和 `RIVALHUB_PROTECTED_READ_ONLY_TARGET=production`。回填脚本使用 `RIVALHUB_PROTECTED_WRITE_TARGET=production`，并在实际写入前要求 `RIVALHUB_STEAM_PROFILE_WRITE_CONFIRM=I_UNDERSTAND_STEAM_PROFILE_CACHE_WRITE`。
 
 ## Runtime contract
 

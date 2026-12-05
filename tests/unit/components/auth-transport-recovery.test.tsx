@@ -27,7 +27,7 @@ it.each(["reset", "change"])("blocks a repeated %s after a lost transport respon
   const action=flow==="reset"?mocks.reset:mocks.change;
   action.mockRejectedValue(new TypeError("lost response"));
   const user=userEvent.setup();
-  if (flow === "reset") window.history.replaceState(null, "", "/reset-password?token=fixture#access_token=fixture&type=recovery");
+  if (flow === "reset") window.history.replaceState(null, "", "/reset-password?token=fixture");
   render(flow==="reset"?<ResetPasswordForm/>:<ChangePasswordForm/>);
   await screen.findByLabelText("新密码");
   if(flow==="change") await enter(user,"原密码","Original-Password8!");
@@ -35,8 +35,7 @@ it.each(["reset", "change"])("blocks a repeated %s after a lost transport respon
   await enter(user,"确认新密码","Recovered-Password7!");
   await user.click(screen.getByRole("button",{name:flow==="reset"?"设置新密码":"更新密码"}));
   const alert=await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("停止提交");
-  expect(alert).toHaveTextContent("勿重复");
+  expect(alert).toHaveTextContent("连接已中断");
   const button=screen.getByRole("button",{name:flow==="reset"?"设置新密码":"更新密码"});
   expect(button).toBeDisabled(); await user.click(button); expect(action).toHaveBeenCalledOnce();
 });

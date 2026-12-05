@@ -1,22 +1,19 @@
-import { requireSupabasePublicKey } from "../../src/lib/runtime/supabase-keys";
-/** Disposable Local Supabase evidence, never a production entrypoint. */
+import { readLiveSnapshot } from "../../src/lib/runtime/live-snapshots";
+/** Disposable local PostgreSQL evidence, never a production entrypoint. */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
 import * as readline from "node:readline";
 import { and, eq, sql } from "drizzle-orm";
-import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { db } from "../../src/db/client";
 import * as schema from "../../src/db/schema";
-import { ingestMizarLive, issueLiveViewerToken, matchLiveTopic } from "../../src/lib/mizar/live";
+import { ingestMizarLive } from "../../src/lib/mizar/live";
 import { loadMizarMatchDocumentInTx } from "../../src/lib/mizar/context";
 import { claimMizarSource } from "../../src/lib/mizar/source";
 import { authenticateMizar, authorizeMizarPairing, pollMizarPairing, startMizarPairing } from "../../src/lib/mizar/installation";
-import { assertDeclaredDatabaseTarget, assertLocalHttpUrl } from "./local-environment";
+import { assertDeclaredDatabaseTarget } from "./local-environment";
 
 assertDeclaredDatabaseTarget(process.env);
 if (process.env.RIVALHUB_DB_TARGET !== "local") throw new Error("Live evidence requires local target");
-const apiUrl = assertLocalHttpUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "Supabase URL");
 const command = process.argv[2];
 const seasonId = process.argv[3] ?? randomUUID();
 
@@ -101,18 +98,6 @@ async function cleanup(targetSeasonId = seasonId) {
   });
 }
 
-function subscribed(channel: RealtimeChannel, denied = false) {
-  return new Promise<void>((resolve, reject) => {
-    const deadline = setTimeout(() => reject(new Error("Realtime subscription deadline")), 12_000);
-    channel.subscribe((status, error) => {
-      if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        clearTimeout(deadline);
-        if ((status === "SUBSCRIBED") === !denied) resolve();
-        else reject(new Error(`Unexpected subscription status: ${status}${error?.message ? ` (${error.message})` : ""}`));
-      }
-    });
-  });
-}
 async function verify() {
   const ids = await create();
   const [owner] = await db.select({ id: schema.mizarInstallations.authorizedByUserId }).from(schema.mizarInstallations).where(eq(schema.mizarInstallations.id, ids.installationId));
@@ -139,66 +124,13 @@ async function verify() {
   const [qualification] = await db.insert(schema.competitionQualificationRuns).values({ seasonId, format: "direct_bo3", targetEntrantCount: 2, candidateCount: 4, directEntryCount: 0, playInEntryCount: 4, qualifierCount: 2, configuredBy: "live-transport-fixture", startedAt: new Date(), startedBy: "live-transport-fixture" }).returning();
   await db.update(schema.matches).set({ stage: "play-in", qualificationRunId: qualification.id }).where(eq(schema.matches.id, ids.matchId));
   await db.update(schema.seasons).set({ status: "registration" }).where(eq(schema.seasons.id, seasonId));
-  const credential = await issueLiveViewerToken(ids.matchId);
-  const viewer = createClient(apiUrl, requireSupabasePublicKey(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, process.env.NEXT_PUBLIC_SUPABASE_URL), { accessToken: async () => credential.token });
-  await viewer.realtime.setAuth(credential.token);
-  const channel = viewer.channel(credential.topic, { config: { private: true, broadcast: { ack: true } } });
   try {
-    const received = new Promise<void>((resolve, reject) => {
-      const deadline = setTimeout(() => reject(new Error("No service broadcast received")), 12_000);
-      channel.on("broadcast", { event: "snapshot" }, ({ payload }) => { if (payload.matchId === ids.matchId) { clearTimeout(deadline); resolve(); } });
-    });
-    void received.catch(() => {});
-    await subscribed(channel);
-    if (!(await publish(1, 7)).accepted) throw new Error("Service broadcast rejected");
-    await received;
-    // The custom Realtime token uses the authenticated role only to satisfy the
-    // private Broadcast policy. Project-wide Data API remains deny-by-default.
-    const businessRead = await viewer.from("seasons").select("id").limit(1);
-    if (!businessRead.error) throw new Error("Viewer token unexpectedly read application Data API");
-    await subscribed(viewer.channel(matchLiveTopic(ids.otherMatchId), { config: { private: true } }), true);
-    await viewer.realtime.setAuth();
-    const httpWrite = await channel.httpSend("snapshot", { forged: true }).catch(() => ({ success: false }));
-    if (httpWrite.success) throw new Error("Viewer HTTP write was authorized");
-    if (await channel.send({ type: "broadcast", event: "snapshot", payload: { forged: true } }).catch(() => "error") === "ok") throw new Error("Viewer WebSocket write was authorized");
-    await verifyFanout(credential);
-    console.log("Mizar pairing and live transport: intent scope / retry / revoke / viewer JWT / private Broadcast / cross-match denial / viewer write denial passed");
-  } finally { await viewer.removeAllChannels(); await cleanup(); }
-}
-
-/** Small real Local Supabase fan-out check, not a hosted-provider load test. */
-async function verifyFanout(credential: Awaited<ReturnType<typeof issueLiveViewerToken>>) {
-  const count = 8;
-  const viewers = Array.from({ length: count }, () => createClient(apiUrl, requireSupabasePublicKey(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, process.env.NEXT_PUBLIC_SUPABASE_URL), { accessToken: async () => credential.token }));
-  const deliveries: number[] = Array.from({ length: count }, () => 0);
-  let receivedBytes = 0;
-  const latencies: number[] = [];
-  const started = new Map<number, number>();
-  try {
-    await Promise.all(viewers.map(async (viewer, index) => {
-      await viewer.realtime.setAuth(credential.token);
-      const channel = viewer.channel(credential.topic, { config: { private: true } });
-      channel.on("broadcast", { event: "snapshot" }, ({ payload }) => {
-        const sentAt = started.get(payload.delivery?.sequence);
-        if (sentAt === undefined) return;
-        deliveries[index]++;
-        receivedBytes += Buffer.byteLength(JSON.stringify(payload));
-        latencies.push(performance.now() - sentAt);
-      });
-      await subscribed(channel);
-    }));
-    for (let frame = 0; frame < 3; frame++) {
-      // At most 2 Hz; slight margin avoids clock/scheduler boundary rounding.
-      await delay(510);
-      started.set(9 + frame, performance.now());
-      if (!(await publish(1, 8 + frame)).accepted) throw new Error("Fan-out publication rejected");
-    }
-    const deadline = performance.now() + 5000;
-    while (deliveries.some(value => value < 3) && performance.now() < deadline) await delay(20);
-    if (deliveries.some(value => value !== 3)) throw new Error("Local fan-out lost/duplicated a frame");
-    latencies.sort((a, b) => a - b);
-    console.log(`LIVE_FANOUT ${JSON.stringify({ environment: "Local Supabase", viewers: count, publications: 3, receivedMessages: deliveries.reduce((a, b) => a + b, 0), receivedPayloadBytes: receivedBytes, p95EndToEndMs: latencies[Math.floor(latencies.length * .95)], maxEndToEndMs: latencies.at(-1), productionCapacityProven: false })}`);
-  } finally { await Promise.all(viewers.map(viewer => viewer.removeAllChannels())); }
+    const poll = (matchId: string) => readLiveSnapshot(matchId);
+    if (!(await publish(1, 7)).accepted || poll(ids.matchId)?.snapshot.map.scoreCT !== 7)
+      throw new Error("Public Play-in snapshot was not published");
+    if (poll(ids.otherMatchId)) throw new Error("Snapshot crossed match boundary");
+    console.log("Mizar pairing and in-process Play-in snapshot verified");
+  } finally { await cleanup(); }
 }
 
 async function expectRejected(action: () => Promise<unknown>, message: string) {
@@ -266,7 +198,5 @@ async function main() {
     process.exitCode = 1;
   }
 }
-// All verification and fixture cleanup is awaited by main. Supabase's transport
-// leaves idle disconnect/HTTP timers behind even after removeAllChannels(); a
-// completed one-shot CLI must not keep the CI runner alive for their lifetime.
+// All commands finish before the disposable CLI exits.
 void main().then(() => process.exit(process.exitCode ?? 0));

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublicRuntimeConfig } from "@/components/layout/PublicRuntimeConfig";
 import { useState, useTransition, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -12,7 +13,6 @@ import {
 } from "@/actions/auth";
 import { TurnstileWidget, type TurnstileFailure } from "@/components/auth/TurnstileWidget";
 import {
-  EMAIL_RESEND_COOLDOWN_SECONDS,
   isPasswordPolicySatisfied,
   MIN_PASSWORD_LENGTH,
   PASSWORD_POLICY_MESSAGE,
@@ -20,7 +20,6 @@ import {
 import { preserveLoginUpdateEmail, takeLoginUpdateEmail } from "@/lib/auth/login-update-draft";
 import { reportDeploymentUpdate, useDeploymentUpdate } from "@/lib/deployment-update";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
-import { clearPreviousLiveViews } from "@/lib/mizar/live-viewer-cache-reset";
 import { TaskBoundary } from "@/components/telemetry/TaskBoundary";
 import {
   beginTelemetryTask,
@@ -46,6 +45,7 @@ export function LoginForm({
   initialMode?: Mode;
   redirectTo?: string;
 }) {
+  const { authEmailResendCooldownSeconds } = usePublicRuntimeConfig();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -130,16 +130,11 @@ export function LoginForm({
               completeTelemetryTask("account", taskToken);
               receiptToken.current = taskToken;
               setAwaitingEmail(email.trim());
-              setResendAvailableAt(Date.now() + EMAIL_RESEND_COOLDOWN_SECONDS * 1_000);
+              setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
             } else {
-              clearPreviousLiveViews();
               window.location.href = redirectRef.current;
             }
           } else {
-            if (mode === "login" && result.error.code === "EMAIL_NOT_CONFIRMED") {
-              setAwaitingEmail(email.trim());
-              return;
-            }
             if (mode === "register") {
               setTurnstileToken("");
               setTurnstileResetKey((key) => key + 1);
@@ -156,7 +151,16 @@ export function LoginForm({
         }
       });
     },
-    [email, password, confirmPassword, mode, turnstileToken, needsUpdate, requirePageUpdate],
+    [
+      email,
+      password,
+      confirmPassword,
+      mode,
+      turnstileToken,
+      needsUpdate,
+      requirePageUpdate,
+      authEmailResendCooldownSeconds,
+    ],
   );
 
   useEffect(() => {
@@ -235,7 +239,7 @@ export function LoginForm({
                 try {
                   const result = await resendSignupConfirmation(awaitingEmail, redirectRef.current);
                   if (result.success) {
-                    setResendAvailableAt(Date.now() + EMAIL_RESEND_COOLDOWN_SECONDS * 1_000);
+                    setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
                     toast.success(
                       "已提交验证邮件重发请求；如果该邮箱仍待验证，请检查收件箱及垃圾邮件等分类。",
                     );
@@ -244,14 +248,14 @@ export function LoginForm({
                   }
                 } catch (error) {
                   if (requirePageUpdate(error)) return;
-                  setResendAvailableAt(Date.now() + EMAIL_RESEND_COOLDOWN_SECONDS * 1_000);
+                  setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
                   toast.error("发送结果尚未确认，请先检查邮箱，稍后再显式重试。");
                 }
               })
             }
           >
             {isResendCoolingDown
-              ? `请等待 ${EMAIL_RESEND_COOLDOWN_SECONDS} 秒后重试`
+              ? `请等待 ${authEmailResendCooldownSeconds} 秒后重试`
               : "重新发送验证邮件"}
           </Button>
         </div>
@@ -329,7 +333,7 @@ export function LoginForm({
           value={password}
           onChange={setPassword}
           required
-          minLength={MIN_PASSWORD_LENGTH}
+          minLength={mode === "register" ? MIN_PASSWORD_LENGTH : undefined}
           autoComplete={mode === "register" ? "new-password" : "current-password"}
         />
 
@@ -374,6 +378,12 @@ export function LoginForm({
         >
           {isPending ? "处理中…" : mode === "login" ? "登录" : "注册"}
         </Button>
+
+        {mode === "login" && (
+          <Link href="/forgot-password" className="block text-center text-sm underline">
+            找回密码
+          </Link>
+        )}
 
         <p className="text-xs text-center text-[var(--color-fg-mid)]">
           {mode === "register" ? "已有账号？" : "首次参赛？"}

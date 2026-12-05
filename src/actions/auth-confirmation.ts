@@ -1,78 +1,59 @@
 "use server";
 
-import { beginAuthentication } from "@/lib/auth/session-registry";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { actionError } from "@/lib/action-utils";
-import { createUserSession } from "@/lib/auth/session";
-import { createPublicAuthClient } from "@/lib/auth/supabase-server";
-import { bootstrapConfiguredOwnerInTx } from "@/lib/auth/owner-bootstrap";
+import { authCredentials, authPendingSignups } from "@/db/schema";
+import { authenticationError } from "@/lib/auth/action-error";
+import { saveUserSessionCookie } from "@/lib/auth/session";
+import { issueApplicationSessionInTx } from "@/lib/auth/session-registry";
+import { authenticateCredentialInTx, readCredentialByEmail } from "@/lib/auth/credentials";
+import { consumeEmailTokenInTx, invalidEmailToken } from "@/lib/auth/email-tokens";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
-import { ErrorCode } from "@/lib/errors";
-import { normalizeEmail } from "@/lib/utils/email";
-import { resolveOrCreateCanonicalUserInTx } from "@/lib/identity/canonical";
-import { fail, ok } from "@/types/action";
-import type { ActionResult } from "@/types/action";
+import { ok, type ActionResult } from "@/types/action";
 
-type ConfirmationFlow = "signup" | "reverify";
-
-const CONFIRMATION_FAILURE_MESSAGE =
-  "邮箱验证未完成，链接可能已失效或已被使用。请返回登录后重新发送验证邮件。";
-
-/**
- * Consume an email token only after the person on the confirmation page has
- * explicitly asked to continue. Keeping this in a Server Action means email
- * link prefetchers cannot create verification facts or application sessions.
- */
+/** Only the explicit confirmation action consumes the email proof. */
 export async function confirmEmailVerification(
-  flow: ConfirmationFlow,
-  tokenHash: string,
+  flow: "signup" | "reverify",
+  token: string,
   next?: string,
 ): Promise<ActionResult<{ redirectTo: string }>> {
-  if (!isConfirmationFlow(flow) || !tokenHash.trim()) {
-    return confirmationFailure();
-  }
-
+  if (flow !== "signup" && flow !== "reverify")
+    return authenticationError("confirmEmailVerification", invalidEmailToken());
   try {
-    const authenticationStartedAt = await beginAuthentication(db);
-    const { data, error } = await createPublicAuthClient().auth.verifyOtp({
-      token_hash: tokenHash,
-      type: flow === "signup" ? "email" : "magiclink",
-    });
-    const confirmedEmail = data.user?.email;
-    const confirmedAt = data.user?.email_confirmed_at;
-    if (error || !data.user || !confirmedEmail || !confirmedAt) {
-      return confirmationFailure();
-    }
+    const { user, sessionId, credentialId } = await db.transaction(async (tx) => {
+      const proof = await consumeEmailTokenInTx(tx, flow, token);
+      let credential = await readCredentialByEmail(tx, proof.email);
+      if (flow === "signup") {
+        if (credential) throw invalidEmailToken();
+        const [pending] = await tx.delete(authPendingSignups).where(and(
+          eq(authPendingSignups.email, proof.email),
+          gt(authPendingSignups.expiresAt, sql`clock_timestamp()`),
+        )).returning();
+        if (!pending) throw invalidEmailToken();
 
-    const confirmedUser = data.user;
-    const email = normalizeEmail(confirmedEmail);
-    const authId = confirmedUser.id;
-    const source = flow === "signup" ? "signup_confirmation" : "existing_account_reverification";
-    const user = await db.transaction(async (tx) => {
-      const canonicalUser = await resolveOrCreateCanonicalUserInTx(tx, {
-        authenticationStartedAt,
-        authId,
-        email,
-        verifiedAt: new Date(confirmedAt),
-        source,
-        allowCreate: flow === "signup",
-      });
-      return bootstrapConfiguredOwnerInTx(tx, canonicalUser);
+        [credential] = await tx.insert(authCredentials).values({
+          email: pending.email, passwordHash: pending.passwordHash,
+          emailConfirmedAt: proof.consumedAt,
+        }).returning();
+      } else {
+        if (!proof.userId || credential?.id !== proof.credentialId ||
+            credential?.status !== "active" || !credential.emailConfirmedAt)
+          throw invalidEmailToken();
+        [credential] = await tx.update(authCredentials)
+          .set({ emailConfirmedAt: proof.consumedAt, updatedAt: sql`clock_timestamp()` })
+          .where(eq(authCredentials.id, credential.id)).returning();
+      }
+      const startedAt = proof.proofStartedAt;
+      const source = flow === "signup" ? "signup_confirmation" : "existing_account_reverification";
+      const user = await authenticateCredentialInTx(tx, credential!, startedAt, source);
+      if (flow === "reverify" && proof.userId && user.id !== proof.userId)
+        throw invalidEmailToken();
+      const sessionId = await issueApplicationSessionInTx(tx, user.id, startedAt);
+      return { user, sessionId, credentialId: credential!.id };
     });
-
-    await createUserSession({ userId: user.id, email: user.email }, authenticationStartedAt);
-    return ok({
-      redirectTo: safeLocalRedirect(next, flow === "reverify" ? "/settings/education" : "/"),
-    });
+    await saveUserSessionCookie({ userId: user.id, email: user.email }, sessionId, credentialId);
+    return ok({ redirectTo: safeLocalRedirect(next, flow === "reverify" ? "/settings/education" : "/") });
   } catch (error) {
-    return actionError("confirmEmailVerification", error);
+    return authenticationError("confirmEmailVerification", error);
   }
-}
-
-function isConfirmationFlow(flow: string): flow is ConfirmationFlow {
-  return flow === "signup" || flow === "reverify";
-}
-
-function confirmationFailure(): ActionResult<never> {
-  return fail({ code: ErrorCode.VALIDATION_FAILED, message: CONFIRMATION_FAILURE_MESSAGE });
 }

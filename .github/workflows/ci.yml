@@ -8,278 +8,126 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha || github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 env:
   NEXT_TELEMETRY_DISABLED: 1
-  CI: true
-  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/.agent-tmp/pnpm-store
 
 jobs:
-  plan:
-    name: plan
-    runs-on: ubuntu-24.04
-    outputs:
-      run_static: ${{ steps.plan.outputs.run_static }}
-      run_postgres: ${{ steps.plan.outputs.run_postgres }}
-      run_system: ${{ steps.plan.outputs.run_system }}
-      required_jobs: ${{ steps.plan.outputs.required_jobs }}
-      static_matrix: ${{ steps.plan.outputs.static_matrix }}
-      system_matrix: ${{ steps.plan.outputs.system_matrix }}
-      postgres_matrix: ${{ steps.plan.outputs.postgres_matrix }}
-      integration_specs: ${{ steps.plan.outputs.integration_specs }}
-      gate_name: ${{ steps.plan.outputs.gate_name }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Protect published rulebooks
-        run: node scripts/ci/check-published-rules.mjs
-        env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-
-      - name: Plan changed surface
-        id: plan
-        run: node scripts/ci/plan.mjs
-        env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-          FORCE_FULL: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'push' && (github.event.before == '0000000000000000000000000000000000000000' || github.event.before == '')) }}
-          PR_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft || 'false' }}
-
   static:
-    name: static / ${{ matrix.task }}
-    if: needs.plan.outputs.run_static == 'true'
-    needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.static_matrix) }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.task == 'checks' || matrix.task == 'affected'
         with:
-          path: ${{ env.PNPM_CONFIG_STORE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.task != 'checks' && matrix.task != 'affected'
-        with:
-          path: ${{ env.PNPM_CONFIG_STORE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          cache: false
           require-lockfile: true
           node-version-file: .nvmrc
-
-      - name: Run static task
+      - run: pnpm type-check
+      - run: pnpm lint
+      - run: pnpm architecture:check
+      - run: pnpm db:check
         env:
-          STATIC_TASK: ${{ matrix.task }}
-          STATIC_CHECKS: ${{ toJSON(matrix.checks) }}
-        run: node scripts/ci/run-static-task.mjs
+          RIVALHUB_MIGRATION_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+      - run: pnpm exec knip
+      - run: pnpm demo-evidence:schema:check
+      - run: node scripts/ci/check-published-rules.mjs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+      - run: pnpm test
+      - name: Smoke self-hosted image on deployment changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RELEASE_TAG: v0.0.0-pr
+          RELEASE_SHA: ${{ github.sha }}
+          RIVALHUB_IMAGE: rivalhub:pr-smoke
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- Dockerfile compose.yaml Caddyfile .dockerignore \
+            drizzle/migrations scripts/ops scripts/ci/oci-smoke.sh scripts/db/canonical-migrate.ts \
+            scripts/db/self-hosted-migrate.ts .github/workflows/ci.yml .github/workflows/oci-release.yml; then
+            exit 0
+          fi
+          sudo apt-get update -q
+          sudo apt-get install -y age
+          docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
+            --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" -t "$RIVALHUB_IMAGE" .
+          bash scripts/ci/oci-smoke.sh
 
   postgres:
-    name: postgres / ${{ matrix.shard }}
-    if: needs.plan.outputs.run_postgres == 'true'
-    needs: plan
+    name: PG 17 integration / ${{ matrix.shard }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.postgres_matrix) }}
+        shard: [1/2, 2/2]
     services:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: rivalhub-ci
         ports:
-          - 5432:5432
+          - 5432/tcp
         options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 60
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     env:
-      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
-      RIVALHUB_LOCAL_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
-      RIVALHUB_DB_TARGET: local
-      RIVALHUB_MIGRATION_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-      RIVALHUB_MIGRATION_HEAD_SHA: ${{ github.sha }}
-      RIVALHUB_PRODUCTION_STABLE_REF: origin/main
-      RIVALHUB_INTEGRATION_WORKERS: 3
-      RIVALHUB_INTEGRATION_SPECS: ${{ needs.plan.outputs.integration_specs }}
       RIVALHUB_INTEGRATION_SHARD: ${{ matrix.shard }}
+      RIVALHUB_INTEGRATION_WORKERS: 2
+      RIVALHUB_MIZAR_CHECKOUT: ${{ github.workspace }}/.mizar-checkout
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.PNPM_CONFIG_STORE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-
+          ref: ${{ inputs.ref || github.sha }}
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          cache: false
           require-lockfile: true
           node-version-file: .nvmrc
-      - name: PostgreSQL migration checks
-        if: matrix.shard != '2/2'
-        run: pnpm db:check && pnpm db:release-compat
-      - name: PostgreSQL integration
-        run: pnpm test:integration:pg17
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Starfie1d1272/Mizar
+          ref: 4d4e8193dda0f8171c7a2c82408beecd5c2bf37d
+          path: .mizar-checkout
+      - run: pnpm mizar:contract-check .mizar-checkout
+      - run: pnpm test:integration:pg17
+        env:
+          RIVALHUB_LOCAL_DATABASE_URL: postgresql://postgres:rivalhub-ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
 
   dependency-review:
-    name: dependency-review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
     steps:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
 
-  system:
-    name: system / ${{ matrix.task }}
-    if: needs.plan.outputs.run_system == 'true'
-    needs: plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.system_matrix) }}
-    env:
-      RIVALHUB_LIVE_EVIDENCE: ${{ matrix.live && '1' || '0' }}
-      SUPABASE_USE_SLIM_IMAGES: "1"
-      # Slim references remain digest-pinned GHCR images; Kong uses Docker Hub.
-      SUPABASE_INTERNAL_IMAGE_REGISTRY: docker.io
-      RIVALHUB_LOCAL_SERVICE_PROFILE: ${{ matrix.profile }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.PNPM_CONFIG_STORE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-v1-
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          cache: false
-          require-lockfile: true
-          node-version-file: .nvmrc
-      - name: Supabase startup
-        run: pnpm db:local:start-services
-      - name: System bootstrap
-        run: pnpm db:local:bootstrap-services
-      - name: Provider contract
-        if: matrix.task == 'provider'
-        run: pnpm db:local:verify-supabase
-      - name: Checkout Mizar
-        if: matrix.live
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Starfie1d1272/Mizar
-          ref: 4d4e8193dda0f8171c7a2c82408beecd5c2bf37d # Mizar late-map binding, unknown history scores and runtime diagnostics
-          path: .mizar-checkout
-      - name: Mizar cross-repo contract
-        if: matrix.live
-        run: pnpm mizar:contract-check .mizar-checkout
-      - name: Mizar replay against RivalHub receiver
-        if: matrix.task == 'provider' && matrix.live
-        env:
-          RIVALHUB_MIZAR_CHECKOUT: ${{ github.workspace }}/.mizar-checkout
-          RIVALHUB_INTEGRATION_WORKERS: 1
-        run: pnpm test:integration -- tests/integration/db/mizar-cross-replay.test.ts
-      - name: E2E body
-        if: startsWith(matrix.task, 'browser-')
-        env:
-          PLAYWRIGHT_CHANNEL: chrome
-          PLAYWRIGHT_WORKERS: 2
-          RIVALHUB_E2E_SPECS: ${{ toJSON(matrix.specs) }}
-          RIVALHUB_MIZAR_CHECKOUT: ${{ github.workspace }}/.mizar-checkout
-        run: pnpm test:e2e
-
-      - name: Production browser smoke
-        if: matrix.task == 'production'
-        env:
-          PLAYWRIGHT_CHANNEL: chrome
-          PLAYWRIGHT_WORKERS: 2
-          RIVALHUB_E2E_SPECS: "[]"
-        run: pnpm test:e2e -- --config=playwright.production.config.ts
-
-      - name: Clean interrupted E2E fixtures
-        if: ${{ always() && (startsWith(matrix.task, 'browser-') || matrix.task == 'production') }}
-        timeout-minutes: 1
-        run: pnpm exec tsx scripts/db/local.ts cleanup-e2e
-
-      - name: Upload system failure artifacts
-        if: ${{ always() && (failure() || cancelled()) }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: system-failure-evidence-${{ matrix.task }}-attempt-${{ github.run_attempt }}
-          path: |
-            test-results/**/test-failed-*.png
-            playwright-report/**
-            !playwright-report/**/*.zip
-          if-no-files-found: ignore
-          retention-days: 7
-
   gate:
-    name: ${{ needs.plan.outputs.gate_name }}
+    name: ci-gate
     if: ${{ always() }}
-    needs: [plan, static, postgres, system, dependency-review]
+    needs: [static, postgres, dependency-review]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Validate required evidence
-        run: node scripts/ci/gate.mjs
-        env:
-          PLAN_RESULT: ${{ needs.plan.result }}
+      - env:
           STATIC_RESULT: ${{ needs.static.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
-          SYSTEM_RESULT: ${{ needs.system.result }}
-          DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
+          DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
           EVENT_NAME: ${{ github.event_name }}
-          REQUIRED_JOBS: ${{ needs.plan.outputs.required_jobs }}
-          GATE_NAME: ${{ needs.plan.outputs.gate_name }}
+        run: |
+          test "$STATIC_RESULT" = success
+          test "$POSTGRES_RESULT" = success
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            test "$DEPENDENCY_RESULT" = success
+          fi
