@@ -295,14 +295,6 @@ RivalHub 2.28 完成面向单机自托管的全面基础设施重构：彻底脱
 
 - 修复队伍改名、开放报名及后台补全 Steam 资料后首页相关数据未及时更新的问题。
 
-## Minor Changes
-
-- 325c9bf: 新增匿名只读 Public Data API v1，提供公开赛事目录、赛果、选手与战队统计、单图 Demo 事实和全赛季 Dataset，并通过 OpenAPI 与 `/llms.txt` 提供接入说明。
-
-### Patch Changes
-
-- 131832d: 恢复 cs2-demo-format/3.1 Demo 的冻结结束装备取样，并为 DAK 提供 Research ZIP 留存与归档状态查询。
-
 ## 2.25.35（未单独发布）
 
 ### Changed
