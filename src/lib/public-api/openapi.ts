@@ -48,7 +48,10 @@ const headers = (cacheControl: string) => ({
   "Cache-Control": { schema: { type: "string", const: cacheControl } },
 });
 const etag = {
-  ETag: { description: "Weak validator for the serialized dataset.", schema: { type: "string" } },
+  ETag: {
+    description: "Weak validator for the dataset content, excluding manifest.generatedAt.",
+    schema: { type: "string" },
+  },
 };
 const retry = { "Retry-After": { schema: { type: "integer", minimum: 1 } } };
 const problems = {
@@ -102,7 +105,7 @@ function operation(route: (typeof routes)[number]) {
     };
   }
   for (const [status, description] of Object.entries(problems)) {
-    if (status === "400" && parameters.every(({ in: location }) => location !== "query")) continue;
+    if (status === "400" && !parameters.some((p) => p.in === "path" || p.in === "query")) continue;
     if (status === "429" && contract) continue;
     responses[status] = {
       description,

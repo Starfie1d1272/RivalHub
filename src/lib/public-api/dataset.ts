@@ -112,23 +112,27 @@ export async function readDataset(seasonId: string, slug: string) {
   if (!teams || !updated) return null;
   const players = await playerStatsDto(stats);
   const teamStats = teamStatsDto(stats);
+  const content = {
+    manifest: {
+      schemaVersion: 1,
+      seasonSlug: slug,
+      dataUpdatedAt: updated,
+      source: "RivalHub",
+      scope: "published-season-data",
+    },
+    season,
+    teams: teams.items,
+    matches: matches.items,
+    playerStats: players.items.toSorted((a, b) => a.playerId.localeCompare(b.playerId)),
+    teamStats: teamStats.items.toSorted((a, b) => a.entryId.localeCompare(b.entryId)),
+    coverage: players.coverage,
+  };
+  const etag = `W/"${createHash("sha256").update(JSON.stringify(content)).digest("base64url")}"`;
   const body = JSON.stringify(
     schemas.Dataset.parse({
-      manifest: {
-        schemaVersion: 1,
-        seasonSlug: slug,
-        generatedAt: new Date().toISOString(),
-        dataUpdatedAt: updated,
-        source: "RivalHub",
-        scope: "published-season-data",
-      },
-      season,
-      teams: teams.items,
-      matches: matches.items,
-      playerStats: players.items,
-      teamStats: teamStats.items,
-      coverage: players.coverage,
+      ...content,
+      manifest: { ...content.manifest, generatedAt: new Date().toISOString() },
     }),
   );
-  return { body, etag: `W/"${createHash("sha256").update(body).digest("base64url")}"` };
+  return { body, etag };
 }

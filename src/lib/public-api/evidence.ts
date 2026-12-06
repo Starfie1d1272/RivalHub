@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveEquipmentSampling } from "@/lib/stats/record-facts";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import type { z } from "zod";
 import { mapData } from "./schemas";
@@ -50,6 +51,7 @@ export function mapDataDto(
       sourceSchemaVersion: evidence?.source.sourceSchemaVersion ?? null,
       semanticProfile: evidence?.contract.semanticProfile ?? null,
       tickRateHz: evidence?.source.tickRateHz ?? null,
+      equipmentSampling: evidence ? resolveEquipmentSampling(evidence.source) : null,
       hasDemo: Boolean(evidence),
       hasOcrRating,
       coverage: evidence ? "demo" : hasScoreboard ? "scoreboard_only" : "none",

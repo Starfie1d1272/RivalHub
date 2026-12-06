@@ -324,6 +324,7 @@ export const mapData = z.object({
     sourceSchemaVersion: text.nullable(),
     semanticProfile: text.nullable(),
     tickRateHz: count.nullable(),
+    equipmentSampling: z.enum(["freezeEnd", "unverified"]).nullable(),
     hasDemo: z.boolean(),
     hasOcrRating: z.boolean(),
     coverage: z.enum(["demo", "scoreboard_only", "none"]),

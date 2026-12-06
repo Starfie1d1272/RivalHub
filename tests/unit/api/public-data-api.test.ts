@@ -11,14 +11,26 @@ import { admitAuthRequest } from "@/lib/auth/admission";
 import { resolveClientIp } from "@/lib/http/client-ip";
 import fixture from "tests/fixtures/demo-evidence/normal-map-v1.json";
 
-const { visible, season, readDataset, exception } = vi.hoisted(() => ({
+const { visible, season, teams, exception } = vi.hoisted(() => ({
   visible: vi.fn(),
   season: vi.fn(),
-  readDataset: vi.fn(),
+  teams: vi.fn(),
   exception: vi.fn(),
 }));
 vi.mock("@/db/client", () => ({
-  db: { select: () => ({ from: () => ({ where: () => ({ limit: visible }) }) }) },
+  db: {
+    select: () => {
+      const query = {
+        from: () => query,
+        innerJoin: () => query,
+        where: () =>
+          Object.assign(Promise.resolve([{ time: new Date("2026-01-01T00:00:00Z") }]), {
+            limit: visible,
+          }),
+      };
+      return query;
+    },
+  },
 }));
 vi.mock("@/lib/data/public-seasons", () => ({ getPublicSeasonBySlug: season }));
 vi.mock("@/lib/seasons/public-stage", () => ({
@@ -26,7 +38,21 @@ vi.mock("@/lib/seasons/public-stage", () => ({
     officialStages: [{ key: "swiss", name: "Swiss", source: "main" }],
   }),
 }));
-vi.mock("@/lib/public-api/dataset", () => ({ readDataset }));
+vi.mock("@/lib/public-api/directory", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/public-api/directory")>()),
+  readTeams: teams,
+  readMatches: async () => ({ items: [] }),
+}));
+vi.mock("@/lib/stats/tournament-query", () => ({
+  getTournamentStats: async () => ({
+    leaderboard: [],
+    entryIdentities: [],
+    entryScoreboards: [],
+    results: { teams: [] },
+    performance: { players: [], teams: [] },
+    coverage: { completedMaps: 0, detailedMaps: 0 },
+  }),
+}));
 vi.mock("next/headers", () => ({
   headers: () => {
     throw new Error("No Next request is active");
@@ -43,6 +69,7 @@ const request = (suffix = "", headers?: HeadersInit) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  teams.mockResolvedValue({ items: [] });
   visible.mockResolvedValue([{ id: seasonId }]);
   season.mockResolvedValue({
     id: seasonId,
@@ -92,20 +119,51 @@ describe("public HTTP contract", () => {
   });
 
   it("checks live visibility before serving a cached dataset or returning 304", async () => {
-    readDataset.mockResolvedValue({ body: '{"manifest":{}}', etag: 'W/"same"' });
     const initial = await dataset(request("dataset"), context);
     expect(initial.status).toBe(200);
     expect(initial.headers.get("Cache-Control")).toBe("no-cache");
-    const conditional = request("dataset", { "If-None-Match": '"other,tag", "same"' });
+    const etag = initial.headers.get("ETag")!;
+    const conditional = request("dataset", { "If-None-Match": `"other,tag", ${etag.slice(2)}` });
     const unchanged = await dataset(conditional, context);
     expect(unchanged.status).toBe(304);
-    expect(unchanged.headers.get("ETag")).toBe('W/"same"');
+    expect(unchanged.headers.get("ETag")).toBe(etag);
     expect(await unchanged.text()).toBe("");
     visible.mockResolvedValue([]);
     const hidden = await dataset(conditional, context);
     expect(hidden.status).toBe(404);
     expect(hidden.headers.get("ETag")).toBeNull();
-    expect(readDataset).toHaveBeenCalledTimes(2);
+    expect(teams).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the dataset validator across cache rebuilds and changes it when public data changes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
+      const initial = await dataset(request("dataset"), context);
+      const etag = initial.headers.get("ETag")!;
+      expect(etag).toMatch(/^W\/"[A-Za-z0-9_-]+"$/);
+      expect((await initial.json()).manifest).toMatchObject({
+        generatedAt: "2026-01-02T00:00:00.000Z",
+        dataUpdatedAt: "2026-01-01T00:00:00.000Z",
+      });
+
+      vi.setSystemTime(new Date("2026-01-02T00:05:01Z"));
+      const rebuilt = await dataset(request("dataset"), context);
+      expect(rebuilt.headers.get("ETag")).toBe(etag);
+      expect((await rebuilt.json()).manifest.generatedAt).toBe("2026-01-02T00:05:01.000Z");
+
+      const conditional = request("dataset", { "If-None-Match": etag });
+      expect((await dataset(conditional, context)).status).toBe(304);
+
+      teams.mockResolvedValue({
+        items: [{ entryId: fixture.target.entryAId, teamId: null, name: "New entry", roster: [] }],
+      });
+      const changed = await dataset(conditional, context);
+      expect(changed.status).toBe(200);
+      expect(changed.headers.get("ETag")).not.toBe(etag);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("disables the API before touching its sources", async () => {
@@ -163,6 +221,39 @@ describe("public DTOs", () => {
       meta: { hasDemo: false, hasOcrRating: true, coverage: "scoreboard_only" },
       demoFacts: null,
     });
+  });
+
+  it("exposes the canonical equipment sampling status for confirmed Demo evidence", () => {
+    const evidence = parseRivalHubDemoEvidenceV1(fixture);
+    const identity = {
+      mapId: evidence.target.matchMapId,
+      matchId: evidence.target.matchId,
+      seasonId,
+      seasonSlug: slug,
+      entryAId: evidence.target.entryAId,
+      entryBId: evidence.target.entryBId,
+      mapName: evidence.source.mapName,
+    };
+    const verified = {
+      ...evidence,
+      source: {
+        ...evidence.source,
+        sourceSchemaVersion: "cs2-demo-format/3.1",
+        exporterVersion: "cs2df/5.0.1",
+      },
+    };
+    const unknown = {
+      ...verified,
+      source: { ...verified.source, sourceSchemaVersion: "cs2-demo-format/9.0" },
+    };
+    const playerIds = new Map<string, string>();
+    expect(mapDataDto(identity, verified, playerIds, false, false).meta.equipmentSampling).toBe(
+      "freezeEnd",
+    );
+    expect(mapDataDto(identity, unknown, playerIds, false, false).meta.equipmentSampling).toBe(
+      "unverified",
+    );
+    expect(mapDataDto(identity, null, playerIds, true, true).meta.equipmentSampling).toBeNull();
   });
 
   it("strips directory PII, audit fields and dataset internal accumulators", () => {
@@ -228,6 +319,9 @@ describe("public DTOs", () => {
     expect(Object.keys(api.paths)).toHaveLength(11);
     expect(Object.keys(api.components.schemas)).toHaveLength(11);
     expect(api.paths["/seasons/{slug}/dataset"].get.responses).toHaveProperty("304");
+    for (const path of ["/matches/{matchId}", "/maps/{mapId}/data", "/seasons/{slug}"])
+      expect(api.paths[path].get.responses).toHaveProperty("400");
+    expect(api.paths["/meta"].get.responses).not.toHaveProperty("400");
     expect(api.paths["/seasons/{slug}/matches"].get.parameters.map(({ name }) => name)).toEqual([
       "slug",
       "limit",
