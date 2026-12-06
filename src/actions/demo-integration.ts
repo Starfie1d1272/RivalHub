@@ -213,29 +213,31 @@ export async function retireGameplaySteamIdentity(
     const identity = await db.query.userGameplaySteamIds.findFirst({
       where: eq(userGameplaySteamIds.id, parsed.data.identityId),
     });
-    if (!identity?.sourceImportId) return failValidation("只能撤销由比赛确认产生的 Steam 身份。");
-    const source = await db.query.matchDemoImports.findFirst({
-      where: eq(matchDemoImports.id, identity.sourceImportId),
-      columns: { seasonId: true, matchId: true },
-    });
-    if (!source) return failValidation("该 Steam 身份的来源 Demo 不存在。");
-    const season = await db.query.seasons.findFirst({
-      where: eq(seasons.id, source.seasonId),
-      columns: { id: true, slug: true },
-    });
-    if (!season) return failValidation("该 Steam 身份的来源赛季不存在。");
-    const admin = await requireSeasonAdmin(season.id);
+    if (identity?.provenance !== "admin_confirmed_alternate")
+      return failValidation("只能撤销赛事确认的替代 Steam 身份。");
+    const source = identity.sourceImportId
+      ? await db.query.matchDemoImports.findFirst({
+          where: eq(matchDemoImports.id, identity.sourceImportId),
+          columns: { seasonId: true, matchId: true },
+        })
+      : undefined;
+    const seasonId = identity.sourceCompetitionId ?? source?.seasonId;
+    if (!seasonId) return failValidation("该 Steam 身份的来源赛事不存在。");
+    const admin = await requireSeasonAdmin(seasonId);
     const result = await db.transaction((tx) =>
       retireSeasonGameplaySteamIdentityInTx(tx, {
         ...parsed.data,
-        seasonId: season.id,
+        seasonId,
         actorId: auditActorId(admin),
+        isPlatformAdmin: admin.role === "super_admin",
       }),
     );
-    const sourceMatch = await db.query.matches.findFirst({
-      where: eq(matches.id, source.matchId),
-      columns: { id: true },
-    });
+    const sourceMatch =
+      source &&
+      (await db.query.matches.findFirst({
+        where: eq(matches.id, source.matchId),
+        columns: { id: true },
+      }));
     if (result.retired) updatePublicStatsTag("identity", "all");
     if (sourceMatch) await deliverMatchProjectionInvalidations("action", [sourceMatch.id]);
     return ok(result);

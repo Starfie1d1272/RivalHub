@@ -45,6 +45,7 @@ export interface RosterData {
   substitutes: string[];
   vetoRepresentativeEventRosterMemberId: string | null;
   status: MatchRosterStatus | null;
+  gameplaySteamByMember?: Record<string, string>;
 }
 
 export interface AdminMatchPreflight {
@@ -180,7 +181,15 @@ export interface AdminMatchOverviewData {
   playoffRuntime: MajorPlayoffRuntimeData | null;
 }
 
+export interface AdminGameplayAlias {
+  id: string;
+  userId: string;
+  steam64: string;
+  canRetire: boolean;
+}
+
 export interface AdminMatchWorkbenchData {
+  gameplayAliases?: AdminGameplayAlias[];
   completion: { official: string; data: string; production: string };
   season: Pick<Season, "id" | "slug" | "name" | "competitionTemplate">;
   stageName: string | null;

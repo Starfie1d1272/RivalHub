@@ -65,11 +65,16 @@ export const matchRosterPlayers = pgTable(
     eventRosterMemberId: uuid("event_roster_member_id")
       .notNull()
       .references(() => eventRosterMembers.id),
+    gameplaySteam64: text("gameplay_steam64"),
     isStarter: boolean("is_starter").notNull().default(true),
     isVetoRepresentative: boolean("is_veto_representative").notNull().default(false),
   },
   (t) => ({
     pk: unique().on(t.rosterId, t.eventRosterMemberId),
+    gameplaySteam64Shape: check(
+      "match_roster_players_gameplay_steam64_shape_check",
+      sql`${t.gameplaySteam64} IS NULL OR ${t.gameplaySteam64} ~ '^[0-9]{17}$'`,
+    ),
     vetoRepresentativeIsStarter: check(
       "match_roster_players_veto_representative_is_starter_check",
       sql`NOT ${t.isVetoRepresentative} OR ${t.isStarter}`,

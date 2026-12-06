@@ -41,7 +41,7 @@ export async function loadEffectiveMatchRoster(
   database: MatchRosterExecutor,
   matchIds: readonly string[],
   includeSubstitutes = false,
-): Promise<EffectiveMatchRosterPlayer[]> {
+): Promise<(EffectiveMatchRosterPlayer & { gameplaySteam64: string | null })[]> {
   if (matchIds.length === 0) return [];
 
   return effectiveMatchRosterQuery(database, matchIds, includeSubstitutes);
@@ -59,6 +59,7 @@ export function effectiveMatchRosterQuery(
     includeSubstitutes,
     {
       rosterId: matchRosters.id,
+      gameplaySteam64: matchRosterPlayers.gameplaySteam64,
       displayName: users.displayName,
       personaName: steamProfiles.personaName,
       perfectName: users.perfectName,
@@ -115,7 +116,9 @@ function rosterQuery<T extends SelectedFields>(
       entryId: matchRosters.entryId,
       eventRosterMemberId: eventRosterMembers.id,
       userId: users.id,
-      steam64: users.steam64,
+      steam64: sql<
+        string | null
+      >`coalesce(${matchRosterPlayers.gameplaySteam64}, ${users.steam64})`,
       isStarter: matchRosterPlayers.isStarter,
       ...extra,
     })

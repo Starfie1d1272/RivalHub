@@ -113,4 +113,31 @@ describe("Demo identity action authorization", () => {
     expect(mocks.retire).not.toHaveBeenCalled();
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
+  it.each(["user", "super_admin"] as const)(
+    "passes the authenticated %s scope for a pre-match alternate without a Demo",
+    async (role) => {
+      mocks.identity.mockResolvedValue({
+        id: IDENTITY_ID,
+        sourceImportId: null,
+        sourceCompetitionId: OWN_SEASON_ID,
+        provenance: "admin_confirmed_alternate",
+      });
+      mocks.authorize.mockResolvedValue({ role });
+      mocks.transaction.mockImplementation((callback) => callback({}));
+      mocks.retire.mockResolvedValue({ retired: true });
+
+      await expect(
+        retireGameplaySteamIdentity({ identityId: IDENTITY_ID, reason: "错误确认" }),
+      ).resolves.toEqual({ success: true, data: { retired: true } });
+      expect(mocks.authorize).toHaveBeenCalledWith(OWN_SEASON_ID);
+      expect(mocks.importRow).not.toHaveBeenCalled();
+      expect(mocks.retire).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({
+          seasonId: OWN_SEASON_ID,
+          isPlatformAdmin: role === "super_admin",
+        }),
+      );
+    },
+  );
 });

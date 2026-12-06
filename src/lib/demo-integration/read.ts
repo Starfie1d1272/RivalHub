@@ -142,6 +142,14 @@ function selectLatestNonCanonicalDemoImport(
   );
 }
 
+export function currentImportReceipt(latest: DemoImportEventMetadata | undefined) {
+  return latest &&
+    isCurrentDakSemanticProfile(latest.semanticProfile) &&
+    (latest.status === "confirmed" || latest.status === "needs_attention")
+    ? latest
+    : undefined;
+}
+
 function projectPlayer(row: {
   entryId: string;
   userId: string;
@@ -461,7 +469,7 @@ export async function readRivalHubEvents(
   const archivedImportIds = new Set<string>();
   if (options.includeArchiveStatus) {
     const importIds = [...latestImportByMap.values()].flatMap((row) =>
-      row.status === "confirmed" ? [row.id] : [],
+      currentImportReceipt(row) ? [row.id] : [],
     );
     if (importIds.length > 0) {
       const archives = await db
@@ -642,7 +650,8 @@ export async function readRivalHubEvents(
                 evidenceRevision,
               );
               const demoIssues = projectDemoIssues(latest, latestConfirmed, evidenceRevision);
-              const importId = latest?.status === "confirmed" ? latest.id : null;
+              const receipt = currentImportReceipt(latest);
+              const importId = receipt?.id ?? null;
               return {
                 id: map.id,
                 order: map.mapOrder,
@@ -672,7 +681,7 @@ export async function readRivalHubEvents(
                 ...(options.includeArchiveStatus
                   ? { hasArchive: importId !== null && archivedImportIds.has(importId) }
                   : {}),
-                demoSha256: latest?.status === "confirmed" ? latest.demoSha256 : null,
+                demoSha256: receipt?.demoSha256 ?? null,
               };
             });
           return {

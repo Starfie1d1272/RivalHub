@@ -3,7 +3,7 @@ import { hasMatchRecording } from "@/lib/postmatch/recording-types";
 import { assertCompetitionMatch } from "@/lib/matches/competition-context";
 import "server-only";
 
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   competitionEntries,
@@ -19,6 +19,7 @@ import {
   postMatchReports,
   seasonRegistrations,
   steamProfiles,
+  userGameplaySteamIds,
   users,
 } from "@/db/schema";
 import { canConfirmCommentaryRoster } from "@/lib/postmatch/commentary-policy";
@@ -69,6 +70,11 @@ function projectRoster(roster: MatchRosterWithPlayers | undefined): RosterData |
     vetoRepresentativeEventRosterMemberId:
       roster.players.find((player) => player.isVetoRepresentative)?.eventRosterMemberId ?? null,
     status: roster.status,
+    gameplaySteamByMember: Object.fromEntries(
+      roster.players.flatMap((player) =>
+        player.gameplaySteam64 ? [[player.eventRosterMemberId, player.gameplaySteam64]] : [],
+      ),
+    ),
   };
 }
 
@@ -223,6 +229,45 @@ export async function loadAdminMatchWorkbench({
     }),
   ]);
 
+  const rosterMemberIds = new Set(
+    [...rosterRows.values()].flatMap((roster) =>
+      roster.players.map((player) => player.eventRosterMemberId),
+    ),
+  );
+  const rosterUserIds = [
+    ...new Set(
+      memberRows.filter((member) => rosterMemberIds.has(member.id)).map((member) => member.userId),
+    ),
+  ];
+  const sourceCompetition = sql<
+    string | null
+  >`coalesce(${userGameplaySteamIds.sourceCompetitionId}, ${matchDemoImports.seasonId})`;
+  const gameplayAliases =
+    rosterUserIds.length && match.status !== "cancelled"
+      ? await db
+          .select({
+            id: userGameplaySteamIds.id,
+            userId: userGameplaySteamIds.userId,
+            steam64: userGameplaySteamIds.steam64,
+            canRetire: sql<boolean>`coalesce((
+            ${userGameplaySteamIds.provenance} = 'admin_confirmed_alternate'
+            and (${sourceCompetition} = ${season.id} or (${admin.role === "super_admin"} and ${sourceCompetition} is not null))
+          ), false)`,
+          })
+          .from(userGameplaySteamIds)
+          .leftJoin(matchDemoImports, eq(matchDemoImports.id, userGameplaySteamIds.sourceImportId))
+          .where(
+            and(
+              inArray(userGameplaySteamIds.userId, rosterUserIds),
+              eq(userGameplaySteamIds.status, "active"),
+              match.status === "scheduled"
+                ? undefined
+                : eq(userGameplaySteamIds.provenance, "admin_confirmed_alternate"),
+            ),
+          )
+          .orderBy(asc(userGameplaySteamIds.steam64))
+      : [];
+
   const demoImportRows =
     mapRecords.length > 0
       ? await db
@@ -347,6 +392,7 @@ export async function loadAdminMatchWorkbench({
   });
 
   return {
+    gameplayAliases,
     completion: projectOperatorCompletion({
       status: match.status,
       isForfeit: match.isForfeit,

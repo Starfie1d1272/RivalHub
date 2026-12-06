@@ -1,5 +1,5 @@
 import { withDbTrafficSource } from "@/lib/observability/db-traffic";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { writeAuditInTx } from "@/lib/audit/write";
 
 import type { TxDb } from "@/db/client";
@@ -15,6 +15,7 @@ import {
   matchRosterPlayers,
   matchRosters,
   seasons,
+  users,
   type Match as DbMatch,
 } from "@/db/schema";
 import { AppError, ErrorCode } from "@/lib/errors";
@@ -29,6 +30,11 @@ import { unresolvedQualificationFindings } from "@/lib/competition-entries/restr
 import type { FrozenRestrictionOverrideSnapshot } from "@/lib/major/run-snapshot";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
 import type { CompetitionMatch } from "@/lib/matches/competition-context";
+import {
+  recordGameplaySteamIdentityInTx,
+  resolveGameplayUsersBySteam64InTx,
+} from "@/lib/identity/gameplay-steam";
+import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
 import { loadActiveSanctionsInTx } from "@/lib/discipline/service";
 import { assertSinglePrestartEntryCoherenceInTx } from "@/lib/event-rosters/coherence";
 import type { CompetitiveProfileConfig, InstitutionAffiliationRule } from "@/types/season";
@@ -670,6 +676,101 @@ export interface PersistedRosterSummary {
   vetoRepresentativeEventRosterMemberId: string | null;
 }
 
+/** Both writes take the identity gate before the match lock, as Demo review does. */
+async function lockPreMatchGameplayPlayerInTx(
+  tx: TxDb,
+  input: { matchId: string; seasonId: string; memberId: string },
+) {
+  await lockGameplayIdentityWriteInTx(tx);
+  const match = await lockMatchInTx(tx, input.matchId);
+  if (match.seasonId !== input.seasonId)
+    throw new AppError(ErrorCode.FORBIDDEN, "比赛不属于当前赛事。");
+  assertScheduledOrThrow(match);
+
+  const [player] = await tx
+    .select({ rosterId: matchRosters.id, userId: eventRosterMembers.userId })
+    .from(matchRosterPlayers)
+    .innerJoin(matchRosters, eq(matchRosters.id, matchRosterPlayers.rosterId))
+    .innerJoin(
+      eventRosterMembers,
+      eq(eventRosterMembers.id, matchRosterPlayers.eventRosterMemberId),
+    )
+    .where(
+      and(
+        eq(matchRosters.matchId, match.id),
+        inArray(matchRosters.entryId, [match.entryAId, match.entryBId]),
+        eq(matchRosterPlayers.eventRosterMemberId, input.memberId),
+      ),
+    );
+  if (!player) throw new AppError(ErrorCode.NOT_FOUND, "选手不在本场名单中。");
+  return player;
+}
+
+export async function addMatchGameplayAlternateInTx(
+  tx: TxDb,
+  input: {
+    matchId: string;
+    seasonId: string;
+    memberId: string;
+    actorId: string;
+    steam64: string;
+    reason: string;
+  },
+) {
+  const player = await lockPreMatchGameplayPlayerInTx(tx, input);
+  const identity = await recordGameplaySteamIdentityInTx(tx, {
+    userId: player.userId,
+    steam64: input.steam64,
+    actorId: input.actorId,
+    provenance: "admin_confirmed_alternate",
+    sourceCompetitionId: input.seasonId,
+    reason: input.reason,
+  });
+  if (identity.created)
+    await writeAuditInTx(tx, {
+      seasonId: input.seasonId,
+      actorId: input.actorId,
+      action: "match.roster.gameplay_identity.add",
+      targetId: identity.id,
+      meta: { matchId: input.matchId, userId: player.userId },
+    });
+  return identity;
+}
+
+export async function selectMatchGameplaySteamInTx(
+  tx: TxDb,
+  input: {
+    matchId: string;
+    seasonId: string;
+    memberId: string;
+    actorId: string;
+    steam64: string | null;
+  },
+) {
+  const player = await lockPreMatchGameplayPlayerInTx(tx, input);
+  if (input.steam64 !== null) {
+    const owner = (await resolveGameplayUsersBySteam64InTx(tx, [input.steam64])).get(input.steam64);
+    if (owner?.userId !== player.userId || owner.source !== "gameplay_alias")
+      throw new AppError(ErrorCode.VALIDATION_FAILED, "请选择该选手已确认的替代账号。");
+  }
+  await tx
+    .update(matchRosterPlayers)
+    .set({ gameplaySteam64: input.steam64 })
+    .where(
+      and(
+        eq(matchRosterPlayers.rosterId, player.rosterId),
+        eq(matchRosterPlayers.eventRosterMemberId, input.memberId),
+      ),
+    );
+  await writeAuditInTx(tx, {
+    seasonId: input.seasonId,
+    actorId: input.actorId,
+    action: "match.roster.gameplay_steam.select",
+    targetId: player.rosterId,
+    meta: { matchId: input.matchId, userId: player.userId, gameplaySteam64: input.steam64 },
+  });
+}
+
 /**
  * Upsert the explicit lineup for (match, team). This owner locks the current
  * event roster before authoritative qualification and frozen-policy validation.
@@ -740,6 +841,7 @@ export async function persistMatchRosterInTx(
       meta: { matchId: args.match.id, entryId: args.entryId, starterIds: args.starterIds },
     });
   }
+  const retainedAccounts = new Map<string, string>();
   let rosterId: string;
   if (existing) {
     rosterId = existing.id;
@@ -756,6 +858,29 @@ export async function persistMatchRosterInTx(
         updatedAt: now,
       })
       .where(eq(matchRosters.id, existing.id));
+    const retained = await tx
+      .select({
+        memberId: matchRosterPlayers.eventRosterMemberId,
+        steam64: matchRosterPlayers.gameplaySteam64,
+        userId: eventRosterMembers.userId,
+      })
+      .from(matchRosterPlayers)
+      .innerJoin(
+        eventRosterMembers,
+        eq(eventRosterMembers.id, matchRosterPlayers.eventRosterMemberId),
+      )
+      .where(
+        and(
+          eq(matchRosterPlayers.rosterId, rosterId),
+          inArray(matchRosterPlayers.eventRosterMemberId, [...args.starterIds, ...substituteIds]),
+        ),
+      );
+    const selected = retained.flatMap((row) => (row.steam64 ? [row.steam64] : []));
+    const owners = keepConfirmed ? null : await resolveGameplayUsersBySteam64InTx(tx, selected);
+    for (const row of retained) {
+      if (row.steam64 && (owners === null || owners.get(row.steam64)?.userId === row.userId))
+        retainedAccounts.set(row.memberId, row.steam64);
+    }
     await tx.delete(matchRosterPlayers).where(eq(matchRosterPlayers.rosterId, existing.id));
   } else {
     const inserted = await tx
@@ -778,9 +903,15 @@ export async function persistMatchRosterInTx(
       rosterId,
       eventRosterMemberId: id,
       isStarter: true,
+      gameplaySteam64: retainedAccounts.get(id),
       isVetoRepresentative: id === vetoRepresentativeEventRosterMemberId,
     })),
-    ...substituteIds.map((id) => ({ rosterId, eventRosterMemberId: id, isStarter: false })),
+    ...substituteIds.map((id) => ({
+      rosterId,
+      eventRosterMemberId: id,
+      isStarter: false,
+      gameplaySteam64: retainedAccounts.get(id),
+    })),
   ]);
 
   return {
@@ -921,10 +1052,16 @@ export async function freezeEffectiveLineupsForStartInTx(
     const players = await tx
       .select({
         eventRosterMemberId: matchRosterPlayers.eventRosterMemberId,
+        gameplaySteam64: matchRosterPlayers.gameplaySteam64,
+        userId: eventRosterMembers.userId,
         isStarter: matchRosterPlayers.isStarter,
         isVetoRepresentative: matchRosterPlayers.isVetoRepresentative,
       })
       .from(matchRosterPlayers)
+      .innerJoin(
+        eventRosterMembers,
+        eq(eventRosterMembers.id, matchRosterPlayers.eventRosterMemberId),
+      )
       .where(eq(matchRosterPlayers.rosterId, roster.id));
     const { starterIds, substituteIds } = loadPersistedPlayers(players);
 
@@ -932,6 +1069,36 @@ export async function freezeEffectiveLineupsForStartInTx(
       throw new AppError(ErrorCode.VALIDATION_FAILED, "本场首发状态无效，请重新提交。");
     await lockCurrentEventRosterForLineupInTx(tx, match, entryId);
     await assertStartingLineupAllowedInTx(tx, { match, entryId, starterIds, substituteIds });
+    const accountOwners = await resolveGameplayUsersBySteam64InTx(
+      tx,
+      players.flatMap((player) => (player.gameplaySteam64 ? [player.gameplaySteam64] : [])),
+    );
+    if (
+      players.some(
+        (player) =>
+          player.gameplaySteam64 &&
+          accountOwners.get(player.gameplaySteam64)?.userId !== player.userId,
+      )
+    ) {
+      throw new AppError(
+        ErrorCode.VALIDATION_FAILED,
+        "本场名单含已失效的 Steam 账号，请重新选择。",
+      );
+    }
+
+    await tx
+      .update(matchRosterPlayers)
+      .set({
+        gameplaySteam64: sql`(
+          select ${users.steam64}
+          from ${eventRosterMembers}
+          join ${users} on ${users.id} = ${eventRosterMembers.userId}
+          where ${eventRosterMembers.id} = ${matchRosterPlayers.eventRosterMemberId}
+        )`,
+      })
+      .where(
+        and(eq(matchRosterPlayers.rosterId, roster.id), isNull(matchRosterPlayers.gameplaySteam64)),
+      );
     if (roster.status === "submitted") {
       await tx
         .update(matchRosters)

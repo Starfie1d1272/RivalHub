@@ -17,6 +17,7 @@ import { ScoreInput } from "@/components/matches/ScoreInput";
 import { MapByMapInput } from "@/components/matches/MapByMapInput";
 import { ScheduledAtInput } from "@/components/matches/ScheduledAtInput";
 import { VetoInputDialog } from "@/components/matches/VetoInputDialog";
+import { MatchGameplayAccounts, MatchGameplayIdentityReview } from "./MatchGameplayAccounts";
 import { AdminRosterDialog } from "@/components/matches/AdminRosterDialog";
 import { ResultCorrectionPanel } from "@/components/matches/ResultCorrectionPanel";
 import { DeferredDemoQuality } from "./DeferredDemoQuality";
@@ -131,6 +132,7 @@ export function AdminMatchWorkbench({
   teamBMembers,
   teamARoster,
   teamBRoster,
+  gameplayAliases = [],
   teamAPreflight,
   teamBPreflight,
   completedMaps,
@@ -146,6 +148,21 @@ export function AdminMatchWorkbench({
   task,
   returnTo,
 }: AdminMatchWorkbenchProps) {
+  const gameplayPlayers = [
+    { roster: teamARoster, members: teamAMembers },
+    { roster: teamBRoster, members: teamBMembers },
+  ].flatMap(({ roster, members }) => {
+    if (!roster) return [];
+    const playerIds = new Set([...roster.starters, ...roster.substitutes]);
+    return members
+      .filter((member) => playerIds.has(member.id))
+      .map((member) => ({
+        id: member.id,
+        userId: member.userId,
+        name: getDisplayName(member),
+        selected: roster.gameplaySteamByMember?.[member.id] ?? null,
+      }));
+  });
   const requiresPreflight = requiresCompetitionLineupPreflight(match);
   const startBlockers = getAdminMatchStartBlockers({
     requiresPreflight,
@@ -663,6 +680,14 @@ export function AdminMatchWorkbench({
                   roster={teamBRoster}
                 />
               </div>
+              {match.status === "scheduled" && (
+                <MatchGameplayAccounts
+                  matchId={match.id}
+                  players={gameplayPlayers}
+                  aliases={gameplayAliases}
+                />
+              )}
+              <MatchGameplayIdentityReview aliases={gameplayAliases} players={gameplayPlayers} />
             </section>
           }
 
