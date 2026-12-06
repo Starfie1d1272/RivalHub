@@ -8,10 +8,11 @@ vi.mock("@cs2dak/tournament", () => ({
 vi.mock("./evidence-adapter", () => ({
   adaptStatsEvidence: () => ({ performance: {}, tournament: {} }),
 }));
-vi.mock("./record-facts", () => ({
+vi.mock(import("./record-facts"), async (importOriginal) => ({
+  ...(await importOriginal()),
   collectRecordFacts: () => ({
     candidates: [],
-    equipmentSampling: "unknown",
+    equipmentSampling: "unverified",
     economyKnownRounds: 0,
   }),
 }));
@@ -39,7 +40,10 @@ it("writes both complete legacy versions if transport is unavailable", async () 
       evidenceRevision: "revision",
       validatedRevision: null,
     },
-    evidence: { participants: [{ steamId64: "steam" }] },
+    evidence: {
+      source: { sourceSchemaVersion: "cs2-demo-format/3.1", exporterVersion: "cs2df/5.0.1" },
+      participants: [{ steamId64: "steam" }],
+    },
     target: { roster: [{ userId: "user", entryId: "entry" }] },
     resolutions: new Map([["steam", { userId: "user" }]]),
   };

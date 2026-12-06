@@ -386,6 +386,11 @@ describe("DAK evidence submit persistence", () => {
       delete targetWithoutStageRun.stageRunId;
       const evidence: RivalHubEvidenceSubmission = {
         ...fixture,
+        source: {
+          ...fixture.source,
+          sourceSchemaVersion: "cs2-demo-format/3.1",
+          exporterVersion: "cs2df/5.0.1",
+        },
         target: {
           ...targetWithoutStageRun,
           seasonId: ids.season,
@@ -601,12 +606,16 @@ describe("DAK evidence submit persistence", () => {
       const legacyProjection = allProjections.find(
         (row) => row.projectionVersion === PREVIOUS_STATISTICS_PROJECTION_VERSION,
       );
-      expect(legacyProjection?.facts.records).not.toHaveProperty("events");
-      expect(
-        legacyProjection?.facts.records?.candidates.every((row) =>
-          ["kills", "adr", "firstKills", "tradeKills", "clutch", "economy"].includes(row.kind),
-        ),
-      ).toBe(true);
+      const previousRecords = legacyProjection?.facts.records;
+      const currentRecords = projectionsAfterPromotion[0]?.facts.records;
+      expect(previousRecords).toMatchObject({
+        equipmentSampling: "unverified",
+        economyKnownRounds: 0,
+        events: expect.any(Array),
+      });
+      expect(currentRecords?.events).toEqual(previousRecords?.events);
+      expect(currentRecords?.equipmentSampling).toBe("freezeEnd");
+      expect(currentRecords?.economyKnownRounds).toBeGreaterThan(0);
       expect(projectionsAfterPromotion[0]).toMatchObject({
         projectionVersion: STATISTICS_PROJECTION_VERSION,
         payloadSha256: sha256Json(evidence),
