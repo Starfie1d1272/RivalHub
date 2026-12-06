@@ -12,7 +12,7 @@ import { getValidatedDemoRevision } from "@/lib/demo-integration/revision";
 import type { CanonicalTarget } from "@/lib/demo-integration/validation";
 import type { GameplayUserResolution } from "@/lib/identity/gameplay-steam";
 import { encodePerformanceTransport, encodeTournamentTransport } from "./projection-transport";
-import { collectRecordFacts } from "./record-facts";
+import { collectRecordFacts, resolveRecords2EquipmentSampling } from "./record-facts";
 import { adaptStatsEvidence } from "./evidence-adapter";
 import {
   PREVIOUS_STATISTICS_PROJECTION_VERSION,
@@ -45,10 +45,8 @@ export async function materializeStatisticsProjectionInTx(
       return { steam64: participant.steamId64, userId: resolution.userId, entryId: member.entryId };
     })
     .sort((a, b) => a.steam64.localeCompare(b.steam64));
-  const adapted = adaptStatsEvidence(
-    input.evidence,
-    new Map(identityBindings.map((binding) => [binding.steam64, binding])),
-  );
+  const bindings = new Map(identityBindings.map((binding) => [binding.steam64, binding]));
+  const adapted = adaptStatsEvidence(input.evidence, bindings);
   const performance = collectTournamentPerformanceMapProjection(adapted.performance);
   const performanceTransport = await encodePerformanceTransport(performance);
   let tournamentTransport: Awaited<ReturnType<typeof encodeTournamentTransport>> = null;
@@ -65,11 +63,13 @@ export async function materializeStatisticsProjectionInTx(
   } catch {
     /* Transport is optional; preserve the full legacy projection. */
   }
-  const records = collectRecordFacts(
-    input.evidence,
-    new Map(identityBindings.map((b) => [b.steam64, b])),
-    buildTournamentPerformanceAnalyticsFromProjections([performance]),
-  );
+  const analytics = buildTournamentPerformanceAnalyticsFromProjections([performance]);
+  const records = collectRecordFacts(input.evidence, bindings, analytics);
+  const previousSampling = resolveRecords2EquipmentSampling(input.evidence.source);
+  const previousRecords =
+    records.equipmentSampling === previousSampling
+      ? records
+      : collectRecordFacts(input.evidence, bindings, analytics, previousSampling);
   const values = {
     importId: input.row.id,
     projectionVersion: STATISTICS_PROJECTION_VERSION,
@@ -89,20 +89,12 @@ export async function materializeStatisticsProjectionInTx(
   };
   // Rechecking an identity is allowed to rebuild the derived projection; the
   // source artifact/hash is never updated. Retries converge on the same key.
-  const legacyKinds = new Set(["kills", "adr", "firstKills", "tradeKills", "clutch", "economy"]);
-  const legacy = {
+  const previous = {
     ...values,
     projectionVersion: PREVIOUS_STATISTICS_PROJECTION_VERSION,
-    facts: {
-      ...values.facts,
-      records: {
-        equipmentSampling: records.equipmentSampling,
-        economyKnownRounds: records.economyKnownRounds,
-        candidates: records.candidates.filter((candidate) => legacyKinds.has(candidate.kind)),
-      },
-    },
+    facts: { ...values.facts, records: previousRecords },
   };
-  for (const projection of [legacy, values])
+  for (const projection of [previous, values])
     await input.tx
       .insert(matchDemoStatProjections)
       .values(projection)
