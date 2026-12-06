@@ -31,7 +31,6 @@ jobs:
     outputs:
       run_code: ${{ steps.decide.outputs.run_code }}
       run_pg: ${{ steps.decide.outputs.run_pg }}
-      run_telemetry: ${{ steps.decide.outputs.run_telemetry }}
       run_oci: ${{ steps.decide.outputs.run_oci }}
       lint_full: ${{ steps.decide.outputs.lint_full }}
     steps:
@@ -50,33 +49,30 @@ jobs:
           emit() {
             echo "run_code=$1" >> "$GITHUB_OUTPUT"
             echo "run_pg=$2" >> "$GITHUB_OUTPUT"
-            echo "run_telemetry=$3" >> "$GITHUB_OUTPUT"
-            echo "run_oci=$4" >> "$GITHUB_OUTPUT"
-            echo "lint_full=$5" >> "$GITHUB_OUTPUT"
+            echo "run_oci=$3" >> "$GITHUB_OUTPUT"
+            echo "lint_full=$4" >> "$GITHUB_OUTPUT"
           }
 
           # Every non-PR event runs the full code, database and telemetry gates.
           if [[ "$EVENT_NAME" != pull_request ]]; then
-            emit true true true false true
+            emit true true false true
             exit 0
           fi
 
           # An empty or unreadable diff must fail open and run every gate.
           if [[ -z "$BASE_SHA" ]]; then
-            emit true true true true true
+            emit true true true true
             exit 0
           fi
           changed="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)" || changed=""
           if [[ -z "$changed" ]]; then
-            emit true true true true true
+            emit true true true true
             exit 0
           fi
 
           oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|scripts/prepare-radar-assets\.mjs|\.env\.example|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
           oci_prefix='^(drizzle/migrations/|scripts/ops/|patches/)'
-          docs='^(docs/|README\.md$|CHANGELOG\.md$|\.changeset/|LICENSE$|\.gitignore$|\.editorconfig$|\.github/.*\.md$|.*\.(md|mdx|png|jpg|jpeg|webp|svg|gif)$)'
-          telemetry_exact='^(package\.json|pnpm-lock\.yaml|vitest\.config\.ts|\.nvmrc|\.github/workflows/ci\.yml)$'
-          telemetry_prefix='^(workers/|src/lib/telemetry/|tests/unit/telemetry/)'
+          docs='^(docs/|public/|README\.md$|CHANGELOG\.md$|\.changeset/|LICENSE$|\.gitignore$|\.editorconfig$|\.github/.*\.md$)'
           pg_exact='^(scripts/seed\.ts|scripts/mizar-contract-check\.mjs|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|vitest\.integration\.config\.ts|\.github/workflows/ci\.yml|tsconfig.*\.json)$'
           pg_prefix='^(src/db/|drizzle/|src/lib/|src/app/|src/actions/|tests/integration/|tests/fixtures/|tests/mocks/|scripts/db/|patches/)'
           lint_exact='^(package\.json|pnpm-lock\.yaml|\.github/workflows/ci\.yml|tsconfig.*\.json)$'
@@ -90,12 +86,6 @@ jobs:
           run_code=true
           if ! grep -Evq "$docs" <<< "$changed"; then
             run_code=false
-          fi
-
-          run_telemetry=false
-          if grep -Eq "$telemetry_exact" <<< "$changed" ||
-            grep -Eq "$telemetry_prefix" <<< "$changed"; then
-            run_telemetry=true
           fi
 
           # CSS-only changes under src/app stay out of the database gate unless another
@@ -113,9 +103,9 @@ jobs:
             lint_full=true
           fi
 
-          emit "$run_code" "$run_pg" "$run_telemetry" "$run_oci" "$lint_full"
-          printf 'Changed files:\n%s\nrun_code=%s run_pg=%s run_telemetry=%s run_oci=%s lint_full=%s\n' \
-            "$changed" "$run_code" "$run_pg" "$run_telemetry" "$run_oci" "$lint_full"
+          emit "$run_code" "$run_pg" "$run_oci" "$lint_full"
+          printf 'Changed files:\n%s\nrun_code=%s run_pg=%s run_oci=%s lint_full=%s\n' \
+            "$changed" "$run_code" "$run_pg" "$run_oci" "$lint_full"
       - name: Check published rules
         run: node scripts/ci/check-published-rules.mjs
         env:
@@ -145,7 +135,6 @@ jobs:
 
   lint:
     needs: [plan]
-    if: needs.plan.outputs.run_code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -159,13 +148,13 @@ jobs:
           require-lockfile: true
           node-version-file: .nvmrc
       - name: Lint (full)
-        if: needs.plan.outputs.lint_full == 'true' || github.event_name != 'pull_request'
+        if: needs.plan.outputs.run_code == 'true' && (needs.plan.outputs.lint_full == 'true' || github.event_name != 'pull_request')
         run: pnpm lint
       - name: Format check (full)
         if: needs.plan.outputs.lint_full == 'true' || github.event_name != 'pull_request'
         run: pnpm format:check
       - name: Lint changed files
-        if: needs.plan.outputs.lint_full != 'true' && github.event_name == 'pull_request'
+        if: needs.plan.outputs.run_code == 'true' && needs.plan.outputs.lint_full != 'true' && github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -192,12 +181,11 @@ jobs:
           files=()
           while IFS= read -r file; do
             [[ -z "$file" ]] && continue
-            [[ "$file" =~ ^src/.*\.(ts|tsx|js|jsx|css)$ ]] || continue
             [[ -f "$file" ]] || continue
             files+=("$file")
           done <<< "$changed"
           if (( ${#files[@]} == 0 )); then
-            echo "No changed src files; skipping Prettier."
+            echo "No changed files; skipping Prettier."
             exit 0
           fi
           pnpm exec prettier --check --ignore-unknown "${files[@]}"
@@ -223,7 +211,7 @@ jobs:
 
   telemetry:
     needs: [plan]
-    if: needs.plan.outputs.run_telemetry == 'true'
+    if: needs.plan.outputs.run_code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -345,7 +333,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           RUN_CODE: ${{ needs.plan.outputs.run_code }}
           RUN_PG: ${{ needs.plan.outputs.run_pg }}
-          RUN_TELEMETRY: ${{ needs.plan.outputs.run_telemetry }}
           RUN_OCI: ${{ needs.plan.outputs.run_oci }}
           LINT_FULL: ${{ needs.plan.outputs.lint_full }}
           PLAN_RESULT: ${{ needs.plan.result }}
@@ -362,8 +349,8 @@ jobs:
           printf 'plan=%s checks=%s lint=%s unit=%s telemetry=%s build=%s oci=%s postgres=%s dependency=%s\n' \
             "$PLAN_RESULT" "$CHECKS_RESULT" "$LINT_RESULT" "$UNIT_RESULT" "$TELEMETRY_RESULT" \
             "$BUILD_RESULT" "$OCI_RESULT" "$POSTGRES_RESULT" "$DEPENDENCY_RESULT"
-          printf 'run_code=%s run_pg=%s run_telemetry=%s run_oci=%s lint_full=%s\n' \
-            "$RUN_CODE" "$RUN_PG" "$RUN_TELEMETRY" "$RUN_OCI" "$LINT_FULL"
+          printf 'run_code=%s run_pg=%s run_oci=%s lint_full=%s\n' \
+            "$RUN_CODE" "$RUN_PG" "$RUN_OCI" "$LINT_FULL"
 
           require_boolean() {
             if [[ ! "$1" =~ ^(true|false)$ ]]; then
@@ -380,15 +367,15 @@ jobs:
 
           require_boolean "$RUN_CODE" run_code
           require_boolean "$RUN_PG" run_pg
-          require_boolean "$RUN_TELEMETRY" run_telemetry
           require_boolean "$RUN_OCI" run_oci
           require_boolean "$LINT_FULL" lint_full
 
           require_success "$PLAN_RESULT" plan
+          require_success "$LINT_RESULT" lint
           if [[ "$RUN_CODE" == true ]]; then
             require_success "$CHECKS_RESULT" checks
-            require_success "$LINT_RESULT" lint
             require_success "$UNIT_RESULT" unit
+            require_success "$TELEMETRY_RESULT" telemetry
           fi
           if [[ "$RUN_CODE" == true && "$RUN_OCI" != true ]]; then
             require_success "$BUILD_RESULT" build
@@ -398,9 +385,6 @@ jobs:
           fi
           if [[ "$RUN_PG" == true ]]; then
             require_success "$POSTGRES_RESULT" postgres
-          fi
-          if [[ "$RUN_TELEMETRY" == true ]]; then
-            require_success "$TELEMETRY_RESULT" telemetry
           fi
           if [[ "$EVENT_NAME" == pull_request ]]; then
             require_success "$DEPENDENCY_RESULT" dependency-review
