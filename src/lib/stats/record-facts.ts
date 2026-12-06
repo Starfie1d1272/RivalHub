@@ -39,22 +39,34 @@ export interface CompactRecordFacts {
   eventCounts?: Record<RecordEventKind, number>;
   multiKills?: { entityId: string; entryId: string; fourKills: number; aces: number }[];
 }
+const FREEZE_END_SCHEMA_VERSIONS = new Set(["cs2-demo-format/3.0", "cs2-demo-format/3.1"]);
+const VERIFIED_CS2DF_MAJORS = new Set([3, 4, 5]);
 const CS2DF_VERSION_PATTERN = /^cs2df\/(\d+)\.(\d+)\.(\d+)$/;
 
-/** Freeze-end equipment semantics match cs2-demo-format/3.0 across verified cs2df >=3.0.0 releases, not inferred from a nullable value. */
 export function resolveEquipmentSampling(
   source: Pick<RivalHubDemoEvidenceV1["source"], "sourceSchemaVersion" | "exporterVersion">,
 ): "freezeEnd" | "unverified" {
-  if (source.sourceSchemaVersion !== "cs2-demo-format/3.0") return "unverified";
+  if (!FREEZE_END_SCHEMA_VERSIONS.has(source.sourceSchemaVersion)) return "unverified";
   const match = CS2DF_VERSION_PATTERN.exec(source.exporterVersion);
   if (!match) return "unverified";
-  return Number(match[1]) >= 3 ? "freezeEnd" : "unverified";
+  return VERIFIED_CS2DF_MAJORS.has(Number(match[1])) ? "freezeEnd" : "unverified";
+}
+
+// Keep the previous reducer's sampling rule for rolling deploys and rollback.
+export function resolveRecords2EquipmentSampling(
+  source: Parameters<typeof resolveEquipmentSampling>[0],
+): CompactRecordFacts["equipmentSampling"] {
+  const match = CS2DF_VERSION_PATTERN.exec(source.exporterVersion);
+  return source.sourceSchemaVersion === "cs2-demo-format/3.0" && match && Number(match[1]) >= 3
+    ? "freezeEnd"
+    : "unverified";
 }
 
 export function collectRecordFacts(
   evidence: RivalHubDemoEvidenceV1,
   bindings: ReadonlyMap<string, StatsPlayerBinding>,
   performance: TournamentPerformanceAnalytics,
+  equipmentSampling = resolveEquipmentSampling(evidence.source),
 ): CompactRecordFacts {
   const candidates: RecordCandidate[] = [];
   const entryFor = (id: string) => [...bindings.values()].find((b) => b.userId === id)!.entryId;
@@ -81,7 +93,6 @@ export function collectRecordFacts(
       round: row.roundSeq,
     });
   }
-  const equipmentSampling = resolveEquipmentSampling(evidence.source);
   let economyKnownRounds = 0;
   if (equipmentSampling === "freezeEnd") {
     for (const round of evidence.sourceFacts.rounds) {

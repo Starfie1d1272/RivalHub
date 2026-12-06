@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, customType, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+import { bytea } from "./column-types";
 
 export const storedAssets = pgTable(
   "stored_assets",

@@ -6,7 +6,12 @@ import {
 } from "@cs2dak/tournament";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "./evidence-adapter";
-import { collectRecordEvents, collectRecordFacts, resolveEquipmentSampling } from "./record-facts";
+import {
+  collectRecordEvents,
+  collectRecordFacts,
+  resolveEquipmentSampling,
+  resolveRecords2EquipmentSampling,
+} from "./record-facts";
 import { parseStatsQuery, statsHref } from "./view-state";
 
 function fixture() {
@@ -145,7 +150,7 @@ describe("Records occurrences", () => {
 });
 
 describe("Equipment sampling exporter version guard", () => {
-  it("accepts stable cs2df >=3.0.0 exporters on cs2-demo-format/3.0 and rejects unverified ones", () => {
+  it("accepts stable cs2df 3–5 exporters on cs2-demo-format/3.0 and rejects unverified ones", () => {
     for (const exporterVersion of [
       "cs2df/3.0.0",
       "cs2df/3.0.4",
@@ -166,10 +171,21 @@ describe("Equipment sampling exporter version guard", () => {
       { sourceSchemaVersion: "cs2-demo-format/3.0", exporterVersion: "cs2df/4.0.0-alpha.1" },
       { sourceSchemaVersion: "cs2-demo-format/3.0", exporterVersion: "other/3.1.0" },
       { sourceSchemaVersion: "cs2-demo-format/4.0", exporterVersion: "cs2df/4.0.0" },
+      { sourceSchemaVersion: "cs2-demo-format/3.0", exporterVersion: "cs2df/6.0.0" },
+      { sourceSchemaVersion: "cs2-demo-format/3.1", exporterVersion: "cs2df/6.0.0" },
     ]) {
       expect(resolveEquipmentSampling(source)).toBe("unverified");
     }
   });
+
+  it.each(["cs2df/5.0.0", "cs2df/5.0.1"])(
+    "recognizes cs2-demo-format/3.1 from %s only in records/3",
+    (exporterVersion) => {
+      const source = { sourceSchemaVersion: "cs2-demo-format/3.1", exporterVersion };
+      expect(resolveEquipmentSampling(source)).toBe("freezeEnd");
+      expect(resolveRecords2EquipmentSampling(source)).toBe("unverified");
+    },
+  );
 
   it.each(["cs2df/3.0.4", "cs2df/3.1.1", "cs2df/4.0.0"])(
     "collects economy upset candidates when exported with %s",

@@ -52,8 +52,9 @@ export function withIntegrationRequest(
   );
 }
 
-const ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
-const ALLOWED_HEADERS = "Authorization, Content-Type, Idempotency-Key";
+const ALLOWED_METHODS = "GET, POST, PUT, DELETE, OPTIONS";
+const ALLOWED_HEADERS =
+  "Authorization, Content-Type, Idempotency-Key, X-Demo-Sha256, X-Archive-Sha256, X-Schema-Version, X-Exporter-Version";
 
 function isAllowedOrigin(origin: string): boolean {
   const configured = process.env.DAK_ALLOWED_ORIGINS?.split(",")

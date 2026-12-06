@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { bytea } from "./column-types";
 import { matchMaps, sideEnum } from "./match-maps";
 import { matches } from "./matches";
 import { users } from "./users";
@@ -158,6 +159,37 @@ export const matchDemoImports = pgTable(
     ),
   }),
 );
+
+export const matchDemoArchives = pgTable(
+  "match_demo_archives",
+  {
+    importId: uuid("import_id")
+      .primaryKey()
+      .references(() => matchDemoImports.id, { onDelete: "cascade" }),
+    matchMapId: uuid("match_map_id")
+      .notNull()
+      .references(() => matchMaps.id, { onDelete: "restrict" }),
+    demoSha256: text("demo_sha256").notNull(),
+    archiveSha256: text("archive_sha256").notNull(),
+    schemaVersion: text("schema_version").notNull(),
+    exporterVersion: text("exporter_version").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    bytes: bytea("bytes").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("match_demo_archives_map_id_idx").on(t.matchMapId),
+    check(
+      "match_demo_archives_sha_shape_check",
+      sql`${t.demoSha256} ~ '^[a-f0-9]{64}$' AND ${t.archiveSha256} ~ '^[a-f0-9]{64}$'`,
+    ),
+    check(
+      "match_demo_archives_schema_version_check",
+      sql`${t.schemaVersion} IN ('cs2-demo-format/3.0', 'cs2-demo-format/3.1')`,
+    ),
+    check("match_demo_archives_byte_size_check", sql`${t.byteSize} BETWEEN 1 AND 10485760`),
+  ],
+).enableRLS();
 
 /** Relational projection of confirmed source rounds; semantic per-player facts remain in the artifact for V1. */
 export const matchRoundFacts = pgTable(

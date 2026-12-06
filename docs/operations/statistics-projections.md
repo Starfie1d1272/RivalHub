@@ -17,8 +17,9 @@ stored for old readers and rollback. Formulas remain in `@cs2dak/tournament`.
 Compact record candidates retain all local maxima/ties and round provenance;
 map sufficient statistics also support deterministic flash leave-one-map-out.
 Equipment candidates require all ten known values and verified freeze-end exporter
-semantics. Unverified exporter versions lower economy coverage, never supply zero.
-Records/2 also retains every 4K/Ace and classified kill occurrence, per-map event
+semantics. Records/3 recognizes schemas `cs2-demo-format/3.0` and `cs2-demo-format/3.1`
+with versioned `cs2df` exporters on majors 3, 4, and 5. Unverified sources lower
+economy coverage without supplying zero. Record projections also retain every 4K/Ace and classified kill occurrence, per-map event
 counts and every player's multi-kill counts. Only exact four/five enemy kills from
 Stable/3 playerRounds qualify; TK, suicide and C4/world deaths remain separate.
 Utility extrema use single-player, single-round HE plus fire damage. Cumulative
@@ -90,11 +91,10 @@ coverage check requires a complete scan with zero missing maps. Operators may ex
 workload; partial reports from different snapshots cannot be combined into ready.
 A currently eligible import must have a valid projection. Superseded, rejected, stale-revision and
 non-current-profile imports are not eligible. Older projection versions remain
-for rollback but are never selected by a different reducer version. During the
-Records/1 → Records/2 cutover, confirmation and recheck write both versions in the
-same transaction; Records/1 retains only its original six candidate kinds, with
-no occurrence arrays. Previous application writes are caught by the existing
-bounded repair job and the read-only coverage command.
+for rollback. Confirmation and recheck write Records/2 and Records/3 in the same
+transaction. Records/2 keeps its original `3.0` schema and cs2df major ≥ 3
+sampling rule, along with its full occurrence data. The repair job and coverage
+command track the current version.
 
 For existing projections, use `pnpm db:stats-projections:backfill` only for
 reducer rebuilds. For transport sidecars, use
