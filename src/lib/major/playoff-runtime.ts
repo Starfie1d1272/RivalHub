@@ -513,8 +513,60 @@ export async function finalizeMajorPlayoffRoundInTransaction(
     }
   }
   if (input.expectedRound === "semifinal") {
-    const existingFinal = managed.filter((match) => match.entryRound === "final");
-    if (existingFinal.length > 0)
+    const sfFacts = semifinals.map(playoffFact);
+    const finalPair = generateMajorPlayoffNextRound({
+      entrants: seeded,
+      matches: [...qfFacts, ...sfFacts],
+    })[0]!;
+    const expected = [
+      {
+        managedKey: "final-1",
+        entryRound: "final" as const,
+        format: "bo5" as const,
+        entryAId: finalPair.higherSeedTeamId,
+        entryBId: finalPair.lowerSeedTeamId,
+      },
+      ...(frozen.hasThirdPlaceMatch
+        ? [
+            {
+              managedKey: "third-1",
+              entryRound: "third_place" as const,
+              format: "bo3" as const,
+              entryAId:
+                sfFacts[0]!.winnerId === semifinals[0]!.entryAId
+                  ? semifinals[0]!.entryBId
+                  : semifinals[0]!.entryAId,
+              entryBId:
+                sfFacts[1]!.winnerId === semifinals[1]!.entryAId
+                  ? semifinals[1]!.entryBId
+                  : semifinals[1]!.entryAId,
+            },
+          ]
+        : []),
+    ];
+    const existing = managed.filter(
+      (match) => match.entryRound === "final" || match.entryRound === "third_place",
+    );
+    if (
+      existing.some(
+        (match) =>
+          !expected.some(
+            (slot) => slot.managedKey === match.managedKey && slot.entryRound === match.entryRound,
+          ),
+      )
+    )
+      throw new AppError(ErrorCode.VALIDATION_FAILED, "终轮托管槽位不可识别。 ");
+    const existingByKey = new Map(existing.map((match) => [match.managedKey, match]));
+    for (const slot of expected) {
+      const match = existingByKey.get(slot.managedKey);
+      if (
+        match &&
+        (match.format !== slot.format || !samePair(match, slot.entryAId!, slot.entryBId!))
+      )
+        throw new AppError(ErrorCode.VALIDATION_FAILED, "终轮托管事实与半决赛结果不一致。 ");
+    }
+    const missing = expected.filter((slot) => !existingByKey.has(slot.managedKey));
+    if (missing.length === 0)
       return {
         stageRunId: run.id,
         finalizedRound: "semifinal",
@@ -522,51 +574,20 @@ export async function finalizeMajorPlayoffRoundInTransaction(
         resultPendingConfirmation: false,
         alreadyFinalized: true,
       };
-    const sfFacts = semifinals.map(playoffFact);
-    const finalPair = generateMajorPlayoffNextRound({
-      entrants: seeded,
-      matches: [...qfFacts, ...sfFacts],
-    })[0]!;
     const created = await tx
       .insert(matches)
-      .values([
-        {
+      .values(
+        missing.map((slot) => ({
+          ...slot,
           seasonId: input.seasonId,
-          entryAId: finalPair.higherSeedTeamId,
-          entryBId: finalPair.lowerSeedTeamId,
           stage: run.stageKey,
-          entryRound: "final",
-          format: "bo5",
-          status: "scheduled",
-          ownership: "major_stage",
+          status: "scheduled" as const,
+          ownership: "major_stage" as const,
           majorStageRunId: run.id,
-          managedKey: "final-1",
-        },
-        ...(frozen.hasThirdPlaceMatch
-          ? [
-              {
-                seasonId: input.seasonId,
-                entryAId:
-                  sfFacts[0]!.winnerId === semifinals[0]!.entryAId
-                    ? semifinals[0]!.entryBId
-                    : semifinals[0]!.entryAId,
-                entryBId:
-                  sfFacts[1]!.winnerId === semifinals[1]!.entryAId
-                    ? semifinals[1]!.entryBId
-                    : semifinals[1]!.entryAId,
-                stage: run.stageKey,
-                entryRound: "third_place" as const,
-                format: "bo3" as const,
-                status: "scheduled" as const,
-                ownership: "major_stage" as const,
-                majorStageRunId: run.id,
-                managedKey: "third-1",
-              },
-            ]
-          : []),
-      ])
+        })),
+      )
       .returning({ id: matches.id });
-    if (created.length !== (frozen.hasThirdPlaceMatch ? 2 : 1))
+    if (created.length !== missing.length)
       throw new AppError(ErrorCode.INTERNAL_ERROR, "淘汰赛后续比赛创建失败。 ");
     await writeAuditInTx(tx, {
       seasonId: input.seasonId,

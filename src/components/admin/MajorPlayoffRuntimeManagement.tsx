@@ -25,7 +25,8 @@ export function MajorPlayoffRuntimeManagement({ data }: { data: MajorPlayoffRunt
   const [isPending, startTransition] = useTransition();
   const canFinalize =
     data.currentRound !== null &&
-    data.currentMatchCount > 0 &&
+    data.currentMatchCount >=
+      (data.currentRound === "quarterfinal" ? 4 : data.currentRound === "semifinal" ? 2 : 1) &&
     data.currentMatchCount === data.completedMatchCount;
 
   return (
