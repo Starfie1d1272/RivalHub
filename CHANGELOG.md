@@ -5,6 +5,21 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.0]
+
+### Added
+
+- 新增匿名只读 Public Data API v1，提供公开赛事目录、赛果、选手与战队统计、单图 Demo 事实和全赛季 Dataset。OpenAPI 与 `/llms.txt` 提供接入说明。
+- 为 DAK 提供 Research ZIP 留存与归档状态查询。
+
+### Fixed
+
+- 恢复 `cs2-demo-format/3.1` Demo 的冻结结束装备取样，单图 API 同步公开装备取样可信状态。
+
+### Migration
+
+- `0001_match_demo_archives.sql` 新增 Research ZIP 归档表。自托管实例沿用标准升级流程应用迁移。
+
 ## [2.28.0]
 
 RivalHub 2.28 完成面向单机自托管的全面基础设施重构：彻底脱离对 Supabase 与 Vercel 的托管依赖，收敛为 Caddy + Next.js + PostgreSQL 17 单机 Docker Compose 架构，并通过 GHCR 自动发布内置数据库迁移的预构建镜像。
@@ -279,6 +294,14 @@ RivalHub 2.28 完成面向单机自托管的全面基础设施重构：彻底脱
 ### Fixed
 
 - 修复队伍改名、开放报名及后台补全 Steam 资料后首页相关数据未及时更新的问题。
+
+## Minor Changes
+
+- 325c9bf: 新增匿名只读 Public Data API v1，提供公开赛事目录、赛果、选手与战队统计、单图 Demo 事实和全赛季 Dataset，并通过 OpenAPI 与 `/llms.txt` 提供接入说明。
+
+### Patch Changes
+
+- 131832d: 恢复 cs2-demo-format/3.1 Demo 的冻结结束装备取样，并为 DAK 提供 Research ZIP 留存与归档状态查询。
 
 ## 2.25.35（未单独发布）
 
@@ -3821,6 +3844,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.29.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.1...v2.29.0
 [2.28.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.0...v2.28.1
 [2.28.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.3...v2.28.0
 [2.27.3]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.2...v2.27.3
