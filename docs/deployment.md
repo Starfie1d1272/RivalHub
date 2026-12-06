@@ -112,37 +112,11 @@ docker compose pull --ignore-buildable &&
    - 使用宿主机 Caddy 的实例更新站点配置后重载宿主机 Caddy 即可。
 4. 按首次安装的验收命令检查 `/api/health` 与 `/api/system/release`。如遇异常或需要回退，参考 [数据库迁移手册](operations/database-migrations.md) 与 [发布回退流程](operations/release.md#3-部署与回退)。
 
-## 从旧版 Supabase 切换
+## 从旧版 Supabase 切换（已退役）
 
-适用于将旧版托管在 Supabase 上的生产数据一次性迁移到自托管 PostgreSQL 17：
+实例已完成一次性迁移，仓库自 `v2.29.0` 起不再携带 Supabase Auth/Storage SDK、Supabase 数据库 CA 与两个一次性迁移脚本；运行时只使用自托管 PostgreSQL 17，认证身份以 `user_identities.provider = 'supabase_auth'` 的历史取值保留既有账号归属。
 
-1. **冻结旧环境并初始化目标库**
-   在切换窗口停止旧实例的写入与定时任务，做好数据库与 Storage 备份。目标主机从全新空卷起步，先在 `.env` 中设置 `RIVALHUB_SCHEDULER_ENABLED=0`，只启动 PostgreSQL 并执行镜像内迁移，建立好 Baseline 表结构与账本。
-2. **导入业务数据**
-   按提前在隔离环境演练验证过的导入方案，从只读快照导入 `public` 业务数据，保留原始主键与外键，沿用目标库的 Baseline 迁移账本（细节见 [迁移世代](operations/database-migrations.md#迁移世代说明)）。
-3. **迁移附件与本地认证凭据**
-   在可同时安全访问源端与目标库的运维终端上，从对应发布版本的源码运行两个一次性迁移脚本（通过环境变量注入目标库 `DATABASE_URL`、附件源 `RIVALHUB_ASSET_SOURCE_URL` / `RIVALHUB_ASSET_SOURCE_SECRET_KEY`，以及只读认证源 `RIVALHUB_AUTH_SOURCE_DATABASE_URL`）：
-
-   ```sh
-   pnpm db:migrate-stored-assets --apply
-   pnpm db:migrate-auth-identities --dry-run
-   ```
-
-   确认身份 `dry-run` 无冲突后执行写入，并核对回读输出的 `verified` 与 `expected` 一致：
-
-   ```sh
-   pnpm db:migrate-auth-identities --apply
-   ```
-
-4. **轮换密钥、验收并切流**
-   在目标 `.env` 中换入新的 `ADMIN_SESSION_SECRET` 后启动应用，逐项核对下表；确认无误后切换正式域名解析，再将 `RIVALHUB_SCHEDULER_ENABLED` 改回 `1` 重建应用容器，观察定时任务首次正常执行。
-
-   | 验收项             | 检查内容                                                                  |
-   | ------------------ | ------------------------------------------------------------------------- |
-   | 版本与业务数据     | `/api/system/release` 版本一致，赛事、赛程、名单与历史统计均可正常访问    |
-   | 账号与发信         | 活跃账号可用原密码直接登录，未验证账号可走邮件找回，封禁/注销账号保持禁用 |
-   | 图片与私有附件     | 公开队标/赛事图加载正常，教育认证材料仍受超级管理员权限保护               |
-   | Mizar / DAK 与任务 | 实机验证制播与 Demo 上传接入，切流后确认后台定时任务出现成功记录          |
+需要重放历史迁移时，从 `v2.29.0` 或更早的发布 tag 取回 `scripts/db/migrate-auth-identities.ts`、`scripts/db/migrate-stored-assets.ts` 与本节历史说明，并按 [迁移世代](operations/database-migrations.md#迁移世代说明) 的账本语义执行。
 
 ## 运行与配置说明
 

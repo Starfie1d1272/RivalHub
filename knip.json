@@ -66,8 +66,6 @@
     "scripts/telemetry/query.ts!",
     "scripts/telemetry/prepare.ts!",
     "scripts/telemetry/verify-live.ts!",
-    "scripts/db/migrate-auth-identities.ts!",
-    "scripts/db/migrate-stored-assets.ts!",
     "scripts/db/self-hosted-migrate.ts!"
   ],
   "project": [

@@ -487,13 +487,6 @@ function checkCanonicalProvider(
       message:
         "brackets-manager 只能由 src/lib/bracket/ adapter 持有；调用方应依赖 canonical bracket owner。",
     });
-  } else if (specifier.startsWith("@supabase/") && record.path.startsWith("src/")) {
-    report({
-      ruleId: "ARCH_CANONICAL_PROVIDER",
-      file: record.path,
-      target: specifier,
-      message: "应用运行时使用本地认证和存储，Supabase SDK 仅供仓库脚本使用。",
-    });
   }
 }
 
