@@ -66,6 +66,12 @@ session、authorization、admin 与 draft facts 不进入共享 public cache；�
 - Pool-level `DB` 可以并行执行互相独立的查询；单个 transaction 的 `TxDb` 共用一个 `pg.Client`，查询必须逐个 `await`，或合并为单条 SQL，不能在同一事务上用 `Promise.all` / `Promise.allSettled` 重叠执行。需要同时支持 pool 与 transaction 的 read model 必须暴露明确分开的 pool / `InTx` 执行入口，不能只依赖 TypeScript 结构类型收窄来区分执行器。
 - 需要历史复现、审计或恢复的 snapshot 是领域事实，不因与 live data 重复而去重。
 
+### Public Data API v1
+
+`src/app/api/public/v1/` 提供匿名 GET，`src/lib/public-api/` 负责白名单 DTO、OpenAPI、请求限流和 Dataset 序列化。赛事目录、名单、赛果、OCR 记分板及 Demo 统计复用各领域读模型。单图事实读取当前已确认且 revision 有效的 Evidence，用当前比赛阵容绑定的 `users.id` 替换观测身份。Demo 汇总保留原始分子与分母，OCR 的 ADR、爆头率使用记分板提供的比率及权重；OCR 未提供精确伤害或爆头总量。战队 Demo 的回合数为全队实际打过的回合，`playerCombat.rounds` 为各选手参与的回合之和。
+
+每次读取业务资源先确认赛季公开状态与官方比赛范围，再使用带领域标签的 remote cache。HTTP 响应要求重验，Dataset 的弱 ETag 仅在通过公开守卫后参与匹配，按排除 `manifest.generatedAt` 的内容计算。同一进程内按赛季合并 Dataset 读取，并发最多两份。第三方客户端可从 `/api/public/v1/openapi.json` 与 `/llms.txt` 发现契约。
+
 ## Competition architecture
 
 赛事功能优先由 persisted capability/config 驱动，而不是按 `seasons.kind` 写业务分支；`competitionTemplate` 表达内置模板身份与固定语义。现有配置包含报名、阶段和院校关联规则，但这不表示已有可供任意社区使用的完整资格政策合同。报名、审核、名单和冻结各自仍需按当前实现核对；资格政策统一及普通社区路径属于 [3.0 工作](https://github.com/Starfie1d1272/RivalHub/issues/1326)，不能用未来合同重新解释既有冻结事实。

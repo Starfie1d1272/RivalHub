@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isIP } from "node:net";
+import { resolveClientIp, trustsCaddyClientIp } from "@/lib/http/client-ip";
 import { headers } from "next/headers";
 import { AppError, ErrorCode, ERROR_MESSAGES } from "@/lib/errors";
 import { normalizeEmail } from "@/lib/utils/email";
@@ -50,12 +50,8 @@ function countAttempts(buckets: ReadonlyArray<readonly [string, number]>) {
 const emailBucket = (email: string) => [`email:${normalizeEmail(email)}`, 20] as const;
 
 export async function admitAuthRequest(email?: string) {
-  // Compose keeps Next private and Caddy overwrites this header at ingress.
-  const ip =
-    process.env.RIVALHUB_TRUST_CADDY_CLIENT_IP === "1"
-      ? (await headers()).get("x-rivalhub-client-ip")
-      : null;
-  const sourceBucket = [`ip:${ip && isIP(ip) ? ip : "unknown"}`, 120] as const;
+  const ip = trustsCaddyClientIp() ? resolveClientIp(await headers()) : null;
+  const sourceBucket = [`ip:${ip ?? "unknown"}`, 120] as const;
   countAttempts(email ? [sourceBucket, emailBucket(email)] : [sourceBucket]);
 }
 

@@ -14,8 +14,9 @@ const ownerDirectories = {
   mizar: "mizar",
   spectator: "bet free-predictions predictions",
   workflow: "admin match-corrections postevent postmatch",
+  publicDataApi: "public-api",
   support:
-    "announcements assets audit cache community-awards config data db feedback home integrations my observability ocr players presence production recruitment release runtime scheduler season-public-info service-health telemetry utils validators",
+    "announcements assets audit cache community-awards config data db feedback home http integrations my observability ocr players presence production recruitment release runtime scheduler season-public-info service-health telemetry utils validators",
 };
 
 type Owner = keyof typeof ownerDirectories;
@@ -43,6 +44,7 @@ const allowedDependencies: Readonly<Record<Owner, readonly Owner[]>> = {
     "spectator",
   ],
   spectator: ["identity", "definition", "participation", "tournament", "match"],
+  publicDataApi: ["identity", "definition", "participation", "tournament", "match", "statistics"],
   workflow: [
     "identity",
     "definition",

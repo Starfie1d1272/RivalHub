@@ -37,6 +37,12 @@ check_http() {
     https://localhost/api/health | jq -e '.ok == true'
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/system/release |
     jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" '.releaseTag == $tag and .releaseCommit == $sha'
+  curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/public/v1/openapi.json |
+    jq -e '.openapi == "3.1.0" and (.paths | length == 11)'
+  curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/public/v1/seasons |
+    jq -e '(.items | type) == "array"'
+  test "$(curl --insecure --silent --show-error --max-time 5 -X POST -o "$directory/public-method.json"     -w '%{http_code}' https://localhost/api/public/v1/seasons)" = 405
+  jq -e '.type == "about:blank" and .status == 405' "$directory/public-method.json"
 }
 
 docker compose up -d --wait --wait-timeout 60 postgres
@@ -66,6 +72,11 @@ docker compose stop postgres
 test "$(curl --insecure --silent --show-error --max-time 6 -o "$directory/unready.json" \
   -w '%{http_code}' https://localhost/api/health)" = 503
 jq -e '.ok == false' "$directory/unready.json"
+docker compose stop rivalhub
+test "$(curl --insecure --silent --show-error --max-time 6 -D "$directory/public-maintenance.headers"   -o "$directory/public-maintenance.json" -w '%{http_code}' https://localhost/api/public/v1/seasons)" = 503
+jq -e '.type == "about:blank" and .status == 503' "$directory/public-maintenance.json"
+grep -iq '^content-type: application/problem+json' "$directory/public-maintenance.headers"
+grep -iq '^retry-after: 60' "$directory/public-maintenance.headers"
 docker compose down -v
 
 export COMPOSE_PROJECT_NAME="$restore_project"

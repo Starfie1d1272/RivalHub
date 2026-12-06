@@ -28,6 +28,62 @@ export function performanceFactsForScope(
   );
 }
 
+type DemoPlayerTotals = {
+  rounds: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  headshots: number;
+  damage: number;
+  kastRounds: number;
+};
+
+/** The DAK team slices use team-round denominators. Player-derived rates use player-rounds. */
+export function collectPerformanceSamples(
+  facts: readonly PerformanceEvidenceFacts[],
+  includePlayerMapIds: boolean,
+  includeEntryTotals: boolean,
+) {
+  const playerMaps = new Map<string, string[]>();
+  const entryTotals = new Map<string, Record<"overall" | "t" | "ct", DemoPlayerTotals>>();
+  const empty = (): DemoPlayerTotals => ({
+    rounds: 0,
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    headshots: 0,
+    damage: 0,
+    kastRounds: 0,
+  });
+  if (!includePlayerMapIds && !includeEntryTotals) return { playerMaps, entryTotals };
+  for (const fact of facts) {
+    const { players } = buildTournamentPerformanceAnalytics([fact]);
+    for (const player of players) {
+      if (includePlayerMapIds) {
+        const maps = playerMaps.get(player.player.entityKey) ?? [];
+        maps.push(fact.mapKey);
+        playerMaps.set(player.player.entityKey, maps);
+      }
+      if (!includeEntryTotals) continue;
+      for (const entryId of player.teamEntityKeys) {
+        const totals = entryTotals.get(entryId) ?? { overall: empty(), t: empty(), ct: empty() };
+        for (const side of ["overall", "t", "ct"] as const) {
+          const { sample, combat, kast } = player.slices[side];
+          totals[side].rounds += sample.rounds;
+          totals[side].kills += combat.kills;
+          totals[side].deaths += combat.deaths;
+          totals[side].assists += combat.assists;
+          totals[side].headshots += combat.headshots;
+          totals[side].damage += combat.damage;
+          totals[side].kastRounds += kast.successes;
+        }
+        entryTotals.set(entryId, totals);
+      }
+    }
+  }
+  return { playerMaps, entryTotals };
+}
+
 export function indexStatsRows<T>(rows: readonly T[], key: (row: T) => string) {
   const index = new Map<string, T>();
   for (const row of rows) index.set(key(row), row);

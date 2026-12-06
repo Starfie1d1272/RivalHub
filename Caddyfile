@@ -4,4 +4,14 @@
 	reverse_proxy rivalhub:3000 {
 		header_up X-RivalHub-Client-IP {http.vars.client_ip}
 	}
+	handle_errors 502 503 504 {
+		header /api/public/* {
+			Content-Type application/problem+json
+			Cache-Control no-store
+			Access-Control-Allow-Origin "*"
+			Access-Control-Expose-Headers "Retry-After"
+			Retry-After 60
+		}
+		respond /api/public/* `{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"RivalHub is temporarily unavailable."}` 503
+	}
 }

@@ -69,6 +69,8 @@ match.example.org {
 }
 ```
 
+宿主机 Caddy 同时复用仓库 [`Caddyfile`](../Caddyfile) 的 `handle_errors` 配置，使应用升级期间无法连接上游时，`/api/public/*` 返回带 `Retry-After` 的 `503 application/problem+json`。如果站点使用静态维护页，在维护路由中对该路径先执行 `error /api/public/* 503`，由同一错误处理块响应。
+
 配置好 `.env` 中的 `COMPOSE_FILE` 后，后续在实例目录直接执行常规的安装、升级、备份和恢复命令即可，Compose 会自动沿用宿主机反代模式。
 
 ### 从源码构建本地镜像

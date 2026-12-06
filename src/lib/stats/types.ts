@@ -15,6 +15,8 @@ export type PlatformStatsScope = Omit<TournamentStatsScope, "seasonId"> & {
   publicOnly?: boolean;
   view?: StatsTab;
   mapDetail?: boolean;
+  includeEntryScoreboards?: boolean;
+  includePlayerMapIds?: boolean;
 };
 export interface PlayerStatsEventOption {
   id: string;

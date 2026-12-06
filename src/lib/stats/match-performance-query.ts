@@ -10,7 +10,7 @@ import { loadStatsEvidenceSelection, type PlayerDetailFacts } from "./tournament
 
 /** One bounded match snapshot feeds both teams, every side and individual drill-downs. */
 export async function getMatchPerformance(matchId: string, database: DB = db) {
-  const { loaded, roundSegments } = await database.transaction(
+  const { loaded, roundSegments, currentRefs } = await database.transaction(
     async (tx) => {
       const options = { matchIds: [matchId], includeTestMatch: true, skipLabels: true };
       const context = await loadStatsContext(tx, {}, options);
@@ -28,7 +28,7 @@ export async function getMatchPerformance(matchId: string, database: DB = db) {
         false,
         context,
       );
-      return { loaded, roundSegments };
+      return { loaded, roundSegments, currentRefs: context.currentRefs };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -39,6 +39,7 @@ export async function getMatchPerformance(matchId: string, database: DB = db) {
     ).players;
   return {
     roundSegments,
+    confirmedMapIds: currentRefs.map(({ map }) => map.id),
     overall: aggregate(loaded.selected),
     byMap: Object.fromEntries(
       loaded.selected.map((row) => [row.facts.performance.mapKey, aggregate([row])]),
