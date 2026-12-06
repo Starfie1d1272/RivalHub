@@ -7,6 +7,7 @@ import { mapDataDto } from "@/lib/public-api/evidence";
 import { parseRivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { admitPublicRequest, datasetFlight } from "@/lib/public-api/rate-limit";
 import { schemas } from "@/lib/public-api/schemas";
+import { admitAuthRequest } from "@/lib/auth/admission";
 import { resolveClientIp } from "@/lib/http/client-ip";
 import fixture from "tests/fixtures/demo-evidence/normal-map-v1.json";
 
@@ -26,6 +27,11 @@ vi.mock("@/lib/seasons/public-stage", () => ({
   }),
 }));
 vi.mock("@/lib/public-api/dataset", () => ({ readDataset }));
+vi.mock("next/headers", () => ({
+  headers: () => {
+    throw new Error("No Next request is active");
+  },
+}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/lib/observability/server", () => ({ captureException: exception }));
 
@@ -249,6 +255,15 @@ describe("public admission", () => {
       expect(resolveClientIp(headers)).toBe("2001:db8::1");
       headers.set("x-rivalhub-client-ip", "2001:db8::1, 192.0.2.3");
       expect(resolveClientIp(headers)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("preserves authentication admission outside a request when Caddy is not trusted", async () => {
+    vi.stubEnv("RIVALHUB_TRUST_CADDY_CLIENT_IP", "0");
+    try {
+      await expect(admitAuthRequest()).resolves.toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
     }

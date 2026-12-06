@@ -63,7 +63,7 @@ const seasonDetail = season.extend({
   ),
 });
 const identity = z.object({ playerId: id, displayName: text });
-export const team = z.object({
+const team = z.object({
   entryId: id,
   teamId: id.nullable(),
   name: text,
@@ -90,7 +90,7 @@ const matchPage = items(matchSummary).extend({
   pagination: z.object({ limit: count, offset: count, total: count, hasMore: z.boolean() }),
 });
 
-export const coverage = z.object({ completedMaps: count, detailedMaps: count });
+const coverage = z.object({ completedMaps: count, detailedMaps: count });
 const rate = z.object({ successes: number, attempts: count, rate: metric });
 const utility = z.object({
   flashesThrown: count,
@@ -155,7 +155,7 @@ const playerSlice = demoSlice.extend(combat.shape);
 const sideSlices = <T extends z.ZodType>(slice: T) =>
   z.object({ overall: slice, t: slice, ct: slice });
 export const playerDemo = sideSlices(playerSlice);
-export const teamDemo = sideSlices(demoSlice.extend({ playerCombat: combat }));
+const teamDemo = sideSlices(demoSlice.extend({ playerCombat: combat }));
 const scoreboardMetrics = z.object({
   kills: metric,
   deaths: metric,
@@ -190,7 +190,7 @@ const teamStat = team.pick({ entryId: true, teamId: true, name: true }).extend({
 
 const matchScoreboardPlayer = identity.extend({ entryId: id, scoreboard: scoreboardMetrics });
 const matchDemoPlayer = identity.extend({ entryIds: z.array(id), demo: playerDemo });
-export const matchMap = z.object({
+const matchMap = z.object({
   mapId: id,
   mapName: text,
   mapOrder: count,

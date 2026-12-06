@@ -183,7 +183,7 @@ export async function readTeams(seasonId: string, slug: string) {
   });
 }
 
-export const matchColumns = {
+const matchColumns = {
   matchId: matches.id,
   seasonId: matches.seasonId,
   entryAId: matches.entryAId,

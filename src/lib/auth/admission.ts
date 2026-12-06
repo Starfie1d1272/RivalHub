@@ -1,6 +1,6 @@
 import "server-only";
 
-import { resolveClientIp } from "@/lib/http/client-ip";
+import { resolveClientIp, trustsCaddyClientIp } from "@/lib/http/client-ip";
 import { headers } from "next/headers";
 import { AppError, ErrorCode, ERROR_MESSAGES } from "@/lib/errors";
 import { normalizeEmail } from "@/lib/utils/email";
@@ -50,7 +50,7 @@ function countAttempts(buckets: ReadonlyArray<readonly [string, number]>) {
 const emailBucket = (email: string) => [`email:${normalizeEmail(email)}`, 20] as const;
 
 export async function admitAuthRequest(email?: string) {
-  const ip = resolveClientIp(await headers());
+  const ip = trustsCaddyClientIp() ? resolveClientIp(await headers()) : null;
   const sourceBucket = [`ip:${ip ?? "unknown"}`, 120] as const;
   countAttempts(email ? [sourceBucket, emailBucket(email)] : [sourceBucket]);
 }
