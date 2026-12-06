@@ -1,6 +1,5 @@
 import { isIP } from "node:net";
 import { checkServerIdentity, getCACertificates } from "node:tls";
-import { SUPABASE_DATABASE_CA } from "./supabase-ca";
 
 const loopback = new Set(["localhost", "127.0.0.1", "::1"]);
 const tlsOverrides = [
@@ -50,7 +49,7 @@ export function postgresConnection(databaseUrl: string) {
     connectionString,
     ssl: {
       rejectUnauthorized: true as const,
-      ca: [...getCACertificates("default"), SUPABASE_DATABASE_CA],
+      ca: getCACertificates("default"),
       servername: isIP(host) ? undefined : host,
       checkServerIdentity: (
         _name: string,
