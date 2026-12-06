@@ -19,11 +19,13 @@ export async function GET(request: Request): Promise<Response> {
       const principal = await authenticateDakRequest(request, "event:read");
       diagnostics.phase = "read";
       // Published clients use strict schemas, so the default wire shape stays v1.
-      const includeSeriesDisposition =
-        new URL(request.url).searchParams.get("seriesDisposition") === "1";
+      const query = new URL(request.url).searchParams;
       return integrationJson(
         request,
-        await readRivalHubEvents(principal.pairing, { includeSeriesDisposition }),
+        await readRivalHubEvents(principal.pairing, {
+          includeSeriesDisposition: query.get("seriesDisposition") === "1",
+          includeArchiveStatus: query.get("archiveStatus") === "1",
+        }),
       );
     },
   );

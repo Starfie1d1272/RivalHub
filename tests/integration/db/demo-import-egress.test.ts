@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Pool } from "pg";
@@ -40,6 +40,8 @@ vi.mock("@/lib/admin/matches/demo-review", () => ({
 }));
 
 import { db } from "@/db/client";
+import { PUT as uploadArchive } from "@/app/api/integrations/dak/imports/[importId]/archive/route";
+import { hashOpaque } from "@/lib/integrations/pairing-security";
 import { requireSeasonAdmin } from "@/lib/auth/session";
 import { resolveAuditTargets, auditTargetKey } from "@/lib/audit/targets";
 import { loadAdminMatchOverview, loadAdminMatchWorkspace } from "@/lib/admin/matches/overview";
@@ -95,6 +97,7 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       JSON.parse(JSON.stringify(fixture).replaceAll(steam64, "76561198999999999")),
     );
     const demoHash = "a".repeat(64);
+    const pairingToken = randomUUID();
     async function addImport(
       mapIndex: number,
       status: string,
@@ -129,7 +132,7 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
     }
 
     try {
-      await pool.query("INSERT INTO users (id, email) VALUES ($1, $2)", [
+      await pool.query("INSERT INTO users (id, email, role) VALUES ($1, $2, 'super_admin')", [
         ids.user,
         `${ids.user}@local.test`,
       ]);
@@ -196,8 +199,8 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       );
       await pool.query(
         `INSERT INTO dak_pairings (id, pairing_intent_id, user_id, token_hash, scopes, season_ids)
-        VALUES ($1, $2, $3, $4, ARRAY['event:read'], ARRAY[$5])`,
-        [ids.pairing, ids.pairingIntent, ids.user, randomUUID(), ids.season],
+        VALUES ($1, $2, $3, $4, ARRAY['event:read', 'demo:submit'], ARRAY[$5])`,
+        [ids.pairing, ids.pairingIntent, ids.user, hashOpaque(pairingToken), ids.season],
       );
 
       // Historical payloads are deliberately large and must never be returned
@@ -228,13 +231,59 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
         1,
       );
 
+      const bytes = Uint8Array.of(0x50, 0x4b, 0x03, 0x04, 1);
+      const putArchive = (body: Uint8Array<ArrayBuffer>) =>
+        uploadArchive(
+          new Request(`http://localhost/api/integrations/dak/imports/${confirmed}/archive`, {
+            method: "PUT",
+            body,
+            headers: {
+              Authorization: `Bearer ${pairingToken}`,
+              "Content-Type": "application/zip",
+              "X-Demo-Sha256": demoHash,
+              "X-Archive-Sha256": createHash("sha256").update(body).digest("hex"),
+              "X-Schema-Version": "cs2-demo-format/3.1",
+              "X-Exporter-Version": "cs2df/5.0.1",
+            },
+          }),
+          { params: Promise.resolve({ importId: confirmed }) },
+        );
+      const uploads = await Promise.all([putArchive(bytes), putArchive(bytes)]);
+      expect(uploads.map((response) => response.status)).toEqual([200, 200]);
+      const receipts = await Promise.all(uploads.map((response) => response.json()));
+      expect(receipts.map((receipt) => receipt.status).sort()).toEqual([
+        "already_stored",
+        "stored",
+      ]);
+      const different = bytes.slice();
+      different[4] = 2;
+      expect((await putArchive(different)).status).toBe(409);
+
       observation.queries.length = 0;
       const events = await readRivalHubEvents({ seasonIds: [ids.season] });
-      expect(
-        events.events[0]?.series[0]?.maps.find((map) => map.id === ids.maps[0])?.importId,
-      ).toBe(confirmed);
+      const legacyMap = events.events[0]?.series[0]?.maps.find((map) => map.id === ids.maps[0]);
+      expect(legacyMap?.importId).toBe(confirmed);
+      expect(legacyMap).not.toHaveProperty("hasArchive");
       expect(importReads()).toHaveLength(1);
       expect(payloadReads()).toHaveLength(0);
+      const archiveReads = () =>
+        observation.queries.filter(({ sql }) => /from "match_demo_archives"/i.test(sql));
+      expect(archiveReads()).toHaveLength(0);
+
+      const withArchiveStatus = await readRivalHubEvents(
+        { seasonIds: [ids.season] },
+        { includeArchiveStatus: true },
+      );
+      expect(withArchiveStatus.events[0]?.series[0]?.maps.map((map) => map.hasArchive)).toEqual([
+        true,
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(archiveReads()).toHaveLength(1);
+      expect(archiveReads()[0]?.sql).toMatch(/^select "import_id" from /i);
+      expect(archiveReads()[0]?.params).toEqual([confirmed]);
 
       observation.queries.length = 0;
       const overview = await loadAdminMatchOverview({ seasonSlug: slug });
@@ -444,6 +493,9 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
         await client.query("BEGIN");
         await client.query("SET LOCAL session_replication_role = replica");
         await client.query("DELETE FROM audit_logs WHERE season_id = $1", [ids.season]);
+        await client.query("DELETE FROM match_demo_archives WHERE match_map_id = ANY($1::uuid[])", [
+          ids.maps,
+        ]);
         await client.query("DELETE FROM match_demo_imports WHERE season_id = $1", [ids.season]);
         await client.query("DELETE FROM dak_pairings WHERE id = $1", [ids.pairing]);
         await client.query("DELETE FROM dak_pairing_intents WHERE id = $1", [ids.pairingIntent]);

@@ -1,19 +1,19 @@
 import "server-only";
 
-export class BoundedJsonError extends Error {
+export class BoundedBodyError extends Error {
   constructor(public readonly code: "invalid_body" | "body_timeout" | "payload_too_large") {
     super(code);
   }
 }
 
 /** Bound bytes while streaming; Content-Length is untrusted. */
-export async function readBoundedRequestJson(
+export async function readBoundedRequestBytes(
   request: Request,
   maxBytes: number,
   timeoutMs?: number,
-): Promise<unknown> {
+): Promise<Uint8Array> {
   const reader = request.body?.getReader();
-  if (!reader) throw new BoundedJsonError("invalid_body");
+  if (!reader) throw new BoundedBodyError("invalid_body");
   let timedOut = false;
   const timer =
     timeoutMs === undefined
@@ -27,34 +27,41 @@ export async function readBoundedRequestJson(
   try {
     while (true) {
       const { value, done } = await reader.read();
-      if (timedOut) throw new BoundedJsonError("body_timeout");
+      if (timedOut) throw new BoundedBodyError("body_timeout");
       if (done) break;
       size += value.byteLength;
       if (size > maxBytes) {
         void reader.cancel().catch(() => {});
-        throw new BoundedJsonError("payload_too_large");
+        throw new BoundedBodyError("payload_too_large");
       }
       chunks.push(value);
     }
-    let buffer: Uint8Array;
-    if (chunks.length === 1) {
-      buffer = chunks[0]!;
-    } else {
-      buffer = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        buffer.set(chunk, offset);
-        offset += chunk.length;
-      }
+    if (chunks.length === 1) return chunks[0]!;
+    const buffer = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      buffer.set(chunk, offset);
+      offset += chunk.length;
     }
-    try {
-      return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
-    } catch {
-      // Malformed JSON/UTF-8 is client input; never retain its parser message/body.
-      throw new BoundedJsonError("invalid_body");
-    }
+    return buffer;
   } finally {
     clearTimeout(timer);
     reader.releaseLock();
+  }
+}
+
+export { BoundedBodyError as BoundedJsonError };
+
+export async function readBoundedRequestJson(
+  request: Request,
+  maxBytes: number,
+  timeoutMs?: number,
+): Promise<unknown> {
+  const buffer = await readBoundedRequestBytes(request, maxBytes, timeoutMs);
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+  } catch {
+    // Malformed JSON/UTF-8 is client input; never retain its parser message/body.
+    throw new BoundedBodyError("invalid_body");
   }
 }

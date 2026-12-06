@@ -141,12 +141,19 @@ RivalHub ↔ Mizar 是单向机器接口，不是数据共享。赛事管理员�
 
 Demo Evidence 的不可变 payload 与 `match_demo_imports` workflow projection 由 Demo integration owner 管理。正常提交和存量 `/3` recheck 共享同一套 server-owned target、Steam identity、正式比分、QA、回合、summary、effective MatchRoster 和 evidence revision 校验；证据版本只绑定本场有效首发，目录或工作台附带的未出场替补不改变版本，替补实际进入首发或比分更正仍使旧证据需要复核；一张地图具备正式比分与完成时间后即可接收该图 Demo，整场系列赛仍可进行；已完成地图的 evidence revision 不因系列赛进入完成、弃权或取消状态而失效。participant payload 中的客户端 identity resolution 不是事实来源。通过校验的 source round facts、`match_player_stats` 与版本化 `match_demo_stat_projections` 由同一晋级 owner 在确认事务内物化，并按 Demo lineage 保留 supersede/content conflict；管理员确认只补足 gameplay identity 后触发同一存量 recheck，不另起一套验证或直接改写 payload。身份关联与已确认 Demo 的归属构成同一并发边界：所有确认/补建和 primary/alias/账号归并写入先取得 identity transaction gate，再持有各自业务行锁；撤销不能遗漏正在提交的确认结果。
 
-DAK events 目录的 series disposition 直接投影 `matches.isForfeit`，不从比分或地图数量猜测。
-`rivalhub-dak-events/1` 的已发布客户端使用 strict schema，因此只有
-`GET /api/integrations/dak/events?seriesDisposition=1` 才返回 optional boolean `isForfeit`；
-默认响应保持旧字段集，继续经设备 scope 鉴权并使用 `Cache-Control: no-store`。
-新版 DAK 接受旧服务端缺字段的响应并保留“未知”，两仓无需绑定部署顺序。
-完成的弃权场次可以没有 BP、地图或 Demo，但已实际打出的地图与 evidence 不因弃权被移除。
+DAK 可用 `demo:submit` 凭据向 `PUT /api/integrations/dak/imports/{importId}/archive` 提交
+Research ZIP。请求使用 `application/zip` 和 `X-Demo-Sha256`、`X-Archive-Sha256`、
+`X-Schema-Version`、`X-Exporter-Version`。Demo integration owner 在 30 秒内读取最多 10 MiB，
+校验 ZIP 文件头及归档摘要，再核对导入所属赛季与 Demo 摘要。私有归档独立保存在
+`match_demo_archives`。同一导入的相同归档返回原回执，不同归档返回 HTTP 409。
+正式统计和导入状态继续由既有 Evidence 流程决定。
+
+`rivalhub-dak-events/1` 默认保留已发布 strict 客户端的字段集。请求
+`seriesDisposition=1` 时，系列赛附加 `isForfeit`，直接投影 `matches.isForfeit`。
+请求 `archiveStatus=1` 时，每张地图附加 `hasArchive`，表示响应中的 `importId`
+是否存在归档。无已确认导入时该值为 `false`。目录仅查询归档的 `import_id`，继续经设备
+scope 鉴权并使用 `Cache-Control: no-store`。完成的弃权场次可以没有 BP、地图或 Demo，
+已实际打出的地图与 Evidence 仍保留。
 
 `match_player_stats` 是字段级混合的赛后投影。地图正式结束后，管理员可用 OCR 或手填确认 Rating、RWS、WE 与可用的基础记分板字段；身份关联在服务端按本场有效 MatchRoster 校验，存量无本场阵容的比赛才回退当前 EventRoster。管理员清除计分板输入时删除仅由 OCR 持有的行，并只清空 DAK 行的 Rating、RWS、WE，保留 DAK gameplay、import 关联和确认事实。DAK 确认后接管 K/D/A、ADR、HS、FK、MK、残局等 gameplay facts 并提供高级统计；DAK 晋级不得清除已有 Rating、RWS、WE。Mizar 可在可靠地图结束事件获接收后，以独立可靠事件提交关联回执和本图最后有效的有界基础快照，按图保留为未核对的公开计分板候选；身份须与本场阵容匹配，已确认数据优先，缺值保持空。该候选不参与正式统计、排行榜或结算，不因时间自动过期。公开整场汇总只累计已有正式结果且具有确认数据的地图；进行中的系列赛也可展示已完成地图的累计值。
 

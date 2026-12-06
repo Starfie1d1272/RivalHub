@@ -10,6 +10,7 @@ import {
   eventRosterMembers,
   eventRosters,
   dakPairings,
+  matchDemoArchives,
   matchDemoImports,
   matchMaps,
   matchVetoSteps,
@@ -275,7 +276,7 @@ function projectVeto(
 
 export async function readRivalHubEvents(
   pairing: PairingScope,
-  options: { includeSeriesDisposition?: boolean } = {},
+  options: { includeSeriesDisposition?: boolean; includeArchiveStatus?: boolean } = {},
 ): Promise<RivalHubEventsResponse> {
   const seasonRows = pairing.seasonIds.includes("*")
     ? await db.select().from(seasons).orderBy(asc(seasons.slug))
@@ -447,18 +448,28 @@ export async function readRivalHubEvents(
     rows.push(row);
     importsByMap.set(row.matchMapId, rows);
   }
-  const latestCurrentImportByMap = new Map<string, DemoImportEventMetadata>();
-  const latestNonCanonicalImportByMap = new Map<string, DemoImportEventMetadata>();
+  const latestImportByMap = new Map<string, DemoImportEventMetadata>();
   const latestConfirmedImportByMap = new Map<string, DemoImportEventMetadata>();
   for (const [mapId, rows] of importsByMap) {
-    const current = selectCurrentDemoImport(rows);
-    const nonCanonical = selectLatestNonCanonicalDemoImport(rows);
+    const latest = selectCurrentDemoImport(rows) ?? selectLatestNonCanonicalDemoImport(rows);
     const currentConfirmed = rows.find(
       (row) => isCurrentDakSemanticProfile(row.semanticProfile) && row.status === "confirmed",
     );
-    if (current) latestCurrentImportByMap.set(mapId, current);
-    if (nonCanonical) latestNonCanonicalImportByMap.set(mapId, nonCanonical);
+    if (latest) latestImportByMap.set(mapId, latest);
     if (currentConfirmed) latestConfirmedImportByMap.set(mapId, currentConfirmed);
+  }
+  const archivedImportIds = new Set<string>();
+  if (options.includeArchiveStatus) {
+    const importIds = [...latestImportByMap.values()].flatMap((row) =>
+      row.status === "confirmed" ? [row.id] : [],
+    );
+    if (importIds.length > 0) {
+      const archives = await db
+        .select({ importId: matchDemoArchives.importId })
+        .from(matchDemoArchives)
+        .where(inArray(matchDemoArchives.importId, importIds));
+      for (const archive of archives) archivedImportIds.add(archive.importId);
+    }
   }
   const entryById = new Map(entries.map((entry) => [entry.id, entry]));
   const rosterByEntry = new Map<string, typeof rosterRows>();
@@ -624,14 +635,14 @@ export async function readRivalHubEvents(
                 map,
                 roster: matchRosterByMatch.get(match.id) ?? [],
               });
-              const latest =
-                latestCurrentImportByMap.get(map.id) ?? latestNonCanonicalImportByMap.get(map.id);
+              const latest = latestImportByMap.get(map.id);
               const latestConfirmed = latestConfirmedImportByMap.get(map.id);
               const confirmedIsStale = isConfirmedDemoImportStale(
                 latestConfirmed,
                 evidenceRevision,
               );
               const demoIssues = projectDemoIssues(latest, latestConfirmed, evidenceRevision);
+              const importId = latest?.status === "confirmed" ? latest.id : null;
               return {
                 id: map.id,
                 order: map.mapOrder,
@@ -657,7 +668,10 @@ export async function readRivalHubEvents(
                   ? "needs_attention"
                   : projectDemoStatus(match, map, latest, evidenceRevision),
                 demoIssues,
-                importId: latest?.status === "confirmed" ? latest.id : null,
+                importId,
+                ...(options.includeArchiveStatus
+                  ? { hasArchive: importId !== null && archivedImportIds.has(importId) }
+                  : {}),
                 demoSha256: latest?.status === "confirmed" ? latest.demoSha256 : null,
               };
             });
@@ -709,6 +723,7 @@ export async function readRivalHubEvents(
               maps: item.maps.map((map) => ({
                 id: map.id,
                 evidenceRevision: map.evidenceRevision,
+                ...(map.hasArchive !== undefined ? { hasArchive: map.hasArchive } : {}),
               })),
             })),
           }),
