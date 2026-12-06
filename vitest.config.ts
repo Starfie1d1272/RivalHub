@@ -24,13 +24,17 @@ export default defineConfig({
         test: {
           name: "unit-domain-node",
           environment: "node",
-          include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.mjs", "src/**/*.test.ts"],
-          exclude: [
-            "tests/unit/actions/**",
-            "tests/unit/api/**",
-            "tests/unit/app/**",
-            "tests/unit/db/**",
-            "tests/unit/release/**",
+          // Negated includes keep the same file set while letting --exclude reach this
+          // project; a project-level exclude would override the CLI flag entirely.
+          include: [
+            "tests/unit/**/*.test.ts",
+            "tests/unit/**/*.test.mjs",
+            "src/**/*.test.ts",
+            "!tests/unit/actions/**",
+            "!tests/unit/api/**",
+            "!tests/unit/app/**",
+            "!tests/unit/db/**",
+            "!tests/unit/release/**",
           ],
         },
       },
