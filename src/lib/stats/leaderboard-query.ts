@@ -17,6 +17,8 @@ import {
   perRoundDenominator,
   ratioOfSums,
   roundWeightedAvg,
+  roundWeightedSum,
+  killWeightedSum,
   roundsExpr,
   simpleAvg,
 } from "./sql";
@@ -35,6 +37,8 @@ export interface StatsLeaderboardOptions {
   userId?: string;
   groupByMap?: boolean;
   groupByTeam?: boolean;
+  groupByEntry?: boolean;
+  includeMapIds?: boolean;
   requireCurrentImports?: boolean;
   requireRosterMatch?: boolean;
   includeTestMatch?: boolean;
@@ -103,7 +107,15 @@ async function queryStatsLeaderboard(
     teamId: r.team_id as string | null,
     ...(options.groupByTeam === false ? { teamIds: (r.team_ids as string[] | null) ?? [] } : {}),
     maps: Number(r.maps),
+    mapIds: options.includeMapIds ? (r.map_ids as string[]) : undefined,
     ratingSamples: Number(r.rating_samples),
+    rwsSamples: Number(r.rws_samples),
+    weSamples: Number(r.we_samples),
+    kills: toNumOrNull(r.kills),
+    deaths: toNumOrNull(r.deaths),
+    assists: toNumOrNull(r.assists),
+    adrWeightedSum: toNumOrNull(r.adr_weighted_sum),
+    hsPercentWeightedSum: toNumOrNull(r.hs_percent_weighted_sum),
     adrRounds: toNumOrNull(r.adr_rounds),
     scoreboardSamples: {
       kprRounds: toNumOrNull(r.kpr_rounds),
@@ -204,20 +216,33 @@ function buildStatsLeaderboardQuery(
   const teamGroup = options.groupByTeam === false ? sql`` : sql`, entrant.name, entrant.id`;
   const teamOrder = options.groupByTeam === false ? sql`` : sql`, entrant.id`;
 
-  const playerGroup = sql`mps.user_id, u.display_name, sp.persona_name, u.perfect_name ${teamGroup}`;
+  const playerGroup = options.groupByEntry
+    ? sql`entrant.name, entrant.id`
+    : sql`mps.user_id, u.display_name, sp.persona_name, u.perfect_name ${teamGroup}`;
+  const playerColumns = options.groupByEntry
+    ? sql`NULL::uuid AS user_id, NULL::text AS display_name, NULL::text AS persona_name, NULL::text AS perfect_name,`
+    : sql`mps.user_id, u.display_name, sp.persona_name, u.perfect_name,`;
+  const playerOrder = options.groupByEntry ? sql`entrant.id` : sql`mps.user_id ${teamOrder}`;
   const grouping = includeOverall
     ? sql`GROUPING SETS ((${playerGroup}), (${playerGroup}, mm.map_name))`
     : sql`${playerGroup} ${mapGroup}`;
 
   return sql`
     SELECT
-      mps.user_id,
-      u.display_name, sp.persona_name, u.perfect_name,
+      ${playerColumns}
       ${teamColumns}
       ${mapName}
       ${includeOverall ? sql`GROUPING(mm.map_name)::int AS map_grouping,` : sql``}
+      ${options.includeMapIds ? sql`array_agg(DISTINCT mm.id) AS map_ids,` : sql``}
       count(*)::int                                                          AS maps,
       count(mps.rating_pro)::int                                              AS rating_samples,
+      count(mps.rws)::int AS rws_samples,
+      count(mps.we)::int AS we_samples,
+      ${completeSum("mps.kills")} AS kills,
+      ${completeSum("mps.deaths")} AS deaths,
+      ${completeSum("mps.assists")} AS assists,
+      ${roundWeightedSum("mps.adr")} AS adr_weighted_sum,
+      ${killWeightedSum("mps.hs_percent")} AS hs_percent_weighted_sum,
       sum(${roundsExpr}) FILTER (WHERE mps.adr IS NOT NULL AND ${roundsExpr} IS NOT NULL)::int AS adr_rounds,
       ${completeSum(roundsExpr)}                                              AS rounds,
       ${perRoundDenominator("mps.kills")}::int AS kpr_rounds,
@@ -267,7 +292,7 @@ function buildStatsLeaderboardQuery(
       ${userFilter}
       ${rosterMatchFilter}
     GROUP BY ${grouping}
-    ORDER BY mps.user_id ${teamOrder} ${options.groupByMap ? sql`, mm.map_name` : sql``}
+    ORDER BY ${playerOrder} ${options.groupByMap ? sql`, mm.map_name` : sql``}
   `;
 }
 

@@ -57,6 +57,7 @@ import {
 } from "./tournament-projections";
 import {
   performanceFactsForScope,
+  collectPerformanceSamples,
   indexStatsRows,
   groupEvidenceByMap,
   aggregateEvidenceByMap,
@@ -451,7 +452,7 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
               loaded.selected.map((row) => row.importId),
               loaded.roster,
               tx,
-              { groupByTeam: !unifiedPlayers },
+              { groupByTeam: !unifiedPlayers, includeMapIds: scope.includePlayerMapIds },
             )
           : [];
       const teamScoreboard =
@@ -463,13 +464,41 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
               tx,
             )
           : leaderboard;
-      return { original, platform, mapping, teamLinks, loaded, veto, leaderboard, teamScoreboard };
+      const entryScoreboards = scope.includeEntryScoreboards
+        ? await getStatsLeaderboard(
+            { ...scope, matchIds: loaded.matchIds },
+            loaded.selected.map((row) => row.importId),
+            loaded.roster,
+            tx,
+            { groupByEntry: true, requireRosterMatch: true },
+          )
+        : [];
+      return {
+        original,
+        platform,
+        mapping,
+        teamLinks,
+        loaded,
+        veto,
+        leaderboard,
+        teamScoreboard,
+        entryScoreboards,
+      };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
   // Release the snapshot connection before building the CPU-only public summaries.
-  const { original, platform, mapping, teamLinks, loaded, veto, leaderboard, teamScoreboard } =
-    snapshot;
+  const {
+    original,
+    platform,
+    mapping,
+    teamLinks,
+    loaded,
+    veto,
+    leaderboard,
+    teamScoreboard,
+    entryScoreboards,
+  } = snapshot;
   const remap = (id: string) => mapping.get(id) ?? id;
   const results = buildTournamentResults(
     resultMatchesForMapScope(loaded.matches, loaded.scopedMaps, scope.mapFilter),
@@ -484,11 +513,17 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
     needs("overview", "teams", "maps") ? loaded.selected.map((row) => row.facts.tournament) : [],
     { labels: loaded.labels },
   );
-  const performance = buildTournamentPerformanceAnalytics(
+  const performanceFacts =
     needs("overview", "players", "teams", "weapons") || (scope.view === "maps" && scope.mapDetail)
       ? performanceFactsForScope(loaded, scope.weaponTeamId ?? scope.teamFilter)
-      : [],
-    { labels: loaded.labels },
+      : [];
+  const performance = buildTournamentPerformanceAnalytics(performanceFacts, {
+    labels: loaded.labels,
+  });
+  const performanceSamples = collectPerformanceSamples(
+    performanceFacts,
+    scope.includePlayerMapIds === true,
+    scope.includeEntryScoreboards === true,
   );
   const scopeLabel = [
     scope.seasonId ? (original.entryRows[0]?.eventName ?? "所选赛事") : "全部公开赛事",
@@ -614,6 +649,11 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
   })();
   return {
     leaderboard,
+    entryScoreboards,
+    entryIdentities: scope.includeEntryScoreboards
+      ? original.entryRows.map(({ id, teamId }) => ({ entryId: id, teamId }))
+      : [],
+    performanceSamples,
     teamRatings: buildTeamRatings(
       teamScoreboard.map((row) => ({ ...row, teamId: row.teamId ? remap(row.teamId) : null })),
     ),

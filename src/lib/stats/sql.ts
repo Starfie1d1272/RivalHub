@@ -41,11 +41,18 @@ export function ratioOfSums(numerator: string, denominator: string): SQL {
  * 依赖别名：mm
  */
 export function roundWeightedAvg(col: string): SQL {
-  const known = sql`${rawColumn(col)} IS NOT NULL AND ${roundsExpr} IS NOT NULL`;
-  return sql`CASE WHEN sum(${roundsExpr}) FILTER (WHERE ${known}) > 0
-    THEN (sum(${rawColumn(col)} * ${roundsExpr}) FILTER (WHERE ${known}))::numeric
-      / sum(${roundsExpr}) FILTER (WHERE ${known})
+  const denominator = perRoundDenominator(col);
+  return sql`CASE WHEN ${denominator} > 0
+    THEN (${roundWeightedSum(col)})::numeric / ${denominator}
     ELSE NULL END`;
+}
+
+export function roundWeightedSum(col: string): SQL {
+  return sql`sum(${rawColumn(col)} * ${roundsExpr})`;
+}
+
+export function killWeightedSum(col: string): SQL {
+  return sql`sum(${rawColumn(col)} * mps.kills)`;
 }
 
 /**
@@ -53,9 +60,8 @@ export function roundWeightedAvg(col: string): SQL {
  * 依赖别名：mps = match_player_stats
  */
 export function killWeightedAvg(col: string): SQL {
-  const known = sql`${rawColumn(col)} IS NOT NULL AND mps.kills IS NOT NULL`;
   return sql`CASE WHEN ${killWeightedDenominator(col)} > 0
-    THEN (sum(${rawColumn(col)} * mps.kills) FILTER (WHERE ${known}))::numeric
+    THEN (${killWeightedSum(col)})::numeric
       / ${killWeightedDenominator(col)}
     ELSE NULL END`;
 }

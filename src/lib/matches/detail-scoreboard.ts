@@ -2,7 +2,7 @@ import { assertCompetitionMatch } from "./competition-context";
 import "server-only";
 
 import { and, eq, inArray } from "drizzle-orm";
-import { db } from "@/db/client";
+import { db, type TxDb } from "@/db/client";
 import { matchPlayerStats } from "@/db/schema/player-stats";
 import type { Match, MatchMap } from "@/db/schema";
 import { aggregateFinishedPlayerStats, selectUnambiguousMatchStatsRows } from "./detail-stats";
@@ -36,6 +36,7 @@ export async function loadMatchScoreboard(
   userIdToTeamId: Map<string, string>,
   performance?: MatchPerformance | null,
   currentImports?: MatchPerformance["currentImports"],
+  executor: Pick<TxDb, "select"> = db,
 ) {
   assertCompetitionMatch(match);
   const completed = maps.filter(
@@ -53,7 +54,7 @@ export async function loadMatchScoreboard(
       mvpCandidates: [],
       summaryPlayers: [],
     };
-  const rows = await db
+  const rows = await executor
     .select()
     .from(matchPlayerStats)
     .where(
