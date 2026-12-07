@@ -29,6 +29,7 @@ vi.mock("@cs2-toolkit/radar/react", async () => {
 });
 
 import {
+  MATCH_RADAR_THEME,
   MatchRadar,
   resolveMapDefinitionForRadar,
   toRadarViewFrame,
@@ -117,6 +118,7 @@ describe("MatchRadar", () => {
     expect(frame?.sampleGapMs).toBe(1500);
     expect(frame?.payload.retainEffectAnchors).toBe(false);
     expect(frame?.payload.players[0]?.label).toBe("1");
+    expect(frame?.payload.players[0]?.hasDefuseKit).toBe(true);
     expect(frame?.payload.bomb?.sourcePlayerId).toBe("source-a");
 
     render(
@@ -132,6 +134,20 @@ describe("MatchRadar", () => {
     expect(screen.getByRole("status")).toHaveTextContent("正在加载地图…");
     await waitFor(() => expect(screen.getByTestId("mock-radar-canvas")).toBeInTheDocument());
     expect(latestRadarViewProps?.verifiedAssets?.mapId).toBe("de_nuke");
+    expect(latestRadarViewProps?.theme).toBe(MATCH_RADAR_THEME);
+    expect(latestRadarViewProps?.theme?.artwork).toMatchObject({
+      activeFloorAlpha: 0.86,
+      inactiveFloorAlpha: 0.86,
+      unknownFloorAlpha: 0.86,
+    });
+    expect(latestRadarViewProps?.theme?.presentation).toEqual({
+      playerScale: 0.85,
+      entityFloorEmphasis: "equal",
+      defuseKitStyle: "text",
+      smokeTimerStyle: "seconds",
+      bombStyle: "icon",
+      projectileOutline: "subtle",
+    });
 
     fireReadyAndRendered("de_nuke", 1);
 
@@ -140,6 +156,68 @@ describe("MatchRadar", () => {
     const state = latestRadarViewProps?.source?.getState(1000);
     expect(state?.mapId).toBe("de_nuke");
     expect(state?.players).toHaveLength(1);
+    expect(state?.players[0]?.hasDefuseKit).toBe(true);
+  });
+
+  it("maps hasDefuseKit to false when hasDefuser is false, null, or player metadata is missing", () => {
+    const mapDef = resolveMapDefinitionForRadar("de_nuke", "cs2-overview/2026-09-16")!;
+    const projection = makeProjection({
+      players: [
+        {
+          sourcePlayerId: "source-a",
+          canonicalPlayerId: "player-a",
+          identityEvidence: "canonical",
+          lineupEvidence: "current",
+          displayName: "Alpha",
+          side: "CT",
+          lifeState: "alive",
+          health: 100,
+          armor: 100,
+          hasHelmet: true,
+          hasDefuser: false,
+          money: 2000,
+          equipmentValue: 2500,
+          activeWeapon: null,
+          stats: { kills: 0, assists: 0, deaths: 0, liveAdr: 0, completedAdr: 0 },
+        },
+        {
+          sourcePlayerId: "source-b",
+          canonicalPlayerId: "player-b",
+          identityEvidence: "canonical",
+          lineupEvidence: "current",
+          displayName: "Bravo",
+          side: "CT",
+          lifeState: "alive",
+          health: 100,
+          armor: 0,
+          hasHelmet: false,
+          hasDefuser: null,
+          money: 800,
+          equipmentValue: 1000,
+          activeWeapon: null,
+          stats: { kills: 0, assists: 0, deaths: 0, liveAdr: 0, completedAdr: 0 },
+        },
+      ],
+      radar: {
+        ...radarFixture.radar!,
+        players: [
+          radarFixture.radar!.players[0]!,
+          {
+            ...radarFixture.radar!.players[0]!,
+            sourcePlayerId: "source-b",
+            canonicalPlayerId: "player-b",
+          },
+          {
+            ...radarFixture.radar!.players[0]!,
+            sourcePlayerId: "source-missing",
+            canonicalPlayerId: null,
+          },
+        ],
+      },
+    });
+
+    const frame = toRadarViewFrame(projection, mapDef, 1);
+    expect(frame?.payload.players.map((p) => p.hasDefuseKit)).toEqual([false, false, false]);
   });
 
   it("refuses unknown calibrationRevision without falling back to latest", async () => {

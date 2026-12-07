@@ -203,8 +203,8 @@ importers:
         specifier: 0.1.1
         version: 0.1.1
       '@cs2-toolkit/radar':
-        specifier: 0.1.0
-        version: 0.1.0(react@19.3.1)
+        specifier: 0.2.0
+        version: 0.2.0(react@19.3.1)
       '@cs2dak/tournament':
         specifier: 1.1.1
         version: 1.1.1(patch_hash=db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c)
@@ -590,8 +590,8 @@ packages:
     resolution: {integrity: sha512-zlTfpA3VWMLpkM+J3hG7EQAqBllkS3RC54VCkP4lGmg2jP/K7MqPKIsMfAeJv9wa1WpezOoAXMRNn8wrXezOhw==}
     engines: {node: '>=24.0.0'}
 
-  '@cs2-toolkit/radar@0.1.0':
-    resolution: {integrity: sha512-vdpNLGsRcD/jMjVibn5zwwQ3N5PVg8ylU2zEDjUUgOk2Nr5tFLlmXL97Nv1N6MvB+OmrKEF7cd2yP+lsTh2BJw==}
+  '@cs2-toolkit/radar@0.2.0':
+    resolution: {integrity: sha512-flA2hvzpc+EpBkEFSgUV+Due38YSqRZTEiQ9o8e33LdQtx90UQF3W7Ou2hT/LptWS4mXWryk0o7hJgbpwK+4Ww==}
     engines: {node: '>=24.0.0'}
     peerDependencies:
       react: '>=18.0.0'
@@ -5551,7 +5551,7 @@ snapshots:
 
   '@cs2-toolkit/game-data@0.1.1': {}
 
-  '@cs2-toolkit/radar@0.1.0(react@19.3.1)':
+  '@cs2-toolkit/radar@0.2.0(react@19.3.1)':
     dependencies:
       '@cs2-toolkit/game-data': 0.1.1
     optionalDependencies:
