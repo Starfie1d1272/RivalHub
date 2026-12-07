@@ -34,6 +34,12 @@ overrides:
   # 仅在 esbuild serve 场景可达，drizzle-kit 不使用该场景。
   # 退出条件：drizzle-kit 移除 @esbuild-kit 或升级其 esbuild 范围后移除。
   "esbuild@0.18.20": 0.28.2
+  # GHSA-6jcc-5g8w-32mx: brackets-viewer@1.9.1 -> i18next@21.10.0（< 26.3.4 patched floor）。
+  # path: .>brackets-viewer>i18next；brackets-viewer 只用于 postinstall 复制上游预构建
+  # dist 与类型引用，运行时不加载安装树中的 i18next；应用只注入静态 locale bundle，
+  # 不向 i18next 传入外部翻译资源，advisory 的 deepExtend 路径不可达。
+  # 退出条件：brackets-viewer 升级其 i18next 范围到 >= 26.3.4 后移除此 override。
+  "brackets-viewer@1.9.1>i18next": 26.3.4
 # Persist DAK-owned sufficient accumulators without duplicating metric formulas.
 # Exit: upstream publishes this projection contract; see patches/README.md.
 patchedDependencies:

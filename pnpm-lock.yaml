@@ -187,6 +187,7 @@ overrides:
   miniflare@4.20260730.0>ws: 8.23.1
   uuid@9.0.1: 11.1.1
   esbuild@0.18.20: 0.28.2
+  brackets-viewer@1.9.1>i18next: 26.3.4
 
 patchedDependencies:
   '@cs2dak/tournament@1.1.1': db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c
@@ -254,7 +255,7 @@ importers:
         version: 1.7.0
       brackets-viewer:
         specifier: 1.9.1
-        version: 1.9.1
+        version: 1.9.1(@typescript/typescript6@6.0.2)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -3678,8 +3679,13 @@ packages:
   i18next-browser-languagedetector@6.1.8:
     resolution: {integrity: sha512-Svm+MduCElO0Meqpj1kJAriTC6OhI41VhlT/A0UPjGoPZBhAHIaGE5EfsHlTpgdH09UVX7rcc72pSDDBeKSQQA==}
 
-  i18next@21.10.0:
-    resolution: {integrity: sha512-YeuIBmFsGjUfO3qBmMOc0rQaun4mIpGKET5WDwvu8lU7gvwpcariZLNtL0Fzj+zazcHUrlXHiptcFhBMFaxzfg==}
+  i18next@26.3.4:
+    resolution: {integrity: sha512-pa7m0d7pBDqGHZxljT+WPFeyFgQ7P7SciPPo1tTqYuO0z4sqADYhwnBESmmGp/wEof1inwdls/k8ZgTg8rxFHA==}
+    peerDependencies:
+      typescript: ^5 || ^6
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   ignore@5.3.2:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
@@ -7342,16 +7348,18 @@ snapshots:
 
   brackets-model@1.7.0: {}
 
-  brackets-viewer@1.9.1:
+  brackets-viewer@1.9.1(@typescript/typescript6@6.0.2):
     dependencies:
       brackets-manager: 1.11.1
       brackets-memory-db: 1.0.6(brackets-model@1.7.0)
       brackets-model: 1.7.0
-      i18next: 21.10.0
+      i18next: 26.3.4(@typescript/typescript6@6.0.2)
       i18next-browser-languagedetector: 6.1.8
       path-browserify: 1.0.1
       process: 0.11.10
       util: 0.12.5
+    transitivePeerDependencies:
+      - typescript
 
   browserslist@4.29.6:
     dependencies:
@@ -8150,9 +8158,9 @@ snapshots:
     dependencies:
       '@babel/runtime': 7.29.16
 
-  i18next@21.10.0:
-    dependencies:
-      '@babel/runtime': 7.29.16
+  i18next@26.3.4(@typescript/typescript6@6.0.2):
+    optionalDependencies:
+      typescript: '@typescript/typescript6@6.0.2'
 
   ignore@5.3.2: {}
 
