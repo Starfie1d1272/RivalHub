@@ -153,3 +153,7 @@ test-results/
 # Distributed assets, synced at install time
 /public/vendor/cs2-assets/
 /public/vendor/brackets-viewer/
+
+# Local private operator scripts (may contain personal host IPs or local paths)
+/tools/refresh-evidence-from-archives.ts
+/tools/*.local.*
