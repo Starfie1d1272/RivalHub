@@ -38,9 +38,13 @@ test("Major 单败季军赛与 Rivals 双败对阵图统一渲染、展示队标
     await expect(qf1).toContainText("Major Team 01");
     await expect(qf1).toContainText("Major Team 08");
 
+    // Verify RivalHub theme variables beat upstream defaults (not #fff / 150px)
+    await expect(viewer).not.toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(qf1).toHaveCSS("width", "280px");
+
     const qf1NameBox = await qf1.locator(".participant .name").first().boundingBox();
     expect(qf1NameBox).not.toBeNull();
-    expect(qf1NameBox!.width).toBeGreaterThan(40);
+    expect(qf1NameBox!.width).toBeGreaterThan(120);
     expect(qf1NameBox!.height).toBeGreaterThan(12);
 
     // Final resolves from SF winners; native consolation final resolves from SF losers (not QF losers)
@@ -56,31 +60,44 @@ test("Major 单败季军赛与 Rivals 双败对阵图统一渲染、展示队标
     await expect(thirdPlaceNode).toContainText("Loser of Major Team 01 vs Major Team 04");
     await expect(thirdPlaceNode).toContainText("Loser of Major Team 07 vs Major Team 03");
 
-    // Team logos load cleanly for teams with logoUrl; logo-less teams emit no broken <img>
+    // Team logos load cleanly with 18px contain sizing; logo-less teams emit no broken <img>
     const logoImgs = viewer.locator(".participant .name > img");
-    expect(await logoImgs.count()).toBeGreaterThan(0);
-    const allLogosLoaded = await logoImgs.evaluateAll((imgs) =>
-      imgs.every(
-        (img) =>
-          img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0 && img.src !== "",
-      ),
-    );
-    expect(allLogosLoaded).toBe(true);
+    const firstLogo = logoImgs.first();
+    await expect(firstLogo).toBeVisible();
+    await expect(firstLogo).toHaveCSS("width", "18px");
+    await expect(firstLogo).toHaveCSS("height", "18px");
+    await expect(firstLogo).toHaveCSS("object-fit", "contain");
+    await expect
+      .poll(() =>
+        logoImgs.evaluateAll(
+          (imgs) =>
+            imgs.length > 0 &&
+            imgs.every(
+              (img) =>
+                img instanceof HTMLImageElement &&
+                img.complete &&
+                img.naturalWidth > 0 &&
+                img.src !== "",
+            ),
+        ),
+      )
+      .toBe(true);
 
-    // Narrow viewport scrolls inside the bracket container without blowing out page width
+    // Narrow viewport scrolls inside the bracket viewer or its wrapper without blowing out page width
     await page.setViewportSize({ width: 390, height: 844 });
     const scrollMetrics = await viewer.evaluate((el) => {
       const scroller = el.parentElement;
+      const viewerScrolls = el.scrollWidth > el.clientWidth;
+      const parentScrolls = Boolean(scroller && scroller.scrollWidth > scroller.clientWidth);
       return {
-        scrollerScrollWidth: scroller?.scrollWidth ?? 0,
-        scrollerClientWidth: scroller?.clientWidth ?? 0,
+        hasInternalScroll: viewerScrolls || parentScrolls,
         pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect(scrollMetrics.scrollerScrollWidth).toBeGreaterThan(scrollMetrics.scrollerClientWidth);
+    expect(scrollMetrics.hasInternalScroll).toBe(true);
     expect(scrollMetrics.pageOverflow).toBeLessThanOrEqual(2);
 
-    // ── 2. Rivals Double-Elimination regression + Cmd/Ctrl click pass-through
+    // ── 2. Rivals Double-Elimination regression + computed style & link navigation
     await page.setViewportSize({ width: 1280, height: 800 });
     await assertPageResponse(
       await page.goto(`/${fixtures.rivals.slug}/matches?stage=main`, {
@@ -90,19 +107,24 @@ test("Major 单败季军赛与 Rivals 双败对阵图统一渲染、展示队标
 
     const rivalsViewer = page.locator(".rivalhub-bracket-viewer");
     await expect(rivalsViewer).toBeVisible();
-    await expect(rivalsViewer.locator("[data-match-id]").first()).toBeVisible();
+    const rivalsFirstMatch = rivalsViewer.locator("[data-match-id]").first();
+    await expect(rivalsFirstMatch).toBeVisible();
+    await expect(rivalsFirstMatch).toHaveCSS("width", "280px");
     await expect(rivalsViewer).toContainText("Rivals Alpha");
 
-    const rivalsLogosLoaded = await rivalsViewer
-      .locator(".participant .name > img")
-      .evaluateAll(
-        (imgs) =>
-          imgs.length > 0 &&
-          imgs.every(
-            (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+    await expect
+      .poll(() =>
+        rivalsViewer
+          .locator(".participant .name > img")
+          .evaluateAll(
+            (imgs) =>
+              imgs.length > 0 &&
+              imgs.every(
+                (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+              ),
           ),
-      );
-    expect(rivalsLogosLoaded).toBe(true);
+      )
+      .toBe(true);
 
     const firstClickableLink = rivalsViewer
       .locator('[data-match-id][data-clickable="true"] a.bracket-match-link')

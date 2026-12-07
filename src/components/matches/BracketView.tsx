@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
-import type { ParticipantImage } from "brackets-viewer";
+import type { ParticipantImage, ViewerData } from "brackets-viewer";
+import type { Match, MatchGame, Participant, Stage } from "brackets-model";
 import { captureTelemetryNavigation, recordContentReady } from "@/lib/telemetry/client";
 import type { BracketData, BracketMatch } from "@/lib/bracket";
 import "./bracket-viewer.css";
@@ -20,6 +21,43 @@ interface BracketViewProps {
 function bracketAccentStyle(themeColor?: string | null): React.CSSProperties | undefined {
   if (!themeColor) return undefined;
   return { "--bracket-accent-color": themeColor } as React.CSSProperties;
+}
+
+function toViewerData(data: BracketData): ViewerData {
+  const stages: Stage[] = data.stage.map((stage, index) => ({
+    id: stage.id,
+    tournament_id: stage.tournament_id ?? 0,
+    name: stage.name,
+    type: stage.type,
+    number: stage.number ?? index + 1,
+    settings: (stage.settings ?? {}) as Stage["settings"],
+  }));
+  const matches: Match[] = data.match.map((match) => ({
+    id: match.id,
+    number: match.number,
+    stage_id: match.stage_id,
+    group_id: match.group_id,
+    round_id: match.round_id,
+    status: match.status,
+    child_count: match.child_count,
+    opponent1: match.opponent1,
+    opponent2: match.opponent2,
+  }));
+  const participants: Participant[] = data.participant.map((participant) => ({
+    id: participant.id,
+    tournament_id: 0,
+    name: participant.name,
+  }));
+  const matchGames: MatchGame[] = data.match_game.map((game, index) => ({
+    id: game.id,
+    parent_id: game.parent_id,
+    stage_id: game.stage_id ?? stages[0]?.id ?? 0,
+    number: game.number ?? index + 1,
+    status: game.status ?? 0,
+    opponent1: game.opponent1 ?? null,
+    opponent2: game.opponent2 ?? null,
+  }));
+  return { stages, matches, participants, matchGames };
 }
 
 /**
@@ -217,18 +255,6 @@ export function BracketView({
     let cleanupInteractions: (() => void) | undefined;
 
     void (async () => {
-      if (typeof viewer.addLocale === "function") {
-        try {
-          // i18next merges partial bundles at runtime, though upstream Locale types all keys as required.
-          await viewer.addLocale("en", {
-            common: { bye: "TBD" },
-          } as Parameters<typeof viewer.addLocale>[1]);
-        } catch {
-          console.warn("[RivalHub] bracket locale unavailable; using default labels.");
-        }
-      }
-      if (disposed) return;
-
       if (typeof viewer.setParticipantImages === "function") {
         const validImages = (participantImages ?? []).filter((image) =>
           Boolean(image.imageUrl?.trim()),
@@ -236,15 +262,7 @@ export function BracketView({
         viewer.setParticipantImages(validImages);
       }
 
-      await viewer.render(
-        {
-          stages: data.stage as never,
-          matches: data.match as never,
-          participants: data.participant as never,
-          matchGames: data.match_game as never,
-        },
-        { selector: `#${containerId}`, clear: true },
-      );
+      await viewer.render(toViewerData(data), { selector: `#${containerId}`, clear: true });
 
       if (disposed || !containerRef.current) return;
       setRenderError(false);
@@ -253,7 +271,8 @@ export function BracketView({
       const participantById = new Map<number, string>(data.participant.map((p) => [p.id, p.name]));
       const matchById = new Map<number, BracketMatch>(data.match.map((m) => [m.id, m]));
 
-      // Populate English full feeder labels for unresolved slots
+      // Populate English full feeder labels only for unresolved slots ({ id: null }),
+      // leaving true BYEs (opponent === null) untouched.
       container.querySelectorAll<HTMLElement>("[data-match-id]").forEach((el) => {
         const bracketId = el.getAttribute("data-match-id");
         if (!bracketId) return;
@@ -267,7 +286,7 @@ export function BracketView({
           const nameEl = slot.querySelector<HTMLElement>(".name");
           if (!nameEl) return;
           const opponent = idx === 0 ? match.opponent1 : match.opponent2;
-          if (opponent && opponent.id != null) return;
+          if (!opponent || opponent.id != null) return;
           const label = computeSlotLabel(match, idx as 0 | 1, data, participantById);
           nameEl.innerText = label;
           nameEl.title = label;

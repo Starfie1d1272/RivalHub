@@ -132,8 +132,8 @@ export function projectMajorPlayoffBracket(input: {
     const entryBId = match?.entryBId ?? params.fallbackEntryBId ?? null;
     const opponent1Id = entryAId ? (participantIdByEntryId.get(entryAId) ?? null) : null;
     const opponent2Id = entryBId ? (participantIdByEntryId.get(entryBId) ?? null) : null;
-    const scoreA = match ? (match.displayScore?.scoreA ?? match.scoreA) : null;
-    const scoreB = match ? (match.displayScore?.scoreB ?? match.scoreB) : null;
+    const scoreA = match?.displayScore.scoreA ?? null;
+    const scoreB = match?.displayScore.scoreB ?? null;
     const finished = match?.status === "finished";
 
     return {

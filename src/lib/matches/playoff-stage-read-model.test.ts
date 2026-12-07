@@ -164,4 +164,30 @@ describe("projectMajorPlayoffBracket", () => {
     expect(result.data.match).toHaveLength(7);
     expect(result.matchNodeMap.size).toBe(0);
   });
+
+  it("respects null displayScore instead of falling back to raw match scores", () => {
+    const entrants = makeEntrants();
+    const matchWithSuppressedDisplayScore = {
+      ...makeMatch({
+        id: "m-qf1",
+        managedKey: "qf-1",
+        entryAId: "team-1",
+        entryBId: "team-8",
+        status: "finished",
+        scoreA: 2,
+        scoreB: 1,
+      }),
+      displayScore: { scoreA: null, scoreB: null, kind: "series" as const },
+    } as unknown as Parameters<typeof projectMajorPlayoffBracket>[0]["matches"][number];
+
+    const result = projectMajorPlayoffBracket({
+      entrants,
+      matches: [matchWithSuppressedDisplayScore],
+      hasThirdPlaceMatch: false,
+    });
+
+    const qf1 = result.data.match.find((m) => m.id === 1)!;
+    expect(qf1.opponent1).toEqual({ id: 1 });
+    expect(qf1.opponent2).toEqual({ id: 8 });
+  });
 });

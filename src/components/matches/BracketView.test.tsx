@@ -119,24 +119,16 @@ describe("computeSlotLabel", () => {
 });
 
 describe("BracketView", () => {
-  it("awaits addLocale before render, passes valid participantImages, and reports readiness only after render resolves", async () => {
+  it("passes valid participantImages before render and reports readiness only after render resolves", async () => {
     const token = { navigation: "fixture" };
     capture.mockReturnValue(token);
     const callOrder: string[] = [];
-    let resolveLocale!: () => void;
     let resolveRender!: () => void;
     const setParticipantImages = vi.fn(() => {
       callOrder.push("setParticipantImages");
     });
 
     (window as unknown as { bracketsViewer: unknown }).bracketsViewer = {
-      addLocale: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            callOrder.push("addLocale");
-            resolveLocale = resolve;
-          }),
-      ),
       setParticipantImages,
       render: vi.fn(
         () =>
@@ -158,14 +150,7 @@ describe("BracketView", () => {
       />,
     );
 
-    expect(callOrder).toEqual(["addLocale"]);
-    expect(ready).not.toHaveBeenCalled();
-
-    await act(async () => {
-      resolveLocale();
-    });
-
-    expect(callOrder).toEqual(["addLocale", "setParticipantImages", "render"]);
+    expect(callOrder).toEqual(["setParticipantImages", "render"]);
     expect(setParticipantImages).toHaveBeenCalledWith([
       { participantId: 1, imageUrl: "https://cdn.example.com/a.png" },
     ]);
@@ -178,9 +163,45 @@ describe("BracketView", () => {
     expect(ready).toHaveBeenCalledExactlyOnceWith(token, "schedule", "primary");
   });
 
+  it("preserves true BYE slots (opponent: null) while populating unresolved slots ({ id: null })", async () => {
+    const data = makeSingleElimData();
+    data.match[0]!.opponent2 = null;
+
+    (window as unknown as { bracketsViewer: unknown }).bracketsViewer = {
+      setParticipantImages: vi.fn(),
+      render: vi.fn((_data: unknown, config?: { selector?: string }) => {
+        const host = config?.selector ? document.querySelector(config.selector) : null;
+        if (host) {
+          host.innerHTML = `
+            <div data-match-id="5">
+              <div class="participant"><div class="name">Alpha</div></div>
+              <div class="participant"><div class="name">BYE</div></div>
+            </div>
+            <div data-match-id="7">
+              <div class="participant"><div class="name"></div></div>
+              <div class="participant"><div class="name"></div></div>
+            </div>
+          `;
+        }
+        return Promise.resolve();
+      }),
+    };
+
+    const { container } = render(<BracketView data={data} />);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const byeSlotName = container.querySelectorAll('[data-match-id="5"] .participant .name')[1]!;
+    expect(byeSlotName.textContent).toBe("BYE");
+
+    const finalSlot2Name = container.querySelectorAll('[data-match-id="7"] .participant .name')[1]!;
+    expect((finalSlot2Name as HTMLElement).innerText).toBe("Winner of Charlie vs Delta");
+  });
+
   it("wraps clickable matches in native links and allows Cmd/Ctrl click to bypass router.push", async () => {
     (window as unknown as { bracketsViewer: unknown }).bracketsViewer = {
-      addLocale: vi.fn(() => Promise.resolve()),
       setParticipantImages: vi.fn(),
       render: vi.fn((_data: unknown, config?: { selector?: string }) => {
         const host = config?.selector ? document.querySelector(config.selector) : null;
@@ -214,11 +235,9 @@ describe("BracketView", () => {
     const link = clickable.querySelector<HTMLAnchorElement>("a.bracket-match-link")!;
     expect(link.getAttribute("href")).toBe("/major-2026/matches/match-uuid-5");
 
-    // Modifier click should not be hijacked by SPA router.push
     fireEvent.click(link, { metaKey: true });
     expect(router.push).not.toHaveBeenCalled();
 
-    // Plain left click navigates via Next.js router
     fireEvent.click(link);
     expect(router.push).toHaveBeenCalledExactlyOnceWith("/major-2026/matches/match-uuid-5");
   });

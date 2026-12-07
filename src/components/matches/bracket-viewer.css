@@ -1,5 +1,5 @@
 /* RivalHub-managed visual styling for upstream brackets-viewer */
-.rivalhub-bracket-viewer {
+.brackets-viewer.rivalhub-bracket-viewer {
   --primary-background: var(--color-bg);
   --secondary-background: var(--color-panel);
   --match-background: var(--color-panel-hi);
