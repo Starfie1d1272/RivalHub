@@ -256,10 +256,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
-      - name: Install age
+      - name: Install ops test dependencies
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y age
+          sudo apt-get install -y age shellcheck
+      - name: Verify self-hosted upgrade orchestration
+        run: bash scripts/ci/test-ops-update.sh
       - name: Build candidate image
         run: |
           docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
