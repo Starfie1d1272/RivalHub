@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { describe, it, expect } from "vitest";
 import * as schema from "@/db/schema";
 import {
@@ -9,8 +9,10 @@ import {
   createMajor24Capabilities,
 } from "@/lib/competition/templates";
 import { makeMajorRunSnapshotV4, resolveMajorStagePlan } from "@/lib/major/run-snapshot";
+import { parseMajorFinalPlacementGroups } from "@/lib/major/placement";
 import { finalizeMajorSwissRoundInTransaction } from "@/lib/major/swiss-runtime";
 import { transitionMajorSwissStageInTransaction } from "@/lib/major/stage-transition";
+import { confirmMajorFinalResultInTx } from "@/lib/postevent/service";
 import { DEFAULT_RULES } from "@/lib/predictions/rules";
 import { runPredictionReconciliationJob } from "@/lib/predictions/reconciliation";
 import { loadBaseline } from "@/lib/predictions/baseline";
@@ -1427,7 +1429,8 @@ it("settles playoff Pick’Em round by round across QF, SF and confirmed final w
       db
         .select()
         .from(schema.predictionJudgements)
-        .where(eq(schema.predictionJudgements.contestId, playoffContest!.id));
+        .where(eq(schema.predictionJudgements.contestId, playoffContest!.id))
+        .orderBy(asc(schema.predictionJudgements.createdAt), asc(schema.predictionJudgements.id));
     const readPlayoffProgress = async () => {
       const board = await db.transaction((tx) => predictionBoard(tx, seasonId, userId));
       return {
@@ -1547,7 +1550,7 @@ it("settles playoff Pick’Em round by round across QF, SF and confirmed final w
     expect(afterSf.achievement.challenges).toBe(3);
     expect(afterSf.achievement.hits).toBe(4);
 
-    // 5. Final finished, but major_final_results not confirmed yet -> stays at 6 slots.
+    // 5. Final finished and pending confirmation, but not confirmed yet -> stays at 6 slots.
     await db
       .update(schema.matches)
       .set({ status: "finished", scoreA: 1, scoreB: 3, completedAt: new Date() })
@@ -1557,6 +1560,33 @@ it("settles playoff Pick’Em round by round across QF, SF and confirmed final w
           eq(schema.matches.entryRound, "final"),
         ),
       );
+    const championId = qfPairs[2]!.a;
+    const placementGroups = parseMajorFinalPlacementGroups(
+      [
+        { from: 1, to: 1, entryIds: [championId] },
+        { from: 2, to: 2, entryIds: [qfPairs[0]!.a] },
+        { from: 3, to: 4, entryIds: [qfPairs[1]!.a, qfPairs[3]!.a] },
+        { from: 5, to: 8, entryIds: qfPairs.map((p) => p.b) },
+        { from: 9, to: 11, entryIds: seeded.slice(8, 11).map((e) => e.teamId) },
+        { from: 12, to: 14, entryIds: seeded.slice(11, 14).map((e) => e.teamId) },
+        { from: 15, to: 16, entryIds: seeded.slice(14, 16).map((e) => e.teamId) },
+        { from: 17, to: 19, entryIds: seeded.slice(16, 19).map((e) => e.teamId) },
+        { from: 20, to: 22, entryIds: seeded.slice(19, 22).map((e) => e.teamId) },
+        { from: 23, to: 24, entryIds: seeded.slice(22, 24).map((e) => e.teamId) },
+      ],
+      championId,
+      24,
+    ).map((group) => ({ ...group, entryIds: [...group.entryIds] }));
+    await db.insert(schema.majorFinalResults).values({
+      seasonId,
+      playoffStageRunId: playoffRun!.id,
+      championEntryId: championId,
+      placementGroups,
+      status: "pending_confirmation",
+      finalizedBy: "test",
+      confirmedAt: null,
+      confirmedBy: null,
+    });
     await reconcile(f);
     expect((await playoffJudgements()).at(-1)?.actual).toEqual({
       bracket: [
@@ -1569,21 +1599,16 @@ it("settles playoff Pick’Em round by round across QF, SF and confirmed final w
       ],
     });
 
-    // 6. Final result confirmed -> all 7 slots settled, champion challenge marked failed.
-    await db.insert(schema.majorFinalResults).values({
-      seasonId,
-      playoffStageRunId: playoffRun!.id,
-      championEntryId: qfPairs[2]!.a,
-      placementGroups: [],
-      status: "confirmed",
-      finalizedBy: "test",
-      confirmedAt: new Date(),
-      confirmedBy: "test",
-    });
-    await db
-      .update(schema.predictionJobs)
-      .set({ dirty: true })
-      .where(eq(schema.predictionJobs.seasonId, seasonId));
+    // 6. Confirm via official post-event flow (DB trigger marks prediction_jobs dirty) -> all 7 slots settled.
+    await db.transaction((tx) => confirmMajorFinalResultInTx(tx, { seasonId, actorId: "test" }));
+    expect(
+      (
+        await db
+          .select({ dirty: schema.predictionJobs.dirty })
+          .from(schema.predictionJobs)
+          .where(eq(schema.predictionJobs.seasonId, seasonId))
+      )[0]?.dirty,
+    ).toBe(true);
     await reconcile(f);
     expect((await playoffJudgements()).at(-1)?.actual).toEqual({
       bracket: [
