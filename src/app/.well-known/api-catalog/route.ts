@@ -22,6 +22,7 @@ export async function GET(request: Request) {
           "Content-Type": API_CATALOG_CONTENT_TYPE,
           "Cache-Control": "public, max-age=300",
           "Access-Control-Allow-Origin": "*",
+          Link: `<${origin}/.well-known/api-catalog>; rel="api-catalog"`,
         },
       });
     },

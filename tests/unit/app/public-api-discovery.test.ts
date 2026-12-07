@@ -101,6 +101,9 @@ describe("api-catalog contract", () => {
     expect(response.headers.get("Content-Type")).toBe(API_CATALOG_CONTENT_TYPE);
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(response.headers.get("Link")).toBe(
+      `<${origin}/.well-known/api-catalog>; rel="api-catalog"`,
+    );
     expect(await response.json()).toEqual(buildApiCatalog(origin));
     expect(await (await apiCatalog(request())).json()).toMatchObject({
       linkset: [
@@ -123,9 +126,13 @@ describe("api-catalog contract", () => {
     expect(apiCatalogPost().status).toBe(405);
     expect(apiCatalogOptions().status).toBe(204);
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://other.example");
-    const body = await (await apiCatalog(request())).json();
+    const response = await apiCatalog(request());
+    const body = await response.json();
     expect(body.linkset[0].item[0].href).toBe("https://other.example/api/public/v1/meta");
     expect(JSON.stringify(body)).not.toContain(origin);
+    expect(response.headers.get("Link")).toBe(
+      '<https://other.example/.well-known/api-catalog>; rel="api-catalog"',
+    );
   });
 
   it("returns 404 without caching when the API is disabled", async () => {
@@ -133,6 +140,7 @@ describe("api-catalog contract", () => {
     const response = await apiCatalog(request());
     expect(response.status).toBe(404);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Link")).toBeNull();
     expect(apiCatalogPost().status).toBe(404);
     expect(apiCatalogOptions().status).toBe(404);
   });
