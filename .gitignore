@@ -150,5 +150,6 @@ vite.config.ts.timestamp-*
 playwright-report/
 test-results/
 
-# Distributed assets, synced from @cs2-toolkit/assets at install time
+# Distributed assets, synced at install time
 /public/vendor/cs2-assets/
+/public/vendor/brackets-viewer/

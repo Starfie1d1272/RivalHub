@@ -1,0 +1,55 @@
+/* RivalHub-managed visual styling for upstream brackets-viewer */
+.brackets-viewer.rivalhub-bracket-viewer {
+  --primary-background: var(--color-bg);
+  --secondary-background: var(--color-panel);
+  --match-background: var(--color-panel-hi);
+  --font-color: var(--color-fg);
+  --label-color: var(--color-fg-mid);
+  --hint-color: var(--color-fg-mid);
+  --connector-color: var(--color-border-hi);
+  --border-color: var(--color-border);
+  --border-hover-color: var(--color-border);
+  --border-selected-color: var(--bracket-accent-color, var(--color-accent));
+  --win-color: var(--color-ok);
+  --loss-color: var(--color-danger);
+  --match-width: 280px;
+  --participant-image-size: 18px;
+}
+
+.rivalhub-bracket-viewer .bracket-match-link {
+  display: block;
+  width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.rivalhub-bracket-viewer [data-match-id]:not([data-clickable="true"]) {
+  cursor: default;
+}
+
+.rivalhub-bracket-viewer [data-match-id][data-clickable="true"] {
+  cursor: pointer;
+}
+
+.rivalhub-bracket-viewer [data-match-id][data-clickable="true"]:hover,
+.rivalhub-bracket-viewer [data-match-id][data-clickable="true"]:hover .opponents,
+.rivalhub-bracket-viewer [data-match-id][data-clickable="true"]:focus-within,
+.rivalhub-bracket-viewer [data-match-id][data-clickable="true"]:focus-within .opponents {
+  border-color: var(--bracket-accent-color, var(--color-accent));
+}
+
+.brackets-viewer.rivalhub-bracket-viewer .participant {
+  align-items: center;
+}
+
+.brackets-viewer.rivalhub-bracket-viewer .participant .name,
+.brackets-viewer.rivalhub-bracket-viewer .participant .result {
+  line-height: 20px;
+}
+
+.brackets-viewer.rivalhub-bracket-viewer .participant .name > img {
+  display: inline-block;
+  object-fit: contain;
+  border-radius: 3px;
+  margin-right: 6px;
+}
