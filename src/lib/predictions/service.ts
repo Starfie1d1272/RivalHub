@@ -30,6 +30,7 @@ import { loadBaseline, officialWinner } from "./baseline";
 import { resolveMarketOptions, type MarketResolutionFact } from "./market-resolution";
 import { simulateMajor } from "./simulator";
 import {
+  acceptedPlayoffBracket,
   distributePool,
   effectivePredictionMarketDeadline,
   validatePick,
@@ -191,9 +192,25 @@ export async function reconcilePredictionProgram(
   for (const contest of allContests) {
     const run = base.runs.find((r) => r.key === contest.stageKey);
     const stage = stageResults.find((s) => s.key === contest.stageKey);
-    const accepted =
-      contest.kind === "swiss" ? run?.finalizedRound === 5 : final?.status === "confirmed";
-    const actual = !contest.voidedAt && accepted && stage?.complete ? stage.pick : null;
+    let actual: Pick | null = null;
+    if (!contest.voidedAt && stage) {
+      if (contest.kind === "swiss") {
+        actual = run?.finalizedRound === 5 && stage.complete ? stage.pick : null;
+      } else {
+        const finalConfirmed = final?.status === "confirmed";
+        const hasFinal =
+          !!run && official.some((m) => m.majorStageRunId === run.id && m.entryRound === "final");
+        const hasSemifinal =
+          !!run &&
+          official.some((m) => m.majorStageRunId === run.id && m.entryRound === "semifinal");
+        actual = acceptedPlayoffBracket({
+          matches: stage.matches,
+          quarterfinalAccepted: hasSemifinal || hasFinal || finalConfirmed,
+          semifinalAccepted: hasFinal || finalConfirmed,
+          finalAccepted: finalConfirmed,
+        });
+      }
+    }
     const fingerprint = JSON.stringify({ void: !!contest.voidedAt, actual });
     const [previous] = await tx
       .select()

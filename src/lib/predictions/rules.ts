@@ -116,7 +116,48 @@ export function validatePick(
     }
   }
 }
-export function judgePick(pick: Pick, actual: Pick): { hits: number; challenges: boolean[] } {
+export const PLAYOFF_BRACKET_KEYS = [
+  "qf-1",
+  "qf-2",
+  "qf-3",
+  "qf-4",
+  "sf-1",
+  "sf-2",
+  "final-1",
+] as const;
+
+export function acceptedPlayoffBracket(input: {
+  matches: readonly { key: string; winner: string | null; source?: string }[];
+  quarterfinalAccepted: boolean;
+  semifinalAccepted: boolean;
+  finalAccepted: boolean;
+}): { bracket: string[] } | null {
+  const byKey = new Map(input.matches.map((m) => [m.key, m]));
+  const winners = (keys: readonly string[]) => {
+    const ids = keys.map((key) => {
+      const m = byKey.get(key);
+      return m && m.source !== "preview" ? m.winner : null;
+    });
+    return ids.every((id): id is string => !!id) ? ids : null;
+  };
+  if (!input.quarterfinalAccepted) return null;
+  const qf = winners(PLAYOFF_BRACKET_KEYS.slice(0, 4));
+  if (!qf) return null;
+  if (!input.semifinalAccepted) return { bracket: qf };
+  const sf = winners(PLAYOFF_BRACKET_KEYS.slice(4, 6));
+  if (!sf) return { bracket: qf };
+  if (!input.finalAccepted) return { bracket: [...qf, ...sf] };
+  const grandFinal = winners(PLAYOFF_BRACKET_KEYS.slice(6, 7));
+  return grandFinal ? { bracket: [...qf, ...sf, ...grandFinal] } : { bracket: [...qf, ...sf] };
+}
+
+export interface PickJudgementResult {
+  hits: number;
+  challenges: (boolean | null)[];
+  roundHits?: (number | null)[];
+}
+
+export function judgePick(pick: Pick, actual: Pick): PickJudgementResult {
   if ("perfect" in pick && "perfect" in actual) {
     const hits = (Object.keys(pick) as (keyof typeof pick)[]).reduce(
       (n, k) => n + pick[k].filter((id) => actual[k].includes(id)).length,
@@ -126,14 +167,22 @@ export function judgePick(pick: Pick, actual: Pick): { hits: number; challenges:
   }
   if ("bracket" in pick && "bracket" in actual) {
     // Each slot is judged independently; champion does not depend on the predicted opponent.
-    const hit = pick.bracket.map((id, i) => id === actual.bracket[i]);
+    const settled = (index: number) => Boolean(actual.bracket[index]);
+    const hit = pick.bracket.map((id, i) => settled(i) && id === actual.bracket[i]);
+    const qfSettled = [0, 1, 2, 3].every(settled);
+    const sfSettled = [4, 5].every(settled);
+    const finalSettled = settled(6);
+    const qfHits = qfSettled ? hit.slice(0, 4).filter(Boolean).length : null;
+    const sfHits = sfSettled ? hit.slice(4, 6).filter(Boolean).length : null;
+    const finalHits = finalSettled ? (hit[6] ? 1 : 0) : null;
     return {
       hits: hit.filter(Boolean).length,
       challenges: [
-        hit.slice(0, 4).filter(Boolean).length >= 2,
-        hit.slice(4, 6).some(Boolean),
-        hit[6] === true,
+        qfHits !== null ? qfHits >= 2 : null,
+        sfHits !== null ? sfHits >= 1 : null,
+        finalHits !== null ? finalHits >= 1 : null,
       ],
+      roundHits: [qfHits, sfHits, finalHits],
     };
   }
   throw new Error("Pick kind mismatch");
