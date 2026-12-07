@@ -7,7 +7,15 @@ import { mapData } from "./schemas";
 export function mapDataDto(
   identity: Pick<
     z.input<typeof mapData>,
-    "mapId" | "matchId" | "seasonId" | "seasonSlug" | "entryAId" | "entryBId" | "mapName"
+    | "mapId"
+    | "matchId"
+    | "seasonId"
+    | "seasonSlug"
+    | "entryAId"
+    | "entryBId"
+    | "entryAName"
+    | "entryBName"
+    | "mapName"
   >,
   evidence: RivalHubDemoEvidenceV1 | null,
   playerIds: ReadonlyMap<string, string>,

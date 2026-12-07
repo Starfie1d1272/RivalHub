@@ -12,11 +12,23 @@ const metric = number.nullable();
 const side = z.enum(["t", "ct"]);
 const format = z.enum(matchFormatEnum.enumValues);
 const status = z.enum(matchStatusEnum.enumValues);
-const stage = z.string().min(1).max(128);
-const entryId = id.toLowerCase();
-const map = z.string().min(1).max(128);
-const limit = z.number().int().min(1).max(100).default(50);
-const offset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
+const stage = z.string().min(1).max(128).describe("Official stage key from the season detail.");
+const entryId = id.toLowerCase().describe("Single season entry UUID.");
+const map = z.string().min(1).max(128).describe("Exact map name, such as de_mirage.");
+const limit = z
+  .number({ error: "Expected a whole number from 1 to 100." })
+  .int()
+  .min(1)
+  .max(100)
+  .default(50)
+  .describe("Page size from 1 to 100. Defaults to 50.");
+const offset = z
+  .number({ error: "Expected a non-negative whole number." })
+  .int()
+  .min(0)
+  .max(Number.MAX_SAFE_INTEGER)
+  .default(0)
+  .describe("Number of matches to skip. Defaults to 0.");
 
 export const matchQuery = z.strictObject({
   limit,
@@ -24,15 +36,31 @@ export const matchQuery = z.strictObject({
   stage: stage.optional(),
   status: status.optional(),
   entryId: entryId.optional(),
+  include: z
+    .literal("maps")
+    .optional()
+    .describe("Include ordered, lightweight map summaries for this page."),
 });
 export const teamStatsQuery = z.strictObject({
   stage: stage.optional(),
   format: format.optional(),
   map: map.optional(),
+  entryId: entryId.optional(),
 });
-export const playerStatsQuery = teamStatsQuery.extend({ entryId: entryId.optional() });
+export const playerStatsQuery = teamStatsQuery;
 
 const items = <T extends z.ZodType>(schema: T) => z.object({ items: z.array(schema) });
+export const apiRoot = z.object({
+  name: z.literal("RivalHub Public Data API"),
+  apiVersion: z.literal("v1"),
+  links: z.object({
+    meta: z.literal("/api/public/v1/meta"),
+    seasons: z.literal("/api/public/v1/seasons"),
+    openapi: z.literal("/api/public/v1/openapi.json"),
+    guide: z.literal("/llms.txt"),
+    catalog: z.literal("/.well-known/api-catalog"),
+  }),
+});
 export const meta = z.object({
   organizationName: text,
   organizationShortName: text,
@@ -44,10 +72,14 @@ export const season = z.object({
   seasonId: id,
   seasonSlug: slug,
   name: text,
-  kind: text,
+  kind: text.describe(
+    "Organizer-defined display text. Use competitionTemplate for programmatic classification.",
+  ),
   status: z.enum(seasonStatusEnum.enumValues.filter((value) => value !== "draft")),
   statusLabel: text,
-  competitionTemplate: z.enum(competitionTemplateEnum.enumValues),
+  competitionTemplate: z
+    .enum(competitionTemplateEnum.enumValues)
+    .describe("Stable competition template enum."),
   logoUrl: text.nullable(),
   registrationOpensAt: date.nullable(),
   registrationClosesAt: date.nullable(),
@@ -75,6 +107,8 @@ export const matchSummary = z.object({
   seasonSlug: slug,
   entryAId: id,
   entryBId: id,
+  entryAName: text,
+  entryBName: text,
   stage: text,
   round: count.nullable(),
   format,
@@ -86,12 +120,32 @@ export const matchSummary = z.object({
   resultDisposition: z.enum(["pending", "recorded", "omitted"]).nullable(),
   isForfeit: z.boolean(),
 });
-const matchPage = items(matchSummary).extend({
+const matchMapSummary = z.object({
+  mapId: id,
+  mapName: text,
+  mapOrder: count,
+  scoreA: count.nullable(),
+  scoreB: count.nullable(),
+  completedAt: date.nullable(),
+});
+const matchListItem = matchSummary.extend({ maps: z.array(matchMapSummary).optional() });
+const matchPage = items(matchListItem).extend({
   pagination: z.object({ limit: count, offset: count, total: count, hasMore: z.boolean() }),
 });
 
-const coverage = z.object({ completedMaps: count, detailedMaps: count });
-const rate = z.object({ successes: number, attempts: count, rate: metric });
+const coverage = z.object({
+  completedMaps: count,
+  detailedMaps: count.describe(
+    "Completed maps with confirmed Demo coverage. Check map capabilities and OCR sample counts separately.",
+  ),
+});
+const rate = z.object({
+  successes: number.describe("Numerator, in the units of the metric."),
+  attempts: count.describe("Sample count used as the denominator."),
+  rate: metric.describe(
+    "Ratio from 0 to 1 for probabilities. Per-round and per-throw averages can exceed 1. Null when unavailable.",
+  ),
+});
 const utility = z.object({
   flashesThrown: count,
   enemyBlindSeconds: number,
@@ -106,7 +160,7 @@ const utility = z.object({
   utilityKills: count,
 });
 const demoSlice = z.object({
-  rounds: count,
+  rounds: count.describe("Actual match rounds in this team and side slice."),
   opening: z.object({
     firstKills: count,
     firstDeaths: count,
@@ -140,16 +194,20 @@ const demoSlice = z.object({
   }),
 });
 const combat = z.object({
-  rounds: count,
+  rounds: count.describe(
+    "Player-rounds in this slice, summed across players for team.playerCombat.",
+  ),
   kills: count,
   deaths: count,
   assists: count,
   damage: count,
-  adr: metric,
+  adr: metric.describe("Average damage per round."),
   headshots: count,
-  hsPercent: metric,
+  hsPercent: metric.describe("Headshot percentage, from 0 to 100."),
   kastRounds: count,
-  kast: metric,
+  kast: metric.describe(
+    "Ratio of rounds with a kill, assist, survival or traded death, from 0 to 1.",
+  ),
 });
 const playerSlice = demoSlice.extend(combat.shape);
 const sideSlices = <T extends z.ZodType>(slice: T) =>
@@ -160,18 +218,20 @@ const scoreboardMetrics = z.object({
   kills: metric,
   deaths: metric,
   assists: metric,
-  adr: metric,
-  hsPercent: metric,
-  ratingPro: metric,
-  rws: metric,
-  we: metric,
+  adr: metric.describe("Average damage per round."),
+  hsPercent: metric.describe("Headshot percentage, from 0 to 100."),
+  ratingPro: metric.describe("OCR scoreboard metric. Null when unavailable."),
+  rws: metric.describe("OCR scoreboard metric. Null when unavailable."),
+  we: metric.describe("OCR scoreboard metric. Null when unavailable."),
 });
 export const statsScoreboard = scoreboardMetrics.extend({
   rounds: metric,
   adrRounds: metric,
   hsKills: metric,
-  adrWeightedSum: metric,
-  hsPercentWeightedSum: metric,
+  adrWeightedSum: metric.describe("Sum of ADR weighted by its round sample counts."),
+  hsPercentWeightedSum: metric.describe(
+    "Sum of headshot percentages weighted by their kill sample counts.",
+  ),
   ratingProSamples: count,
   rwsSamples: count,
   weSamples: count,
@@ -185,6 +245,18 @@ const playerStat = identity.extend({
 const teamStat = team.pick({ entryId: true, teamId: true, name: true }).extend({
   scoreboard: statsScoreboard.nullable(),
   demo: teamDemo.nullable(),
+  record: z
+    .object({
+      matches: count,
+      matchWins: count,
+      matchLosses: count,
+      maps: count,
+      mapWins: count,
+      mapLosses: count,
+    })
+    .describe(
+      "Completed series and map results. With a map filter, map counts cover that map and series counts cover series containing it.",
+    ),
   coverage,
 });
 
@@ -319,6 +391,8 @@ export const mapData = z.object({
   seasonSlug: slug,
   entryAId: id,
   entryBId: id,
+  entryAName: text,
+  entryBName: text,
   mapName: text,
   meta: z.object({
     sourceSchemaVersion: text.nullable(),
@@ -345,6 +419,7 @@ export const mapData = z.object({
 });
 
 export const schemas = {
+  ApiRoot: apiRoot,
   Meta: meta,
   Seasons: items(season),
   Season: seasonDetail,
@@ -383,4 +458,26 @@ export const schemas = {
     ]),
     detail: text,
   }),
+};
+
+// These schemas are reused as-is across operations or repeated slices.
+export const sharedSchemas = {
+  ResourceId: id,
+  Timestamp: date,
+  NonNegativeInteger: count,
+  OpeningDuels: demoSlice.shape.opening,
+  Trades: demoSlice.shape.trade,
+  Clutches: demoSlice.shape.clutch,
+  DemoUtility: demoSlice.shape.utility,
+  Coverage: coverage,
+  Rate: rate,
+  Utility: utility,
+  PlayerSlice: playerSlice,
+  PlayerDemo: playerDemo,
+  TeamSlice: teamDemo.shape.overall,
+  StatsScoreboard: statsScoreboard,
+  MatchScoreboardPlayer: matchScoreboardPlayer,
+  PlayerStat: playerStat,
+  TeamStat: teamStat,
+  Team: team,
 };

@@ -30,6 +30,8 @@ sql() {
   docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rivalhub -d rivalhub -Atc "$1"
 }
 
+footer_api_anchor='<a[[:space:]][^>]*href="/llms\.txt"[^>]*>[[:space:]]*DATA API[^<]*</a>'
+
 check_http() {
   docker compose up -d --no-build --wait --wait-timeout 120
   # localhost uses Caddy's ephemeral internal CA on the isolated runner.
@@ -38,14 +40,30 @@ check_http() {
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/system/release |
     jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" '.releaseTag == $tag and .releaseCommit == $sha'
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/public/v1/openapi.json |
-    jq -e '.openapi == "3.1.0" and (.paths | length == 11)'
+    jq -e '.openapi == "3.1.0" and (.paths | length == 12)'
+  test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/root.headers" -o "$directory/root.json" -w '%{http_code}' https://localhost/api/public/v1)" = 200
+  grep -iq '^content-type: application/json' "$directory/root.headers"
+  grep -iq '^cache-control: public, max-age=300' "$directory/root.headers"
+  grep -iq '^access-control-allow-origin: \*' "$directory/root.headers"
+  jq -e '. == {
+    name: "RivalHub Public Data API",
+    apiVersion: "v1",
+    links: {
+      meta: "/api/public/v1/meta",
+      seasons: "/api/public/v1/seasons",
+      openapi: "/api/public/v1/openapi.json",
+      guide: "/llms.txt",
+      catalog: "/.well-known/api-catalog"
+    }
+  }' "$directory/root.json"
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/public/v1/seasons |
     jq -e '(.items | type) == "array"'
   test "$(curl --insecure --silent --show-error --max-time 5 -X POST -o "$directory/public-method.json"     -w '%{http_code}' https://localhost/api/public/v1/seasons)" = 405
   jq -e '.type == "about:blank" and .status == 405' "$directory/public-method.json"
 
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/robots.txt >"$directory/robots.txt"
-  grep -qx 'Allow: /api/public/v1/' "$directory/robots.txt"
+  grep -Fxq 'Allow: /api/public/v1$' "$directory/robots.txt"
+  grep -Fxq 'Allow: /api/public/v1/' "$directory/robots.txt"
   grep -qx 'Disallow: /api' "$directory/robots.txt"
   test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/llms.headers" -o "$directory/llms.txt" -w '%{http_code}' https://localhost/llms.txt)" = 200
   grep -iq '^content-type: text/plain; charset=utf-8' "$directory/llms.headers"
@@ -65,6 +83,7 @@ check_http() {
   grep -iq '^content-type: application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"' "$directory/api-catalog-head.headers"
   grep -iq '^link: <https://localhost/.well-known/api-catalog>; rel="api-catalog"' "$directory/api-catalog-head.headers"
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/ >"$directory/home.html"
+  grep -Eq "$footer_api_anchor" "$directory/home.html"
   for rel in service-desc service-meta describedby api-catalog; do
     grep -q "<link rel=\"$rel\"" "$directory/home.html"
   done
@@ -82,8 +101,11 @@ check_http() {
 }
 
 check_disabled() {
+  test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/root-disabled.headers" -o "$directory/root-disabled.json" -w '%{http_code}' https://localhost/api/public/v1)" = 404
+  grep -iq '^cache-control: no-store' "$directory/root-disabled.headers"
+  jq -e '.type == "about:blank" and .status == 404' "$directory/root-disabled.json"
   test "$(curl --insecure --silent --show-error --max-time 5 -o "$directory/robots-disabled.txt" -w '%{http_code}' https://localhost/robots.txt)" = 200
-  if grep -q '^Allow: /api/public/v1/$' "$directory/robots-disabled.txt"; then
+  if grep -Fxq -e 'Allow: /api/public/v1/' -e 'Allow: /api/public/v1$' "$directory/robots-disabled.txt"; then
     echo "Public API remains allowed in robots.txt when disabled" >&2
     exit 1
   fi
@@ -96,6 +118,10 @@ check_disabled() {
     exit 1
   fi
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/ >"$directory/home-disabled.html"
+  if grep -Eq "$footer_api_anchor" "$directory/home-disabled.html"; then
+    echo "Footer Data API anchor remains present when disabled" >&2
+    exit 1
+  fi
   for rel in service-desc service-meta describedby api-catalog; do
     if grep -q "<link rel=\"$rel\"" "$directory/home-disabled.html"; then
       echo "Discovery link remains enabled: $rel" >&2

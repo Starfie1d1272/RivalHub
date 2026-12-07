@@ -1,13 +1,14 @@
 import "server-only";
 import { and, asc, count, eq, inArray, ne, or } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
-import { db } from "@/db/client";
+import { db, type TxDb } from "@/db/client";
 import {
   competitionEntries,
   competitionEntryRosterMembers,
   competitionEntryRosterRevisions,
   eventRosterMembers,
   eventRosters,
+  matchMaps,
   matches,
   seasons,
   steamProfiles,
@@ -200,12 +201,51 @@ const matchColumns = {
   isForfeit: matches.isForfeit,
 };
 
+type MatchEntries = { entryAId: string; entryBId: string };
+
+export function readMatchEntryNames(seasonId: string, match: MatchEntries) {
+  return selectMatchEntryNames(db, seasonId, [match]);
+}
+
+export function readMatchEntryNamesInTx(
+  tx: TxDb,
+  seasonId: string,
+  matches: readonly MatchEntries[],
+) {
+  return selectMatchEntryNames(tx, seasonId, matches);
+}
+
+async function selectMatchEntryNames(
+  tx: Pick<TxDb, "select">,
+  seasonId: string,
+  matches: readonly MatchEntries[],
+) {
+  const entryIds = [...new Set(matches.flatMap(({ entryAId, entryBId }) => [entryAId, entryBId]))];
+  const entries = entryIds.length
+    ? await tx
+        .select({ id: competitionEntries.id, name: competitionEntries.name })
+        .from(competitionEntries)
+        .where(
+          and(
+            eq(competitionEntries.competitionId, seasonId),
+            inArray(competitionEntries.id, entryIds),
+          ),
+        )
+    : [];
+  const names = new Map(entries.map(({ id, name }) => [id, name]));
+  return ({ entryAId, entryBId }: MatchEntries) => ({
+    // Official matches have same-season foreign keys for both entries.
+    entryAName: names.get(entryAId)!,
+    entryBName: names.get(entryBId)!,
+  });
+}
+
 export function matchDto(
   row: {
     [K in keyof typeof matchColumns]:
       | (typeof matchColumns)[K]["_"]["data"]
       | ((typeof matchColumns)[K]["_"]["notNull"] extends true ? never : null);
-  },
+  } & { entryAName: string; entryBName: string },
   slug: string,
 ) {
   return matchSummary.parse({
@@ -221,7 +261,7 @@ type MatchQuery = z.output<typeof matchQuery>;
 export async function readMatches(seasonId: string, slug: string, query?: MatchQuery) {
   "use cache: remote";
   cacheLife("seconds");
-  cacheTag(publicSeasonTag(slug), seasonMatchesTag(seasonId));
+  cacheTag(publicSeasonTag(slug), seasonMatchesTag(seasonId), seasonParticipantsTag(seasonId));
   const condition = and(
     eq(matches.seasonId, seasonId),
     officialMatchCondition(),
@@ -239,12 +279,46 @@ export async function readMatches(seasonId: string, slug: string, query?: MatchQ
         .where(condition)
         .orderBy(asc(matches.scheduledAt), asc(matches.id));
       const rows = query ? await ordered.limit(query.limit).offset(query.offset) : await ordered;
-      const items = rows.map((row) => matchDto(requireCompetitionFields(row), slug));
+      const official = rows.map(requireCompetitionFields);
+      const entryNames = await readMatchEntryNamesInTx(tx, seasonId, official);
+      const items = official.map((row) => matchDto({ ...row, ...entryNames(row) }, slug));
       if (!query) return { items };
       const [{ total }] = await tx.select({ total: count() }).from(matches).where(condition);
       const { limit, offset } = query;
+      const maps =
+        query.include && items.length
+          ? await tx
+              .select({
+                matchId: matchMaps.matchId,
+                map: {
+                  mapId: matchMaps.id,
+                  mapName: matchMaps.mapName,
+                  mapOrder: matchMaps.mapOrder,
+                  scoreA: matchMaps.scoreA,
+                  scoreB: matchMaps.scoreB,
+                  completedAt: matchMaps.completedAt,
+                },
+              })
+              .from(matchMaps)
+              .where(
+                inArray(
+                  matchMaps.matchId,
+                  items.map(({ matchId }) => matchId),
+                ),
+              )
+              .orderBy(asc(matchMaps.mapOrder))
+          : [];
+      const mapsByMatch = Map.groupBy(maps, ({ matchId }) => matchId);
       return {
-        items,
+        items: query.include
+          ? items.map((item) => ({
+              ...item,
+              maps: (mapsByMatch.get(item.matchId) ?? []).map(({ map }) => ({
+                ...map,
+                completedAt: iso(map.completedAt),
+              })),
+            }))
+          : items,
         pagination: { limit, offset, total, hasMore: offset + items.length < total },
       };
     },
@@ -256,20 +330,26 @@ export async function requireStage(seasonId: string, slug: string, stage?: strin
   if (!stage) return;
   const season = await readSeason(seasonId, slug);
   if (!season) throw notFound();
-  if (!season.stages.some(({ key }) => key === stage))
-    throw new PublicApiError(400, "Unknown official stage.");
+  const keys = season.stages.map(({ key }) => key);
+  if (!keys.includes(stage)) {
+    const available = keys.length ? keys.map((key) => JSON.stringify(key)).join(", ") : "none";
+    throw new PublicApiError(
+      400,
+      `Unknown parameter value for "stage". Available official stages: ${available}.`,
+    );
+  }
 }
 
 export function parseQuery<T extends z.ZodType>(request: Request, schema: T): z.output<T> {
   const values: Record<string, string | number> = Object.create(null);
   for (const [name, value] of new URL(request.url).searchParams) {
-    if (Object.hasOwn(values, name)) invalidParameters();
+    if (Object.hasOwn(values, name))
+      throw new PublicApiError(
+        400,
+        `Query parameter ${JSON.stringify(name)} must appear only once.`,
+      );
     values[name] =
-      name === "limit" || name === "offset"
-        ? /^\d+$/.test(value)
-          ? Number(value)
-          : Number.NaN
-        : value;
+      name === "limit" || name === "offset" ? (/^\d+$/.test(value) ? Number(value) : value) : value;
   }
   const result = schema.safeParse(values);
   return result.success ? result.data : invalidParameters(result.error);

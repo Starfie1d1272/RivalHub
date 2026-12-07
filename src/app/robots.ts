@@ -8,7 +8,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   return {
     rules: {
       userAgent: "*",
-      allow: publicApiInstance().enabled ? ["/", "/api/public/v1/"] : "/",
+      allow: publicApiInstance().enabled ? ["/", "/api/public/v1$", "/api/public/v1/"] : "/",
       disallow: [
         "/admin",
         "/api",
