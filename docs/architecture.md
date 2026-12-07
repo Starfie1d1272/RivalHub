@@ -70,7 +70,7 @@ session、authorization、admin 与 draft facts 不进入共享 public cache；�
 
 `src/app/api/public/v1/` 提供匿名 GET，`src/lib/public-api/` 负责白名单 DTO、OpenAPI、请求限流和 Dataset 序列化。赛事目录、名单、赛果、OCR 记分板及 Demo 统计复用各领域读模型。单图事实读取当前已确认且 revision 有效的 Evidence，用当前比赛阵容绑定的 `users.id` 替换观测身份。Demo 汇总保留原始分子与分母，OCR 的 ADR、爆头率使用记分板提供的比率及权重；OCR 未提供精确伤害或爆头总量。战队 Demo 的回合数为全队实际打过的回合，`playerCombat.rounds` 为各选手参与的回合之和。
 
-每次读取业务资源先确认赛季公开状态与官方比赛范围，再使用带领域标签的 remote cache。HTTP 响应要求重验，Dataset 的弱 ETag 仅在通过公开守卫后参与匹配，按排除 `manifest.generatedAt` 的内容计算。同一进程内按赛季合并 Dataset 读取，并发最多两份。第三方客户端可从 `/api/public/v1/openapi.json` 与 `/llms.txt` 发现契约。
+每次读取业务资源先确认赛季公开状态与官方比赛范围，再使用带领域标签的 remote cache。HTTP 响应要求重验，Dataset 的弱 ETag 仅在通过公开守卫后参与匹配，按排除 `manifest.generatedAt` 的内容计算。同一进程内按赛季合并 Dataset 读取，并发最多两份。第三方客户端可从 `/api/public/v1/openapi.json`、`/llms.txt` 与 `/.well-known/api-catalog`（RFC 9727）发现契约；`robots.txt` 在开启时精确放行 `/api/public/v1/`。公开页面在请求期按 `RIVALHUB_PUBLIC_API_ENABLED` 输出 RFC 8631 发现 `<link>`，公开赛季页输出 `Schema.org Dataset` JSON-LD；关闭开关后这些发现入口返回 `404` 且页面不再输出发现元数据。
 
 ## Competition architecture
 
