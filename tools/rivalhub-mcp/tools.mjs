@@ -21,7 +21,9 @@ function clampInt(value, fallback, min, max) {
 }
 
 function stripTrailingSemicolons(sql) {
-  return String(sql).trim().replace(/;+\s*$/, "");
+  return String(sql)
+    .trim()
+    .replace(/;+\s*$/, "");
 }
 
 export const TOOL_DEFINITIONS = [
@@ -644,9 +646,12 @@ export async function handleToolCall(name, args = {}, ssh, config) {
     case "ops_service_action": {
       const action = args.action;
       if (action === "reload_caddy") {
-        const { stdout } = await ssh.runOrThrow("systemctl reload caddy && systemctl is-active caddy", {
-          timeoutMs: 20_000,
-        });
+        const { stdout } = await ssh.runOrThrow(
+          "systemctl reload caddy && systemctl is-active caddy",
+          {
+            timeoutMs: 20_000,
+          },
+        );
         return `Caddy reloaded: ${stdout.trim()}`;
       }
 

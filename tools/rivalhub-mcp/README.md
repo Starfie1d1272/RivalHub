@@ -11,19 +11,19 @@ Zero-dependency local stdio [Model Context Protocol (MCP)](https://modelcontextp
 
 All connection settings are passed via environment variables:
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `RIVALHUB_SSH_HOST` | `hub` | SSH host alias (from `~/.ssh/config`) or IP/hostname |
-| `RIVALHUB_SSH_PORT` | *(empty)* | Optional SSH port |
-| `RIVALHUB_SSH_USER` | *(empty)* | Optional SSH username |
-| `RIVALHUB_SSH_BIN` | `ssh` | Path to SSH binary |
-| `RIVALHUB_SSH_TIMEOUT_MS` | `60000` | Default SSH command timeout in ms |
-| `RIVALHUB_COMPOSE_PROJECT` | `rivalhub` | Docker Compose project name |
-| `RIVALHUB_DEPLOY_DIR` | *(empty)* | Optional deploy directory on host |
-| `RIVALHUB_DB_USER` | `rivalhub` | PostgreSQL role for routine queries |
-| `RIVALHUB_DB_SUPERUSER` | `postgres` | PostgreSQL superuser role when `as_superuser: true` |
-| `RIVALHUB_DB_NAME` | `rivalhub` | PostgreSQL database name |
-| `RIVALHUB_APP_URL` | `[http://127.0.0.1:3000](http://127.0.0.1:3000)` | Local app base URL accessed over SSH |
+| Variable                   | Default                                          | Description                                          |
+| -------------------------- | ------------------------------------------------ | ---------------------------------------------------- |
+| `RIVALHUB_SSH_HOST`        | `hub`                                            | SSH host alias (from `~/.ssh/config`) or IP/hostname |
+| `RIVALHUB_SSH_PORT`        | _(empty)_                                        | Optional SSH port                                    |
+| `RIVALHUB_SSH_USER`        | _(empty)_                                        | Optional SSH username                                |
+| `RIVALHUB_SSH_BIN`         | `ssh`                                            | Path to SSH binary                                   |
+| `RIVALHUB_SSH_TIMEOUT_MS`  | `60000`                                          | Default SSH command timeout in ms                    |
+| `RIVALHUB_COMPOSE_PROJECT` | `rivalhub`                                       | Docker Compose project name                          |
+| `RIVALHUB_DEPLOY_DIR`      | _(empty)_                                        | Optional deploy directory on host                    |
+| `RIVALHUB_DB_USER`         | `rivalhub`                                       | PostgreSQL role for routine queries                  |
+| `RIVALHUB_DB_SUPERUSER`    | `postgres`                                       | PostgreSQL superuser role when `as_superuser: true`  |
+| `RIVALHUB_DB_NAME`         | `rivalhub`                                       | PostgreSQL database name                             |
+| `RIVALHUB_APP_URL`         | `[http://127.0.0.1:3000](http://127.0.0.1:3000)` | Local app base URL accessed over SSH                 |
 
 ## Quick Setup (macOS / Linux / Windows)
 
