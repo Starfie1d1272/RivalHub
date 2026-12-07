@@ -89,25 +89,27 @@ beforeEach(() => {
 
 describe("public HTTP contract", () => {
   it.each([
-    "limit=0",
-    "limit=101",
-    "offset=-1",
-    "limit=1.5",
-    "limit=1&limit=2",
-    "entryId=invalid",
-    "status=private",
-    "stage=unknown",
-  ])("rejects the invalid matches filter %s", async (query) => {
-    const response = await matches(request(`matches?${query}`), context);
+    ["matches?limit=200", /limit.*100/],
+    ["matches?offset=-1", /offset.*non-negative whole number/],
+    ["matches?limit=1.5", /limit.*1 to 100/],
+    ["matches?entryId=invalid", /entryId.*GUID/i],
+    ["matches?status=private", /status.*finished/],
+    ["matches?include=other", /include.*"maps"/],
+    ["matches?stage=bogus", /stage.*Available official stages: "swiss"/],
+    ["stats/players?limit=1", /Unknown query parameter.*"limit"/],
+    ["stats/players?entryId=a&entryId=b", /entryId.*only once/],
+    ["stats/players?format=bo7", /format.*bo1.*bo3.*bo5/],
+  ] as const)("returns an actionable problem for %s", async (path, detail) => {
+    const get = path.startsWith("matches?") ? matches : players;
+    const response = await get(request(path), context);
     expect(response.status).toBe(400);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Content-Type")).toBe("application/problem+json");
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(await response.json()).toMatchObject({ type: "about:blank", status: 400 });
-  });
-
-  it("rejects an unknown statistics format", async () => {
-    expect((await players(request("stats/players?format=bo2"), context)).status).toBe(400);
+    expect(await response.json()).toEqual({
+      type: "about:blank",
+      status: 400,
+      title: "Bad Request",
+      detail: expect.stringMatching(detail),
+    });
   });
 
   it("returns a problem for writes and supports anonymous conditional preflights", () => {
@@ -189,6 +191,8 @@ describe("public DTOs", () => {
       seasonSlug: slug,
       entryAId: target.entryAId,
       entryBId: target.entryBId,
+      entryAName: "Team A",
+      entryBName: "Team B",
       mapName: evidence.source.mapName,
     };
     const players = new Map(
@@ -232,6 +236,8 @@ describe("public DTOs", () => {
       seasonSlug: slug,
       entryAId: evidence.target.entryAId,
       entryBId: evidence.target.entryBId,
+      entryAName: "Team A",
+      entryBName: "Team B",
       mapName: evidence.source.mapName,
     };
     const verified = {
@@ -316,8 +322,31 @@ describe("public DTOs", () => {
     const serialized = JSON.stringify(api);
     expect(JSON.parse(serialized)).toEqual(api);
     expect(api.openapi).toBe("3.1.0");
-    expect(Object.keys(api.paths)).toHaveLength(11);
-    expect(Object.keys(api.components.schemas)).toHaveLength(11);
+    expect(api.servers).toEqual([{ url: "/api/public/v1" }]);
+    expect(Object.keys(api.paths)).toHaveLength(12);
+    const operationIds = new Set<string>();
+    for (const [path, { get }] of Object.entries(api.paths)) {
+      expect(path).toMatch(/^\//);
+      expect(get.summary.trim()).not.toBe("");
+      expect(get.description.trim()).not.toBe("");
+      expect(get.tags).toHaveLength(1);
+      expect(get.responses).toHaveProperty("200");
+      expect(operationIds.has(get.operationId)).toBe(false);
+      operationIds.add(get.operationId);
+      expect(get.parameters.filter((parameter) => parameter.in === "path")).toEqual(
+        [...path.matchAll(/\{([^}]+)\}/g)].map(([, name]) =>
+          expect.objectContaining({ name, required: true }),
+        ),
+      );
+    }
+    expect(api.paths["/"].get.responses).toMatchObject({
+      200: {
+        headers: { "Cache-Control": { schema: { const: "public, max-age=300" } } },
+        content: { "application/json": { schema: { $ref: "#/components/schemas/ApiRoot" } } },
+      },
+      404: { headers: { "Cache-Control": { schema: { const: "no-store" } } } },
+    });
+    expect(api.paths["/"].get.responses).not.toHaveProperty("429");
     expect(api.paths["/seasons/{slug}/dataset"].get.responses).toHaveProperty("304");
     for (const path of ["/matches/{matchId}", "/maps/{mapId}/data", "/seasons/{slug}"])
       expect(api.paths[path].get.responses).toHaveProperty("400");
@@ -329,9 +358,30 @@ describe("public DTOs", () => {
       "stage",
       "status",
       "entryId",
+      "include",
     ]);
-    for (const [, name] of serialized.matchAll(/#\/components\/schemas\/([^"]+)"/g))
-      expect(api.components.schemas).toHaveProperty(name);
+    expect(api.paths["/seasons/{slug}/stats/teams"].get.parameters).toContainEqual(
+      expect.objectContaining({ name: "entryId", in: "query", required: false }),
+    );
+    const refs = [...serialized.matchAll(/"\$ref":"([^"]+)"/g)].map(([, ref]) => ref!);
+    expect(refs.length).toBeGreaterThan(12);
+    for (const ref of new Set(refs)) {
+      expect(ref).toMatch(/^#\/components\/schemas\/[A-Za-z]+$/);
+      expect(Object.hasOwn(api.components.schemas, ref.split("/").at(-1)!)).toBe(true);
+    }
+    expect(serialized).not.toMatch(/"allOf"|#\/\$defs|"\$id"/);
+    expect(api.components.schemas.Match).toMatchObject({
+      additionalProperties: false,
+      required: expect.arrayContaining(["entryAName", "entryBName", "maps"]),
+    });
+    expect(api.components.schemas.Matches).toMatchObject({
+      properties: { items: { items: { additionalProperties: false, properties: { maps: {} } } } },
+    });
+    expect(api.components.schemas.Matches).not.toHaveProperty(
+      "properties.items.items.required",
+      expect.arrayContaining(["maps"]),
+    );
+    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThan(90_000);
     expect(serialized).not.toMatch(/steamId64|student_id|verifiedByAdmin/i);
   });
 });

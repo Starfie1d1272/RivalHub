@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as root, OPTIONS as rootOptions, POST as rootPost } from "@/app/api/public/v1/route";
 import robots from "@/app/robots";
 import { GET as llms, OPTIONS as llmsOptions, POST as llmsPost } from "@/app/llms.txt/route";
 import {
@@ -29,7 +30,7 @@ afterEach(() => {
 describe("robots discovery rules", () => {
   it("allows the public API prefix while preserving internal API blocks", async () => {
     const result = await robots();
-    expect(result.rules).toMatchObject({ allow: ["/", "/api/public/v1/"] });
+    expect(result.rules).toMatchObject({ allow: ["/", "/api/public/v1$", "/api/public/v1/"] });
     expect((result.rules as { disallow: string[] }).disallow).toContain("/api");
     expect(result.sitemap).toBe(`${origin}/sitemap.xml`);
   });
@@ -39,6 +40,41 @@ describe("robots discovery rules", () => {
     const result = await robots();
     expect(result.rules).toMatchObject({ allow: "/" });
     expect((result.rules as { disallow: string[] }).disallow).toContain("/api");
+  });
+});
+
+describe("public API root", () => {
+  const request = () => new Request(`${origin}/api/public/v1`);
+
+  it("serves cacheable JSON navigation when enabled", async () => {
+    const response = await root(request());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(await response.json()).toEqual({
+      name: "RivalHub Public Data API",
+      apiVersion: "v1",
+      links: {
+        meta: "/api/public/v1/meta",
+        seasons: "/api/public/v1/seasons",
+        openapi: "/api/public/v1/openapi.json",
+        guide: "/llms.txt",
+        catalog: "/.well-known/api-catalog",
+      },
+    });
+    expect(rootPost().status).toBe(405);
+    expect(rootOptions().status).toBe(204);
+  });
+
+  it("withdraws discovery when disabled", async () => {
+    vi.stubEnv("RIVALHUB_PUBLIC_API_ENABLED", "0");
+    const response = await root(request());
+    expect(response.status).toBe(404);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Content-Type")).toBe("application/problem+json");
+    expect(rootPost().status).toBe(404);
+    expect(rootOptions().status).toBe(404);
   });
 });
 
