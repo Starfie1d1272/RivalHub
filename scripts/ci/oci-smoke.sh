@@ -70,7 +70,7 @@ check_http() {
   done
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/smoke-public-season >"$directory/season.html"
   grep -o '<script type="application/ld+json">[^<]*</script>' "$directory/season.html" |
-    sed 's/^<script type="application/ld+json">//; s/<\/script>$//' |
+    sed 's|^<script type="application/ld+json">||; s|</script>$||' |
     jq -e --arg origin https://localhost '
       .["@context"] == "https://schema.org" and
       .["@type"] == "Dataset" and
