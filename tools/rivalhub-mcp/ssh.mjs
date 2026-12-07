@@ -10,8 +10,7 @@ export class SshRunner {
   constructor(config) {
     this.config = config;
     this.cache = {
-      postgresContainer: null,
-      appContainer: null,
+      serviceContainers: new Map(),
       deployDir: config.deployDir || null,
     };
   }
@@ -40,8 +39,14 @@ export class SshRunner {
   run(remoteCommand, options = {}) {
     const timeoutMs = options.timeoutMs ?? this.config.sshTimeoutMs;
     const stdin = options.stdin ?? "";
+    const abortSignal = options.signal;
 
     return new Promise((resolve, reject) => {
+      if (abortSignal?.aborted) {
+        reject(new Error("SSH command cancelled before start"));
+        return;
+      }
+
       const child = spawn(this.config.sshBinary, this.buildSshArgs(remoteCommand), {
         stdio: ["pipe", "pipe", "pipe"],
       });
@@ -54,18 +59,52 @@ export class SshRunner {
       let stderrTruncated = false;
       let settled = false;
 
+      const cleanup = () => {
+        clearTimeout(timer);
+        if (abortSignal) {
+          abortSignal.removeEventListener("abort", onAbort);
+        }
+      };
+
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        child.kill("SIGTERM");
+        reject(
+          new Error(
+            "Request cancelled (local SSH process terminated; remote side-effects may be unknown)",
+          ),
+        );
+      };
+
+      if (abortSignal) {
+        abortSignal.addEventListener("abort", onAbort, { once: true });
+      }
+
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
+        cleanup();
         child.kill("SIGTERM");
-        reject(new Error(`SSH command timed out after ${timeoutMs}ms`));
+        reject(
+          new Error(
+            `SSH command timed out after ${timeoutMs}ms (local SSH process terminated; remote state may be unknown)`,
+          ),
+        );
       }, timeoutMs);
 
       child.stdout.on("data", (chunk) => {
         if (stdoutLen < MAX_OUTPUT_BYTES) {
           const remaining = MAX_OUTPUT_BYTES - stdoutLen;
-          stdoutChunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
-          stdoutLen += Math.min(chunk.length, remaining);
+          if (chunk.length > remaining) {
+            stdoutChunks.push(chunk.subarray(0, remaining));
+            stdoutLen = MAX_OUTPUT_BYTES;
+            stdoutTruncated = true;
+          } else {
+            stdoutChunks.push(chunk);
+            stdoutLen += chunk.length;
+          }
         } else {
           stdoutTruncated = true;
         }
@@ -74,8 +113,14 @@ export class SshRunner {
       child.stderr.on("data", (chunk) => {
         if (stderrLen < MAX_OUTPUT_BYTES) {
           const remaining = MAX_OUTPUT_BYTES - stderrLen;
-          stderrChunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
-          stderrLen += Math.min(chunk.length, remaining);
+          if (chunk.length > remaining) {
+            stderrChunks.push(chunk.subarray(0, remaining));
+            stderrLen = MAX_OUTPUT_BYTES;
+            stderrTruncated = true;
+          } else {
+            stderrChunks.push(chunk);
+            stderrLen += chunk.length;
+          }
         } else {
           stderrTruncated = true;
         }
@@ -84,21 +129,28 @@ export class SshRunner {
       child.on("error", (error) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        cleanup();
         reject(error);
       });
 
       child.on("close", (code, signal) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        cleanup();
         const stdout =
           Buffer.concat(stdoutChunks).toString("utf8") +
           (stdoutTruncated ? "\n...[stdout truncated at 512 KiB]" : "");
         const stderr =
           Buffer.concat(stderrChunks).toString("utf8") +
           (stderrTruncated ? "\n...[stderr truncated at 512 KiB]" : "");
-        resolve({ code: code ?? -1, signal, stdout, stderr });
+        resolve({
+          code: code ?? -1,
+          signal,
+          stdout,
+          stderr,
+          stdoutTruncated,
+          stderrTruncated,
+        });
       });
 
       if (stdin) {
@@ -119,10 +171,9 @@ export class SshRunner {
     return result;
   }
 
-  async findServiceContainer(serviceName, forceRefresh = false) {
-    const cacheKey = serviceName === "postgres" ? "postgresContainer" : "appContainer";
-    if (!forceRefresh && this.cache[cacheKey]) {
-      return this.cache[cacheKey];
+  async findOptionalServiceContainer(serviceName, forceRefresh = false, options = {}) {
+    if (!forceRefresh && this.cache.serviceContainers.has(serviceName)) {
+      return this.cache.serviceContainers.get(serviceName);
     }
     const project = this.config.composeProject;
     const cmd = [
@@ -132,24 +183,33 @@ export class SshRunner {
       "--format '{{.Names}}'",
       "| head -n 1",
     ].join(" ");
-    const { stdout } = await this.runOrThrow(cmd, { timeoutMs: 15_000 });
-    const name = stdout.trim();
-    if (!name) {
-      throw new Error(
-        `Could not find running container for compose project=${project}, service=${serviceName}`,
-      );
+    const { stdout } = await this.runOrThrow(cmd, { timeoutMs: 15_000, signal: options.signal });
+    const name = stdout.trim() || null;
+    if (name) {
+      this.cache.serviceContainers.set(serviceName, name);
+    } else {
+      this.cache.serviceContainers.delete(serviceName);
     }
-    this.cache[cacheKey] = name;
     return name;
   }
 
-  async getDeployDir(forceRefresh = false) {
+  async findServiceContainer(serviceName, forceRefresh = false, options = {}) {
+    const name = await this.findOptionalServiceContainer(serviceName, forceRefresh, options);
+    if (!name) {
+      throw new Error(
+        `Could not find running container for compose project=${this.config.composeProject}, service=${serviceName}`,
+      );
+    }
+    return name;
+  }
+
+  async getDeployDir(forceRefresh = false, options = {}) {
     if (!forceRefresh && this.cache.deployDir) {
       return this.cache.deployDir;
     }
-    const container = await this.findServiceContainer("rivalhub", forceRefresh);
+    const container = await this.findServiceContainer("rivalhub", forceRefresh, options);
     const cmd = `docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' ${shellQuote(container)}`;
-    const { stdout } = await this.runOrThrow(cmd, { timeoutMs: 15_000 });
+    const { stdout } = await this.runOrThrow(cmd, { timeoutMs: 15_000, signal: options.signal });
     const dir = stdout.trim();
     if (!dir) {
       throw new Error(
@@ -180,18 +240,24 @@ export class SshRunner {
         "-d",
         shellQuote(dbName),
       ].join(" ");
-      return this.run(cmd, { stdin: `${sql}\n`, timeoutMs });
+      return this.run(cmd, { stdin: `${sql}\n`, timeoutMs, signal: options.signal });
     };
 
-    let container = await this.findServiceContainer("postgres");
+    let container = await this.findServiceContainer("postgres", false, options);
     let result = await executeWithContainer(container);
     if (result.code !== 0 && /No such container|is not running/i.test(result.stderr)) {
-      container = await this.findServiceContainer("postgres", true);
+      container = await this.findServiceContainer("postgres", true, options);
       result = await executeWithContainer(container);
     }
     if (result.code !== 0) {
       const details = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join("\n");
       throw new Error(`psql failed (exit ${result.code}):\n${details}`);
+    }
+    if (options.returnMeta) {
+      return {
+        stdout: result.stdout,
+        stdoutTruncated: Boolean(result.stdoutTruncated),
+      };
     }
     return result.stdout;
   }

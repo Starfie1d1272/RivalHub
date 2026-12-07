@@ -3,7 +3,7 @@ import process from "node:process";
 import readline from "node:readline";
 import { loadConfig } from "./config.mjs";
 import { SshRunner } from "./ssh.mjs";
-import { handleToolCall, TOOL_DEFINITIONS } from "./tools.mjs";
+import { getToolDefinitions, handleToolCall } from "./tools.mjs";
 
 const SERVER_INFO = {
   name: "rivalhub-mcp",
@@ -19,6 +19,7 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
 
 const config = loadConfig();
 const ssh = new SshRunner(config);
+const inFlight = new Map();
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -40,7 +41,18 @@ async function handleMessage(msg) {
   const { id, method, params } = msg;
   const isNotification = id === undefined || id === null;
 
-  if (method === "notifications/initialized" || method === "notifications/cancelled") {
+  if (method === "notifications/initialized") {
+    return;
+  }
+
+  if (method === "notifications/cancelled") {
+    const targetId = params?.requestId;
+    if (targetId !== undefined && targetId !== null) {
+      const controller = inFlight.get(targetId);
+      if (controller) {
+        controller.abort();
+      }
+    }
     return;
   }
 
@@ -72,7 +84,7 @@ async function handleMessage(msg) {
       }
 
       case "tools/list": {
-        sendResult(id, { tools: TOOL_DEFINITIONS });
+        sendResult(id, { tools: getToolDefinitions(config) });
         return;
       }
 
@@ -83,18 +95,32 @@ async function handleMessage(msg) {
           sendError(id, -32602, "Missing tool name");
           return;
         }
+        const controller = new AbortController();
+        inFlight.set(id, controller);
         try {
-          const text = await handleToolCall(toolName, toolArgs, ssh, config);
+          const result = await handleToolCall(toolName, toolArgs, ssh, config, {
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted) {
+            return;
+          }
+          const text = typeof result === "string" ? result : result.text;
+          const isError = typeof result === "string" ? false : Boolean(result.isError);
           sendResult(id, {
             content: [{ type: "text", text }],
-            isError: false,
+            isError,
           });
         } catch (error) {
+          if (controller.signal.aborted) {
+            return;
+          }
           const message = error instanceof Error ? error.message : String(error);
           sendResult(id, {
             content: [{ type: "text", text: `Error: ${message}` }],
             isError: true,
           });
+        } finally {
+          inFlight.delete(id);
         }
         return;
       }
