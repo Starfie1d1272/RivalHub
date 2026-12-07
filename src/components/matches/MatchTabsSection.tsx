@@ -5,6 +5,7 @@ import { isMatchFormat, isMatchStatus } from "@/types/match";
 
 interface MatchRow {
   id: string;
+  entryRound?: string | null;
   entryAId: string;
   entryBId: string;
   displayScore?: import("@/lib/matches/display-score").DisplayScore;
@@ -79,7 +80,7 @@ export function MatchTabsSection({
                 displayScore={m.displayScore}
                 scoreA={m.scoreA}
                 scoreB={m.scoreB}
-                stageLabel={stageLabel}
+                stageLabel={roundLabel(m.entryRound) ?? stageLabel}
                 format={isMatchFormat(m.format) ? m.format : "bo1"}
                 status={isMatchStatus(m.status) ? m.status : "scheduled"}
                 scheduledAt={m.scheduledAt}
@@ -110,7 +111,7 @@ export function MatchTabsSection({
                 displayScore={m.displayScore}
                 scoreA={m.scoreA}
                 scoreB={m.scoreB}
-                stageLabel={stageLabel}
+                stageLabel={roundLabel(m.entryRound) ?? stageLabel}
                 format={isMatchFormat(m.format) ? m.format : "bo1"}
                 status={isMatchStatus(m.status) ? m.status : "scheduled"}
                 scheduledAt={m.scheduledAt}
@@ -125,4 +126,19 @@ export function MatchTabsSection({
       </TabsContent>
     </Tabs>
   );
+}
+
+function roundLabel(round: string | null | undefined): string | null {
+  switch (round) {
+    case "quarterfinal":
+      return "八强";
+    case "semifinal":
+      return "半决赛";
+    case "third_place":
+      return "季军赛";
+    case "final":
+      return "决赛";
+    default:
+      return null;
+  }
 }
