@@ -782,6 +782,89 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
     ).toThrow();
   });
 
+  it("ignores provisionalPlayers submitted under an unselected alias or an unplayed substitute", async () => {
+    const selectedAlternate = "76561198000000096";
+    const unselectedAlias = "76561198000000097";
+    const unplayedSubSteam = "76561198000000098";
+    const starter = defaultRoster[0]!;
+    const roster = [
+      {
+        ...starter,
+        steam64: selectedAlternate,
+        gameplaySteam64: selectedAlternate,
+        displayName: "StarterZero",
+        perfectName: null,
+      },
+      ...defaultRoster.slice(1).map((player, index) => ({
+        ...player,
+        displayName: "Player" + (index + 1),
+        perfectName: null,
+      })),
+    ];
+    const lineup = [selectedAlternate, ...defaultSteam64.slice(1)];
+    mocks.loadEffectiveMatchRoster.mockResolvedValue(roster);
+    const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+    mocks.tx.update.mockReturnValue({ set: setMock });
+    mocks.tx.select
+      .mockReturnValueOnce(selectChain([baseSession()]))
+      .mockReturnValueOnce(selectChain([]))
+      .mockReturnValueOnce(selectChain(pendingMaps));
+
+    const res = await ingestMizarReliableV2(
+      installationId,
+      competitionId,
+      baseEvent({
+        payload: {
+          scoreA: 13,
+          scoreB: 9,
+          scoreCT: 13,
+          scoreT: 9,
+          lineupSteam64: lineup,
+          players: [
+            {
+              sourcePlayerId: unselectedAlias,
+              canonicalPlayerId: starter.userId,
+              kills: 25,
+              assists: 4,
+              deaths: 10,
+            },
+            {
+              sourcePlayerId: unplayedSubSteam,
+              canonicalPlayerId: null,
+              kills: 18,
+              assists: 3,
+              deaths: 9,
+            },
+            {
+              sourcePlayerId: defaultSteam64[1]!,
+              canonicalPlayerId: defaultRoster[1]!.userId,
+              kills: 15,
+              assists: 5,
+              deaths: 12,
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(res).toEqual({ outcome: "canonicalized", duplicate: false });
+    expect(mocks.recordCanonicalMapResultInTx).toHaveBeenCalledOnce();
+    const provisionalCall = setMock.mock.calls.find((call) =>
+      Array.isArray((call[0] as { provisionalPlayers?: unknown }).provisionalPlayers),
+    );
+    expect(provisionalCall?.[0]).toEqual({
+      provisionalPlayers: [
+        {
+          userId: defaultRoster[1]!.userId,
+          name: "Player1",
+          kills: 15,
+          deaths: 12,
+          assists: 5,
+        },
+      ],
+    });
+  });
+
   it("treats LINEUP_REVIEW_REQUIRED with completed maps as non-blocking warning in source-state", () => {
     const projected = projectOperatorSource({
       currentMapId: mapId,

@@ -46,30 +46,48 @@ export interface ReliableV2Result {
   warning?: ReliableV2Warning;
 }
 
+type AuthorizedProvisionalPlayer = {
+  userId: string;
+  displayName: string | null;
+  perfectName: string | null;
+};
+
 /** A substitute can use an active alias, but cannot override a starter's selected account. */
-function matchesRegisteredLineup(
+function resolveAuthorizedRegisteredLineup(
   observed: readonly string[],
   starters: readonly { userId: string; gameplaySteam64: string | null }[],
-  registered: readonly { entryId: string; userId: string; steam64: string | null }[],
+  registered: readonly {
+    entryId: string;
+    userId: string;
+    steam64: string | null;
+    displayName: string | null;
+    perfectName: string | null;
+  }[],
   resolutions: ReadonlyMap<string, { userId: string }>,
   match: { entryAId: string; entryBId: string },
-) {
+): Map<string, AuthorizedProvisionalPlayer> | null {
   const checked = new Set<string>();
+  const authorized = new Map<string, AuthorizedProvisionalPlayer>();
   let teamACount = 0;
   let teamBCount = 0;
   for (const steam64 of observed) {
     const userId = resolutions.get(steam64)?.userId;
-    if (!userId || checked.has(userId)) return false;
+    if (!userId || checked.has(userId)) return null;
     const team = registered.filter((member) => member.userId === userId);
-    if (team.length !== 1) return false;
+    if (team.length !== 1) return null;
     const member = team[0]!;
     const starter = starters.find((player) => player.userId === userId);
-    if (starter && (starter.gameplaySteam64 ?? member.steam64) !== steam64) return false;
+    if (starter && (starter.gameplaySteam64 ?? member.steam64) !== steam64) return null;
     checked.add(userId);
+    authorized.set(steam64, {
+      userId: member.userId,
+      displayName: member.displayName,
+      perfectName: member.perfectName,
+    });
     if (member.entryId === match.entryAId) teamACount++;
     if (member.entryId === match.entryBId) teamBCount++;
   }
-  return teamACount === 5 && teamBCount === 5;
+  return teamACount === 5 && teamBCount === 5 ? authorized : null;
 }
 
 export async function ingestMizarReliableV2(
@@ -331,32 +349,22 @@ export async function ingestMizarReliableV2(
             const lineupValid = matchesObservedLineup(roster, observed);
             const needsFallback = !lineupValid && hasTenUnique;
             const observedPlayers = event.payload.players ?? [];
-            const needsRegisteredRoster = needsFallback || observedPlayers.length > 0;
-            const registered = needsRegisteredRoster
-              ? await tx
-                  .select({
-                    entryId: eventRosters.entryId,
-                    userId: users.id,
-                    steam64: users.steam64,
-                    displayName: users.displayName,
-                    perfectName: users.perfectName,
-                  })
-                  .from(eventRosterMembers)
-                  .innerJoin(eventRosters, eq(eventRosters.id, eventRosterMembers.eventRosterId))
-                  .innerJoin(users, eq(users.id, eventRosterMembers.userId))
-                  .where(
-                    and(
-                      inArray(eventRosters.entryId, [match.entryAId, match.entryBId]),
-                      eq(eventRosterMembers.isCurrent, true),
-                    ),
-                  )
-              : [];
-            const resolutions = await resolveGameplayUsersBySteam64InTx(tx, [
-              ...(needsFallback ? observed : []),
-              ...observedPlayers.map((player) => player.sourcePlayerId),
-            ]);
 
-            let canCanonicalize = lineupValid;
+            let authorizedPlayers: Map<string, AuthorizedProvisionalPlayer> | null = lineupValid
+              ? new Map(
+                  roster
+                    .filter((player) => player.isStarter && player.steam64 !== null)
+                    .map((player) => [
+                      player.steam64!,
+                      {
+                        userId: player.userId,
+                        displayName: player.displayName ?? null,
+                        perfectName: player.perfectName ?? null,
+                      },
+                    ]),
+                )
+              : null;
+
             if (!lineupValid) {
               const expectedPlayers = roster.filter((player) => player.isStarter);
               lineupDifference = expectedPlayers.length
@@ -378,7 +386,25 @@ export async function ingestMizarReliableV2(
                 : null;
 
               if (needsFallback) {
-                canCanonicalize = matchesRegisteredLineup(
+                const registered = await tx
+                  .select({
+                    entryId: eventRosters.entryId,
+                    userId: users.id,
+                    steam64: users.steam64,
+                    displayName: users.displayName,
+                    perfectName: users.perfectName,
+                  })
+                  .from(eventRosterMembers)
+                  .innerJoin(eventRosters, eq(eventRosters.id, eventRosterMembers.eventRosterId))
+                  .innerJoin(users, eq(users.id, eventRosterMembers.userId))
+                  .where(
+                    and(
+                      inArray(eventRosters.entryId, [match.entryAId, match.entryBId]),
+                      eq(eventRosterMembers.isCurrent, true),
+                    ),
+                  );
+                const resolutions = await resolveGameplayUsersBySteam64InTx(tx, observed);
+                authorizedPlayers = resolveAuthorizedRegisteredLineup(
                   observed,
                   expectedPlayers,
                   registered,
@@ -388,7 +414,7 @@ export async function ingestMizarReliableV2(
               }
             }
 
-            if (!canCanonicalize) {
+            if (!authorizedPlayers) {
               updates.lineupHealth = "conflict";
               outcome = "needs_attention";
               warning = "lineup_mismatch";
@@ -417,13 +443,12 @@ export async function ingestMizarReliableV2(
 
               if (observedPlayers.length) {
                 const players = observedPlayers.flatMap((player) => {
-                  const userId = resolutions.get(player.sourcePlayerId)?.userId;
-                  if (!userId || (player.canonicalPlayerId && player.canonicalPlayerId !== userId))
+                  const resolved = authorizedPlayers.get(player.sourcePlayerId);
+                  if (
+                    !resolved ||
+                    (player.canonicalPlayerId && player.canonicalPlayerId !== resolved.userId)
+                  )
                     return [];
-                  const resolved =
-                    roster.find((r) => r.userId === userId) ??
-                    registered.find((r) => r.userId === userId);
-                  if (!resolved) return [];
                   return [
                     {
                       userId: resolved.userId,
