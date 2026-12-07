@@ -41,13 +41,14 @@ export const matchQuery = z.strictObject({
     .optional()
     .describe("Include ordered, lightweight map summaries for this page."),
 });
-export const teamStatsQuery = z.strictObject({
+const statsQueryFields = {
   stage: stage.optional(),
   format: format.optional(),
   map: map.optional(),
   entryId: entryId.optional(),
-});
-export const playerStatsQuery = teamStatsQuery;
+};
+export const teamStatsQuery = z.strictObject(statsQueryFields);
+export const playerStatsQuery = z.strictObject(statsQueryFields);
 
 const items = <T extends z.ZodType>(schema: T) => z.object({ items: z.array(schema) });
 export const apiRoot = z.object({
