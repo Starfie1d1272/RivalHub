@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { simulateMajor, replaceSimulationChoice } from "@/lib/predictions/simulator";
-import { distributePool } from "@/lib/predictions/rules";
+import { acceptedPlayoffBracket, distributePool, judgePick } from "@/lib/predictions/rules";
 import { SIMULATION_VERSION, type Baseline, type Choices } from "@/lib/predictions/types";
 import { projectPredictionStages } from "@/lib/predictions/stage-projection";
 import { resolveMarketOptions } from "@/lib/predictions/market-resolution";
@@ -184,5 +184,83 @@ describe("automatic Pick’Em lifecycle", () => {
     });
     base.matches[0]!.status = "in_progress";
     expect(pickEmWindowState(base, contest, now).locked).toBe(true);
+  });
+});
+
+describe("round-by-round playoff Pick'Em settlement", () => {
+  const fullMatches = [
+    { key: "qf-1", winner: "t1", source: "official" },
+    { key: "qf-2", winner: "t4", source: "official" },
+    { key: "qf-3", winner: "t2", source: "official" },
+    { key: "qf-4", winner: "t3", source: "official" },
+    { key: "sf-1", winner: "t1", source: "official" },
+    { key: "sf-2", winner: "t2", source: "official" },
+    { key: "final-1", winner: "t1", source: "official" },
+  ];
+
+  it("produces partial brackets per accepted playoff round and ignores preview winners", () => {
+    expect(
+      acceptedPlayoffBracket({
+        matches: fullMatches,
+        quarterfinalAccepted: false,
+        semifinalAccepted: false,
+        finalAccepted: false,
+      }),
+    ).toBeNull();
+    expect(
+      acceptedPlayoffBracket({
+        matches: fullMatches.slice(0, 4),
+        quarterfinalAccepted: true,
+        semifinalAccepted: false,
+        finalAccepted: false,
+      }),
+    ).toEqual({ bracket: ["t1", "t4", "t2", "t3"] });
+    expect(
+      acceptedPlayoffBracket({
+        matches: [
+          ...fullMatches.slice(0, 4),
+          { key: "sf-1", winner: "t1", source: "assumption" },
+          { key: "sf-2", winner: "t2", source: "preview" },
+        ],
+        quarterfinalAccepted: true,
+        semifinalAccepted: true,
+        finalAccepted: false,
+      }),
+    ).toEqual({ bracket: ["t1", "t4", "t2", "t3"] });
+    expect(
+      acceptedPlayoffBracket({
+        matches: fullMatches.slice(0, 6),
+        quarterfinalAccepted: true,
+        semifinalAccepted: true,
+        finalAccepted: false,
+      }),
+    ).toEqual({ bracket: ["t1", "t4", "t2", "t3", "t1", "t2"] });
+    expect(
+      acceptedPlayoffBracket({
+        matches: fullMatches,
+        quarterfinalAccepted: true,
+        semifinalAccepted: true,
+        finalAccepted: true,
+      }),
+    ).toEqual({ bracket: ["t1", "t4", "t2", "t3", "t1", "t2", "t1"] });
+  });
+
+  it("judges only settled rounds and leaves upcoming rounds null", () => {
+    const pick = { bracket: ["t1", "t5", "t2", "t6", "t1", "t3", "t1"] };
+    expect(judgePick(pick, { bracket: ["t1", "t4", "t2", "t3"] })).toEqual({
+      hits: 2,
+      challenges: [true, null, null],
+      roundHits: [2, null, null],
+    });
+    expect(judgePick(pick, { bracket: ["t1", "t4", "t2", "t3", "t1", "t2"] })).toEqual({
+      hits: 3,
+      challenges: [true, true, null],
+      roundHits: [2, 1, null],
+    });
+    expect(judgePick(pick, { bracket: ["t1", "t4", "t2", "t3", "t1", "t2", "t2"] })).toEqual({
+      hits: 3,
+      challenges: [true, true, false],
+      roundHits: [2, 1, 0],
+    });
   });
 });

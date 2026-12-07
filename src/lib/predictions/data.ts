@@ -285,13 +285,16 @@ export function projectPredictionBoard(
         voided: !!contest?.voidedAt,
         result,
       });
+      const goalTasks = tasks.slice(1);
       return {
         key: stage.key,
         name: stage.name,
         locked,
-        judged: !!result,
+        judged:
+          goalTasks.length > 0 &&
+          goalTasks.every((task) => task.state === "complete" || task.state === "failed"),
         hits: result?.hits ?? null,
-        challenges: tasks.slice(1).filter((task) => task.state === "complete").length,
+        challenges: goalTasks.filter((task) => task.state === "complete").length,
         possible: tasks.filter((task) => ["submitted", "active", "upcoming"].includes(task.state))
           .length,
         tasks,
@@ -299,7 +302,7 @@ export function projectPredictionBoard(
     });
     const submissionsCompleted = progress.filter((p) => p.tasks[0]?.state === "complete").length;
     const challenges = submissionsCompleted + progress.reduce((n, p) => n + p.challenges, 0);
-    const maximum = challenges + progress.reduce((n, p) => n + (p.judged ? 0 : p.possible), 0);
+    const maximum = challenges + progress.reduce((n, p) => n + p.possible, 0);
     return {
       accountId: account.id,
       name: account.name ?? "观众",

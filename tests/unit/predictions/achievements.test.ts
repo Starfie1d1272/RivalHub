@@ -58,6 +58,34 @@ describe("Pick’Em achievement projection", () => {
     });
     expect(tasks.map((x) => x.state)).toEqual(["complete", "complete", "failed", "complete"]);
   });
+  it("settles playoff quarterfinals, semifinals, and champion independently as rounds finish", () => {
+    const afterQuarterfinals = stageTasks({
+      ...input,
+      type: "single_elim",
+      submitted: true,
+      locked: true,
+      closed: true,
+      result: { hits: 3, challenges: [true, null, null], roundHits: [3, null, null] },
+    });
+    expect(afterQuarterfinals.map((x) => x.state)).toEqual([
+      "complete",
+      "complete",
+      "active",
+      "active",
+    ]);
+    expect(afterQuarterfinals.map((x) => x.progress)).toEqual([1, 3, null, null]);
+
+    const afterSemifinals = stageTasks({
+      ...input,
+      type: "single_elim",
+      submitted: true,
+      locked: true,
+      closed: true,
+      result: { hits: 1, challenges: [false, false, null], roundHits: [1, 0, null] },
+    });
+    expect(afterSemifinals.map((x) => x.state)).toEqual(["complete", "failed", "failed", "active"]);
+    expect(afterSemifinals.map((x) => x.progress)).toEqual([1, 1, 0, null]);
+  });
   it("shares rank by tasks, ordering hits only within a shared rank", () => {
     const row = { name: "观众", coin: "白银" };
     expect(
