@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { describe, it, expect } from "vitest";
 import * as schema from "@/db/schema";
 import {
@@ -9,8 +9,10 @@ import {
   createMajor24Capabilities,
 } from "@/lib/competition/templates";
 import { makeMajorRunSnapshotV4, resolveMajorStagePlan } from "@/lib/major/run-snapshot";
+import { parseMajorFinalPlacementGroups } from "@/lib/major/placement";
 import { finalizeMajorSwissRoundInTransaction } from "@/lib/major/swiss-runtime";
 import { transitionMajorSwissStageInTransaction } from "@/lib/major/stage-transition";
+import { confirmMajorFinalResultInTx } from "@/lib/postevent/service";
 import { DEFAULT_RULES } from "@/lib/predictions/rules";
 import { runPredictionReconciliationJob } from "@/lib/predictions/reconciliation";
 import { loadBaseline } from "@/lib/predictions/baseline";
@@ -1310,3 +1312,324 @@ it("latches expired admission synchronously and retries real worker failure with
     expect(after!.lockedAt).toEqual(latched!.lockedAt);
     expect(await balance(f, viewer)).toBe(BigInt(DEFAULT_RULES.initialPoints));
   }));
+
+it("settles playoff Pick’Em round by round across QF, SF and confirmed final without duplicate judgements", async () =>
+  fixture(async (f) => {
+    const { db, seasonId, userId, runId } = f;
+    const [stage1Run] = await db
+      .select()
+      .from(schema.majorStageRuns)
+      .where(eq(schema.majorStageRuns.id, runId));
+    await db
+      .update(schema.majorStageRuns)
+      .set({ finalizedRound: 5 })
+      .where(eq(schema.majorStageRuns.id, runId));
+    const seeded = await db
+      .select({
+        entrantId: schema.majorTournamentEntrants.id,
+        teamId: schema.majorTournamentEntrants.competitionEntryId,
+        seed: schema.majorTournamentSeeds.seed,
+      })
+      .from(schema.majorTournamentEntrants)
+      .innerJoin(
+        schema.majorTournamentSeeds,
+        eq(schema.majorTournamentSeeds.tournamentEntrantId, schema.majorTournamentEntrants.id),
+      )
+      .where(eq(schema.majorTournamentEntrants.seasonId, seasonId));
+    seeded.sort((a, b) => a.seed - b.seed);
+    const [stage2Run] = await db
+      .insert(schema.majorStageRuns)
+      .values({
+        seasonId,
+        stageKey: "stage2",
+        ruleSnapshot: stage1Run!.ruleSnapshot,
+        finalizedRound: 5,
+        startedBy: "test",
+      })
+      .returning();
+    await db.insert(schema.majorStageEntrants).values(
+      seeded.slice(0, 16).map((e, i) => ({
+        seasonId,
+        stageRunId: stage2Run!.id,
+        tournamentEntrantId: e.entrantId,
+        stageSeed: i + 1,
+      })),
+    );
+    const [playoffRun] = await db
+      .insert(schema.majorStageRuns)
+      .values({
+        seasonId,
+        stageKey: "playoff",
+        ruleSnapshot: stage1Run!.ruleSnapshot,
+        finalizedRound: 0,
+        startedBy: "test",
+      })
+      .returning();
+    const top8 = seeded.slice(0, 8);
+    await db.insert(schema.majorStageEntrants).values(
+      top8.map((e, i) => ({
+        seasonId,
+        stageRunId: playoffRun!.id,
+        tournamentEntrantId: e.entrantId,
+        stageSeed: i + 1,
+      })),
+    );
+    const qfPairs = [
+      { key: "qf-1", a: top8[0]!.teamId, b: top8[7]!.teamId },
+      { key: "qf-2", a: top8[3]!.teamId, b: top8[4]!.teamId },
+      { key: "qf-3", a: top8[1]!.teamId, b: top8[6]!.teamId },
+      { key: "qf-4", a: top8[2]!.teamId, b: top8[5]!.teamId },
+    ];
+    await db.insert(schema.matches).values(
+      qfPairs.map((p) => ({
+        seasonId,
+        majorStageRunId: playoffRun!.id,
+        ownership: "major_stage" as const,
+        managedKey: p.key,
+        stage: "playoff",
+        entryRound: "quarterfinal",
+        entryAId: p.a,
+        entryBId: p.b,
+        format: "bo3" as const,
+        scheduledAt: new Date(Date.now() + 3600000),
+      })),
+    );
+    await db.transaction((tx) => syncAutomaticPickEmInTx(tx, seasonId));
+    const [playoffContest] = await db
+      .select()
+      .from(schema.predictionContests)
+      .where(
+        and(
+          eq(schema.predictionContests.seasonId, seasonId),
+          eq(schema.predictionContests.stageKey, "playoff"),
+        ),
+      );
+    // Pick hits 3/4 QF (misses qf-4), 1/2 SF (hits sf-1, misses sf-2), and misses champion.
+    const userBracket = [
+      qfPairs[0]!.a,
+      qfPairs[1]!.a,
+      qfPairs[2]!.a,
+      qfPairs[3]!.b,
+      qfPairs[0]!.a,
+      qfPairs[3]!.b,
+      qfPairs[0]!.a,
+    ];
+    await db.transaction((tx) =>
+      savePickInTx(tx, {
+        seasonId,
+        userId,
+        contestId: playoffContest!.id,
+        pick: { bracket: userBracket },
+        submitted: true,
+        requestId: randomUUID(),
+      }),
+    );
+
+    const playoffJudgements = () =>
+      db
+        .select()
+        .from(schema.predictionJudgements)
+        .where(eq(schema.predictionJudgements.contestId, playoffContest!.id))
+        .orderBy(asc(schema.predictionJudgements.createdAt), asc(schema.predictionJudgements.id));
+    const readPlayoffProgress = async () => {
+      const board = await db.transaction((tx) => predictionBoard(tx, seasonId, userId));
+      return {
+        achievement: board.achievement!,
+        playoff: board.achievement!.progress.find((p) => p.key === "playoff")!,
+      };
+    };
+
+    // 1. Quarterfinals finished, but semifinals not generated yet -> actual stays null.
+    await db
+      .update(schema.matches)
+      .set({ status: "finished", scoreA: 2, scoreB: 0, completedAt: new Date() })
+      .where(
+        and(
+          eq(schema.matches.majorStageRunId, playoffRun!.id),
+          eq(schema.matches.entryRound, "quarterfinal"),
+        ),
+      );
+    await reconcile(f);
+    expect((await playoffJudgements()).at(-1)?.actual).toBeNull();
+    expect((await readPlayoffProgress()).playoff.tasks.map((t) => t.state)).toEqual([
+      "complete",
+      "active",
+      "active",
+      "active",
+    ]);
+
+    // 2. Semifinals generated -> QF accepted, partial bracket of 4 winners settled.
+    await db.insert(schema.matches).values([
+      {
+        seasonId,
+        majorStageRunId: playoffRun!.id,
+        ownership: "major_stage" as const,
+        managedKey: "sf-1",
+        stage: "playoff",
+        entryRound: "semifinal",
+        entryAId: qfPairs[0]!.a,
+        entryBId: qfPairs[1]!.a,
+        format: "bo3" as const,
+      },
+      {
+        seasonId,
+        majorStageRunId: playoffRun!.id,
+        ownership: "major_stage" as const,
+        managedKey: "sf-2",
+        stage: "playoff",
+        entryRound: "semifinal",
+        entryAId: qfPairs[2]!.a,
+        entryBId: qfPairs[3]!.a,
+        format: "bo3" as const,
+      },
+    ]);
+    await reconcile(f);
+    const afterQfJudgements = await playoffJudgements();
+    expect(afterQfJudgements.at(-1)?.actual).toEqual({
+      bracket: [qfPairs[0]!.a, qfPairs[1]!.a, qfPairs[2]!.a, qfPairs[3]!.a],
+    });
+    const afterQf = await readPlayoffProgress();
+    expect(afterQf.playoff.tasks.map((t) => t.state)).toEqual([
+      "complete",
+      "complete",
+      "active",
+      "active",
+    ]);
+    expect(afterQf.playoff.tasks.map((t) => t.progress)).toEqual([1, 3, null, null]);
+    expect(afterQf.playoff.judged).toBe(false);
+    expect(afterQf.playoff.possible).toBe(2);
+    expect(afterQf.achievement.challenges).toBe(2);
+    expect(afterQf.achievement.hits).toBe(3);
+
+    // 3. Re-running reconciliation on unchanged facts does not append duplicate judgement.
+    await db.transaction(async (tx) =>
+      reconcilePredictionProgram(tx, await lockPredictionProgram(tx, seasonId), true),
+    );
+    expect(await playoffJudgements()).toHaveLength(afterQfJudgements.length);
+
+    // 4. Semifinals finished and final generated -> bracket of 6 winners settled.
+    await db
+      .update(schema.matches)
+      .set({ status: "finished", scoreA: 2, scoreB: 1, completedAt: new Date() })
+      .where(
+        and(
+          eq(schema.matches.majorStageRunId, playoffRun!.id),
+          eq(schema.matches.entryRound, "semifinal"),
+        ),
+      );
+    await db.insert(schema.matches).values({
+      seasonId,
+      majorStageRunId: playoffRun!.id,
+      ownership: "major_stage" as const,
+      managedKey: "final-1",
+      stage: "playoff",
+      entryRound: "final",
+      entryAId: qfPairs[0]!.a,
+      entryBId: qfPairs[2]!.a,
+      format: "bo5" as const,
+    });
+    await reconcile(f);
+    expect((await playoffJudgements()).at(-1)?.actual).toEqual({
+      bracket: [
+        qfPairs[0]!.a,
+        qfPairs[1]!.a,
+        qfPairs[2]!.a,
+        qfPairs[3]!.a,
+        qfPairs[0]!.a,
+        qfPairs[2]!.a,
+      ],
+    });
+    const afterSf = await readPlayoffProgress();
+    expect(afterSf.playoff.tasks.map((t) => t.state)).toEqual([
+      "complete",
+      "complete",
+      "complete",
+      "active",
+    ]);
+    expect(afterSf.playoff.possible).toBe(1);
+    expect(afterSf.achievement.challenges).toBe(3);
+    expect(afterSf.achievement.hits).toBe(4);
+
+    // 5. Final finished and pending confirmation, but not confirmed yet -> stays at 6 slots.
+    await db
+      .update(schema.matches)
+      .set({ status: "finished", scoreA: 1, scoreB: 3, completedAt: new Date() })
+      .where(
+        and(
+          eq(schema.matches.majorStageRunId, playoffRun!.id),
+          eq(schema.matches.entryRound, "final"),
+        ),
+      );
+    const championId = qfPairs[2]!.a;
+    const placementGroups = parseMajorFinalPlacementGroups(
+      [
+        { from: 1, to: 1, entryIds: [championId] },
+        { from: 2, to: 2, entryIds: [qfPairs[0]!.a] },
+        { from: 3, to: 4, entryIds: [qfPairs[1]!.a, qfPairs[3]!.a] },
+        { from: 5, to: 8, entryIds: qfPairs.map((p) => p.b) },
+        { from: 9, to: 11, entryIds: seeded.slice(8, 11).map((e) => e.teamId) },
+        { from: 12, to: 14, entryIds: seeded.slice(11, 14).map((e) => e.teamId) },
+        { from: 15, to: 16, entryIds: seeded.slice(14, 16).map((e) => e.teamId) },
+        { from: 17, to: 19, entryIds: seeded.slice(16, 19).map((e) => e.teamId) },
+        { from: 20, to: 22, entryIds: seeded.slice(19, 22).map((e) => e.teamId) },
+        { from: 23, to: 24, entryIds: seeded.slice(22, 24).map((e) => e.teamId) },
+      ],
+      championId,
+      24,
+    ).map((group) => ({ ...group, entryIds: [...group.entryIds] }));
+    await db.insert(schema.majorFinalResults).values({
+      seasonId,
+      playoffStageRunId: playoffRun!.id,
+      championEntryId: championId,
+      placementGroups,
+      status: "pending_confirmation",
+      finalizedBy: "test",
+      confirmedAt: null,
+      confirmedBy: null,
+    });
+    await reconcile(f);
+    expect((await playoffJudgements()).at(-1)?.actual).toEqual({
+      bracket: [
+        qfPairs[0]!.a,
+        qfPairs[1]!.a,
+        qfPairs[2]!.a,
+        qfPairs[3]!.a,
+        qfPairs[0]!.a,
+        qfPairs[2]!.a,
+      ],
+    });
+
+    // 6. Confirm via official post-event flow (DB trigger marks prediction_jobs dirty) -> all 7 slots settled.
+    await db.transaction((tx) => confirmMajorFinalResultInTx(tx, { seasonId, actorId: "test" }));
+    expect(
+      (
+        await db
+          .select({ dirty: schema.predictionJobs.dirty })
+          .from(schema.predictionJobs)
+          .where(eq(schema.predictionJobs.seasonId, seasonId))
+      )[0]?.dirty,
+    ).toBe(true);
+    await reconcile(f);
+    expect((await playoffJudgements()).at(-1)?.actual).toEqual({
+      bracket: [
+        qfPairs[0]!.a,
+        qfPairs[1]!.a,
+        qfPairs[2]!.a,
+        qfPairs[3]!.a,
+        qfPairs[0]!.a,
+        qfPairs[2]!.a,
+        qfPairs[2]!.a,
+      ],
+    });
+    const afterFinal = await readPlayoffProgress();
+    expect(afterFinal.playoff.tasks.map((t) => t.state)).toEqual([
+      "complete",
+      "complete",
+      "complete",
+      "failed",
+    ]);
+    expect(afterFinal.playoff.judged).toBe(true);
+    expect(afterFinal.playoff.possible).toBe(0);
+    expect(afterFinal.achievement.challenges).toBe(3);
+    expect(afterFinal.achievement.hits).toBe(4);
+  }, 24));

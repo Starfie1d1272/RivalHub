@@ -17,7 +17,11 @@ export function stageTasks(input: {
   closed: boolean;
   available: boolean;
   voided: boolean;
-  result: { hits: number; challenges: boolean[] } | null;
+  result: {
+    hits: number;
+    challenges: (boolean | null)[];
+    roundHits?: (number | null)[];
+  } | null;
 }): PickEmTask[] {
   const { result } = input;
   const base: PickEmTaskState = input.voided
@@ -34,14 +38,14 @@ export function stageTasks(input: {
     state: input.voided ? "void" : input.submitted ? "complete" : base,
     progress: input.submitted && !input.voided ? 1 : 0,
   };
-  const goals =
+  const goals: (Omit<PickEmTask, "state"> & { achieved: boolean | null })[] =
     input.type === "swiss"
       ? [
           {
             key: "hits",
             label: `猜对至少 ${input.target} 项`,
             target: input.target,
-            achieved: result ? result.hits >= input.target : false,
+            achieved: result ? result.hits >= input.target : null,
             progress: result?.hits ?? null,
           },
         ]
@@ -51,14 +55,14 @@ export function stageTasks(input: {
           { key: "champion", label: "猜中冠军", target: 1 },
         ].map((goal, index) => ({
           ...goal,
-          achieved: result?.challenges[index] ?? false,
-          progress: null,
+          achieved: result ? (result.challenges[index] ?? null) : null,
+          progress: result?.roundHits?.[index] ?? null,
         }));
   return [
     submission,
     ...goals.map(({ achieved, ...goal }): PickEmTask => ({
       ...goal,
-      state: input.voided ? "void" : result ? (achieved ? "complete" : "failed") : base,
+      state: input.voided ? "void" : achieved === null ? base : achieved ? "complete" : "failed",
     })),
   ];
 }
