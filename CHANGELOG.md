@@ -5,6 +5,12 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.2]
+
+### Patch Changes
+
+- 正式版 GitHub Release 现在附带 `release-manifest.json`（版本、提交与不可变镜像 digest），自托管实例可用 `scripts/ops/update.sh` 自动升级。
+
 ## [2.29.1]
 
 ### Patch Changes
@@ -3851,6 +3857,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.29.2]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.1...v2.29.2
 [2.29.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.1...v2.29.0
 [2.28.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.0...v2.28.1
