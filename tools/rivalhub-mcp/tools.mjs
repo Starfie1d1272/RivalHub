@@ -41,40 +41,10 @@ function stripTrailingSemicolons(sql) {
     .replace(/;+\s*$/, "");
 }
 
-function hasEmbeddedSemicolonOutsideQuotes(sql) {
-  let inSingle = false;
-  let inDouble = false;
-  for (let i = 0; i < sql.length; i += 1) {
-    const ch = sql[i];
-    if (ch === "'" && !inDouble) {
-      if (inSingle && sql[i + 1] === "'") {
-        i += 1;
-        continue;
-      }
-      inSingle = !inSingle;
-      continue;
-    }
-    if (ch === '"' && !inSingle) {
-      inDouble = !inDouble;
-      continue;
-    }
-    if (ch === ";" && !inSingle && !inDouble) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function assertSafeReadOnlyQuery(sql) {
+function assertReadOnlyQueryPrefix(sql) {
   const cleaned = stripTrailingSemicolons(sql);
   if (!cleaned) {
     throw new Error("sql is required");
-  }
-  if (/^\s*\\/m.test(cleaned)) {
-    throw new Error("psql meta-commands (lines starting with '\\') are not allowed in db_query");
-  }
-  if (hasEmbeddedSemicolonOutsideQuotes(cleaned)) {
-    throw new Error("db_query only accepts a single SQL statement without embedded semicolons");
   }
   if (!/^\s*(SELECT|WITH|EXPLAIN|SHOW)\b/i.test(cleaned)) {
     throw new Error("db_query only allows SELECT, WITH, EXPLAIN, or SHOW statements");
@@ -229,7 +199,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: "db_execute",
     description:
-      "Execute full-permission SQL statements (INSERT, UPDATE, DELETE, DDL, maintenance) against RivalHub PostgreSQL 17. Setting dry_run=true wraps execution in BEGIN...ROLLBACK, which only guarantees rollback for transactional DML (not DDL, explicit COMMIT, or non-transactional operations).",
+      "Execute full-permission SQL statements (INSERT, UPDATE, DELETE, DDL, maintenance) against RivalHub PostgreSQL 17. Setting dry_run=true wraps execution in BEGIN...ROLLBACK (most PostgreSQL DML and DDL roll back, but explicit transaction control, non-transactional commands like VACUUM/CONCURRENTLY, or sequence increments are not guaranteed to roll back).",
     inputSchema: {
       type: "object",
       required: ["sql"],
@@ -241,7 +211,7 @@ export const TOOL_DEFINITIONS = [
         dry_run: {
           type: "boolean",
           description:
-            "If true, wraps execution in BEGIN...ROLLBACK (transactional DML preview only; default: false).",
+            "If true, wraps execution in BEGIN...ROLLBACK (transactional preview only; default: false).",
         },
         as_superuser: {
           type: "boolean",
@@ -499,7 +469,7 @@ export async function handleToolCall(name, args = {}, ssh, config, options = {})
         ? `AND c.relname ILIKE ${sqlLiteral(`%${String(args.filter)}%`)}`
         : "";
       const sql = `
-        SELECT json_agg(row_to_json(t)) FROM (
+        SELECT COALESCE(json_agg(row_to_json(t)), '[]'::json)::text FROM (
           SELECT
             c.relname AS table_name,
             COALESCE(s.n_live_tup, 0) AS approx_rows,
@@ -514,7 +484,14 @@ export async function handleToolCall(name, args = {}, ssh, config, options = {})
         ) t;
       `;
       const out = (
-        await ssh.runPsql(sql, { tuplesOnly: true, timeoutMs: 15_000, signal: options.signal })
+        await ssh.runPsql(sql, {
+          tuplesOnly: true,
+          timeoutMs: 15_000,
+          signal: options.signal,
+          useCommandFlag: true,
+          readOnlySession: true,
+          statementTimeoutMs: 15_000,
+        })
       ).trim();
       const rows = out ? JSON.parse(out) : [];
       return JSON.stringify({ schema, count: rows.length, tables: rows }, null, 2);
@@ -583,36 +560,31 @@ export async function handleToolCall(name, args = {}, ssh, config, options = {})
       if (args.as_superuser !== undefined) {
         throw new Error("db_query does not allow as_superuser; use db_execute for privileged SQL");
       }
-      const cleaned = assertSafeReadOnlyQuery(args.sql);
+      const cleaned = assertReadOnlyQueryPrefix(args.sql);
       const limit = clampInt(args.limit, 100, 1, 1000);
       const timeoutMs = clampInt(args.timeout_ms, 15_000, 1000, 60_000);
       const isExplainOrShow = /^\s*(EXPLAIN|SHOW)\b/i.test(cleaned);
 
       if (isExplainOrShow) {
-        const script = [
-          "BEGIN READ ONLY;",
-          `SET LOCAL statement_timeout = ${timeoutMs};`,
-          `${cleaned};`,
-          "COMMIT;",
-        ].join("\n");
-        return await ssh.runPsql(script, {
+        return await ssh.runPsql(cleaned, {
           timeoutMs: timeoutMs + 5000,
           signal: options.signal,
+          useCommandFlag: true,
+          readOnlySession: true,
+          statementTimeoutMs: timeoutMs,
         });
       }
 
-      const wrapped = [
-        "BEGIN READ ONLY;",
-        `SET LOCAL statement_timeout = ${timeoutMs};`,
-        `SELECT COALESCE(json_agg(row_to_json(_q)), '[]'::json)::text FROM (SELECT * FROM (${cleaned}) AS _inner LIMIT ${limit}) AS _q;`,
-        "COMMIT;",
-      ].join("\n");
+      const wrapped = `SELECT COALESCE(json_agg(row_to_json(_q)), '[]'::json)::text FROM (SELECT * FROM (${cleaned}) AS _inner LIMIT ${limit}) AS _q`;
 
       const { stdout, stdoutTruncated } = await ssh.runPsql(wrapped, {
         tuplesOnly: true,
         timeoutMs: timeoutMs + 5000,
         signal: options.signal,
         returnMeta: true,
+        useCommandFlag: true,
+        readOnlySession: true,
+        statementTimeoutMs: timeoutMs,
       });
       if (stdoutTruncated) {
         throw new Error(

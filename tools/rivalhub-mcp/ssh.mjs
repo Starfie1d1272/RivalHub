@@ -226,12 +226,26 @@ export class SshRunner {
     const dbName = this.config.dbName;
     const formatArgs = options.tuplesOnly ? ["-t", "-A"] : ["-P", "pager=off"];
     const timeoutMs = options.timeoutMs ?? 30_000;
+    const useCommandFlag = Boolean(options.useCommandFlag);
+    const pgOptions = [];
+    if (options.readOnlySession) {
+      pgOptions.push("-c default_transaction_read_only=on");
+    }
+    if (options.statementTimeoutMs) {
+      pgOptions.push(`-c statement_timeout=${options.statementTimeoutMs}`);
+    }
 
     const executeWithContainer = async (container) => {
-      const cmd = [
-        "docker exec -i",
+      const envPart = pgOptions.length
+        ? ["-e", shellQuote(`PGOPTIONS=${pgOptions.join(" ")}`)]
+        : [];
+      const cmdParts = [
+        "docker exec",
+        useCommandFlag ? "" : "-i",
+        ...envPart,
         shellQuote(container),
         "psql",
+        "--no-psqlrc",
         "-v",
         "ON_ERROR_STOP=1",
         ...formatArgs,
@@ -239,8 +253,12 @@ export class SshRunner {
         shellQuote(dbUser),
         "-d",
         shellQuote(dbName),
-      ].join(" ");
-      return this.run(cmd, { stdin: `${sql}\n`, timeoutMs, signal: options.signal });
+      ].filter(Boolean);
+      if (useCommandFlag) {
+        cmdParts.push("-c", shellQuote(sql));
+        return this.run(cmdParts.join(" "), { timeoutMs, signal: options.signal });
+      }
+      return this.run(cmdParts.join(" "), { stdin: `${sql}\n`, timeoutMs, signal: options.signal });
     };
 
     let container = await this.findServiceContainer("postgres", false, options);

@@ -88,7 +88,7 @@ describe("rivalhub-mcp tools", () => {
     );
   });
 
-  it("rejects psql meta-commands, multi-statements, and as_superuser in db_query", async () => {
+  it("uses SQL-only -c execution with readOnlySession and rejects non-read-only or superuser db_query", async () => {
     const cfg = loadConfig({});
     const ssh = createMockSsh();
 
@@ -97,16 +97,32 @@ describe("rivalhub-mcp tools", () => {
     ).rejects.toThrow(/as_superuser/i);
 
     await expect(
-      handleToolCall("db_query", { sql: "SELECT 1;\n\\! whoami" }, ssh, cfg),
-    ).rejects.toThrow(/meta-commands/i);
-
-    await expect(
-      handleToolCall("db_query", { sql: "SELECT 1; DROP TABLE users" }, ssh, cfg),
-    ).rejects.toThrow(/single SQL statement/i);
-
-    await expect(
       handleToolCall("db_query", { sql: "DELETE FROM users" }, ssh, cfg),
     ).rejects.toThrow(/only allows SELECT/i);
+
+    const out = await handleToolCall("db_query", { sql: "SELECT 1" }, ssh, cfg);
+    expect(JSON.parse(out).rows).toEqual([]);
+    expect(ssh.runPsql).toHaveBeenCalledWith(
+      expect.stringContaining("SELECT COALESCE(json_agg(row_to_json(_q)), '[]'::json)::text"),
+      expect.objectContaining({
+        useCommandFlag: true,
+        readOnlySession: true,
+        statementTimeoutMs: 15_000,
+      }),
+    );
+  });
+
+  it("handles empty db_list_tables results cleanly with COALESCE", async () => {
+    const cfg = loadConfig({});
+    const ssh = createMockSsh({
+      runPsql: vi.fn(async () => "[]\n"),
+    });
+
+    const out = await handleToolCall("db_list_tables", { filter: "nonexistent" }, ssh, cfg);
+    expect(JSON.parse(out)).toEqual({ schema: "public", count: 0, tables: [] });
+    expect(ssh.runPsql.mock.calls[0][0]).toContain(
+      "COALESCE(json_agg(row_to_json(t)), '[]'::json)",
+    );
   });
 
   it("returns a clear error when db_query output is truncated at 512 KiB", async () => {
