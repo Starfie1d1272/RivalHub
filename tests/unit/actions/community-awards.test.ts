@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   award: vi.fn(),
   season: vi.fn(),
   requireSeasonAdmin: vi.fn(),
+  getCurrentUserAuthorization: vi.fn(),
   requireAuth: vi.fn(),
   auditActorId: vi.fn(),
   transaction: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("@/db/client", () => ({
 }));
 vi.mock("@/lib/auth/session", () => ({
   requireSeasonAdmin: mocks.requireSeasonAdmin,
+  getCurrentUserAuthorization: mocks.getCurrentUserAuthorization,
   requireAuth: mocks.requireAuth,
   auditActorId: mocks.auditActorId,
 }));
@@ -37,13 +39,20 @@ import { AppError, ErrorCode } from "@/lib/errors";
 const awardId = "11111111-1111-4111-8111-111111111111",
   seasonId = "22222222-2222-4222-8222-222222222222",
   sponsorId = "33333333-3333-4333-8333-333333333333",
-  otherUserId = "44444444-4444-4444-8444-444444444444";
+  otherUserId = "44444444-4444-4444-8444-444444444444",
+  adminId = "55555555-5555-4555-8555-555555555555";
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.award.mockResolvedValue({ id: awardId, seasonId, submittedByUserId: sponsorId });
   mocks.season.mockResolvedValue({ id: seasonId, slug: "isolated" });
   mocks.requireSeasonAdmin.mockRejectedValue(new AppError(ErrorCode.FORBIDDEN, "无本届管理权限"));
+  mocks.getCurrentUserAuthorization.mockResolvedValue({
+    userId: otherUserId,
+    email: "other@example.com",
+    role: "user",
+    seasonIds: [],
+  });
   mocks.requireAuth.mockResolvedValue({ userId: otherUserId, email: "other@example.com" });
   mocks.auditActorId.mockImplementation((session: { userId: string }) => session.userId);
   mocks.transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn({}));
@@ -65,20 +74,31 @@ describe("community award administrator and sponsor boundaries", () => {
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
-  it("checks season admin and sponsor ownership before verifying evidence and rejects an absent version", async () => {
+  it("rejects unauthenticated and unauthorized callers when verifying evidence and rejects an absent version", async () => {
     const input = { awardId, evidenceId: awardId, status: "eligible", note: "核验通过" };
     expect(await verifyCommunityAwardEvidence(input)).toMatchObject({ success: false });
-    expect(mocks.requireSeasonAdmin).not.toHaveBeenCalled();
+    expect(mocks.getCurrentUserAuthorization).not.toHaveBeenCalled();
+
+    mocks.getCurrentUserAuthorization.mockResolvedValueOnce(null);
+    expect(await verifyCommunityAwardEvidence({ ...input, expectedVersion: 0 })).toMatchObject({
+      success: false,
+      error: { code: "UNAUTHORIZED" },
+    });
+
     expect(await verifyCommunityAwardEvidence({ ...input, expectedVersion: 0 })).toMatchObject({
       success: false,
       error: { code: "FORBIDDEN" },
     });
-    expect(mocks.requireSeasonAdmin).toHaveBeenCalledWith(seasonId);
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
   it("allows the award sponsor to verify evidence with isAdmin=false", async () => {
-    mocks.requireAuth.mockResolvedValue({ userId: sponsorId, email: "sponsor@example.com" });
+    mocks.getCurrentUserAuthorization.mockResolvedValue({
+      userId: sponsorId,
+      email: "sponsor@example.com",
+      role: "user",
+      seasonIds: [],
+    });
     mocks.verifyCommunityAwardEvidenceInTx.mockResolvedValue({ seasonId });
     const result = await verifyCommunityAwardEvidence({
       awardId,
@@ -97,6 +117,35 @@ describe("community award administrator and sponsor boundaries", () => {
         actorId: sponsorId,
         expectedVersion: 2,
         isAdmin: false,
+      }),
+    );
+  });
+
+  it("allows a season admin to verify evidence with isAdmin=true", async () => {
+    mocks.getCurrentUserAuthorization.mockResolvedValue({
+      userId: adminId,
+      email: "admin@example.com",
+      role: "user",
+      seasonIds: [seasonId],
+    });
+    mocks.verifyCommunityAwardEvidenceInTx.mockResolvedValue({ seasonId });
+    const result = await verifyCommunityAwardEvidence({
+      awardId,
+      evidenceId: awardId,
+      status: "ineligible",
+      note: "管理员复核不通过",
+      expectedVersion: 3,
+    });
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(mocks.verifyCommunityAwardEvidenceInTx).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        awardId,
+        evidenceId: awardId,
+        status: "ineligible",
+        actorId: adminId,
+        expectedVersion: 3,
+        isAdmin: true,
       }),
     );
   });

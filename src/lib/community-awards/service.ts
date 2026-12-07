@@ -346,7 +346,7 @@ async function eligibleCandidateIds(tx: TxDb, awardId: string): Promise<string[]
 
 function assertVersion(actual: number, expected: number) {
   if (actual !== expected)
-    throw new AppError(ErrorCode.VALIDATION_FAILED, "奖项已被其他管理员更新，请刷新后重试。 ");
+    throw new AppError(ErrorCode.VALIDATION_FAILED, "奖项已被其他操作更新，请刷新后重试。 ");
 }
 
 function assertRecipientCount(policy: AwardPolicy, count: number) {
@@ -430,11 +430,11 @@ export async function verifyCommunityAwardEvidenceInTx(
     note: string;
     actorId: string;
     expectedVersion: number;
-    isAdmin?: boolean;
+    isAdmin: boolean;
   },
 ) {
   const award = await lockAwardInTx(tx, args.awardId);
-  const isAdmin = args.isAdmin ?? true;
+  const { isAdmin } = args;
   if (!isAdmin && award.submittedByUserId !== args.actorId)
     throw new AppError(ErrorCode.FORBIDDEN, "只有本奖发起人或赛事管理员可以核验候选证据。 ");
   assertVersion(award.resultVersion, args.expectedVersion);

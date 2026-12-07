@@ -19,9 +19,8 @@ import {
   DialogBody,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { isHttpUrl } from "@/lib/external-url";
 import { observeAction } from "@/lib/telemetry/client";
-import { CommunityAwardEvidenceReview } from "./CommunityAwardAdminControls";
+import { CommunityAwardEvidenceCard } from "./CommunityAwardEvidenceCard";
 import { CommunityAwardsBoard } from "./CommunityAwardsBoard";
 import { CommunityAwardEvidenceOptions } from "./CommunityAwardEvidenceOptions";
 import { CommunityAwardSubmissionForm } from "./CommunityAwardSubmissionForm";
@@ -31,12 +30,6 @@ const updateApprovedCommunityAwardDetails = observeAction(
   "community-awards.updateApprovedCommunityAwardDetails",
   telemetry_updateApprovedCommunityAwardDetails,
 );
-
-const EVIDENCE_STATUS = {
-  pending: "待核验",
-  eligible: "符合条件",
-  ineligible: "不符合条件",
-} as const;
 
 function ApprovedAwardEditDialog({ award }: { award: CommunityAwardModel }) {
   const [open, setOpen] = useState(false);
@@ -86,7 +79,7 @@ function ApprovedAwardEditDialog({ award }: { award: CommunityAwardModel }) {
         <DialogHeader>
           <DialogTitle>编辑已公开社区奖</DialogTitle>
           <DialogDescription>
-            可修改奖项名称、奖品与补充说明；已公开的获奖条件保持锁定，如需变更请联系赛事管理员。
+            可修改奖项名称、奖品与补充说明；补充说明不得实质改变已公开的获奖条件，修改将被记录。
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -282,66 +275,12 @@ export function PublicCommunityAwards({
                             <p className="text-xs text-[var(--color-fg-dim)]">暂无候选证据提交。</p>
                           ) : (
                             visibleEvidence.map((item) => (
-                              <div
+                              <CommunityAwardEvidenceCard
                                 key={item.id}
-                                className="border border-[var(--color-border)] p-2.5 text-xs"
-                              >
-                                <p>
-                                  {item.submitterPlayerUserId ? (
-                                    <PlayerProfileLink userId={item.submitterPlayerUserId}>
-                                      {item.submitterName}
-                                    </PlayerProfileLink>
-                                  ) : (
-                                    item.submitterName
-                                  )}
-                                  {item.candidateName ? (
-                                    <>
-                                      {" "}
-                                      · 候选人：
-                                      {item.candidatePlayerUserId ? (
-                                        <PlayerProfileLink userId={item.candidatePlayerUserId}>
-                                          {item.candidateName}
-                                        </PlayerProfileLink>
-                                      ) : (
-                                        item.candidateName
-                                      )}
-                                    </>
-                                  ) : (
-                                    ""
-                                  )}
-                                  {item.matchLabel ? ` · ${item.matchLabel}` : ""}
-                                </p>
-                                <p className="mt-1 whitespace-pre-wrap">{item.explanation}</p>
-                                {item.videoUrl && isHttpUrl(item.videoUrl) && (
-                                  <a
-                                    href={item.videoUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="mt-1 inline-block text-[var(--color-accent)] hover:underline"
-                                  >
-                                    证据视频 ↗
-                                  </a>
-                                )}
-                                <p className="mt-1 text-[var(--color-fg-dim)]">{item.createdAt}</p>
-                                {isSponsor && award.status === "approved" ? (
-                                  <CommunityAwardEvidenceReview
-                                    key={`${item.id}-${award.resultVersion}`}
-                                    award={award}
-                                    item={item}
-                                  />
-                                ) : (
-                                  <div className="mt-2 space-y-1 text-[var(--color-fg-mid)]">
-                                    <p>
-                                      {EVIDENCE_STATUS[item.verificationStatus]}
-                                      {item.verifiedByName ? ` · ${item.verifiedByName}` : ""}
-                                      {item.verifiedAt ? ` · ${item.verifiedAt}` : ""}
-                                    </p>
-                                    {item.verificationNote && (
-                                      <p>核验备注：{item.verificationNote}</p>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
+                                award={award}
+                                item={item}
+                                canReview={isSponsor && award.status === "approved"}
+                              />
                             ))
                           )}
                         </div>

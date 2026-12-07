@@ -6,7 +6,12 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { communityAwards, seasons } from "@/db/schema";
 import { actionError, failValidation } from "@/lib/action-utils";
-import { auditActorId, requireAuth, requireSeasonAdmin } from "@/lib/auth/session";
+import {
+  auditActorId,
+  getCurrentUserAuthorization,
+  requireAuth,
+  requireSeasonAdmin,
+} from "@/lib/auth/session";
 import {
   configureCommunityAwardInTx,
   verifyCommunityAwardEvidenceInTx,
@@ -316,6 +321,8 @@ export async function verifyCommunityAwardEvidence(input: unknown): Promise<Acti
     .safeParse(input);
   if (!parsed.success) return failValidation("核验参数无效。 ");
   try {
+    const auth = await getCurrentUserAuthorization();
+    if (!auth) throw new AppError(ErrorCode.UNAUTHORIZED, "请先登录。 ");
     const award = await db.query.communityAwards.findFirst({
       where: eq(communityAwards.id, parsed.data.awardId),
       columns: { id: true, seasonId: true, submittedByUserId: true },
@@ -326,20 +333,16 @@ export async function verifyCommunityAwardEvidence(input: unknown): Promise<Acti
       columns: { id: true, slug: true },
     });
     if (!season) throw new AppError(ErrorCode.SEASON_NOT_FOUND, "赛季不存在。 ");
-    let actorId: string;
-    let isAdmin = true;
-    try {
-      const admin = await requireSeasonAdmin(season.id);
-      actorId = auditActorId(admin);
-    } catch (error) {
-      if (!(error instanceof AppError) || error.code !== ErrorCode.FORBIDDEN) throw error;
-      const user = await requireAuth();
-      if (!user || award.submittedByUserId !== user.userId) throw error;
-      actorId = user.userId;
-      isAdmin = false;
-    }
+    const isAdmin = auth.role === "super_admin" || auth.seasonIds.includes(season.id);
+    const isSponsor = award.submittedByUserId === auth.userId;
+    if (!isAdmin && !isSponsor)
+      throw new AppError(ErrorCode.FORBIDDEN, "只有本奖发起人或赛事管理员可以核验候选证据。 ");
     await db.transaction((tx) =>
-      verifyCommunityAwardEvidenceInTx(tx, { ...parsed.data, actorId, isAdmin }),
+      verifyCommunityAwardEvidenceInTx(tx, {
+        ...parsed.data,
+        actorId: auditActorId(auth),
+        isAdmin,
+      }),
     );
     revalidateAwards(season.slug);
     return ok(undefined);
