@@ -16,6 +16,7 @@ import {
 } from "@cs2-toolkit/assets";
 import {
   createRadarMapInfo,
+  resolveTheme,
   type RadarPoint,
   type RadarStatus,
   type RadarViewFrame,
@@ -26,6 +27,22 @@ import type { PublicLiveMatchProjection } from "@/lib/mizar/live-projection";
 import { publicPlayerLabels } from "@/lib/mizar/live-presentation";
 
 const DEFAULT_ASSET_BASE = "/vendor/cs2-assets";
+
+export const MATCH_RADAR_THEME = resolveTheme({
+  artwork: {
+    activeFloorAlpha: 0.86,
+    inactiveFloorAlpha: 0.86,
+    unknownFloorAlpha: 0.86,
+  },
+  presentation: {
+    playerScale: 0.85,
+    entityFloorEmphasis: "equal",
+    defuseKitStyle: "text",
+    smokeTimerStyle: "seconds",
+    bombStyle: "icon",
+    projectileOutline: "subtle",
+  },
+});
 
 /**
  * Explicit compatibility table for legacy public protocol calibration revisions.
@@ -96,6 +113,9 @@ export function toRadarViewFrame(
   if (!radar) return null;
 
   const labels = publicPlayerLabels(snapshot.players);
+  const playerBySourceId = new Map(
+    snapshot.players.map((player) => [player.sourcePlayerId, player]),
+  );
   const mapInfo = createRadarMapInfo(mapDef);
 
   return {
@@ -115,6 +135,7 @@ export function toRadarViewFrame(
         position: player.position ? mapPointToToolkit(player.position) : null,
         facing: player.facing,
         label: labels.get(player.sourcePlayerId) ?? "?",
+        hasDefuseKit: playerBySourceId.get(player.sourcePlayerId)?.hasDefuser === true,
       })),
       bomb:
         radar.bomb || snapshot.bomb
@@ -302,6 +323,7 @@ export function MatchRadar({
             source={radarSource}
             assetProvider={provider}
             verifiedAssets={verifiedAssets}
+            theme={MATCH_RADAR_THEME}
             paused={freshness === "stale"}
             className="h-full w-full"
             ariaLabel="比赛战术雷达画布"
