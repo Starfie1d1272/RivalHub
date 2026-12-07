@@ -5,6 +5,14 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.4]
+
+### Patch Changes
+
+- 公开数据 API 在比赛和单图资源中内联双方队名。比赛列表支持随页返回轻量地图比分，战队统计支持单队筛选并提供系列赛及地图战绩。新增 API 导航根入口和页脚消费指南链接，缩小 OpenAPI 文档并为无效查询提供具体修改提示。
+- 淘汰赛 Pick'Em 支持按八强、半决赛、决赛分轮次逐步结算与成就判定，不再必须等待整轮淘汰赛全部结束后才统一结算。
+- 新增零依赖本地 stdio 运维 MCP 服务（`tools/rivalhub-mcp`），复用 OpenSSH 与环境变量配置，兼容内置 Caddy 与宿主机 Caddy 两种官方自托管部署，支持只读会话查询、正式加密备份与服务运维。
+
 ## [2.29.3]
 
 ### Patch Changes
@@ -3865,6 +3873,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.29.4]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.3...v2.29.4
 [2.29.3]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.2...v2.29.3
 [2.29.2]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.1...v2.29.2
 [2.29.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.0...v2.29.1
