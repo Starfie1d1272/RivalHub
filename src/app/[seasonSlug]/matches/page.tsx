@@ -17,6 +17,8 @@ import { loadStageBracketState, serializeStageBracket } from "@/lib/bracket";
 import { PageHeader, PageLayout, Panel } from "@/components/rivalhub";
 import Link from "next/link";
 import { BracketView } from "@/components/matches/BracketView";
+import { PlayoffBracket } from "@/components/matches/PlayoffBracket";
+import { loadMajorPlayoffStageReadModel } from "@/lib/matches/playoff-stage-read-model";
 import { SwissBracket } from "@/components/matches/SwissBracket";
 import { MatchTeamFilter } from "@/components/matches/MatchTeamFilter";
 import { StandingsTable } from "@/components/matches/StandingsTable";
@@ -97,7 +99,6 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
           updatedAt: false,
           executionContext: false,
           testConfig: false,
-          entryRound: false,
           gameplayStartedAt: false,
           completionDeadline: false,
         },
@@ -117,6 +118,7 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
     roundScoresByMatchId,
     swissEntries,
     qualificationSwissReadModel,
+    playoffReadModel,
     bracketState,
     hasUnconfiguredMatches,
   ] = await Promise.all([
@@ -136,6 +138,9 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
           run: qualificationRun,
           displayedMatches: allMatches,
         })
+      : Promise.resolve(null),
+    selectedStage?.type === "single_elim"
+      ? loadMajorPlayoffStageReadModel(season.id, selectedStage.key, allMatches)
       : Promise.resolve(null),
     needsBracket ? loadStageBracketState(db, season.id, selectedStage.key) : Promise.resolve(null),
     hasUnconfiguredPublicScheduleMatches(
@@ -357,6 +362,9 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
                     <>
                       {swissReadModel && (
                         <SwissBracket data={swissReadModel} seasonSlug={seasonSlug} />
+                      )}
+                      {playoffReadModel && (
+                        <PlayoffBracket data={playoffReadModel} seasonSlug={seasonSlug} />
                       )}
                       {standings.length > 0 && (
                         <section className="space-y-3">

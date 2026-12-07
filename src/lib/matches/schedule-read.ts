@@ -12,7 +12,6 @@ export type PublicScheduleMatch = Omit<
   | "updatedAt"
   | "executionContext"
   | "testConfig"
-  | "entryRound"
   | "gameplayStartedAt"
   | "completionDeadline"
 >;

@@ -28,6 +28,7 @@ interface RuntimeMatch {
   ownership: string;
   round: number | null;
   entryRound: string | null;
+  managedKey: string | null;
   status: string;
 }
 
@@ -111,21 +112,33 @@ export function buildMajorRuntimeData({
     const playoffMatches = matches.filter(
       (match) => match.majorStageRunId === stageRun.id && match.ownership === "major_stage",
     );
-    const inRound = (round: "quarterfinal" | "semifinal" | "final") =>
-      playoffMatches.filter((match) => match.entryRound === round);
-    const complete = (round: "quarterfinal" | "semifinal" | "final", count: number) => {
-      const rows = inRound(round);
-      return rows.length === count && rows.every((match) => match.status === "finished");
-    };
+    const byKey = new Map(playoffMatches.map((match) => [match.managedKey, match]));
+    const qfKeys = ["qf-1", "qf-2", "qf-3", "qf-4"];
+    const sfKeys = ["sf-1", "sf-2"];
+    const finalKeys = frozenSnapshot?.hasThirdPlaceMatch ? ["final-1", "third-1"] : ["final-1"];
+    const allPresent = (keys: string[]) => keys.every((key) => byKey.has(key));
+    const allFinished = (keys: string[]) =>
+      keys.every((key) => byKey.get(key)?.status === "finished");
     const currentRound =
-      finalResultStatus === "pending_confirmation"
+      finalResultStatus != null
         ? null
-        : !complete("quarterfinal", 4)
+        : !allFinished(qfKeys) || !allPresent(sfKeys)
           ? "quarterfinal"
-          : !complete("semifinal", 2)
+          : !allFinished(sfKeys) || !allPresent(finalKeys)
             ? "semifinal"
             : "final";
-    const currentMatches = currentRound ? inRound(currentRound) : [];
+    const currentKeys =
+      currentRound === "quarterfinal"
+        ? qfKeys
+        : currentRound === "semifinal"
+          ? sfKeys
+          : currentRound === "final"
+            ? finalKeys
+            : [];
+    const currentMatches = currentKeys.flatMap((key) => {
+      const match = byKey.get(key);
+      return match ? [match] : [];
+    });
     playoffRuntime = {
       seasonId,
       stageRunId: stageRun.id,
