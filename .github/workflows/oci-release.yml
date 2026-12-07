@@ -154,3 +154,20 @@ jobs:
               --notes-file "$notes_file" \
               "${prerelease_args[@]}"
           fi
+
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            manifest_dir="$(mktemp -d)"
+            trap 'rm -rf "$notes_file" "$manifest_dir"' EXIT
+            jq -n \
+              --arg tag "$RELEASE_TAG" \
+              --arg commit "$RELEASE_SHA" \
+              --arg image "$DIGEST_REF" \
+              '{schemaVersion: 1, tag: $tag, commit: $commit, image: $image}' > "$manifest_dir/release-manifest.json"
+            jq -e --arg prefix "ghcr.io/${GITHUB_REPOSITORY,,}@sha256:" '
+              keys == ["commit", "image", "schemaVersion", "tag"] and .schemaVersion == 1
+              and (.tag | test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z"))
+              and (.commit | test("\\A[0-9a-f]{40}\\z"))
+              and (.image | startswith($prefix) and (ltrimstr($prefix) | test("\\A[0-9a-f]{64}\\z")))
+            ' "$manifest_dir/release-manifest.json" >/dev/null
+            gh release upload "$RELEASE_TAG" "$manifest_dir/release-manifest.json" --clobber
+          fi

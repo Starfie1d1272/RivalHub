@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+# shellcheck source=backup-common.sh
 source "$(dirname "$0")/backup-common.sh"
-load_env_file "$(dirname "$0")/../../.env"
+backup_env_file="${RIVALHUB_BACKUP_ENV_FILE:-}"
+load_env_file "${backup_env_file:-$(dirname "$0")/../../.env}"
 configure_backup_paths
+
+# The updater runs the target backup script from staging against the current project.
+backup_compose() (
+  if [[ -n "$backup_env_file" ]]; then
+    unset "${!RIVALHUB_@}" "${!COMPOSE_@}" "${!POSTGRES_@}" "${!AWS_@}"
+    docker compose --env-file "$backup_env_file" "$@"
+  else
+    docker compose "$@"
+  fi
+)
 
 if [[ $# -gt 1 ]]; then
   echo "Usage: $0 [new local .tar.age file]" >&2
@@ -23,10 +35,10 @@ workdir="$(mktemp -d "${TMPDIR:-/tmp}/rivalhub-backup.XXXXXXXX")"
 trap 'rm -rf -- "$workdir"' EXIT
 trap 'exit 1' HUP INT TERM
 
-container="$(docker compose ps -q rivalhub)"
+container="$(backup_compose ps -q rivalhub)"
 docker inspect --format 'image_ref={{.Config.Image}}{{println}}image_id={{.Image}}' "$container" > "$workdir/version.txt"
-docker compose exec -T rivalhub node -p '"app_version=" + require("./package.json").version' >> "$workdir/version.txt"
-docker compose exec -T rivalhub node -e '
+backup_compose exec -T rivalhub node -p '"app_version=" + require("./package.json").version' >> "$workdir/version.txt"
+backup_compose exec -T rivalhub node -e '
   const keys = [
     "NEXT_PUBLIC_APP_URL", "RIVALHUB_OWNER_EMAIL", "RIVALHUB_SCHEDULER_ENABLED",
     "SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_FROM",
@@ -36,7 +48,7 @@ docker compose exec -T rivalhub node -e '
 ' > "$workdir/instance.json"
 
 created="$(date +%s)"
-docker compose exec -T postgres pg_dump --username=rivalhub --dbname=rivalhub --format=custom > "$workdir/db.dump"
+backup_compose exec -T postgres pg_dump --username=rivalhub --dbname=rivalhub --format=custom > "$workdir/db.dump"
 tar -cf - -C "$workdir" db.dump instance.json version.txt |
   age -r "$RIVALHUB_BACKUP_RECIPIENT" -o "$workdir/backup.tar.age"
 
@@ -44,6 +56,11 @@ if [[ -n "$local_artifact" ]]; then
   (set -o noclobber; cat "$workdir/backup.tar.age" > "$local_artifact")
   printf 'Saved %s\n' "$local_artifact"
   exit 0
+fi
+
+if [[ -n "${RIVALHUB_BACKUP_LOCAL_COPY:-}" ]]; then
+  (set -o noclobber; cat "$workdir/backup.tar.age" > "$RIVALHUB_BACKUP_LOCAL_COPY")
+  printf 'Saved %s\n' "$RIVALHUB_BACKUP_LOCAL_COPY"
 fi
 
 key="${backup_prefix}${created}-$(openssl rand -hex 8).tar.age"

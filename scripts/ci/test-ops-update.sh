@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+
+ops=(scripts/ops/{update,backup,restore}.sh)
+for script in "${ops[@]}" scripts/ops/backup-common.sh; do bash -n "$script"; done
+shellcheck --shell=bash --external-sources --source-path=SCRIPTDIR "${ops[@]}"
+# The sourced library defines backup_key_pattern for its callers.
+shellcheck --shell=bash --exclude=SC2034 scripts/ops/backup-common.sh
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work"
+REAL_DOCKER="$(command -v docker)"
+docker compose version
+
+old_tag=v2.29.0
+export RELEASE_TAG=v2.30.0 GITHUB_REPOSITORY=Starfie1d1272/RivalHub
+printf -v RELEASE_SHA '%040d' 2
+printf -v old_commit '%040d' 1
+printf -v digest '%064d' 3
+export RELEASE_SHA DIGEST_REF="ghcr.io/starfie1d1272/rivalhub@sha256:$digest"
+old_image=ghcr.io/starfie1d1272/rivalhub:v2.29.0
+jq -n --arg releaseTag "$old_tag" --arg releaseCommit "$old_commit" '{ $releaseTag, $releaseCommit }' > "$work/current.json"
+jq -n --arg releaseTag "$RELEASE_TAG" --arg releaseCommit "$RELEASE_SHA" '{ $releaseTag, $releaseCommit }' > "$work/target.json"
+printf '%s\n' "$old_image" > "$work/old-image"
+printf '%s\n' "$DIGEST_REF" > "$work/target-image"
+
+# Run the actual workflow's manifest block with a local upload double.
+sed -n '/^          if \[\[ "\$RELEASE_TAG" != \*-\* \]\]; then$/,$p' .github/workflows/oci-release.yml > "$work/publish.sh"
+test -s "$work/publish.sh"
+publish_manifest() (
+  export notes_file="$work/notes"
+  gh() {
+    [[ "$1 $2 $3 $5" == "release upload $RELEASE_TAG --clobber" ]] || return 1
+    cp "$4" "$TMPDIR/manifest.json"
+  }
+  export -f gh
+  bash -e "$work/publish.sh"
+)
+publish_manifest
+jq -e --arg tag "$RELEASE_TAG" --arg commit "$RELEASE_SHA" --arg image "$DIGEST_REF" \
+  '. == {schemaVersion: 1, $tag, $commit, $image}' "$work/manifest.json" >/dev/null
+cp "$work/manifest.json" "$work/manifest.expected"
+for invalid in 'RELEASE_TAG=v2.30' 'RELEASE_SHA=bad' 'DIGEST_REF=ghcr.io/other/image@sha256:bad'; do
+  if (export "$invalid"; publish_manifest) >"$work/invalid.log" 2>&1; then
+    echo "publisher accepted $invalid" >&2
+    exit 1
+  fi
+  cmp "$work/manifest.expected" "$work/manifest.json"
+done
+
+mkdir -p "$work/bin" "$work/release/scripts/ops"
+cp compose.yaml compose.host-caddy.yaml Caddyfile .env.example "$work/release/"
+cp scripts/ops/*.sh "$work/release/scripts/ops/"
+cp -a "$work/release" "$work/deployment"
+root="$work/deployment"
+# Exercise bootstrap from a deployment that has no backup local-copy support.
+rm "$root/scripts/ops/backup.sh"
+echo '# obsolete' > "$root/scripts/ops/obsolete.sh"
+echo '# target release' >> "$work/release/scripts/ops/update.sh"
+echo '# changed in the target release' >> "$work/release/Caddyfile"
+tar -czf "$work/release.tar.gz" -C "$work" release
+age-keygen -o "$work/age.key"
+recipient="$(age-keygen -y "$work/age.key")"
+cat > "$root/.env" <<ENV
+COMPOSE_FILE=compose.yaml:compose.host-caddy.yaml
+RIVALHUB_DOMAIN=match.example.invalid
+RIVALHUB_IMAGE='$old_image'
+POSTGRES_PASSWORD=actual-postgres
+RIVALHUB_DB_PASSWORD=actual-app-db
+ADMIN_SESSION_SECRET=actual-session-secret
+RIVALHUB_BACKUP_RECIPIENT=$recipient
+RIVALHUB_R2_BUCKET=ops-fixture
+RIVALHUB_R2_ACCOUNT_ID=0123456789abcdef0123456789abcdef
+ENV
+cp -a "$root" "$work/baseline"
+
+cat > "$work/bin/curl" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+out=''
+while [[ "$1" == -* ]]; do
+  case "$1" in
+    -o) out="$2"; shift ;;
+    --max-time|--retry|--retry-delay) shift ;;
+  esac
+  shift
+done
+echo "$1" >> "$TMPDIR/trace"
+case "$1" in
+  http://fixture/manifest) cat "$TMPDIR/manifest.json" ;;
+  http://fixture/archive|https://github.com/Starfie1d1272/RivalHub/archive/*.tar.gz)
+    [[ "$1" == http://fixture/archive || "${1##*/}" == "$(jq -r .releaseCommit "$TMPDIR/target.json").tar.gz" ]]
+    cp "$TMPDIR/release.tar.gz" "$out" ;;
+  https://api.github.com/repos/Starfie1d1272/RivalHub/releases/latest)
+    if [[ "$(cat "$TMPDIR/scenario")" == missing-manifest ]]; then
+      jq -n '{tag_name:"v2.30.0", draft:false, prerelease:false, assets:[]}'
+    else
+      jq -n '{tag_name:"v2.30.0", draft:false, prerelease:false, assets:[{name:"release-manifest.json", browser_download_url:"http://fixture/manifest"}]}'
+    fi ;;
+  http://fixture/api/health) echo '{"ok":true}' ;;
+  http://fixture/api/system/release) cat "$TMPDIR/$(cat "$TMPDIR/running").json" ;;
+  *) echo "unexpected URL $1" >&2; exit 1 ;;
+esac
+MOCK
+
+cat > "$work/bin/docker" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+scenario="$(cat "$TMPDIR/scenario")"
+old_image="$(cat "$TMPDIR/old-image")"
+target_image="$(cat "$TMPDIR/target-image")"
+rendered_image() { "$(< "$TMPDIR/real-docker")" "${compose_args[@]}" config --format json | jq -er '.services.rivalhub.image'; }
+case "$1 $2" in
+  'image inspect') jq -c '{"org.opencontainers.image.revision":.releaseCommit,"org.opencontainers.image.version":.releaseTag}' "$TMPDIR/target.json"; exit ;;
+  'inspect -f')
+    case "$4" in
+      pg-id) echo healthy ;;
+      app-id) cat "$TMPDIR/$(cat "$TMPDIR/running")-image" ;;
+      *) exit 1 ;;
+    esac
+    exit ;;
+  'inspect --format') echo 'image_ref=fixture'; exit ;;
+esac
+[[ "$1" == compose ]]
+compose_args=("$1")
+shift
+while [[ "$1" == -* ]]; do
+  compose_args+=("$1" "$2")
+  [[ "$1" != --env-file ]] || env_file="$2"
+  shift 2
+done
+# A host-Caddy backup must use the active project's .env from staging.
+[[ -z "${RIVALHUB_IMAGE+x}${COMPOSE_FILE+x}${POSTGRES_PASSWORD+x}${SMTP_HOST+x}" ]]
+[[ "$(sed -n 's/^COMPOSE_FILE=//p' "${env_file:?}")" == compose.yaml:compose.host-caddy.yaml ]]
+case "$1" in
+  config)
+    echo "config $env_file" >> "$TMPDIR/trace"
+    "$(< "$TMPDIR/real-docker")" "${compose_args[@]}" "$@" ;;
+  ps)
+    if [[ "$3" == postgres ]]; then echo pg-id; else echo app-id; fi ;;
+  exec)
+    case "$3 $4" in
+      'postgres psql')
+        echo guard >> "$TMPDIR/trace"
+        [[ "${*: -1}" == *"status = 'in_progress'"* && "${*: -1}" == *'closed_at IS NULL AND lease_expires_at > now()'* ]]
+        if [[ "$scenario" == live-match ]]; then echo 'match-1|in_progress|'; fi
+        if [[ "$scenario" == live-session ]]; then echo 'match-2|active_mizar_session|2099-01-01 00:00:00+00'; fi
+        if [[ "$scenario" == config-restore && "$(rendered_image)" == "$target_image" ]]; then exit 1; fi ;;
+      'postgres pg_dump')
+        echo pg_dump >> "$TMPDIR/trace"
+        [[ "$(rendered_image)" == "$old_image" && "$scenario" != backup-failure ]]
+        echo 'dump fixture' ;;
+      'rivalhub node') echo '{}' ;;
+      *) exit 1 ;;
+    esac ;;
+  stop) echo "stop $2" >> "$TMPDIR/trace" ;;
+  run|up)
+    echo "$*" >> "$TMPDIR/trace"
+    [[ "$(rendered_image)" == "$target_image" ]]
+    if [[ "$1" == run ]]; then
+      [[ "${*: -1}" == /app/migrate.cjs && "$scenario" != migration-failure ]]
+    else
+      echo target > "$TMPDIR/running"
+    fi ;;
+  *) exit 1 ;;
+esac
+MOCK
+cat > "$work/bin/aws" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$7" in
+  put-object)
+    echo r2-upload >> "$TMPDIR/trace"
+    cp "${*: -1}" "$TMPDIR/r2.tar.age" ;;
+  list-objects-v2) : ;;
+  *) exit 1 ;;
+esac
+MOCK
+chmod +x "$work/bin/"*
+printf '%s\n' "$REAL_DOCKER" > "$work/real-docker"
+cp "$work/old-image" "$work/current-image"
+export PATH="$work/bin:$PATH"
+export RIVALHUB_ROOT_DIR="$root" RIVALHUB_BACKUP_DIR="$work/backups" RIVALHUB_LOCAL_ORIGIN=http://fixture
+export RIVALHUB_RELEASE_MANIFEST_URL=http://fixture/manifest RIVALHUB_ARCHIVE_URL=http://fixture/archive RIVALHUB_SKIP_PULL=1
+export RIVALHUB_IMAGE=wrong COMPOSE_FILE=wrong POSTGRES_PASSWORD=wrong SMTP_HOST=wrong
+
+reset() {
+  rm -rf "$root" "$RIVALHUB_BACKUP_DIR"
+  cp -a "$work/baseline" "$root"
+  printf '%s\n' "$1" > "$work/scenario"
+  echo current > "$work/running"
+  : > "$work/trace"
+}
+run_update() { bash "$root/scripts/ops/update.sh" "$@" >"$work/update.log" 2>&1; }
+assert_fails() {
+  local message="$1"
+  shift
+  if run_update "$@"; then echo "expected failure: $message" >&2; return 1; fi
+  grep -F -- "$message" "$work/update.log"
+}
+no_cutover() { ! grep -E '^(stop |run |up )' "$work/trace"; }
+trap 'cat "$work/update.log" "$work/trace" >&2' ERR
+
+reset missing-manifest
+(RIVALHUB_RELEASE_MANIFEST_URL= assert_fails 'does not support the automatic updater' --check)
+reset check
+jq '.imageTag = "extra"' "$work/manifest.expected" > "$work/manifest.json"
+assert_fails 'invalid release-manifest.json' --check
+cp "$work/manifest.expected" "$work/manifest.json"
+(RIVALHUB_RELEASE_MANIFEST_URL= RIVALHUB_ARCHIVE_URL= run_update --check --ack-caddy-change)
+grep -F 'Preflight passed' "$work/update.log"
+grep -Fx guard "$work/trace"
+grep -E '^config .*/stage/\.env$' "$work/trace"
+grep -F "archive/$RELEASE_SHA.tar.gz" "$work/trace"
+diff -r "$work/baseline" "$root"
+test ! -e "$RIVALHUB_BACKUP_DIR"
+no_cutover
+assert_fails '--ack-caddy-change' --check
+
+reset live-match
+assert_fails 'match-1|in_progress|' --check
+no_cutover
+reset live-session
+assert_fails 'match-2|active_mizar_session|2099-01-01 00:00:00+00' --check
+no_cutover
+
+reset backup-failure
+assert_fails 'FAILED phase=preflight' --ack-caddy-change
+test "$(grep -cx pg_dump "$work/trace")" = 1
+diff -r "$work/baseline" "$root"
+no_cutover
+
+reset config-restore
+assert_fails 'FAILED phase=preflight' --ack-caddy-change --local-only
+diff -r "$work/baseline" "$root"
+no_cutover
+
+reset migration-failure
+assert_fails 'docs/operations/release.md' --ack-caddy-change --local-only
+grep -Fx 'stop rivalhub' "$work/trace"
+grep -F "FAILED phase=cutover snapshot=$RIVALHUB_BACKUP_DIR/preupgrade-" "$work/update.log"
+test -s "$RIVALHUB_BACKUP_DIR"/preupgrade-*/database.tar.age
+if grep -E '^up ' "$work/trace"; then exit 1; fi
+grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
+
+reset success
+mkdir -p "$RIVALHUB_BACKUP_DIR"/preupgrade-{oldest,previous}
+touch -t 202001010000 "$RIVALHUB_BACKUP_DIR/preupgrade-oldest"
+touch -t 202001020000 "$RIVALHUB_BACKUP_DIR/preupgrade-previous"
+inode="$(stat -c %i "$root/scripts/ops/update.sh")"
+run_update "$RELEASE_TAG" --ack-caddy-change
+grep -F "UPDATED $old_tag -> $RELEASE_TAG" "$work/update.log"
+grep -F 'sync and reload the host Caddy' "$work/update.log"
+grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
+test "$(stat -c %i "$root/scripts/ops/update.sh")" != "$inode"
+test ! -e "$root/scripts/ops/obsolete.sh"
+test ! -d "$RIVALHUB_BACKUP_DIR/preupgrade-oldest"
+test -d "$RIVALHUB_BACKUP_DIR/preupgrade-previous"
+test "$(grep -cx pg_dump "$work/trace")" = 1
+test "$(grep -cx r2-upload "$work/trace")" = 1
+cmp "$work/r2.tar.age" "$RIVALHUB_BACKUP_DIR"/preupgrade-"$old_tag"-*/database.tar.age
+age -d -i "$work/age.key" "$work/r2.tar.age" | tar -xOf - db.dump | grep -Fx 'dump fixture'
+
+: > "$work/trace"
+run_update "$RELEASE_TAG"
+grep -F "Already running $RELEASE_TAG" "$work/update.log"
+test "$(wc -l < "$work/trace")" -eq 3
+no_cutover

@@ -94,6 +94,23 @@ docker compose pull --ignore-buildable &&
 
 ## 日常升级
 
+在实例目录运行宿主机升级脚本。目标版本从首个随 GitHub Release 附带 `release-manifest.json` 的正式版起支持自动升级。首次使用时，从该版本的源码取得 `scripts/ops/update.sh`。
+
+```sh
+# 对最新正式版执行只读预检
+bash scripts/ops/update.sh --check
+# 升级到最新正式版
+bash scripts/ops/update.sh
+# 指定带有清单的正式版
+bash scripts/ops/update.sh vX.Y.Z
+```
+
+升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标 commit 的部署文件检查 Compose 拓扑。正式升级会在停应用前生成一份加密备份，可通过 `--local-only` 仅保留本地副本。升级通过健康、版本、应用镜像 digest 和 PostgreSQL 容器 ID 验收后，备份目录保留最近两份升级快照。
+
+目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败时，按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
+
+如需手动执行，步骤如下：
+
 1. 查看目标版本的 Release 说明与迁移变更，先做一次加密备份并记下当前正在运行的镜像 digest。如果包含不兼容旧应用的数据库变更，建议先安排简短维护窗口。
 2. 将 `.env` 中的 `RIVALHUB_IMAGE` 更新为新版本 digest，保持 PostgreSQL 运行，依次拉取镜像、停应用、跑迁移并重建应用容器：
 
