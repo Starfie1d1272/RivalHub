@@ -799,6 +799,292 @@ describe("postmatch PostgreSQL invariants", () => {
     }
   });
 
+  it("keeps sponsor edits on approved awards and scopes candidate evidence by viewer", async () => {
+    const databaseUrl = localDatabaseUrl();
+    process.env.DATABASE_URL = process.env.DATABASE_URL ?? databaseUrl;
+    const schema = await import("../../../src/db/schema");
+    const {
+      addCommunityAwardEvidenceInTx,
+      resolveCommunityAwardInTx,
+      reviewCommunityAwardInTx,
+      submitCommunityAwardInTx,
+      updateApprovedCommunityAwardDetailsInTx,
+      verifyCommunityAwardEvidenceInTx,
+    } = await import("../../../src/lib/community-awards/service");
+    const { getPublicCommunityAwardBoardData } =
+      await import("../../../src/lib/community-awards/data");
+    const pool = new Pool({ connectionString: databaseUrl, ssl: false });
+    const db = drizzle(pool, { schema });
+    const seasonId = randomUUID(),
+      sponsorId = randomUUID(),
+      otherSubmitterId = randomUUID(),
+      adminId = randomUUID();
+    try {
+      await pool.query(
+        "INSERT INTO seasons (id,slug,name,kind,status,registration_mode,has_captain_voting,has_draft) VALUES ($1,$2,'Sponsor awards','Major','playing','team',false,false)",
+        [seasonId, `sponsor-awards-${randomUUID()}`],
+      );
+      for (const [id, name] of [
+        [sponsorId, "发起人"],
+        [otherSubmitterId, "其他提交者"],
+        [adminId, "赛事管理员"],
+      ])
+        await pool.query("INSERT INTO users (id,email,display_name) VALUES ($1,$2,$3)", [
+          id,
+          `${id}@local.test`,
+          name,
+        ]);
+      await pool.query("INSERT INTO season_admin_grants (user_id,season_id) VALUES ($1,$2)", [
+        adminId,
+        seasonId,
+      ]);
+      const award = await db.transaction((tx) =>
+        submitCommunityAwardInTx(tx, {
+          seasonId,
+          submitterId: sponsorId,
+          name: "最佳 1v5",
+          condition: "以官方比赛录像为准",
+          prize: "原奖品",
+          supplementaryNote: "原说明",
+        }),
+      );
+      await db.transaction((tx) =>
+        reviewCommunityAwardInTx(tx, {
+          awardId: award.awardId,
+          status: "approved",
+          reviewNote: null,
+          actorId: adminId,
+        }),
+      );
+      const approved = (
+        await pool.query<{ condition: string; status: string; result_version: number }>(
+          "SELECT condition, status::text, result_version FROM community_awards WHERE id=$1",
+          [award.awardId],
+        )
+      ).rows[0]!;
+      await db.transaction((tx) =>
+        updateApprovedCommunityAwardDetailsInTx(tx, {
+          awardId: award.awardId,
+          submitterId: sponsorId,
+          name: "最佳 1v5（加码）",
+          prize: "加码奖品",
+          supplementaryNote: "加码说明",
+        }),
+      );
+      const updated = (
+        await pool.query<{
+          name: string;
+          prize: string;
+          supplementary_note: string | null;
+          condition: string;
+          status: string;
+          result_version: number;
+        }>(
+          "SELECT name, prize, supplementary_note, condition, status::text, result_version FROM community_awards WHERE id=$1",
+          [award.awardId],
+        )
+      ).rows[0]!;
+      expect(updated).toEqual({
+        name: "最佳 1v5（加码）",
+        prize: "加码奖品",
+        supplementary_note: "加码说明",
+        condition: approved.condition,
+        status: "approved",
+        result_version: approved.result_version,
+      });
+      const updateAudit = (
+        await pool.query<{ actor_id: string | null; meta: Record<string, unknown> }>(
+          "SELECT actor_id, meta FROM audit_logs WHERE target_id=$1 AND action='community_award.update_details'",
+          [award.awardId],
+        )
+      ).rows;
+      expect(updateAudit).toHaveLength(1);
+      expect(updateAudit[0]).toEqual({
+        actor_id: sponsorId,
+        meta: {
+          previous: { name: "最佳 1v5", prize: "原奖品", supplementaryNote: "原说明" },
+          next: { name: "最佳 1v5（加码）", prize: "加码奖品", supplementaryNote: "加码说明" },
+        },
+      });
+      await expect(
+        db.transaction((tx) =>
+          updateApprovedCommunityAwardDetailsInTx(tx, {
+            awardId: award.awardId,
+            submitterId: otherSubmitterId,
+            name: "非发起人改名",
+            prize: "非发起人奖品",
+            supplementaryNote: null,
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(
+        (
+          await pool.query<{ name: string; prize: string }>(
+            "SELECT name, prize FROM community_awards WHERE id=$1",
+            [award.awardId],
+          )
+        ).rows[0],
+      ).toEqual({ name: "最佳 1v5（加码）", prize: "加码奖品" });
+
+      const sponsorEvidence = await db.transaction((tx) =>
+        addCommunityAwardEvidenceInTx(tx, {
+          awardId: award.awardId,
+          submitterId: sponsorId,
+          explanation: "发起人提交的证据",
+        }),
+      );
+      const otherEvidence = await db.transaction((tx) =>
+        addCommunityAwardEvidenceInTx(tx, {
+          awardId: award.awardId,
+          submitterId: otherSubmitterId,
+          explanation: "其他提交者提交的证据",
+        }),
+      );
+      const boardFor = (currentUserId: string | null) =>
+        getPublicCommunityAwardBoardData(db, { seasonId, currentUserId, stagePlan: [] });
+      const sponsorAward = (await boardFor(sponsorId)).awards.find(
+        (item) => item.id === award.awardId,
+      )!;
+      expect(
+        (sponsorAward.evidence ?? []).map((item) => item.id).sort((a, b) => a.localeCompare(b)),
+      ).toEqual(
+        [sponsorEvidence.evidenceId, otherEvidence.evidenceId].sort((a, b) => a.localeCompare(b)),
+      );
+      const submitterAward = (await boardFor(otherSubmitterId)).awards.find(
+        (item) => item.id === award.awardId,
+      )!;
+      expect(submitterAward.evidence).toHaveLength(1);
+      expect(submitterAward.evidence![0]).toMatchObject({
+        id: otherEvidence.evidenceId,
+        explanation: "其他提交者提交的证据",
+      });
+      const anonymousAward = (await boardFor(null)).awards.find(
+        (item) => item.id === award.awardId,
+      )!;
+      expect(anonymousAward).not.toHaveProperty("evidence");
+
+      await expect(
+        db.transaction((tx) =>
+          verifyCommunityAwardEvidenceInTx(tx, {
+            awardId: award.awardId,
+            evidenceId: sponsorEvidence.evidenceId,
+            status: "ineligible",
+            note: "非发起人核验",
+            actorId: otherSubmitterId,
+            expectedVersion: approved.result_version,
+            isAdmin: false,
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await db.transaction((tx) =>
+        verifyCommunityAwardEvidenceInTx(tx, {
+          awardId: award.awardId,
+          evidenceId: otherEvidence.evidenceId,
+          status: "eligible",
+          note: "发起人核验通过",
+          actorId: sponsorId,
+          expectedVersion: approved.result_version,
+          isAdmin: false,
+        }),
+      );
+      const afterVerify = (
+        await pool.query<{ result_version: number }>(
+          "SELECT result_version FROM community_awards WHERE id=$1",
+          [award.awardId],
+        )
+      ).rows[0]!;
+      expect(afterVerify.result_version).toBe(approved.result_version + 1);
+      expect(
+        (
+          await pool.query<{ verification_status: string; verified_by_user_id: string | null }>(
+            "SELECT verification_status, verified_by_user_id FROM community_award_evidence WHERE id=$1",
+            [otherEvidence.evidenceId],
+          )
+        ).rows[0],
+      ).toEqual({ verification_status: "eligible", verified_by_user_id: sponsorId });
+
+      await pool.query("UPDATE seasons SET status='finished' WHERE id=$1", [seasonId]);
+      await db.transaction((tx) =>
+        resolveCommunityAwardInTx(tx, {
+          awardId: award.awardId,
+          status: "awarded",
+          recipientUserIds: [adminId],
+          outcomeNote: "确认获奖",
+          expectedVersion: afterVerify.result_version,
+          actorId: adminId,
+        }),
+      );
+      const settled = (
+        await pool.query<{ result_version: number }>(
+          "SELECT result_version FROM community_awards WHERE id=$1",
+          [award.awardId],
+        )
+      ).rows[0]!;
+      await expect(
+        db.transaction((tx) =>
+          verifyCommunityAwardEvidenceInTx(tx, {
+            awardId: award.awardId,
+            evidenceId: otherEvidence.evidenceId,
+            status: "ineligible",
+            note: "结奖后更正",
+            actorId: sponsorId,
+            expectedVersion: settled.result_version,
+            isAdmin: false,
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "SEASON_INVALID_STATUS" });
+      await expect(
+        db.transaction((tx) =>
+          updateApprovedCommunityAwardDetailsInTx(tx, {
+            awardId: award.awardId,
+            submitterId: sponsorId,
+            name: "结奖后改名",
+            prize: "结奖后奖品",
+            supplementaryNote: null,
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "SEASON_INVALID_STATUS" });
+      expect(
+        (
+          await pool.query<{ name: string; status: string }>(
+            "SELECT name, status::text FROM community_awards WHERE id=$1",
+            [award.awardId],
+          )
+        ).rows[0],
+      ).toEqual({ name: "最佳 1v5（加码）", status: "awarded" });
+      expect(
+        (
+          await pool.query(
+            "SELECT id FROM audit_logs WHERE target_id=$1 AND action='community_award.update_details'",
+            [award.awardId],
+          )
+        ).rows,
+      ).toHaveLength(1);
+    } finally {
+      const cleanupClient = await pool.connect();
+      try {
+        await cleanupClient.query("BEGIN");
+        await cleanupClient.query("DELETE FROM audit_logs WHERE season_id = $1", [seasonId]);
+        await cleanupClient.query("DELETE FROM community_awards WHERE season_id = $1", [seasonId]);
+        await cleanupClient.query("DELETE FROM season_admin_grants WHERE season_id = $1", [
+          seasonId,
+        ]);
+        await cleanupClient.query("DELETE FROM seasons WHERE id = $1", [seasonId]);
+        await cleanupClient.query("DELETE FROM users WHERE id IN ($1, $2, $3)", [
+          sponsorId,
+          otherSubmitterId,
+          adminId,
+        ]);
+        await cleanupClient.query("COMMIT");
+      } catch {
+        await cleanupClient.query("ROLLBACK").catch(() => undefined);
+      } finally {
+        cleanupClient.release();
+        await pool.end();
+      }
+    }
+  });
+
   it("fails closed for every community-awards mutation when the season capability is disabled", async () => {
     const databaseUrl = localDatabaseUrl();
     process.env.DATABASE_URL = process.env.DATABASE_URL ?? databaseUrl;

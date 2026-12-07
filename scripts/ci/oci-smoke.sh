@@ -43,6 +43,70 @@ check_http() {
     jq -e '(.items | type) == "array"'
   test "$(curl --insecure --silent --show-error --max-time 5 -X POST -o "$directory/public-method.json"     -w '%{http_code}' https://localhost/api/public/v1/seasons)" = 405
   jq -e '.type == "about:blank" and .status == 405' "$directory/public-method.json"
+
+  curl --insecure --fail --silent --show-error --max-time 5 https://localhost/robots.txt >"$directory/robots.txt"
+  grep -qx 'Allow: /api/public/v1/' "$directory/robots.txt"
+  grep -qx 'Disallow: /api' "$directory/robots.txt"
+  test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/llms.headers" -o "$directory/llms.txt" -w '%{http_code}' https://localhost/llms.txt)" = 200
+  grep -iq '^content-type: text/plain; charset=utf-8' "$directory/llms.headers"
+  grep -iq '^cache-control: public, max-age=300' "$directory/llms.headers"
+  grep -iq '^access-control-allow-origin: \*' "$directory/llms.headers"
+  grep -q '/api/public/v1/meta' "$directory/llms.txt"
+  test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/api-catalog.headers" -o "$directory/api-catalog.json" -w '%{http_code}' https://localhost/.well-known/api-catalog)" = 200
+  grep -iq '^content-type: application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"' "$directory/api-catalog.headers"
+  grep -iq '^access-control-allow-origin: \*' "$directory/api-catalog.headers"
+  jq -e --arg origin https://localhost '
+    .linkset[0].anchor == ($origin + "/.well-known/api-catalog") and
+    .linkset[0].item[0].href == ($origin + "/api/public/v1/meta") and
+    .linkset[1]["service-desc"][0].href == ($origin + "/api/public/v1/openapi.json") and
+    .linkset[1].describedby[0].href == ($origin + "/llms.txt")
+  ' "$directory/api-catalog.json"
+  test "$(curl --insecure --silent --show-error --max-time 5 -I -D "$directory/api-catalog-head.headers" -o /dev/null -w '%{http_code}' https://localhost/.well-known/api-catalog)" = 200
+  grep -iq '^content-type: application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"' "$directory/api-catalog-head.headers"
+  grep -iq '^link: <https://localhost/.well-known/api-catalog>; rel="api-catalog"' "$directory/api-catalog-head.headers"
+  curl --insecure --fail --silent --show-error --max-time 5 https://localhost/ >"$directory/home.html"
+  for rel in service-desc service-meta describedby api-catalog; do
+    grep -q "<link rel=\"$rel\"" "$directory/home.html"
+  done
+  curl --insecure --fail --silent --show-error --max-time 5 https://localhost/smoke-public-season >"$directory/season.html"
+  grep -o '<script type="application/ld+json">[^<]*</script>' "$directory/season.html" |
+    sed 's|^<script type="application/ld+json">||; s|</script>$||' |
+    jq -e --arg origin https://localhost '
+      .["@context"] == "https://schema.org" and
+      .["@type"] == "Dataset" and
+      .name == "Smoke Public Season" and
+      (.description | length) >= 50 and
+      .url == ($origin + "/smoke-public-season") and
+      .distribution.contentUrl == ($origin + "/api/public/v1/seasons/smoke-public-season/dataset")
+    '
+}
+
+check_disabled() {
+  test "$(curl --insecure --silent --show-error --max-time 5 -o "$directory/robots-disabled.txt" -w '%{http_code}' https://localhost/robots.txt)" = 200
+  if grep -q '^Allow: /api/public/v1/$' "$directory/robots-disabled.txt"; then
+    echo "Public API remains allowed in robots.txt when disabled" >&2
+    exit 1
+  fi
+  grep -qx 'Disallow: /api' "$directory/robots-disabled.txt"
+  test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/llms-disabled.headers" -o "$directory/llms-disabled.json" -w '%{http_code}' https://localhost/llms.txt)" = 404
+  grep -iq '^cache-control: no-store' "$directory/llms-disabled.headers"
+  test "$(curl --insecure --silent --show-error --max-time 5 -I -D "$directory/api-catalog-disabled.headers" -o /dev/null -w '%{http_code}' https://localhost/.well-known/api-catalog)" = 404
+  if grep -iq '^link:' "$directory/api-catalog-disabled.headers"; then
+    echo "API catalog Link header remains present when disabled" >&2
+    exit 1
+  fi
+  curl --insecure --fail --silent --show-error --max-time 5 https://localhost/ >"$directory/home-disabled.html"
+  for rel in service-desc service-meta describedby api-catalog; do
+    if grep -q "<link rel=\"$rel\"" "$directory/home-disabled.html"; then
+      echo "Discovery link remains enabled: $rel" >&2
+      exit 1
+    fi
+  done
+  test "$(curl --insecure --silent --show-error --max-time 5 -o "$directory/season-disabled.html" -w '%{http_code}' https://localhost/smoke-public-season)" = 200
+  if grep -q 'application/ld+json' "$directory/season-disabled.html"; then
+    echo "Dataset JSON-LD remains enabled on season page" >&2
+    exit 1
+  fi
 }
 
 docker compose up -d --wait --wait-timeout 60 postgres
@@ -52,7 +116,11 @@ test "$(sql 'SELECT count(*) FROM public.competitive_platforms')" -gt 0
 sql 'UPDATE public.lineup_population_state SET last_transaction_id = 23' >/dev/null
 expected_ledger="$(sql 'SELECT hash FROM drizzle.__drizzle_migrations ORDER BY created_at')"
 test -n "$expected_ledger"
+sql "INSERT INTO public.seasons (slug, name, kind, status) VALUES ('smoke-public-season', 'Smoke Public Season', 'league', 'playing')" >/dev/null
 check_http
+
+RIVALHUB_PUBLIC_API_ENABLED=0 docker compose up -d --no-build --force-recreate --wait --wait-timeout 120 rivalhub
+check_disabled
 
 sql "
   INSERT INTO users (email) VALUES ('restore-smoke@example.invalid');

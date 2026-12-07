@@ -119,6 +119,7 @@ export const operationLabels = {
   "community-awards.resolveCommunityAward": "作出奖项裁定",
   "community-awards.reviewCommunityAward": "审核社区奖项",
   "community-awards.reviseCommunityAward": "修改奖项申请",
+  "community-awards.updateApprovedCommunityAwardDetails": "更新已公开社区奖信息",
   "community-awards.submitCommunityAward": "提交奖项申请",
   "community-awards.withdrawCommunityAward": "撤回奖项申请",
   "competition-entries.addCompetitionEntryRosterMember": "添加赛事成员",

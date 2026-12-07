@@ -1,10 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  CommunityAwardAdminControls,
-  CommunityAwardEvidenceReview,
-} from "@/components/community-awards/CommunityAwardAdminControls";
+import { CommunityAwardAdminControls } from "@/components/community-awards/CommunityAwardAdminControls";
+import { CommunityAwardEvidenceReview } from "@/components/community-awards/CommunityAwardEvidenceCard";
 import type { CommunityAwardModel } from "@/lib/community-awards/data";
 
 const actions = vi.hoisted(() => ({

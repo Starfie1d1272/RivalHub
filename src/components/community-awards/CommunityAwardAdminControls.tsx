@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import {
   configureCommunityAward as telemetry_configureCommunityAward,
   resolveCommunityAward as telemetry_resolveCommunityAward,
-  verifyCommunityAwardEvidence as telemetry_verifyCommunityAwardEvidence,
 } from "@/actions/community-awards";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,10 +21,6 @@ const configureCommunityAward = observeAction(
 const resolveCommunityAward = observeAction(
   "community-awards.resolveCommunityAward",
   telemetry_resolveCommunityAward,
-);
-const verifyCommunityAwardEvidence = observeAction(
-  "community-awards.verifyCommunityAwardEvidence",
-  telemetry_verifyCommunityAwardEvidence,
 );
 
 const selectClass =
@@ -258,62 +253,6 @@ export function CommunityAwardAdminControls({
           </Button>
         </>
       )}
-    </div>
-  );
-}
-
-export function CommunityAwardEvidenceReview({
-  award,
-  item,
-}: {
-  award: CommunityAwardModel;
-  item: NonNullable<CommunityAwardModel["evidence"]>[number];
-}) {
-  const [pending, start] = useTransition();
-  const [note, setNote] = useState("");
-  const submit = (status: "eligible" | "ineligible") =>
-    start(async () => {
-      const result = await verifyCommunityAwardEvidence({
-        awardId: award.id,
-        evidenceId: item.id,
-        status,
-        note,
-        expectedVersion: award.resultVersion,
-      });
-      if (result.success) toast.success("候选核验已保存。");
-      else toast.error(result.error?.message ?? "核验失败。");
-    });
-  return (
-    <div className="mt-2 grid gap-2">
-      <p>
-        {
-          { pending: "待核验", eligible: "符合条件", ineligible: "不符合条件" }[
-            item.verificationStatus
-          ]
-        }
-        {item.verifiedByName ? ` · ${item.verifiedByName}` : ""}
-        {item.verifiedAt ? ` · ${item.verifiedAt}` : ""}
-      </p>
-      {item.verificationNote && <p>核验备注：{item.verificationNote}</p>}
-      <Textarea
-        aria-label="候选核验或更正理由"
-        placeholder="候选核验或更正理由"
-        value={note}
-        onChange={(event) => setNote(event.target.value)}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={pending || !note.trim()} onClick={() => submit("eligible")}>
-          符合条件
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending || !note.trim()}
-          onClick={() => submit("ineligible")}
-        >
-          不符合条件
-        </Button>
-      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
+import { publicApiInstance } from "@/lib/public-api/instance";
 import { requireApplicationOrigin } from "@/lib/runtime/public-config";
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
@@ -7,7 +8,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   return {
     rules: {
       userAgent: "*",
-      allow: "/",
+      allow: publicApiInstance().enabled ? ["/", "/api/public/v1/"] : "/",
       disallow: [
         "/admin",
         "/api",

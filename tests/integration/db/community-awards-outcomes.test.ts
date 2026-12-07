@@ -141,6 +141,7 @@ describe("community award outcomes and evidence", () => {
             note: "内部核验理由",
             actorId: admin,
             expectedVersion: await version(awardId),
+            isAdmin: true,
           }),
         );
       }
@@ -233,6 +234,7 @@ describe("community award outcomes and evidence", () => {
           note: "更正核验",
           actorId: second,
           expectedVersion: await version(awardId),
+          isAdmin: true,
         }),
       );
       await expect(resolve(awardId, [first])).rejects.toMatchObject({

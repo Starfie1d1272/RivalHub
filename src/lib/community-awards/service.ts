@@ -121,6 +121,50 @@ export async function reviseCommunityAwardInTx(
   return { seasonId: award.seasonId };
 }
 
+export async function updateApprovedCommunityAwardDetailsInTx(
+  tx: TxDb,
+  args: {
+    awardId: string;
+    submitterId: string;
+    name: string;
+    prize: string;
+    supplementaryNote?: string | null;
+  },
+): Promise<{ seasonId: string }> {
+  const award = await lockAwardInTx(tx, args.awardId);
+  if (award.submittedByUserId !== args.submitterId)
+    throw new AppError(ErrorCode.FORBIDDEN, "只有发起人可以修改这项社区奖的信息。 ");
+  if (award.status !== "approved")
+    throw new AppError(
+      ErrorCode.SEASON_INVALID_STATUS,
+      "只有进行中的已公开社区奖可以修改名称、奖品或补充说明。 ",
+    );
+  const next = {
+    name: args.name,
+    prize: args.prize,
+    supplementaryNote: args.supplementaryNote ?? null,
+  };
+  await tx
+    .update(communityAwards)
+    .set({ ...next, updatedAt: new Date() })
+    .where(eq(communityAwards.id, award.id));
+  await writeAuditInTx(tx, {
+    seasonId: award.seasonId,
+    action: "community_award.update_details",
+    actorId: args.submitterId,
+    targetId: award.id,
+    meta: {
+      previous: {
+        name: award.name,
+        prize: award.prize,
+        supplementaryNote: award.supplementaryNote,
+      },
+      next,
+    },
+  });
+  return { seasonId: award.seasonId };
+}
+
 export async function reviewCommunityAwardInTx(
   tx: TxDb,
   args: {
@@ -302,7 +346,7 @@ async function eligibleCandidateIds(tx: TxDb, awardId: string): Promise<string[]
 
 function assertVersion(actual: number, expected: number) {
   if (actual !== expected)
-    throw new AppError(ErrorCode.VALIDATION_FAILED, "奖项已被其他管理员更新，请刷新后重试。 ");
+    throw new AppError(ErrorCode.VALIDATION_FAILED, "奖项已被其他操作更新，请刷新后重试。 ");
 }
 
 function assertRecipientCount(policy: AwardPolicy, count: number) {
@@ -386,12 +430,23 @@ export async function verifyCommunityAwardEvidenceInTx(
     note: string;
     actorId: string;
     expectedVersion: number;
+    isAdmin: boolean;
   },
 ) {
   const award = await lockAwardInTx(tx, args.awardId);
+  const { isAdmin } = args;
+  if (!isAdmin && award.submittedByUserId !== args.actorId)
+    throw new AppError(ErrorCode.FORBIDDEN, "只有本奖发起人或赛事管理员可以核验候选证据。 ");
   assertVersion(award.resultVersion, args.expectedVersion);
-  if (!["approved", "awarded", "not_awarded", "cancelled"].includes(award.status))
-    throw new AppError(ErrorCode.SEASON_INVALID_STATUS, "当前奖项不能核验证据。 ");
+  if (
+    isAdmin
+      ? !["approved", "awarded", "not_awarded", "cancelled"].includes(award.status)
+      : award.status !== "approved"
+  )
+    throw new AppError(
+      ErrorCode.SEASON_INVALID_STATUS,
+      isAdmin ? "当前奖项不能核验证据。 " : "已结奖社区奖的核验更正需由赛事管理员处理。 ",
+    );
   if (!args.note.trim())
     throw new AppError(ErrorCode.VALIDATION_FAILED, "核验或更正必须填写理由。 ");
   const [evidence] = await tx
