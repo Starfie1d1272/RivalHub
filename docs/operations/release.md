@@ -31,7 +31,7 @@ gh workflow run oci-release.yml --ref main -f tag="$release_tag"
    - `ghcr.io/starfie1d1272/rivalhub:vX.Y.Z`（版本标签）
    - `ghcr.io/starfie1d1272/rivalhub:sha-<7位SHA>`（提交溯源标签）
    - `ghcr.io/starfie1d1272/rivalhub:latest`（仅正式版 tag `push` 时更新）
-4. **自动生成 GitHub Release**：标题为 `RivalHub vX.Y.Z`，正文自动提取 `CHANGELOG.md` 中对应版本的更新说明，并附上不可变镜像 digest 与 `docker pull` 命令。
+4. **自动生成 GitHub Release**：标题为 `RivalHub vX.Y.Z`，正文自动提取 `CHANGELOG.md` 中对应版本的更新说明，并附上不可变镜像 digest 与 `docker pull` 命令。正式版同时附带 `release-manifest.json`（`tag`、`commit` 与镜像 digest），[自动升级脚本](../../scripts/ops/update.sh) 据此校验目标版本。仓库启用了 Immutable Releases，发布后资产即被锁定，因此清单必须在创建 Release 时随 draft 一并上传，不能对已发布版本补传。
 
 ## 3. 部署与回退
 

@@ -27,14 +27,20 @@ jq -n --arg releaseTag "$RELEASE_TAG" --arg releaseCommit "$RELEASE_SHA" '{ $rel
 printf '%s\n' "$old_image" > "$work/old-image"
 printf '%s\n' "$DIGEST_REF" > "$work/target-image"
 
-# Run the actual workflow's manifest block with a local upload double.
-sed -n '/^          if \[\[ "\$RELEASE_TAG" != \*-\* \]\]; then$/,$p' .github/workflows/oci-release.yml > "$work/publish.sh"
+# Run the actual workflow's manifest and release block with a local gh double.
+# The workflow attaches the manifest to `gh release create`, which uploads it to a
+# draft release before publishing; the double stands in for that API surface.
+sed -n '/^          assets=()$/,$p' .github/workflows/oci-release.yml > "$work/publish.sh"
 test -s "$work/publish.sh"
 publish_manifest() (
-  export notes_file="$work/notes"
+  export notes_file="$work/notes" has_changelog=1 manifest_file="$work/manifest.generated"
+  : > "$notes_file"
   gh() {
-    [[ "$1 $2 $3 $5" == "release upload $RELEASE_TAG --clobber" ]] || return 1
-    cp "$4" "$TMPDIR/manifest.json"
+    case "$1 $2" in
+      "release view") return 1 ;;
+      "release create") cp "${!#}" "$TMPDIR/manifest.json" ;;
+      *) return 1 ;;
+    esac
   }
   export -f gh
   bash -e "$work/publish.sh"
