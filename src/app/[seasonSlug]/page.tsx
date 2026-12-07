@@ -57,6 +57,9 @@ import { toAnnouncementExcerpt } from "@/lib/announcements/presentation";
 import { getPublicSeasonInfo } from "@/lib/season-public-info/read-model";
 import { hasPublicSeasonInfo, activeGroupCount } from "@/lib/season-public-info/presentation";
 import type { PublicSeason } from "@/lib/data/public-seasons";
+import { seasonDatasetJsonLd, serializeJsonLd } from "@/lib/public-api/discovery";
+import { publicApiInstance } from "@/lib/public-api/instance";
+import { requireApplicationOrigin } from "@/lib/runtime/public-config";
 
 const STATUS_IDX: Record<SeasonStatus, number> = {
   draft: 0,
@@ -269,8 +272,21 @@ export async function SeasonPageContent({ params }: SeasonPageProps) {
     },
   ].filter((group) => group.entries.length > 0);
 
+  const datasetJsonLd = seasonDatasetJsonLd({
+    enabled: publicApiInstance().enabled,
+    season,
+    origin: requireApplicationOrigin(),
+    organizationName: process.env.RIVALHUB_ORGANIZATION_NAME,
+  });
+
   return (
     <PageLayout variant="wide" className="space-y-5">
+      {datasetJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(datasetJsonLd) }}
+        />
+      )}
       <ContentReady module="public" phase="primary" />
       <section
         aria-labelledby="season-title"
