@@ -70,7 +70,7 @@ jobs:
             exit 0
           fi
 
-          oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|scripts/prepare-radar-assets\.mjs|\.env\.example|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
+          oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/ci/test-ops-update\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|scripts/prepare-radar-assets\.mjs|\.env\.example|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
           oci_prefix='^(drizzle/migrations/|scripts/ops/|patches/)'
           docs='^(docs/|public/|README\.md$|CHANGELOG\.md$|\.changeset/|LICENSE$|\.gitignore$|\.editorconfig$|\.github/.*\.md$)'
           pg_exact='^(scripts/seed\.ts|scripts/mizar-contract-check\.mjs|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|vitest\.integration\.config\.ts|\.github/workflows/ci\.yml|tsconfig.*\.json)$'
