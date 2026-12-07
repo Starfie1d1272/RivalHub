@@ -526,6 +526,7 @@ export const AUDIT_ACTION_DEFINITIONS = {
   "community_award.evidence.verify": { label: "核验社区奖候选证据", category: "community" },
   "community_award.submit": { label: "提交社区奖", category: "community" },
   "community_award.revise": { label: "重新提交社区奖", category: "community" },
+  "community_award.update_details": { label: "更新已公开社区奖信息", category: "community" },
   "community_award.request_supplement": { label: "要求补充社区奖材料", category: "community" },
   "community_award.withdraw": { label: "撤回社区奖", category: "community" },
   "community_award.evidence.submit": { label: "提交社区奖证据", category: "community" },

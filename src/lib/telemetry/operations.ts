@@ -34,6 +34,7 @@ export const OPERATIONS = [
   "community-awards.resolveCommunityAward",
   "community-awards.reviewCommunityAward",
   "community-awards.reviseCommunityAward",
+  "community-awards.updateApprovedCommunityAwardDetails",
   "community-awards.submitCommunityAward",
   "community-awards.withdrawCommunityAward",
   "competition-entries.addCompetitionEntryRosterMember",

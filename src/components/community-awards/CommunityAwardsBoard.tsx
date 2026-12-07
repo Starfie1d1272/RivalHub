@@ -1,9 +1,7 @@
 "use client";
 
-import {
-  CommunityAwardAdminControls,
-  CommunityAwardEvidenceReview,
-} from "./CommunityAwardAdminControls";
+import { CommunityAwardAdminControls } from "./CommunityAwardAdminControls";
+import { CommunityAwardEvidenceCard } from "./CommunityAwardEvidenceCard";
 import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -26,7 +24,6 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Panel, StatusBanner } from "@/components/rivalhub";
-import { isHttpUrl } from "@/lib/external-url";
 import type { CommunityAwardStatus } from "@/db/schema";
 
 import type { CommunityAwardModel } from "@/lib/community-awards/data";
@@ -517,50 +514,7 @@ export function CommunityAwardsBoard({
                 <div className="space-y-2 border-t border-[var(--color-border)] pt-3">
                   <p className="text-sm font-medium">候选证据</p>
                   {award.evidence.map((item) => (
-                    <div key={item.id} className="border border-[var(--color-border)] p-2 text-xs">
-                      <p>
-                        {item.submitterPlayerUserId ? (
-                          <PlayerProfileLink userId={item.submitterPlayerUserId}>
-                            {item.submitterName}
-                          </PlayerProfileLink>
-                        ) : (
-                          item.submitterName
-                        )}
-                        {item.candidateName ? (
-                          <>
-                            {" "}
-                            · 候选人：
-                            {item.candidatePlayerUserId ? (
-                              <PlayerProfileLink userId={item.candidatePlayerUserId}>
-                                {item.candidateName}
-                              </PlayerProfileLink>
-                            ) : (
-                              item.candidateName
-                            )}
-                          </>
-                        ) : (
-                          ""
-                        )}
-                        {item.matchLabel ? ` · ${item.matchLabel}` : ""}
-                      </p>
-                      <p className="mt-1">{item.explanation}</p>
-                      {item.videoUrl && isHttpUrl(item.videoUrl) && (
-                        <a
-                          href={item.videoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-1 inline-block text-[var(--color-accent)] hover:underline"
-                        >
-                          证据视频 ↗
-                        </a>
-                      )}
-                      <p className="mt-1 text-[var(--color-fg-dim)]">{item.createdAt}</p>
-                      <CommunityAwardEvidenceReview
-                        key={`${item.id}-${award.resultVersion}`}
-                        award={award}
-                        item={item}
-                      />
-                    </div>
+                    <CommunityAwardEvidenceCard key={item.id} award={award} item={item} canReview />
                   ))}
                 </div>
               )}
