@@ -1,8 +1,20 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { HomeFiling } from "./HomeFiling";
 import { APP_BRAND } from "@/lib/branding";
+import { publicApiInstance } from "@/lib/public-api/instance";
 import pkg from "@/../package.json";
+
+async function PublicDataApiLink() {
+  await connection();
+  if (!publicApiInstance().enabled) return null;
+  return (
+    <a href="/llms.txt" className="hover:text-[var(--color-fg)] transition-colors">
+      DATA API ↗
+    </a>
+  );
+}
 
 export function Footer() {
   return (
@@ -33,6 +45,9 @@ export function Footer() {
           <Link href="/privacy" className="hover:text-[var(--color-fg)] transition-colors">
             PRIVACY
           </Link>
+          <Suspense fallback={null}>
+            <PublicDataApiLink />
+          </Suspense>
           <span style={{ color: "var(--color-accent)" }}>{pkg.version}</span>
         </div>
       </div>

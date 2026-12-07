@@ -108,12 +108,18 @@ export async function publicGet(
   }
 }
 
-export function invalidParameters(error?: ZodError): never {
-  const parameter = error?.issues[0]?.path[0];
-  throw new PublicApiError(
-    400,
-    parameter ? `Invalid parameter: ${String(parameter)}.` : "Invalid request parameters.",
-  );
+export function invalidParameters(error: ZodError): never {
+  const issue = error.issues[0];
+  if (issue?.code === "unrecognized_keys") {
+    const keys = issue.keys.map((key) => JSON.stringify(key)).join(", ");
+    throw new PublicApiError(400, `Unknown query parameter(s): ${keys}.`);
+  }
+  const name = issue?.path[0];
+  const detail =
+    name === undefined
+      ? "Invalid request parameters."
+      : `Invalid parameter "${String(name)}". ${issue.message}`;
+  throw new PublicApiError(400, detail);
 }
 
 export function publicResource<T>(resource: T | null | undefined): T {
