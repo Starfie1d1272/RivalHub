@@ -13,6 +13,8 @@ import { Suspense } from "react";
 import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
 import { PublicRuntimeConfigProvider } from "@/components/layout/PublicRuntimeConfig";
+import { publicApiDiscoveryLinks } from "@/lib/public-api/discovery";
+import { publicApiInstance } from "@/lib/public-api/instance";
 import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
 
 const siteTheme = "dark";
@@ -51,6 +53,9 @@ export default function RootLayout({
   return (
     <html lang="zh-CN" className={siteTheme} suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col">
+        <Suspense fallback={null}>
+          <PublicApiDiscoveryLinks />
+        </Suspense>
         <ThemeProvider attribute="class" forcedTheme={siteTheme} enableSystem={false}>
           <OperationsProvider>
             <Header />
@@ -71,6 +76,18 @@ export default function RootLayout({
         </ThemeProvider>
       </body>
     </html>
+  );
+}
+
+async function PublicApiDiscoveryLinks() {
+  await connection();
+  if (!publicApiInstance().enabled) return null;
+  return (
+    <>
+      {publicApiDiscoveryLinks.map(({ rel, type, href }) => (
+        <link key={rel} rel={rel} type={type} href={href} />
+      ))}
+    </>
   );
 }
 
