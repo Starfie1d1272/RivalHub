@@ -144,46 +144,50 @@ export async function readTeamStats(seasonId: string, slug: string, filters: Sta
     stage: filters.stage,
     format: filters.format,
     mapFilter: filters.map,
+    teamFilter: filters.entryId,
   });
-  return teamStatsDto(data);
+  return teamStatsDto(data, filters);
 }
 
-export function teamStatsDto(data: Stats) {
+export function teamStatsDto(data: Stats, filters: StatsFilters = {}) {
   const teamsById = new Map(data.entryIdentities.map(({ entryId, teamId }) => [entryId, teamId]));
   const scoreboards = new Map(data.entryScoreboards.map((row) => [row.teamId, row]));
   const demo = new Map(data.performance.teams.map((row) => [row.team.entityKey, row]));
   return schemas.TeamStats.parse({
     coverage: data.coverage,
-    items: data.results.teams.map(({ entryId, name, maps }) => {
-      const score = scoreboards.get(entryId);
-      const detail = demo.get(entryId);
-      const slices = detail?.slices;
-      const totals = data.performanceSamples.entryTotals.get(entryId);
-      const toSlice = (side: "overall" | "t" | "ct") => {
-        const slice = slices![side];
-        const sample = totals![side];
-        return {
-          ...slice,
-          rounds: slice.sample.rounds,
-          playerCombat: {
-            ...sample,
-            adr: sample.rounds ? sample.damage / sample.rounds : null,
-            hsPercent: sample.kills ? (sample.headshots / sample.kills) * 100 : null,
-            kast: sample.rounds ? sample.kastRounds / sample.rounds : null,
-          },
+    items: data.results.teams
+      .filter(({ entryId }) => !filters.entryId || entryId === filters.entryId)
+      .map(({ entryId, name, ...record }) => {
+        const score = scoreboards.get(entryId);
+        const detail = demo.get(entryId);
+        const slices = detail?.slices;
+        const totals = data.performanceSamples.entryTotals.get(entryId);
+        const toSlice = (side: "overall" | "t" | "ct") => {
+          const slice = slices![side];
+          const sample = totals![side];
+          return {
+            ...slice,
+            rounds: slice.sample.rounds,
+            playerCombat: {
+              ...sample,
+              adr: sample.rounds ? sample.damage / sample.rounds : null,
+              hsPercent: sample.kills ? (sample.headshots / sample.kills) * 100 : null,
+              kast: sample.rounds ? sample.kastRounds / sample.rounds : null,
+            },
+          };
         };
-      };
-      return {
-        entryId,
-        name,
-        teamId: teamsById.get(entryId) ?? null,
-        scoreboard: scoreboard(score),
-        demo:
-          slices && totals
-            ? { overall: toSlice("overall"), t: toSlice("t"), ct: toSlice("ct") }
-            : null,
-        coverage: { completedMaps: maps, detailedMaps: detail?.mapCount ?? 0 },
-      };
-    }),
+        return {
+          entryId,
+          name,
+          teamId: teamsById.get(entryId) ?? null,
+          scoreboard: scoreboard(score),
+          demo:
+            slices && totals
+              ? { overall: toSlice("overall"), t: toSlice("t"), ct: toSlice("ct") }
+              : null,
+          record,
+          coverage: { completedMaps: record.maps, detailedMaps: detail?.mapCount ?? 0 },
+        };
+      }),
   });
 }

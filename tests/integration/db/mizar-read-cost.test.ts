@@ -83,15 +83,7 @@ import {
   NOW,
 } from "./harness/mizar";
 import { createLocalPool } from "./harness/database";
-import { assertCompetitionMatch } from "@/lib/matches/competition-context";
-import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
-import { buildEvidenceRevisionForTarget } from "@/lib/demo-integration/revision";
-import { CURRENT_DAK_SEMANTIC_PROFILE } from "@/lib/demo-integration/semantic-profile";
-import { parseRivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
-import { adaptStatsEvidence } from "@/lib/stats/evidence-adapter";
-import { collectTournamentPerformanceMapProjection } from "@cs2dak/tournament";
-import { STATISTICS_PROJECTION_VERSION } from "@/lib/stats/projection-version";
-import normalEvidence from "../../fixtures/demo-evidence/normal-map-v1.json";
+import { seedDetailedStats } from "./harness/mizar-stats-demo";
 
 const from = new Date("2026-09-28T00:00:00.000Z");
 const to = new Date("2026-10-05T00:00:00.000Z");
@@ -556,98 +548,6 @@ it("authorizes the stats route and projects canonical team samples", async () =>
     JSON.stringify({ selects, httpBodyBytes: Buffer.byteLength(JSON.stringify(body)) }),
   );
 });
-
-/** Local synthetic confirmed projection, built through the same adapter as the
- * existing Demo integration fixtures. It does not read production evidence. */
-async function seedDetailedStats(
-  f: Awaited<ReturnType<typeof authenticatedFixture>>,
-  history: Awaited<ReturnType<typeof seedMizarStatsHistory>>,
-) {
-  const match = (await db.query.matches.findFirst({
-    where: eq(schema.matches.id, history.matchId),
-  }))!;
-  assertCompetitionMatch(match);
-  const map = (await db.query.matchMaps.findFirst({
-    where: eq(schema.matchMaps.id, history.mapIds[0]!),
-  }))!;
-  const roster = await loadEffectiveMatchRoster(db, [history.matchId]);
-  const revision = buildEvidenceRevisionForTarget({ match, map, roster });
-  const pairingIntentId = randomUUID(),
-    pairingId = randomUUID(),
-    importId = randomUUID();
-  await db.insert(schema.dakPairingIntents).values({
-    id: pairingIntentId,
-    pollTokenHash: randomUUID(),
-    expiresAt: new Date(Date.now() + 600_000),
-  });
-  await db.insert(schema.dakPairings).values({
-    id: pairingId,
-    pairingIntentId,
-    userId: f.fixtureUserIds[0]!,
-    tokenHash: randomUUID(),
-    scopes: ["events:read", "evidence:write"],
-    seasonIds: [f.seasonId],
-  });
-  await db.insert(schema.matchDemoImports).values({
-    id: importId,
-    seasonId: f.seasonId,
-    matchId: history.matchId,
-    matchMapId: map.id,
-    stageKey: match.stage,
-    demoSha256: "a".repeat(64),
-    payloadSha256: "b".repeat(64),
-    contractVersion: "rivalhub-demo-evidence/1",
-    semanticProfile: CURRENT_DAK_SEMANTIC_PROFILE,
-    analysisVersion: "fixture",
-    evidenceRevision: revision,
-    status: "confirmed",
-    payload: {},
-    submittedByPairingId: pairingId,
-    confirmedAt: NOW,
-  });
-  const parsed = parseRivalHubDemoEvidenceV1(normalEvidence);
-  const members = {
-    teamA: roster.filter((member) => member.entryId === f.entryAId),
-    teamB: roster.filter((member) => member.entryId === f.entryBId),
-  };
-  const offsets = { teamA: 0, teamB: 0 };
-  let serialized = JSON.stringify(normalEvidence);
-  for (const participant of parsed.participants) {
-    const member = members[participant.observedTeamKey][offsets[participant.observedTeamKey]++]!;
-    serialized = serialized.replaceAll(participant.steamId64, member.steam64!);
-  }
-  const evidence = parseRivalHubDemoEvidenceV1(JSON.parse(serialized));
-  evidence.target.entryAId = f.entryAId;
-  evidence.target.entryBId = f.entryBId;
-  evidence.target.matchId = history.matchId;
-  evidence.target.matchMapId = map.id;
-  evidence.target.seasonId = f.seasonId;
-  evidence.target.expectedMapName = map.mapName;
-  evidence.source.mapName = map.mapName;
-  const bindings = roster.map((member) => ({
-    steam64: member.steam64!,
-    userId: member.userId,
-    entryId: member.entryId,
-  }));
-  const adapted = adaptStatsEvidence(
-    evidence,
-    new Map(bindings.map((binding) => [binding.steam64, binding])),
-  );
-  await db.insert(schema.matchDemoStatProjections).values({
-    importId,
-    projectionVersion: STATISTICS_PROJECTION_VERSION,
-    payloadSha256: "b".repeat(64),
-    demoSha256: "a".repeat(64),
-    semanticProfile: CURRENT_DAK_SEMANTIC_PROFILE,
-    analysisVersion: "fixture",
-    evidenceRevision: revision,
-    identityBindings: bindings,
-    facts: {
-      tournament: adapted.tournament,
-      performance: collectTournamentPerformanceMapProjection(adapted.performance),
-    },
-  });
-}
 
 it("measures PostgreSQL inbound bytes and SELECTs for the main snapshot and uncached benchmark separately", async () => {
   expect(countSelects(["SELECT 1", "\n  SELECT 2", "BEGIN"])).toBe(2);

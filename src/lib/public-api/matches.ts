@@ -22,7 +22,7 @@ import { loadCurrentProjectionRefs, loadStatsContext } from "@/lib/stats/tournam
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { resolveGameplayUsersBySteam64InTx } from "@/lib/identity/gameplay-steam";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
-import { iso, matchDto } from "./directory";
+import { iso, matchDto, readMatchEntryNames, readMatchEntryNamesInTx } from "./directory";
 import { mapDataDto } from "./evidence";
 import { notFound } from "./http";
 import { id, matchDetail } from "./schemas";
@@ -82,7 +82,7 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
   });
   if (!match) return null;
   assertCompetitionMatch(match);
-  const [maps, veto, roster, performance] = await Promise.all([
+  const [maps, veto, roster, performance, entryNames] = await Promise.all([
     db
       .select()
       .from(matchMaps)
@@ -101,6 +101,7 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
       .orderBy(asc(matchVetoSteps.stepOrder)),
     loadEffectiveMatchRosterIdentities(db, [matchId]),
     getPublicMatchPerformance(matchId, "public"),
+    readMatchEntryNames(seasonId, match),
   ]);
   if (!performance) return null;
   const scoreboard = await loadMatchScoreboard(
@@ -121,7 +122,7 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
       scoreboard: row,
     });
     return matchDetail.parse({
-      ...matchDto({ ...row, matchId: rowId }, slug),
+      ...matchDto({ ...row, ...entryNames(row), matchId: rowId }, slug),
       maps: maps.map((map) => {
         const players = confirmedPlayers(scoreboard.mapPlayers.get(map.id));
         return {
@@ -179,6 +180,7 @@ async function mapSnapshot(
   if (!row) return null;
   const { match, map } = row;
   assertCompetitionMatch(match);
+  const entryNames = await readMatchEntryNamesInTx(tx, seasonId, [match]);
   const context = await loadStatsContext(
     tx,
     { seasonId },
@@ -230,6 +232,7 @@ async function mapSnapshot(
       mapName: map.mapName,
       entryAId: match.entryAId,
       entryBId: match.entryBId,
+      ...entryNames(match),
     },
     evidence,
     playerIds,
