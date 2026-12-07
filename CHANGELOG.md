@@ -5,6 +5,14 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.3]
+
+### Patch Changes
+
+- Major 淘汰赛与 Rivals 双败对阵图统一渲染，公开赛程显示队标、280px 对阵卡片与英文轮次来源提示；单败季军赛独立分组展示，修复淘汰赛对阵布局错位。
+- 新增公开数据 API 的机器发现闭环：`robots.txt` 在开启时精确放行 `/api/public/v1/`，`/llms.txt` 补齐查找链与统计口径，新增 `/.well-known/api-catalog`（RFC 9727）；公开页面输出 RFC 8631 发现 `<link>`，公开赛季页输出 `Schema.org Dataset` JSON-LD。设置 `RIVALHUB_PUBLIC_API_ENABLED=0` 时，这些发现入口返回 `404` 且页面不再输出发现元数据。
+- 已公开社区奖的发起人可以更新奖项名称、奖品与补充说明，获奖条件与已公开状态保持不变；发起人可查看本奖全部候选证据并直接核验，提交者只能查看本人提交的证据，匿名访客不返回证据。
+
 ## [2.29.2]
 
 ### Patch Changes
@@ -3857,6 +3865,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.29.3]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.2...v2.29.3
 [2.29.2]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.1...v2.29.2
 [2.29.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.1...v2.29.0
