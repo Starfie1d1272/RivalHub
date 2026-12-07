@@ -16,6 +16,7 @@ import {
   reviewCommunityAwardInTx,
   reviseCommunityAwardInTx,
   submitCommunityAwardInTx,
+  updateApprovedCommunityAwardDetailsInTx,
   withdrawCommunityAwardInTx,
 } from "@/lib/community-awards/service";
 import { AppError, ErrorCode } from "@/lib/errors";
@@ -96,6 +97,40 @@ export async function reviseCommunityAward(input: unknown): Promise<ActionResult
     return ok(undefined);
   } catch (error) {
     return actionError("reviseCommunityAward", error);
+  }
+}
+
+export async function updateApprovedCommunityAwardDetails(
+  input: unknown,
+): Promise<ActionResult<void>> {
+  const parsed = z
+    .object({
+      awardId: uuid,
+      name: z.string().trim().min(1).max(160),
+      prize: z.string().trim().min(1).max(1000),
+      supplementaryNote: optionalText(3000),
+    })
+    .safeParse(input);
+  if (!parsed.success) return failValidation("社区奖更新信息无效。 ");
+  try {
+    const user = await requireAuth();
+    const award = await db.query.communityAwards.findFirst({
+      where: eq(communityAwards.id, parsed.data.awardId),
+      columns: { seasonId: true },
+    });
+    if (!award) throw new AppError(ErrorCode.NOT_FOUND, "社区奖不存在。 ");
+    const season = await db.query.seasons.findFirst({
+      where: eq(seasons.id, award.seasonId),
+      columns: { slug: true },
+    });
+    if (!season) throw new AppError(ErrorCode.SEASON_NOT_FOUND, "赛季不存在。 ");
+    await db.transaction((tx) =>
+      updateApprovedCommunityAwardDetailsInTx(tx, { ...parsed.data, submitterId: user.userId }),
+    );
+    revalidateAwards(season.slug);
+    return ok(undefined);
+  } catch (error) {
+    return actionError("updateApprovedCommunityAwardDetails", error);
   }
 }
 
@@ -281,9 +316,30 @@ export async function verifyCommunityAwardEvidence(input: unknown): Promise<Acti
     .safeParse(input);
   if (!parsed.success) return failValidation("核验参数无效。 ");
   try {
-    const { season, admin } = await awardAndAdminOrThrow(parsed.data.awardId);
+    const award = await db.query.communityAwards.findFirst({
+      where: eq(communityAwards.id, parsed.data.awardId),
+      columns: { id: true, seasonId: true, submittedByUserId: true },
+    });
+    if (!award) throw new AppError(ErrorCode.NOT_FOUND, "社区奖不存在。 ");
+    const season = await db.query.seasons.findFirst({
+      where: eq(seasons.id, award.seasonId),
+      columns: { id: true, slug: true },
+    });
+    if (!season) throw new AppError(ErrorCode.SEASON_NOT_FOUND, "赛季不存在。 ");
+    let actorId: string;
+    let isAdmin = true;
+    try {
+      const admin = await requireSeasonAdmin(season.id);
+      actorId = auditActorId(admin);
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== ErrorCode.FORBIDDEN) throw error;
+      const user = await requireAuth();
+      if (!user || award.submittedByUserId !== user.userId) throw error;
+      actorId = user.userId;
+      isAdmin = false;
+    }
     await db.transaction((tx) =>
-      verifyCommunityAwardEvidenceInTx(tx, { ...parsed.data, actorId: auditActorId(admin) }),
+      verifyCommunityAwardEvidenceInTx(tx, { ...parsed.data, actorId, isAdmin }),
     );
     revalidateAwards(season.slug);
     return ok(undefined);

@@ -277,20 +277,55 @@ export async function getPublicCommunityAwardBoardData(
       ),
     )
     .orderBy(asc(communityAwards.createdAt));
-  const { recipients: recipientsByAward, players: playerUserIdSet } = await loadRecipients(
-    executor,
-    rows.map((row) => row.id),
-    rows.map((row) => row.submittedByUserId),
+  const visibleRows = rows.filter(
+    (row) =>
+      row.submittedByUserId === args.currentUserId ||
+      isPublicCommunityAward(row.status, row.reviewedAt),
+  );
+  const visibleAwardIds = visibleRows.map((row) => row.id);
+  const ownedAwardIds = args.currentUserId
+    ? visibleRows.filter((row) => row.submittedByUserId === args.currentUserId).map((row) => row.id)
+    : [];
+
+  const evidenceRows =
+    args.currentUserId && visibleAwardIds.length > 0
+      ? await loadScopedEvidenceRows(executor, {
+          seasonId: args.seasonId,
+          visibleAwardIds,
+          ownedAwardIds,
+          currentUserId: args.currentUserId,
+        })
+      : [];
+
+  const [{ recipients: recipientsByAward, players: playerUserIdSet }, matchOptions] =
+    await Promise.all([
+      loadRecipients(executor, visibleAwardIds, [
+        ...visibleRows.map((row) => row.submittedByUserId),
+        ...evidenceRows.flatMap((row) => [
+          row.submittedByUserId,
+          ...(row.candidateUserId ? [row.candidateUserId] : []),
+        ]),
+      ]),
+      evidenceRows.some((row) => row.matchId)
+        ? getMatchOptions(
+            executor,
+            args.seasonId,
+            args.stagePlan,
+            evidenceRows.flatMap((row) => (row.matchId ? [row.matchId] : [])),
+          )
+        : Promise.resolve([]),
+    ]);
+
+  const evidenceByAward = groupEvidenceModels(
+    evidenceRows,
+    new Map(matchOptions.map((match) => [match.id, match.label])),
+    playerUserIdSet,
   );
 
   return {
-    awards: rows
-      .filter(
-        (row) =>
-          row.submittedByUserId === args.currentUserId ||
-          isPublicCommunityAward(row.status, row.reviewedAt),
-      )
-      .map((row) => ({
+    awards: visibleRows.map((row) => {
+      const awardEvidence = evidenceByAward.get(row.id);
+      return {
         id: row.id,
         recipients: recipientsByAward.get(row.id) ?? [],
         recipientPolicy: row.recipientPolicy,
@@ -314,10 +349,126 @@ export async function getPublicCommunityAwardBoardData(
         recipientUserId: recipientsByAward.get(row.id)?.[0]?.userId ?? null,
         recipientTarget: recipientsByAward.get(row.id)?.[0]?.target ?? null,
         outcomeNote: row.outcomeNote,
-      })),
+        ...(awardEvidence
+          ? { evidence: awardEvidence }
+          : row.submittedByUserId === args.currentUserId
+            ? { evidence: [] }
+            : {}),
+      };
+    }),
     candidates: [],
     matches: [],
   };
+}
+
+async function loadScopedEvidenceRows(
+  executor: CommunityAwardQueryable,
+  args: {
+    seasonId: string;
+    visibleAwardIds: string[];
+    ownedAwardIds: string[];
+    currentUserId: string;
+  },
+) {
+  const evidenceVerifier = alias(users, "public_evidence_verifier");
+  const evidenceSubmitter = alias(users, "public_evidence_submitter");
+  const evidenceSubmitterProfile = alias(steamProfiles, "public_evidence_submitter_profile");
+  const evidenceCandidate = alias(users, "public_evidence_candidate");
+  const evidenceCandidateProfile = alias(steamProfiles, "public_evidence_candidate_profile");
+  const visibilityFilter =
+    args.ownedAwardIds.length > 0
+      ? or(
+          inArray(communityAwardEvidence.awardId, args.ownedAwardIds),
+          eq(communityAwardEvidence.submittedByUserId, args.currentUserId),
+        )
+      : eq(communityAwardEvidence.submittedByUserId, args.currentUserId);
+
+  return executor
+    .select({
+      id: communityAwardEvidence.id,
+      verificationStatus: communityAwardEvidence.verificationStatus,
+      verifiedByName: evidenceVerifier.displayName,
+      verifiedByUserId: communityAwardEvidence.verifiedByUserId,
+      verifiedAt: communityAwardEvidence.verifiedAt,
+      verificationNote: communityAwardEvidence.verificationNote,
+      awardId: communityAwardEvidence.awardId,
+      submittedByUserId: communityAwardEvidence.submittedByUserId,
+      candidateUserId: communityAwardEvidence.candidateUserId,
+      explanation: communityAwardEvidence.explanation,
+      videoUrl: communityAwardEvidence.videoUrl,
+      createdAt: communityAwardEvidence.createdAt,
+      matchId: communityAwardEvidence.matchId,
+      submitter: {
+        displayName: evidenceSubmitter.displayName,
+        perfectName: evidenceSubmitter.perfectName,
+        personaName: evidenceSubmitterProfile.personaName,
+      },
+      candidate: {
+        displayName: evidenceCandidate.displayName,
+        perfectName: evidenceCandidate.perfectName,
+        personaName: evidenceCandidateProfile.personaName,
+      },
+    })
+    .from(communityAwardEvidence)
+    .leftJoin(evidenceVerifier, eq(communityAwardEvidence.verifiedByUserId, evidenceVerifier.id))
+    .innerJoin(communityAwards, eq(communityAwardEvidence.awardId, communityAwards.id))
+    .innerJoin(
+      evidenceSubmitter,
+      eq(communityAwardEvidence.submittedByUserId, evidenceSubmitter.id),
+    )
+    .leftJoin(
+      evidenceSubmitterProfile,
+      eq(evidenceSubmitterProfile.steam64, evidenceSubmitter.steam64),
+    )
+    .leftJoin(evidenceCandidate, eq(communityAwardEvidence.candidateUserId, evidenceCandidate.id))
+    .leftJoin(
+      evidenceCandidateProfile,
+      eq(evidenceCandidateProfile.steam64, evidenceCandidate.steam64),
+    )
+    .where(
+      and(
+        eq(communityAwards.seasonId, args.seasonId),
+        inArray(communityAwardEvidence.awardId, args.visibleAwardIds),
+        visibilityFilter,
+      ),
+    )
+    .orderBy(asc(communityAwardEvidence.createdAt), asc(communityAwardEvidence.id));
+}
+
+function groupEvidenceModels(
+  evidenceRows: Awaited<ReturnType<typeof loadScopedEvidenceRows>>,
+  matchLabels: Map<string, string>,
+  playerUserIdSet: Set<string>,
+) {
+  const evidenceByAward = new Map<string, CommunityAwardEvidenceModel[]>();
+  for (const row of evidenceRows) {
+    const list = evidenceByAward.get(row.awardId) ?? [];
+    list.push({
+      id: row.id,
+      verificationStatus: row.verificationStatus,
+      verifiedByName: row.verifiedByName,
+      verifiedByUserId: row.verifiedByUserId,
+      verifiedAt: row.verifiedAt ? formatCST(row.verifiedAt) : null,
+      verificationNote: row.verificationNote,
+      submittedByUserId: row.submittedByUserId,
+      candidateUserId: row.candidateUserId,
+      submitterPlayerUserId: playerUserIdSet.has(row.submittedByUserId)
+        ? row.submittedByUserId
+        : null,
+      candidatePlayerUserId:
+        row.candidateUserId && playerUserIdSet.has(row.candidateUserId)
+          ? row.candidateUserId
+          : null,
+      submitterName: getPublicDisplayName(row.submitter),
+      candidateName: row.candidate ? getPublicDisplayName(row.candidate) : null,
+      matchLabel: row.matchId ? (matchLabels.get(row.matchId) ?? null) : null,
+      explanation: row.explanation,
+      videoUrl: row.videoUrl,
+      createdAt: formatCST(row.createdAt),
+    });
+    evidenceByAward.set(row.awardId, list);
+  }
+  return evidenceByAward;
 }
 
 /** Form-only public options; entrypoints must authorize the visible event first. */
