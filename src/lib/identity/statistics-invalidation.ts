@@ -40,6 +40,20 @@ export async function readConfirmedDemoIdentityScopeInTx(tx: TxDb, scope: Identi
   return result.rows;
 }
 
+export async function hasConfirmedDemoIdentityOutsideSeasonInTx(
+  tx: TxDb,
+  steam64: string,
+  seasonId: string,
+): Promise<boolean> {
+  const result = await tx.execute<{ found: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM match_demo_imports
+      WHERE status = 'confirmed' AND season_id <> ${seasonId} AND ${identityDependency({ steam64 })}
+    ) AS found
+  `);
+  return result.rows[0]!.found;
+}
+
 export async function lockDemoIdentityInvalidationSeasonsInTx(
   tx: TxDb,
   scope: IdentityScope,

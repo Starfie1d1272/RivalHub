@@ -10,6 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { matchDemoImports } from "./demo-integration";
+import { seasons } from "./seasons";
 import { users } from "./users";
 
 /** Gameplay identity is separate from login/profile ownership identity. */
@@ -35,6 +36,9 @@ export const userGameplaySteamIds = pgTable(
     status: gameplaySteamIdentityStatusEnum("status").notNull().default("active"),
     provenance: gameplaySteamIdentityProvenanceEnum("provenance").notNull(),
     sourceImportId: uuid("source_import_id").references(() => matchDemoImports.id, {
+      onDelete: "set null",
+    }),
+    sourceCompetitionId: uuid("source_competition_id").references(() => seasons.id, {
       onDelete: "set null",
     }),
     confirmedByUserId: uuid("confirmed_by_user_id")
@@ -63,6 +67,9 @@ export const userGameplaySteamIds = pgTable(
       .on(t.steam64)
       .where(sql`${t.status} = 'active'`),
     userIndex: index("user_gameplay_steam_ids_user_id_idx").on(t.userId),
+    sourceCompetitionIndex: index("user_gameplay_steam_ids_source_competition_id_idx").on(
+      t.sourceCompetitionId,
+    ),
     sourceImportIndex: index("user_gameplay_steam_ids_source_import_id_idx").on(t.sourceImportId),
   }),
 );

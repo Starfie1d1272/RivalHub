@@ -226,13 +226,21 @@ export async function validateObservedLineupInTx(
   match: Match,
   steam64s: readonly string[],
 ) {
-  const players = await loadEffectiveMatchRoster(tx, [match.id]);
-  const expected = players.filter((player) => player.isStarter).map((player) => player.steam64);
+  return matchesObservedLineup(await loadEffectiveMatchRoster(tx, [match.id]), steam64s);
+}
+
+export function matchesObservedLineup(
+  players: readonly { isStarter: boolean; steam64: string | null }[],
+  steam64s: readonly string[],
+) {
+  const starters = players.filter((player) => player.isStarter);
+  const expected = new Set(starters.map((player) => player.steam64));
   return (
-    expected.length === 10 &&
-    expected.every((id) => id !== null) &&
+    starters.length === 10 &&
+    expected.size === 10 &&
+    steam64s.length === 10 &&
     new Set(steam64s).size === 10 &&
-    expected.every((id) => steam64s.includes(id!))
+    steam64s.every((id) => expected.has(id))
   );
 }
 

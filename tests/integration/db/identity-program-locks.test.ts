@@ -187,6 +187,7 @@ it.each([
         seasonId: f.seasonId,
         actorId,
         reason: "isolated retirement fixture",
+        isPlatformAdmin: true,
       };
       pending = database
         .transaction(async (tx) => {

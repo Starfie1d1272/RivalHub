@@ -5,6 +5,7 @@ import type { TxDb } from "@/db/client";
 import { matchLiveSessions, matchMaps } from "@/db/schema";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { invalidateLiveSnapshot } from "@/lib/runtime/live-snapshots";
 import {
   recordCanonicalMapResultInTx,
   supplementUnassociatedMapResultInTx,
@@ -23,6 +24,7 @@ export async function recordManualMapResultInTx(tx: TxDb, command: CanonicalMapR
     .from(matchLiveSessions)
     .where(and(eq(matchLiveSessions.matchId, command.matchId), activeSource))
     .for("update");
+  let recordsCurrentMap = false;
   if (source) {
     const [map] = await tx
       .select()
@@ -55,6 +57,15 @@ export async function recordManualMapResultInTx(tx: TxDb, command: CanonicalMapR
         ErrorCode.VALIDATION_FAILED,
         "本图由自动数据源负责，请先核对异常并明确人工接管本图。",
       );
+    recordsCurrentMap = source.currentMapId === map.id;
   }
-  return recordCanonicalMapResultInTx(tx, command);
+  const result = await recordCanonicalMapResultInTx(tx, command);
+  if (source && recordsCurrentMap) {
+    await tx
+      .update(matchLiveSessions)
+      .set({ mapExecutionPhase: "inter_map" })
+      .where(eq(matchLiveSessions.id, source.id));
+    invalidateLiveSnapshot(match.id);
+  }
+  return result;
 }

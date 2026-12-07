@@ -26,6 +26,7 @@ export interface GameplaySteamIdentityInput {
   actorId: string;
   provenance: "profile_change" | "admin_confirmed_alternate";
   sourceImportId?: string | null;
+  sourceCompetitionId?: string;
   reason: string;
 }
 
@@ -233,6 +234,7 @@ export async function recordGameplaySteamIdentityInTx(
       status: "active",
       provenance: input.provenance,
       sourceImportId: input.sourceImportId ?? null,
+      sourceCompetitionId: input.sourceCompetitionId,
       confirmedByUserId: input.actorId,
       confirmedAt: new Date(),
       reason,
@@ -397,7 +399,9 @@ export async function loadGameplayIdentityReviewDetails(
       steam64: userGameplaySteamIds.steam64,
       provenance: userGameplaySteamIds.provenance,
       status: userGameplaySteamIds.status,
-      sourceSeasonId: matchDemoImports.seasonId,
+      sourceSeasonId: sql<
+        string | null
+      >`coalesce(${userGameplaySteamIds.sourceCompetitionId}, ${matchDemoImports.seasonId})`,
     })
     .from(userGameplaySteamIds)
     .leftJoin(matchDemoImports, eq(matchDemoImports.id, userGameplaySteamIds.sourceImportId))

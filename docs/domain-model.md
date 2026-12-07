@@ -8,7 +8,7 @@
 
 `users.id` 是自然人的 canonical identity，也是长期公开资料的根实体。本地认证凭据由 `auth_credentials` 持有，`user_identities` 绑定凭据和经核验的身份。一个活跃身份全局只属于一个 canonical user。全局角色只有 `user` 与 `super_admin`；具体赛事管理权由 `season_admin_grants` 单独表达。授权不是客户端状态，也不从历史报名或队伍身份推导。
 
-比赛中的 Steam64 观察身份由 `user_gameplay_steam_ids` 单独拥有。`users.steam64` 是当前主身份；active gameplay alias 只记录经过审计的历史/比赛观察值，不改变登录、报名或当前资料。Demo consumer 必须经 gameplay Steam resolver 解析 primary 与 active alias；retired alias、跨用户冲突和脏数据都 fail closed。比赛确认产生的 alternate identity 必须关联来源 Demo、确认人和原因，并只能由来源赛事的 season admin 经 canonical identity owner 撤销。
+比赛身份分为当前主账号 `users.steam64`、全局游戏归属 `user_gameplay_steam_ids` 和本场账号 `match_roster_players.gameplay_steam64`。全局 active alias 保存经审计的历史或替代 Steam64，可用于 LIVE 观察归属与 Demo 统计身份解析。赛前确认的替代账号保留来源赛事、确认人和原因，Demo 核对创建的替代账号保留来源导入。来源赛事管理员可撤销本赛事确认的错误归属。当其他赛事的已确认 Demo 使用该账号时，撤销限平台管理员，相关历史 Demo 进入待重检。登录、报名和当前个人资料仍使用用户主账号。
 
 credential linking 只证明并绑定新的 identity，不复制或移动赛事事实。两个已有 `users.id` 的归并必须先生成 fail-closed preflight：用户选择的保留账号资料和竞技资料原样不变，待归并账号的竞技资料直接删除；登录身份、已确认的 person facts 和不冲突的业务历史归到保留账号，临时状态关闭，历史 actor/provenance 继续保留原账号。只有 Steam 身份、Team 时间线/队长状态、不同参赛身份或同一地图两份正式比赛数据等无法无歧义处理的事实才阻止自助归并。成功归并后 loser 作为可追溯 alias 保留在 `user_merge_ledger`，不会被无痕删除。
 
@@ -114,7 +114,7 @@ Registration 指报名窗口、提交与审核。Rivals 的个人报名保存在
 
 这些 owner 不能互相替代。尤其 MatchRoster 必须来自本届 EventRoster，而不是回读可变 Team membership 或报名草稿。
 
-EventRoster 的当前成员供后续比赛选择；一旦某个成员行被 MatchRoster 引用，它就成为历史比赛事实。名单获批更新时保留该行并标记为非当前，再写入新版本；没有历史引用的旧成员行可以删除。已有 MatchRoster 始终指向原成员行，不随当前 EventRoster 改写。
+EventRoster 的当前成员供后续比赛选择；一旦某个成员行被 MatchRoster 引用，它就成为历史比赛事实。名单获批更新时保留该行并标记为非当前，再写入新版本；没有历史引用的旧成员行可以删除。已有 MatchRoster 始终指向原成员行，不随当前 EventRoster 改写。 赛前默认使用主账号，赛事管理员可为本场名单中的选手选择同一用户已确认的替代账号。重新提交名单会保留仍在名单中的有效选择。开赛时 MatchRoster owner 为默认账号的首发与替补保存当时的主账号。本场有效账号优先读取此快照，历史空值按原主账号读取路径兼容。
 
 Participant eligibility 指参赛资格评估，复用 `src/lib/qualification/` 的身份、教育和竞技资料。只有明确标记为可解除的政策 finding 才能形成 restriction override，资料缺失、身份和确认状态等硬 blocker 仍须修复。Override 绑定当前 roster revision。Roster eligibility snapshot 指采用特定名单时冻结的规则、竞技事实与解除记录，供后续首发和历史读取复用。
 

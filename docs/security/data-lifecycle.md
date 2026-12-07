@@ -34,6 +34,8 @@
 | 公开运营图片；[资产 owner](../../src/lib/assets/storage.ts)                                                                                  | `stored_assets` 保存队标、赛事 Logo 和群二维码                                                                                                      | 队标与赛事 Logo 按哈希长期缓存，二维码在读取时验证当前群与赛事状态并禁用缓存                                                                                                                                     |
 | 环境/provider secret；[部署](../deployment.md)                                                                                               | Compose 实例与独立外部集成拥有运行凭据                                                                                                              | secret，不导出值到文档/PR/log/普通应用备份；DB 内 verifier hash 按上述设备/身份类别另行保护                                                                                                                      |
 
+赛事游戏身份由 gameplay identity owner 保留全局归属和审核证据。确认来源与原因限授权管理员核对，来源赛事删除时清空来源引用。本场账号由 MatchRoster owner 保留至名单删除，Mizar 与 DAK 经授权读取有效 Steam64。归属及本场账号随 PostgreSQL 加密业务备份保留和恢复。
+
 DAK 是账号签发的设备授权。每次请求在原签发范围内核对账号当前赛事权限，提交 Evidence 在同一写事务内复核。撤销管理员角色时一并撤销其 DAK 配对。Mizar 安装归属赛事，继续走该赛事的独立设备撤销。轮换会话密钥时，尚在轮询而不能重新派生已存凭据的客户端收到过期响应，可重新配对。
 
 ## 保留、到期与删除

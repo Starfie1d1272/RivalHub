@@ -12,6 +12,7 @@ import {
   seasons,
   competitionQualificationRuns,
   users,
+  userGameplaySteamIds,
 } from "@/db/schema";
 import {
   recordLiveDropReason,
@@ -120,14 +121,21 @@ export async function ingestMizarLive(
         WHERE id=(SELECT qualification_id FROM current_match)
           AND ${competitionQualificationRuns.startedAt} IS NOT NULL
           AND ${competitionQualificationRuns.completedAt} IS NULL FOR SHARE
-      ), roster AS MATERIALIZED (
-        SELECT ${users.steam64} AS steam64, ${users.id} AS "userId"
+      ), roster_users AS MATERIALIZED (
+        SELECT ${eventRosterMembers.userId} AS "userId"
         FROM ${eventRosterMembers}
         INNER JOIN ${eventRosters} ON ${eventRosters.id} = ${eventRosterMembers.eventRosterId}
-        INNER JOIN ${users} ON ${users.id} = ${eventRosterMembers.userId}
         WHERE ${eventRosters.entryId} IN ((SELECT "entryAId" FROM current_match), (SELECT "entryBId" FROM current_match))
           AND ${eventRosterMembers.isCurrent} = true
-          AND ${users.steam64} IS NOT NULL
+      ), roster AS MATERIALIZED (
+        SELECT ${users.steam64} AS steam64, ${users.id} AS "userId"
+        FROM ${users}
+        WHERE ${users.id} IN (SELECT "userId" FROM roster_users) AND ${users.steam64} IS NOT NULL
+        UNION ALL
+        SELECT ${userGameplaySteamIds.steam64} AS steam64, ${userGameplaySteamIds.userId} AS "userId"
+        FROM ${userGameplaySteamIds}
+        WHERE ${userGameplaySteamIds.userId} IN (SELECT "userId" FROM roster_users)
+          AND ${userGameplaySteamIds.status} = 'active'
       ) SELECT (SELECT id FROM installation) AS "installationId",
         (SELECT row_to_json(current_match) FROM current_match) AS match,
         (SELECT row_to_json(current_source) FROM current_source) AS source,

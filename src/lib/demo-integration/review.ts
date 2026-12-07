@@ -1,4 +1,7 @@
-import { lockDemoIdentityInvalidationSeasonsInTx } from "@/lib/identity/statistics-invalidation";
+import {
+  hasConfirmedDemoIdentityOutsideSeasonInTx,
+  lockDemoIdentityInvalidationSeasonsInTx,
+} from "@/lib/identity/statistics-invalidation";
 import "server-only";
 
 import { and, eq } from "drizzle-orm";
@@ -245,6 +248,7 @@ export interface RetireSeasonGameplaySteamIdentityInput {
   seasonId: string;
   actorId: string;
   reason: string;
+  isPlatformAdmin?: boolean;
 }
 
 export async function retireSeasonGameplaySteamIdentityInTx(
@@ -261,15 +265,29 @@ export async function retireSeasonGameplaySteamIdentityInTx(
     .from(userGameplaySteamIds)
     .where(eq(userGameplaySteamIds.id, input.identityId));
   if (!identity) throw new AppError(ErrorCode.NOT_FOUND, "Steam 游戏身份不存在。");
-  if (identity.provenance !== "admin_confirmed_alternate" || !identity.sourceImportId) {
-    throw new AppError(ErrorCode.FORBIDDEN, "只能撤销由比赛确认产生的 Steam 身份。");
+  if (identity.provenance !== "admin_confirmed_alternate") {
+    throw new AppError(ErrorCode.FORBIDDEN, "只能撤销赛事确认的替代 Steam 身份。");
   }
-  const [sourceImport] = await tx
-    .select({ seasonId: matchDemoImports.seasonId })
-    .from(matchDemoImports)
-    .where(eq(matchDemoImports.id, identity.sourceImportId));
-  if (!sourceImport || sourceImport.seasonId !== input.seasonId) {
+  const readSourceSeason = async () => {
+    if (identity.sourceCompetitionId) return identity.sourceCompetitionId;
+    if (!identity.sourceImportId) return null;
+    const [source] = await tx
+      .select({ seasonId: matchDemoImports.seasonId })
+      .from(matchDemoImports)
+      .where(eq(matchDemoImports.id, identity.sourceImportId));
+    return source?.seasonId ?? null;
+  };
+  if ((await readSourceSeason()) !== input.seasonId) {
     throw new AppError(ErrorCode.FORBIDDEN, "该 Steam 身份不属于当前赛事。");
+  }
+  if (
+    !input.isPlatformAdmin &&
+    (await hasConfirmedDemoIdentityOutsideSeasonInTx(tx, identity.steam64, input.seasonId))
+  ) {
+    throw new AppError(
+      ErrorCode.FORBIDDEN,
+      "该账号已被其他赛事的已确认 Demo 引用，仅平台管理员可撤销。",
+    );
   }
 
   await lockDemoIdentityInvalidationSeasonsInTx(tx, { steam64: identity.steam64 }, input.seasonId);
@@ -278,16 +296,13 @@ export async function retireSeasonGameplaySteamIdentityInTx(
     .from(userGameplaySteamIds)
     .where(eq(userGameplaySteamIds.id, input.identityId))
     .for("update");
-  const [lockedSource] = await tx
-    .select({ seasonId: matchDemoImports.seasonId })
-    .from(matchDemoImports)
-    .where(eq(matchDemoImports.id, identity.sourceImportId));
   if (
     !lockedIdentity ||
     lockedIdentity.steam64 !== identity.steam64 ||
+    lockedIdentity.sourceCompetitionId !== identity.sourceCompetitionId ||
     lockedIdentity.sourceImportId !== identity.sourceImportId ||
     lockedIdentity.provenance !== identity.provenance ||
-    lockedSource?.seasonId !== input.seasonId
+    (await readSourceSeason()) !== input.seasonId
   ) {
     throw new AppError(ErrorCode.VALIDATION_FAILED, "Steam 身份或来源赛事已变化，请重新读取。");
   }

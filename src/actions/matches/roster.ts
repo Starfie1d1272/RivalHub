@@ -3,6 +3,7 @@
 import { writeAuditInTx } from "@/lib/audit/write";
 
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db/client";
 import { matchRosters, matchRosterPlayers, matches } from "@/db/schema";
 import { ok, fail, type ActionResult } from "@/types/action";
@@ -11,7 +12,12 @@ import { requireAuth, requireSeasonAdmin, auditActorId } from "@/lib/auth/sessio
 import { getMatchOrThrow, actionError } from "@/lib/action-utils";
 import { captureException } from "@/lib/observability/server";
 import { deliverMatchProjectionInvalidations } from "@/lib/matches/projection-invalidation/delivery";
-import { confirmMatchRosterInTx, persistMatchRosterInTx } from "@/lib/match-rosters/service";
+import {
+  addMatchGameplayAlternateInTx,
+  confirmMatchRosterInTx,
+  persistMatchRosterInTx,
+  selectMatchGameplaySteamInTx,
+} from "@/lib/match-rosters/service";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
 import { getReadbackMatchOrThrow } from "@/lib/matches/readback-scope";
 import { rosterReadbackVersion, type RosterReadback } from "@/lib/matches/operation-readback";
@@ -171,6 +177,61 @@ export async function adminSelectMatchRoster(
     return ok({ rosterId, refreshPending });
   } catch (e) {
     return actionError("adminSelectMatchRoster", e);
+  }
+}
+
+const gameplayAccountInput = z.object({
+  matchId: z.guid(),
+  memberId: z.guid(),
+  steam64: z.string().regex(/^\d{17}$/),
+});
+
+export async function addMatchGameplayAlternate(input: unknown): Promise<ActionResult<void>> {
+  const parsed = gameplayAccountInput
+    .extend({ reason: z.string().trim().min(2).max(500) })
+    .safeParse(input);
+  if (!parsed.success)
+    return fail({
+      code: ErrorCode.VALIDATION_FAILED,
+      message: "请填写 17 位 Steam64 和确认原因。",
+    });
+  try {
+    const match = await getMatchOrThrow(parsed.data.matchId);
+    const admin = await requireSeasonAdmin(match.seasonId);
+    await db.transaction((tx) =>
+      addMatchGameplayAlternateInTx(tx, {
+        ...parsed.data,
+        seasonId: match.seasonId,
+        actorId: auditActorId(admin),
+      }),
+    );
+    return ok(undefined);
+  } catch (error) {
+    return actionError("addMatchGameplayAlternate", error);
+  }
+}
+
+export async function selectMatchGameplaySteam(
+  input: unknown,
+): Promise<ActionResult<{ refreshPending: boolean }>> {
+  const parsed = gameplayAccountInput
+    .extend({ steam64: gameplayAccountInput.shape.steam64.nullable() })
+    .safeParse(input);
+  if (!parsed.success)
+    return fail({ code: ErrorCode.VALIDATION_FAILED, message: "本场 Steam 账号参数无效。" });
+  try {
+    const match = await getMatchOrThrow(parsed.data.matchId);
+    const admin = await requireSeasonAdmin(match.seasonId);
+    await db.transaction((tx) =>
+      selectMatchGameplaySteamInTx(tx, {
+        ...parsed.data,
+        seasonId: match.seasonId,
+        actorId: auditActorId(admin),
+      }),
+    );
+    return ok({ refreshPending: await revalidateAfterRosterChange(match.id) });
+  } catch (error) {
+    return actionError("selectMatchGameplaySteam", error);
   }
 }
 

@@ -67,6 +67,16 @@ it("invalidates confirmed Demo ownership across events after a shared identity i
         where: eq(schema.userGameplaySteamIds.sourceImportId, first.importId),
       });
       expect(identity).toMatchObject({ userId: first.userId, status: "active" });
+      await expect(
+        db.transaction((tx) =>
+          retireSeasonGameplaySteamIdentityInTx(tx, {
+            identityId: identity!.id,
+            seasonId: first.seasonId,
+            actorId: first.actorId,
+            reason: "赛事管理员尝试撤销跨赛事游戏身份",
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
       let release!: () => void;
       let ready!: () => void;
       const gate = new Promise<void>((resolve) => {
@@ -82,6 +92,7 @@ it("invalidates confirmed Demo ownership across events after a shared identity i
           seasonId: first.seasonId,
           actorId: first.actorId,
           reason: "隔离测试撤销",
+          isPlatformAdmin: true,
         });
         ready();
         await gate;
@@ -223,6 +234,7 @@ it("serializes shared identity retirement behind an in-flight revalidation", asy
             seasonId: first.seasonId,
             actorId: first.actorId,
             reason: "隔离测试撤销",
+            isPlatformAdmin: true,
           });
         });
         void retirement.catch(() => undefined);
@@ -450,6 +462,7 @@ it.skipIf(process.env.RIVALHUB_DEMO_REVERSE_CAPACITY !== "1")(
                         seasonId: first.seasonId,
                         actorId: first.actorId,
                         reason: "隔离容量实验",
+                        isPlatformAdmin: true,
                       });
                     });
                     request.result = result.retired ? "retired" : "already_retired";

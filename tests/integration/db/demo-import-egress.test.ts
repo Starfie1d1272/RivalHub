@@ -232,9 +232,9 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       );
 
       const bytes = Uint8Array.of(0x50, 0x4b, 0x03, 0x04, 1);
-      const putArchive = (body: Uint8Array<ArrayBuffer>) =>
+      const putArchive = (body: Uint8Array<ArrayBuffer>, importId = confirmed) =>
         uploadArchive(
-          new Request(`http://localhost/api/integrations/dak/imports/${confirmed}/archive`, {
+          new Request(`http://localhost/api/integrations/dak/imports/${importId}/archive`, {
             method: "PUT",
             body,
             headers: {
@@ -246,7 +246,7 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
               "X-Exporter-Version": "cs2df/5.0.1",
             },
           }),
-          { params: Promise.resolve({ importId: confirmed }) },
+          { params: Promise.resolve({ importId }) },
         );
       const uploads = await Promise.all([putArchive(bytes), putArchive(bytes)]);
       expect(uploads.map((response) => response.status)).toEqual([200, 200]);
@@ -258,6 +258,8 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       const different = bytes.slice();
       different[4] = 2;
       expect((await putArchive(different)).status).toBe(409);
+
+      expect((await putArchive(bytes, related)).status).toBe(200);
 
       observation.queries.length = 0;
       const events = await readRivalHubEvents({ seasonIds: [ids.season] });
@@ -274,16 +276,24 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
         { seasonIds: [ids.season] },
         { includeArchiveStatus: true },
       );
-      expect(withArchiveStatus.events[0]?.series[0]?.maps.map((map) => map.hasArchive)).toEqual([
-        true,
-        false,
-        false,
-        false,
-        false,
-      ]);
+      const maps = withArchiveStatus.events[0]?.series[0]?.maps;
+      expect(maps?.map((map) => map.hasArchive)).toEqual([true, false, true, false, false]);
+      expect(maps?.find((map) => map.id === ids.maps[2])).toMatchObject({
+        importId: related,
+        demoSha256: demoHash,
+        hasArchive: true,
+      });
+      expect(maps?.find((map) => map.id === ids.maps[1])).toMatchObject({
+        importId: null,
+        demoSha256: null,
+        hasArchive: false,
+      });
       expect(archiveReads()).toHaveLength(1);
       expect(archiveReads()[0]?.sql).toMatch(/^select "import_id" from /i);
-      expect(archiveReads()[0]?.params).toEqual([confirmed]);
+      expect(archiveReads()[0]?.params).toEqual(
+        expect.arrayContaining([confirmed, related, other, invalid]),
+      );
+      expect(archiveReads()[0]?.params).toHaveLength(4);
 
       observation.queries.length = 0;
       const overview = await loadAdminMatchOverview({ seasonSlug: slug });

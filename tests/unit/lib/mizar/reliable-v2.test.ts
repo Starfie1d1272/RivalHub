@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
   startCanonicalMapInTx: vi.fn(),
   recordCanonicalMapResultInTx: vi.fn(),
   loadEffectiveMatchRoster: vi.fn(),
-  validateObservedLineupInTx: vi.fn(),
+  resolveGameplayUsersBySteam64InTx: vi.fn(),
+  invalidateLiveSnapshot: vi.fn(),
   writeAuditInTx: vi.fn(),
   touchMizarInstallation: vi.fn(),
 }));
@@ -53,8 +54,12 @@ vi.mock("@/lib/matches/results", () => ({
 vi.mock("@/lib/match-rosters/effective", () => ({
   loadEffectiveMatchRoster: mocks.loadEffectiveMatchRoster,
 }));
-vi.mock("@/lib/mizar/source", () => ({
-  validateObservedLineupInTx: mocks.validateObservedLineupInTx,
+vi.mock("@/lib/identity/gameplay-steam", () => ({
+  resolveGameplayUsersBySteam64InTx: mocks.resolveGameplayUsersBySteam64InTx,
+}));
+vi.mock("@/lib/runtime/live-snapshots", async (original) => ({
+  ...(await original<typeof import("@/lib/runtime/live-snapshots")>()),
+  invalidateLiveSnapshot: mocks.invalidateLiveSnapshot,
 }));
 vi.mock("@/lib/audit/write", () => ({
   writeAuditInTx: mocks.writeAuditInTx,
@@ -70,6 +75,8 @@ vi.mock("@/lib/observability/server", () => ({
 
 import { ingestMizarReliableV2 } from "@/lib/mizar/reliable-v2";
 import { ingestMizarReliable } from "@/lib/mizar/reliable";
+import { recordManualMapResultInTx } from "@/lib/matches/manual-result";
+import type { TxDb } from "@/db/client";
 import { ingestMizarLive } from "@/lib/mizar/live";
 
 function selectChain(rows: unknown[]) {
@@ -101,6 +108,25 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
   const mapTwoId = randomUUID();
   const sessionId = randomUUID();
   const defaultSteam64 = Array.from({ length: 10 }, (_, i) => "7656119800000000" + i);
+  const defaultRoster = defaultSteam64.map((steam64, i) => ({
+    userId: randomUUID(),
+    entryId: i < 5 ? entryAId : entryBId,
+    steam64,
+    gameplaySteam64: null as string | null,
+    isStarter: true,
+  }));
+  const pendingMaps = [
+    {
+      id: mapId,
+      matchId,
+      mapOrder: 1,
+      mapName: "de_ancient",
+      completedAt: null,
+      scoreA: null,
+      scoreB: null,
+    },
+    { id: mapTwoId, matchId, mapOrder: 2, mapName: "de_mirage", completedAt: null },
+  ];
 
   const baseEvent = (overrides: Record<string, unknown> = {}) => ({
     schemaVersion: RELIABLE_EVENT_V2_SCHEMA_VERSION,
@@ -170,8 +196,8 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
     mocks.tx.insert.mockReturnValue({
       values: vi.fn().mockResolvedValue(undefined),
     });
-    mocks.loadEffectiveMatchRoster.mockResolvedValue([]);
-    mocks.validateObservedLineupInTx.mockResolvedValue(true);
+    mocks.loadEffectiveMatchRoster.mockResolvedValue(defaultRoster);
+    mocks.resolveGameplayUsersBySteam64InTx.mockResolvedValue(new Map());
   });
 
   it("accepts a LIVE frame immediately for a newly claimed session with unknown health", async () => {
@@ -185,6 +211,7 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
             authorityRevision: 1,
             producerInstanceId: "prod-1",
             liveSessionId: "live-1",
+            currentMapId: null,
             leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
           },
           publicMatch: true,
@@ -270,7 +297,6 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
   });
 
   it("canonicalizes substitute match and writes all 10 provisionalPlayers including substitutes", async () => {
-    mocks.validateObservedLineupInTx.mockResolvedValue(false);
     const subSteam = "76561198000000099";
     const lineup = [...defaultSteam64.slice(0, 9), subSteam];
     mocks.loadEffectiveMatchRoster.mockResolvedValue([
@@ -286,10 +312,13 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
     const registeredRows = lineup.map((steam64, i) => ({
       entryId: i < 5 ? entryAId : entryBId,
       userId: randomUUID(),
-      steam64,
+      steam64: i === 9 ? "76561198000000098" : steam64,
       displayName: i === 9 ? "SubPlayer" : "Player" + i,
       perfectName: null,
     }));
+    mocks.resolveGameplayUsersBySteam64InTx.mockResolvedValue(
+      new Map(registeredRows.map((row, index) => [lineup[index], { userId: row.userId }])),
+    );
     const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
     mocks.tx.update.mockReturnValue({ set: setMock });
     mocks.tx.select
@@ -375,7 +404,6 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
   });
 
   it("does not canonicalize and returns needs_attention when a stranger Steam64 or < 10 players is observed", async () => {
-    mocks.validateObservedLineupInTx.mockResolvedValue(false);
     mocks.loadEffectiveMatchRoster.mockResolvedValue([
       {
         userId: randomUUID(),
@@ -414,6 +442,163 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
     expect(mocks.recordCanonicalMapResultInTx).not.toHaveBeenCalled();
     expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ lineupHealth: "conflict" }));
   });
+
+  it.each([
+    ["selected alternate", "76561198000000096", "canonicalized"],
+    ["unselected alias", "76561198000000097", "needs_attention"],
+    ["unselected primary", defaultSteam64[0]!, "needs_attention"],
+  ])(
+    "checks a starter's %s even when every observed identity is registered",
+    async (_, observedAccount, outcome) => {
+      const alternate = "76561198000000096";
+      const starter = defaultRoster[0]!;
+      const roster = [
+        { ...starter, steam64: alternate, gameplaySteam64: alternate },
+        ...defaultRoster.slice(1),
+      ];
+      const lineup = [observedAccount, ...defaultSteam64.slice(1)];
+      mocks.loadEffectiveMatchRoster.mockResolvedValue(roster);
+      mocks.resolveGameplayUsersBySteam64InTx.mockResolvedValue(
+        new Map(
+          lineup.map((steam64, index) => [steam64, { userId: defaultRoster[index]!.userId }]),
+        ),
+      );
+      mocks.tx.select
+        .mockReturnValueOnce(selectChain([baseSession()]))
+        .mockReturnValueOnce(selectChain([]))
+        .mockReturnValueOnce(selectChain(pendingMaps));
+      if (outcome === "needs_attention")
+        mocks.tx.select.mockReturnValueOnce(selectChain(defaultRoster));
+      const res = await ingestMizarReliableV2(
+        installationId,
+        competitionId,
+        baseEvent({ payload: { ...baseEvent().payload, lineupSteam64: lineup } }),
+      );
+      expect(res.outcome).toBe(outcome);
+      if (outcome === "canonicalized")
+        expect(mocks.recordCanonicalMapResultInTx).toHaveBeenCalledOnce();
+      else {
+        expect(res.warning).toBe("lineup_mismatch");
+        expect(mocks.recordCanonicalMapResultInTx).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each([
+    "invalid id",
+    "late previous map",
+    "ambiguous name",
+    "BP incomplete",
+    "before match start",
+  ])("rejects map_started with %s without changing execution", async (scenario) => {
+    const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+    mocks.tx.update.mockReturnValue({ set: setMock });
+    if (scenario === "BP incomplete")
+      mocks.tx.query.matchVetoSessions.findFirst.mockResolvedValue({ completedAt: null });
+    if (scenario === "before match start") {
+      mocks.lockMatchInTx.mockResolvedValue({
+        id: matchId,
+        seasonId: competitionId,
+        entryAId,
+        entryBId,
+        status: "scheduled",
+      });
+    }
+    mocks.tx.select
+      .mockReturnValueOnce(
+        selectChain([
+          baseSession({
+            currentMapId: scenario === "late previous map" ? mapTwoId : mapId,
+            manualTakeoverMapEpoch: 1,
+          }),
+        ]),
+      )
+      .mockReturnValueOnce(selectChain([]))
+      .mockReturnValueOnce(
+        selectChain(
+          scenario === "ambiguous name"
+            ? [pendingMaps[0], { ...pendingMaps[1], mapName: "de_ancient" }]
+            : pendingMaps,
+        ),
+      );
+    const res = await ingestMizarReliableV2(
+      installationId,
+      competitionId,
+      baseEvent({
+        kind: "map_started",
+        mapId:
+          scenario === "invalid id" ? randomUUID() : scenario === "ambiguous name" ? null : mapId,
+        payload: {},
+      }),
+    );
+    expect(res).toEqual({ outcome: "needs_attention", duplicate: false, warning: "map_not_found" });
+    expect(mocks.startCanonicalMapInTx).not.toHaveBeenCalled();
+    expect(setMock.mock.lastCall?.[0]).toEqual({ lastReliableEventAt: expect.any(Date) });
+  });
+
+  it("preserves manual takeover on another accepted start of the same map", async () => {
+    const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+    mocks.tx.update.mockReturnValue({ set: setMock });
+    mocks.tx.select
+      .mockReturnValueOnce(
+        selectChain([baseSession({ currentMapId: mapId, manualTakeoverMapEpoch: 1 })]),
+      )
+      .mockReturnValueOnce(selectChain([]))
+      .mockReturnValueOnce(selectChain(pendingMaps));
+    await expect(
+      ingestMizarReliableV2(
+        installationId,
+        competitionId,
+        baseEvent({
+          kind: "map_started",
+          payload: {},
+        }),
+      ),
+    ).resolves.toEqual({ outcome: "accepted", duplicate: false });
+    expect(setMock.mock.lastCall?.[0]).toEqual({
+      lastReliableEventAt: expect.any(Date),
+      currentMapId: mapId,
+      mapExecutionPhase: "gameplay",
+    });
+  });
+
+  it.each([true, false])(
+    "moves to inter_map only when manual scoring targets the bound map (%s)",
+    async (isCurrent) => {
+      const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+      mocks.tx.update.mockReturnValue({ set: setMock });
+      mocks.tx.select
+        .mockReturnValueOnce(
+          selectChain([
+            baseSession({
+              currentMapId: isCurrent ? mapId : mapTwoId,
+              manualTakeoverMapEpoch: 1,
+              mapExecutionPhase: "gameplay",
+            }),
+          ]),
+        )
+        .mockReturnValueOnce(selectChain([pendingMaps[0]]));
+      if (!isCurrent) mocks.tx.select.mockReturnValueOnce(selectChain([{ id: mapTwoId }]));
+      await recordManualMapResultInTx(mocks.tx as unknown as TxDb, {
+        matchId,
+        mapOrder: 1,
+        mapName: "de_ancient",
+        scoreA: 13,
+        scoreB: 10,
+        pickedByEntryId: null,
+        teamAStartSide: null,
+        actorId: "referee",
+      });
+      expect(mocks.recordCanonicalMapResultInTx).toHaveBeenCalledOnce();
+      if (isCurrent) {
+        expect(setMock.mock.lastCall?.[0]).toEqual({ mapExecutionPhase: "inter_map" });
+        expect(mocks.invalidateLiveSnapshot).toHaveBeenCalledWith(matchId);
+      } else {
+        expect(setMock.mock.calls).not.toContainEqual([{ mapExecutionPhase: "inter_map" }]);
+        expect(mocks.invalidateLiveSnapshot).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("returns map_not_found when mapId and mapName disagree", async () => {
     mocks.tx.select
@@ -595,6 +780,89 @@ describe("Mizar reliable v2 & decoupled LIVE", () => {
     expect(() =>
       parseReliableEventV2(baseEvent({ kind: "series_ended", payload: { scoreA: 2, scoreB: 0 } })),
     ).toThrow();
+  });
+
+  it("ignores provisionalPlayers submitted under an unselected alias or an unplayed substitute", async () => {
+    const selectedAlternate = "76561198000000096";
+    const unselectedAlias = "76561198000000097";
+    const unplayedSubSteam = "76561198000000098";
+    const starter = defaultRoster[0]!;
+    const roster = [
+      {
+        ...starter,
+        steam64: selectedAlternate,
+        gameplaySteam64: selectedAlternate,
+        displayName: "StarterZero",
+        perfectName: null,
+      },
+      ...defaultRoster.slice(1).map((player, index) => ({
+        ...player,
+        displayName: "Player" + (index + 1),
+        perfectName: null,
+      })),
+    ];
+    const lineup = [selectedAlternate, ...defaultSteam64.slice(1)];
+    mocks.loadEffectiveMatchRoster.mockResolvedValue(roster);
+    const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+    mocks.tx.update.mockReturnValue({ set: setMock });
+    mocks.tx.select
+      .mockReturnValueOnce(selectChain([baseSession()]))
+      .mockReturnValueOnce(selectChain([]))
+      .mockReturnValueOnce(selectChain(pendingMaps));
+
+    const res = await ingestMizarReliableV2(
+      installationId,
+      competitionId,
+      baseEvent({
+        payload: {
+          scoreA: 13,
+          scoreB: 9,
+          scoreCT: 13,
+          scoreT: 9,
+          lineupSteam64: lineup,
+          players: [
+            {
+              sourcePlayerId: unselectedAlias,
+              canonicalPlayerId: starter.userId,
+              kills: 25,
+              assists: 4,
+              deaths: 10,
+            },
+            {
+              sourcePlayerId: unplayedSubSteam,
+              canonicalPlayerId: null,
+              kills: 18,
+              assists: 3,
+              deaths: 9,
+            },
+            {
+              sourcePlayerId: defaultSteam64[1]!,
+              canonicalPlayerId: defaultRoster[1]!.userId,
+              kills: 15,
+              assists: 5,
+              deaths: 12,
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(res).toEqual({ outcome: "canonicalized", duplicate: false });
+    expect(mocks.recordCanonicalMapResultInTx).toHaveBeenCalledOnce();
+    const provisionalCall = setMock.mock.calls.find((call) =>
+      Array.isArray((call[0] as { provisionalPlayers?: unknown }).provisionalPlayers),
+    );
+    expect(provisionalCall?.[0]).toEqual({
+      provisionalPlayers: [
+        {
+          userId: defaultRoster[1]!.userId,
+          name: "Player1",
+          kills: 15,
+          deaths: 12,
+          assists: 5,
+        },
+      ],
+    });
   });
 
   it("treats LINEUP_REVIEW_REQUIRED with completed maps as non-blocking warning in source-state", () => {

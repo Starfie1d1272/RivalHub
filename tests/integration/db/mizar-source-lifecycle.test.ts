@@ -18,6 +18,99 @@ import {
 import { closeCompletedSource, listSourceSessions } from "@/lib/mizar/source-management";
 import { loadMizarMatchDocument } from "@/lib/mizar/context";
 
+it("publishes a selected account under the same player ID and freezes the lineup across profile changes", async () => {
+  const f = await seedFixture({ matchStatus: "scheduled", freezeEventRoster: true });
+  const { testSteam64 } = await import("./harness/database");
+  const { lockCompetitionMatchInTx } = await import("@/lib/matches/locking");
+  const { applyMatchStatusTransitionInTx } = await import("@/lib/matches/lifecycle");
+  const { changePrimarySteam64InTx } = await import("@/lib/identity/gameplay-steam");
+  const { addMatchGameplayAlternateInTx, persistMatchRosterInTx, selectMatchGameplaySteamInTx } =
+    await import("@/lib/match-rosters/service");
+  const { validateObservedLineupInTx } = await import("@/lib/mizar/source");
+  const members = await db
+    .select({ id: schema.eventRosterMembers.id, userId: schema.eventRosterMembers.userId })
+    .from(schema.eventRosterMembers)
+    .innerJoin(
+      schema.eventRosters,
+      eq(schema.eventRosters.id, schema.eventRosterMembers.eventRosterId),
+    )
+    .where(eq(schema.eventRosters.entryId, f.entryAId));
+  const userId = f.fixtureUserIds[0]!;
+  const defaultPlayerId = f.fixtureUserIds[1]!;
+  const scope = {
+    matchId: f.matchId,
+    seasonId: f.seasonId,
+    memberId: members.find((row) => row.userId === userId)!.id,
+    actorId: userId,
+  };
+  const alternate = testSteam64(randomUUID());
+
+  const readPlayers = async () =>
+    (await loadMizarMatchDocument(f.matchId, f.seasonId)).entrants.a.roster.players;
+  expect(await readPlayers()).toContainEqual(
+    expect.objectContaining({ playerId: userId, steam64: f.steam64[0] }),
+  );
+  await db.transaction((tx) =>
+    addMatchGameplayAlternateInTx(tx, { ...scope, steam64: alternate, reason: "临场设备替代账号" }),
+  );
+  expect(
+    await db.query.userGameplaySteamIds.findFirst({
+      where: eq(schema.userGameplaySteamIds.steam64, alternate),
+    }),
+  ).toMatchObject({
+    userId,
+    sourceCompetitionId: f.seasonId,
+    sourceImportId: null,
+    provenance: "admin_confirmed_alternate",
+  });
+  expect(await readPlayers()).toContainEqual(
+    expect.objectContaining({ playerId: userId, steam64: f.steam64[0] }),
+  );
+  await db.transaction((tx) => selectMatchGameplaySteamInTx(tx, { ...scope, steam64: alternate }));
+  await db.transaction(async (tx) => {
+    const match = await lockCompetitionMatchInTx(tx, f.matchId);
+    await persistMatchRosterInTx(tx, {
+      match,
+      entryId: f.entryAId,
+      source: "admin_select",
+      submittedBy: null,
+      actorId: userId,
+      starterIds: members.map((row) => row.id).reverse(),
+    });
+    expect(await validateObservedLineupInTx(tx, match, [alternate, ...f.steam64.slice(1)])).toBe(
+      true,
+    );
+    expect(await validateObservedLineupInTx(tx, match, f.steam64)).toBe(false);
+  });
+  expect(await readPlayers()).toContainEqual(
+    expect.objectContaining({ playerId: userId, steam64: alternate }),
+  );
+
+  await db.transaction((tx) =>
+    applyMatchStatusTransitionInTx(tx, {
+      matchId: f.matchId,
+      actorId: userId,
+      nextStatus: "in_progress",
+    }),
+  );
+  await db.transaction((tx) =>
+    changePrimarySteam64InTx(tx, {
+      userId: defaultPlayerId,
+      actorId: defaultPlayerId,
+      nextSteam64: testSteam64(randomUUID()),
+    }),
+  );
+  expect(await readPlayers()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ playerId: userId, steam64: alternate }),
+      expect.objectContaining({ playerId: defaultPlayerId, steam64: f.steam64[1] }),
+    ]),
+  );
+  await expect(
+    db.transaction((tx) => selectMatchGameplaySteamInTx(tx, { ...scope, steam64: null })),
+  ).rejects.toMatchObject({ code: "MATCH_INVALID_TRANSITION" });
+});
+
 it("reads a consistent receipt summary when the first receipt commits during the report", async () => {
   const f = await seedFixture();
   auth.userId = f.fixtureUserIds[0]!;
