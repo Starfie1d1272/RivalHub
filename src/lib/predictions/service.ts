@@ -39,6 +39,23 @@ import {
 import { samePick, type Baseline, type Pick } from "./types";
 import { officialPickEmStages, pickEmWindowState, samePredictionEntrants } from "./lifecycle";
 const zero = BigInt(0);
+function playoffRoundAcceptance(
+  stageRunId: string | null | undefined,
+  official: readonly (typeof matches.$inferSelect)[],
+  finalConfirmed: boolean,
+) {
+  const hasFinal =
+    !!stageRunId &&
+    official.some((m) => m.majorStageRunId === stageRunId && m.entryRound === "final");
+  const hasSemifinal =
+    !!stageRunId &&
+    official.some((m) => m.majorStageRunId === stageRunId && m.entryRound === "semifinal");
+  return {
+    quarterfinal: hasSemifinal || hasFinal || finalConfirmed,
+    semifinal: hasFinal || finalConfirmed,
+    final: finalConfirmed,
+  };
+}
 function invalid(message: string): never {
   throw new AppError(ErrorCode.VALIDATION_FAILED, message);
 }
@@ -197,17 +214,12 @@ export async function reconcilePredictionProgram(
       if (contest.kind === "swiss") {
         actual = run?.finalizedRound === 5 && stage.complete ? stage.pick : null;
       } else {
-        const finalConfirmed = final?.status === "confirmed";
-        const hasFinal =
-          !!run && official.some((m) => m.majorStageRunId === run.id && m.entryRound === "final");
-        const hasSemifinal =
-          !!run &&
-          official.some((m) => m.majorStageRunId === run.id && m.entryRound === "semifinal");
+        const playoff = playoffRoundAcceptance(run?.id, official, final?.status === "confirmed");
         actual = acceptedPlayoffBracket({
           matches: stage.matches,
-          quarterfinalAccepted: hasSemifinal || hasFinal || finalConfirmed,
-          semifinalAccepted: hasFinal || finalConfirmed,
-          finalAccepted: finalConfirmed,
+          quarterfinalAccepted: playoff.quarterfinal,
+          semifinalAccepted: playoff.semifinal,
+          finalAccepted: playoff.final,
         });
       }
     }
@@ -291,17 +303,18 @@ export async function reconcilePredictionProgram(
     const winner = match && !voided ? officialWinner(match) : null;
     // A finished score is settled only when the tournament owner accepts its round.
     const run = match ? runs.find((r) => r.id === match.majorStageRunId) : null;
+    const playoff = playoffRoundAcceptance(
+      match?.majorStageRunId,
+      official,
+      final?.status === "confirmed",
+    );
     const accepted = match?.round
       ? !!run && run.finalizedRound >= match.round
       : match?.entryRound === "quarterfinal"
-        ? official.some(
-            (m) => m.majorStageRunId === match.majorStageRunId && m.entryRound === "semifinal",
-          )
+        ? playoff.quarterfinal
         : match?.entryRound === "semifinal"
-          ? official.some(
-              (m) => m.majorStageRunId === match.majorStageRunId && m.entryRound === "final",
-            )
-          : final?.status === "confirmed";
+          ? playoff.semifinal
+          : playoff.final;
     const rows = allStakes.filter((row) => row.marketId === market.id);
     const marketOptions = allOptions.filter((option) => option.marketId === market.id);
     // Resolver registry is deliberately closed: a new market requires a confirmed-fact adapter.

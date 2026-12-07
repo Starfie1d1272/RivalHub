@@ -219,7 +219,7 @@ describe("round-by-round playoff Pick'Em settlement", () => {
       acceptedPlayoffBracket({
         matches: [
           ...fullMatches.slice(0, 4),
-          { key: "sf-1", winner: "t1", source: "preview" },
+          { key: "sf-1", winner: "t1", source: "assumption" },
           { key: "sf-2", winner: "t2", source: "preview" },
         ],
         quarterfinalAccepted: true,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { generateMajorPlayoffNextRound, type MajorPlayoffMatchFact } from "@/lib/major/playoff";
+import { PLAYOFF_PICK_KEYS } from "@/lib/major/playoff-dependencies";
 import type { Pick, PredictionRules, PublicStage } from "./types";
 export const rulesSchema = z
   .object({
@@ -116,18 +117,8 @@ export function validatePick(
     }
   }
 }
-export const PLAYOFF_BRACKET_KEYS = [
-  "qf-1",
-  "qf-2",
-  "qf-3",
-  "qf-4",
-  "sf-1",
-  "sf-2",
-  "final-1",
-] as const;
-
 export function acceptedPlayoffBracket(input: {
-  matches: readonly { key: string; winner: string | null; source?: string }[];
+  matches: readonly { key: string; winner: string | null; source: string }[];
   quarterfinalAccepted: boolean;
   semifinalAccepted: boolean;
   finalAccepted: boolean;
@@ -136,18 +127,18 @@ export function acceptedPlayoffBracket(input: {
   const winners = (keys: readonly string[]) => {
     const ids = keys.map((key) => {
       const m = byKey.get(key);
-      return m && m.source !== "preview" ? m.winner : null;
+      return m && m.source === "official" ? m.winner : null;
     });
     return ids.every((id): id is string => !!id) ? ids : null;
   };
   if (!input.quarterfinalAccepted) return null;
-  const qf = winners(PLAYOFF_BRACKET_KEYS.slice(0, 4));
+  const qf = winners(PLAYOFF_PICK_KEYS.slice(0, 4));
   if (!qf) return null;
   if (!input.semifinalAccepted) return { bracket: qf };
-  const sf = winners(PLAYOFF_BRACKET_KEYS.slice(4, 6));
+  const sf = winners(PLAYOFF_PICK_KEYS.slice(4, 6));
   if (!sf) return { bracket: qf };
   if (!input.finalAccepted) return { bracket: [...qf, ...sf] };
-  const grandFinal = winners(PLAYOFF_BRACKET_KEYS.slice(6, 7));
+  const grandFinal = winners(PLAYOFF_PICK_KEYS.slice(6, 7));
   return grandFinal ? { bracket: [...qf, ...sf, ...grandFinal] } : { bracket: [...qf, ...sf] };
 }
 
