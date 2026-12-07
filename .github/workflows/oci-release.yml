@@ -102,8 +102,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${RELEASE_TAG#v}"
-          notes_file="$(mktemp)"
-          trap 'rm -f "$notes_file"' EXIT
+          work_dir="$(mktemp -d)"
+          notes_file="$work_dir/release-notes.md"
+          manifest_file="$work_dir/release-manifest.json"
+          trap 'rm -rf "$work_dir"' EXIT
 
           has_changelog="$(node -e '
             const fs = require("node:fs");
@@ -132,42 +134,58 @@ jobs:
           部署与升级步骤见 [自托管部署指南](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/docs/deployment.md)。
           EOF
 
+          # Immutable Releases lock assets at publication, so the manifest must be
+          # attached while the release is still a draft. Passing files to
+          # `gh release create` does exactly that: draft, upload, then publish.
+          assets=()
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            jq -n \
+              --arg tag "$RELEASE_TAG" \
+              --arg commit "$RELEASE_SHA" \
+              --arg image "$DIGEST_REF" \
+              '{schemaVersion: 1, tag: $tag, commit: $commit, image: $image}' > "$manifest_file"
+            jq -e --arg prefix "ghcr.io/${GITHUB_REPOSITORY,,}@sha256:" '
+              keys == ["commit", "image", "schemaVersion", "tag"] and .schemaVersion == 1
+              and (.tag | test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z"))
+              and (.commit | test("\\A[0-9a-f]{40}\\z"))
+              and (.image | startswith($prefix) and (ltrimstr($prefix) | test("\\A[0-9a-f]{64}\\z")))
+            ' "$manifest_file" >/dev/null
+            assets=("$manifest_file")
+          fi
+
           prerelease_args=()
           if [[ "$RELEASE_TAG" == *-* ]]; then
             prerelease_args=(--prerelease)
           fi
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            is_draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')"
+            manifest_attached="false"
+            if (( ${#assets[@]} )); then
+              manifest_attached="$(gh release view "$RELEASE_TAG" --json assets --jq 'any(.assets[]; .name == "release-manifest.json")')"
+            fi
             gh release edit "$RELEASE_TAG" \
               --title "RivalHub ${RELEASE_TAG}" \
               --notes-file "$notes_file" \
               "${prerelease_args[@]}"
-          elif [[ "$has_changelog" == "1" ]]; then
-            gh release create "$RELEASE_TAG" \
-              --title "RivalHub ${RELEASE_TAG}" \
-              --notes-file "$notes_file" \
-              "${prerelease_args[@]}"
+            if (( ${#assets[@]} )) && [[ "$manifest_attached" != "true" ]]; then
+              is_immutable="false"
+              if [[ "$is_draft" != "true" ]]; then
+                is_immutable="$(gh release view "$RELEASE_TAG" --json isImmutable --jq '.isImmutable')"
+              fi
+              if [[ "$is_immutable" == "true" ]]; then
+                echo "::error::${RELEASE_TAG} is already published without release-manifest.json; immutable releases cannot receive assets afterwards, publish a new patch release." >&2
+                exit 1
+              fi
+              gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+            fi
+            if [[ "$is_draft" == "true" ]]; then
+              gh release edit "$RELEASE_TAG" --draft=false
+            fi
           else
-            gh release create "$RELEASE_TAG" \
-              --title "RivalHub ${RELEASE_TAG}" \
-              --generate-notes \
-              --notes-file "$notes_file" \
-              "${prerelease_args[@]}"
-          fi
-
-          if [[ "$RELEASE_TAG" != *-* ]]; then
-            manifest_dir="$(mktemp -d)"
-            trap 'rm -rf "$notes_file" "$manifest_dir"' EXIT
-            jq -n \
-              --arg tag "$RELEASE_TAG" \
-              --arg commit "$RELEASE_SHA" \
-              --arg image "$DIGEST_REF" \
-              '{schemaVersion: 1, tag: $tag, commit: $commit, image: $image}' > "$manifest_dir/release-manifest.json"
-            jq -e --arg prefix "ghcr.io/${GITHUB_REPOSITORY,,}@sha256:" '
-              keys == ["commit", "image", "schemaVersion", "tag"] and .schemaVersion == 1
-              and (.tag | test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z"))
-              and (.commit | test("\\A[0-9a-f]{40}\\z"))
-              and (.image | startswith($prefix) and (ltrimstr($prefix) | test("\\A[0-9a-f]{64}\\z")))
-            ' "$manifest_dir/release-manifest.json" >/dev/null
-            gh release upload "$RELEASE_TAG" "$manifest_dir/release-manifest.json" --clobber
+            create_args=(--title "RivalHub ${RELEASE_TAG}" --notes-file "$notes_file")
+            if [[ "$has_changelog" != "1" ]]; then
+              create_args+=(--generate-notes)
+            fi
+            gh release create "$RELEASE_TAG" "${create_args[@]}" "${prerelease_args[@]}" "${assets[@]}"
           fi
