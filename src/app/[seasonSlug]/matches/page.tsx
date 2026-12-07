@@ -17,7 +17,6 @@ import { loadStageBracketState, serializeStageBracket } from "@/lib/bracket";
 import { PageHeader, PageLayout, Panel } from "@/components/rivalhub";
 import Link from "next/link";
 import { BracketView } from "@/components/matches/BracketView";
-import { PlayoffBracket } from "@/components/matches/PlayoffBracket";
 import { loadMajorPlayoffStageReadModel } from "@/lib/matches/playoff-stage-read-model";
 import { SwissBracket } from "@/components/matches/SwissBracket";
 import { MatchTeamFilter } from "@/components/matches/MatchTeamFilter";
@@ -61,7 +60,7 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
 
   const [allTeams, finalResult, stagePresentation] = await Promise.all([
     db.query.competitionEntries.findMany({
-      columns: { id: true, name: true, formationOrder: true },
+      columns: { id: true, name: true, logoUrl: true, formationOrder: true },
       where: and(
         eq(competitionEntries.competitionId, season.id),
         publicCompetitionEntryIdentityCondition(),
@@ -140,7 +139,7 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
         })
       : Promise.resolve(null),
     selectedStage?.type === "single_elim"
-      ? loadMajorPlayoffStageReadModel(season.id, selectedStage.key, allMatches)
+      ? loadMajorPlayoffStageReadModel(season.id, selectedStage.key, allMatches, selectedStage.name)
       : Promise.resolve(null),
     needsBracket ? loadStageBracketState(db, season.id, selectedStage.key) : Promise.resolve(null),
     hasUnconfiguredPublicScheduleMatches(
@@ -160,8 +159,12 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
   const selectedBracket = defaultStageKey ? bracketDataByStage.get(defaultStageKey) : null;
   const waitsForBracket =
     (selectedStage?.type === "single_elim" || selectedStage?.type === "double_elim") &&
-    Boolean(selectedBracket?.stage.length && selectedBracket?.match.length);
+    Boolean(
+      (playoffReadModel?.data.stage.length && playoffReadModel?.data.match.length) ||
+      (selectedBracket?.stage.length && selectedBracket?.match.length),
+    );
   const teamMap = new Map(allTeams.map((team) => [team.id, team.name]));
+  const teamLogoMap = new Map(allTeams.map((team) => [team.id, team.logoUrl]));
   const qualificationMatches = qualificationRun
     ? allMatches.filter(
         (match) =>
@@ -356,15 +359,26 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
                     .filter((match) => match.bracketNodeId !== null)
                     .map((match) => [match.bracketNodeId!, match.id]),
                 );
+                const resolvedBracketView = playoffReadModel
+                  ? playoffReadModel
+                  : bracketData && bracketData.stage.length > 0
+                    ? {
+                        data: projectBracketDisplayScores(bracketData, allStageMatches),
+                        matchNodeMap,
+                        participantImages: bracketData.participant.flatMap((participant) => {
+                          const logoUrl = teamLogoMap.get(participant.rivalhubEntryId)?.trim();
+                          return logoUrl
+                            ? [{ participantId: participant.id, imageUrl: logoUrl }]
+                            : [];
+                        }),
+                      }
+                    : null;
 
                 return (
                   <div key={stage.key} className="space-y-8">
                     <>
                       {swissReadModel && (
                         <SwissBracket data={swissReadModel} seasonSlug={seasonSlug} />
-                      )}
-                      {playoffReadModel && (
-                        <PlayoffBracket data={playoffReadModel} seasonSlug={seasonSlug} />
                       )}
                       {standings.length > 0 && (
                         <section className="space-y-3">
@@ -379,14 +393,15 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
                         </section>
                       )}
 
-                      {bracketData && bracketData.stage.length > 0 && (
+                      {resolvedBracketView && resolvedBracketView.data.stage.length > 0 && (
                         <section className="space-y-3">
                           <h2 className="text-lg font-semibold text-[var(--color-fg)]">对阵图</h2>
                           <BracketView
                             reportScheduleReady={waitsForBracket}
-                            data={projectBracketDisplayScores(bracketData, allStageMatches)}
+                            data={resolvedBracketView.data}
                             themeColor={season.themeColor}
-                            matchNodeMap={matchNodeMap}
+                            matchNodeMap={resolvedBracketView.matchNodeMap}
+                            participantImages={resolvedBracketView.participantImages}
                             seasonSlug={seasonSlug}
                           />
                         </section>

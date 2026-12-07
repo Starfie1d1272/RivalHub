@@ -1,13 +1,15 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterEach, expect, it, vi } from "vitest";
-import { BracketView } from "./BracketView";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BracketView, computeSlotLabel } from "./BracketView";
 import type { BracketData } from "@/lib/bracket";
+
 const { capture, ready, router } = vi.hoisted(() => ({
   capture: vi.fn(),
   ready: vi.fn(),
   router: { push: vi.fn() },
 }));
+
 vi.mock("@/lib/telemetry/client", () => ({
   captureTelemetryNavigation: capture,
   recordContentReady: ready,
@@ -19,49 +21,205 @@ vi.mock("next/script", () => ({
     return null;
   },
 }));
+
 afterEach(() => {
   cleanup();
-  delete window.bracketsViewer;
+  delete (window as unknown as { bracketsViewer?: unknown }).bracketsViewer;
   vi.clearAllMocks();
 });
 
-// A completed data fetch alone cannot claim that the imperative bracket is usable.
-it("reports schedule readiness only after bracket rendering resolves", async () => {
-  const token = { navigation: "fixture" };
-  capture.mockReturnValue(token);
-  let complete!: () => void;
-  window.bracketsViewer = {
-    render: vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          complete = resolve;
-        }),
-    ),
-  };
-  const data: BracketData = {
-    stage: [{ id: 1, name: "Final", type: "single_elimination" }],
-    group: [],
-    round: [],
+function makeSingleElimData(): BracketData {
+  return {
+    stage: [
+      {
+        id: 0,
+        name: "Playoffs",
+        type: "single_elimination",
+        settings: { size: 8, consolationFinal: true },
+      },
+    ],
+    group: [
+      { id: 1, stage_id: 0, number: 1 },
+      { id: 2, stage_id: 0, number: 2 },
+    ],
+    round: [
+      { id: 1, stage_id: 0, group_id: 1, number: 1 },
+      { id: 2, stage_id: 0, group_id: 1, number: 2 },
+      { id: 3, stage_id: 0, group_id: 1, number: 3 },
+      { id: 4, stage_id: 0, group_id: 2, number: 1 },
+    ],
+    participant: [
+      { id: 1, name: "Alpha", rivalhubEntryId: "e1" },
+      { id: 2, name: "Bravo", rivalhubEntryId: "e2" },
+      { id: 3, name: "Charlie", rivalhubEntryId: "e3" },
+      { id: 4, name: "Delta", rivalhubEntryId: "e4" },
+    ],
     match_game: [],
-    participant: [],
     match: [
       {
-        id: 1,
-        stage_id: 1,
+        id: 5,
+        stage_id: 0,
         group_id: 1,
-        round_id: 1,
+        round_id: 2,
         number: 1,
-        status: 1,
+        status: 2,
         child_count: 0,
-        opponent1: null,
-        opponent2: null,
+        opponent1: { id: 1 },
+        opponent2: { id: 2 },
+      },
+      {
+        id: 6,
+        stage_id: 0,
+        group_id: 1,
+        round_id: 2,
+        number: 2,
+        status: 2,
+        child_count: 0,
+        opponent1: { id: 3 },
+        opponent2: { id: 4 },
+      },
+      {
+        id: 7,
+        stage_id: 0,
+        group_id: 1,
+        round_id: 3,
+        number: 1,
+        status: 0,
+        child_count: 0,
+        opponent1: { id: null },
+        opponent2: { id: null },
+      },
+      {
+        id: 8,
+        stage_id: 0,
+        group_id: 2,
+        round_id: 4,
+        number: 1,
+        status: 0,
+        child_count: 0,
+        opponent1: { id: null },
+        opponent2: { id: null },
       },
     ],
   };
-  render(<BracketView data={data} reportScheduleReady />);
-  expect(ready).not.toHaveBeenCalled();
-  await act(async () => {
-    complete();
+}
+
+describe("computeSlotLabel", () => {
+  it("resolves single-elimination final from SF winners and consolation final from SF losers in English", () => {
+    const data = makeSingleElimData();
+    const participants = new Map(data.participant.map((p) => [p.id, p.name]));
+    const finalMatch = data.match.find((m) => m.id === 7)!;
+    const thirdPlace = data.match.find((m) => m.id === 8)!;
+
+    expect(computeSlotLabel(finalMatch, 0, data, participants)).toBe("Winner of Alpha vs Bravo");
+    expect(computeSlotLabel(finalMatch, 1, data, participants)).toBe("Winner of Charlie vs Delta");
+    expect(computeSlotLabel(thirdPlace, 0, data, participants)).toBe("Loser of Alpha vs Bravo");
+    expect(computeSlotLabel(thirdPlace, 1, data, participants)).toBe("Loser of Charlie vs Delta");
   });
-  expect(ready).toHaveBeenCalledExactlyOnceWith(token, "schedule", "primary");
+});
+
+describe("BracketView", () => {
+  it("awaits addLocale before render, passes valid participantImages, and reports readiness only after render resolves", async () => {
+    const token = { navigation: "fixture" };
+    capture.mockReturnValue(token);
+    const callOrder: string[] = [];
+    let resolveLocale!: () => void;
+    let resolveRender!: () => void;
+    const setParticipantImages = vi.fn(() => {
+      callOrder.push("setParticipantImages");
+    });
+
+    (window as unknown as { bracketsViewer: unknown }).bracketsViewer = {
+      addLocale: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            callOrder.push("addLocale");
+            resolveLocale = resolve;
+          }),
+      ),
+      setParticipantImages,
+      render: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            callOrder.push("render");
+            resolveRender = resolve;
+          }),
+      ),
+    };
+
+    render(
+      <BracketView
+        data={makeSingleElimData()}
+        participantImages={[
+          { participantId: 1, imageUrl: "https://cdn.example.com/a.png" },
+          { participantId: 2, imageUrl: "   " },
+        ]}
+        reportScheduleReady
+      />,
+    );
+
+    expect(callOrder).toEqual(["addLocale"]);
+    expect(ready).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveLocale();
+    });
+
+    expect(callOrder).toEqual(["addLocale", "setParticipantImages", "render"]);
+    expect(setParticipantImages).toHaveBeenCalledWith([
+      { participantId: 1, imageUrl: "https://cdn.example.com/a.png" },
+    ]);
+    expect(ready).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveRender();
+    });
+
+    expect(ready).toHaveBeenCalledExactlyOnceWith(token, "schedule", "primary");
+  });
+
+  it("wraps clickable matches in native links and allows Cmd/Ctrl click to bypass router.push", async () => {
+    (window as unknown as { bracketsViewer: unknown }).bracketsViewer = {
+      addLocale: vi.fn(() => Promise.resolve()),
+      setParticipantImages: vi.fn(),
+      render: vi.fn((_data: unknown, config?: { selector?: string }) => {
+        const host = config?.selector ? document.querySelector(config.selector) : null;
+        if (host) {
+          host.innerHTML = `
+            <div data-match-id="5"><div class="participant"><div class="name">Alpha</div></div></div>
+            <div data-match-id="7"><div class="participant"><div class="name"></div></div><div class="participant"><div class="name"></div></div></div>
+          `;
+        }
+        return Promise.resolve();
+      }),
+    };
+
+    const { container } = render(
+      <BracketView
+        data={makeSingleElimData()}
+        matchNodeMap={new Map([["5", "match-uuid-5"]])}
+        seasonSlug="major-2026"
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const clickable = container.querySelector<HTMLElement>('[data-match-id="5"]')!;
+    const pending = container.querySelector<HTMLElement>('[data-match-id="7"]')!;
+    expect(clickable.dataset.clickable).toBe("true");
+    expect(pending.dataset.clickable).toBeUndefined();
+
+    const link = clickable.querySelector<HTMLAnchorElement>("a.bracket-match-link")!;
+    expect(link.getAttribute("href")).toBe("/major-2026/matches/match-uuid-5");
+
+    // Modifier click should not be hijacked by SPA router.push
+    fireEvent.click(link, { metaKey: true });
+    expect(router.push).not.toHaveBeenCalled();
+
+    // Plain left click navigates via Next.js router
+    fireEvent.click(link);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/major-2026/matches/match-uuid-5");
+  });
 });
