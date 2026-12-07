@@ -5,7 +5,7 @@
   --match-background: var(--color-panel-hi);
   --font-color: var(--color-fg);
   --label-color: var(--color-fg-mid);
-  --hint-color: var(--color-fg-dim);
+  --hint-color: var(--color-fg-mid);
   --connector-color: var(--color-border-hi);
   --border-color: var(--color-border);
   --border-hover-color: var(--color-border);
@@ -38,7 +38,17 @@
   border-color: var(--bracket-accent-color, var(--color-accent));
 }
 
-.rivalhub-bracket-viewer .participant .name > img {
+.brackets-viewer.rivalhub-bracket-viewer .participant {
+  align-items: center;
+}
+
+.brackets-viewer.rivalhub-bracket-viewer .participant .name,
+.brackets-viewer.rivalhub-bracket-viewer .participant .result {
+  line-height: 20px;
+}
+
+.brackets-viewer.rivalhub-bracket-viewer .participant .name > img {
+  display: inline-block;
   object-fit: contain;
   border-radius: 3px;
   margin-right: 6px;

@@ -60,10 +60,11 @@ test("Major 单败季军赛与 Rivals 双败对阵图统一渲染、展示队标
     await expect(thirdPlaceNode).toContainText("Loser of Major Team 01 vs Major Team 04");
     await expect(thirdPlaceNode).toContainText("Loser of Major Team 07 vs Major Team 03");
 
-    // Team logos load cleanly with 18px contain sizing; logo-less teams emit no broken <img>
+    // Team logos load cleanly with 18px inline-block contain sizing and stay on the same row as team name & score
     const logoImgs = viewer.locator(".participant .name > img");
     const firstLogo = logoImgs.first();
     await expect(firstLogo).toBeVisible();
+    await expect(firstLogo).toHaveCSS("display", "inline-block");
     await expect(firstLogo).toHaveCSS("width", "18px");
     await expect(firstLogo).toHaveCSS("height", "18px");
     await expect(firstLogo).toHaveCSS("object-fit", "contain");
@@ -82,6 +83,21 @@ test("Major 单败季军赛与 Rivals 双败对阵图统一渲染、展示队标
         ),
       )
       .toBe(true);
+
+    // Inline row parity: logo row (Team 01) stays single-line and matches logo-less row (Team 08) height
+    const qf1LogoRowBox = await qf1.locator(".participant").nth(0).boundingBox();
+    const qf1PlainRowBox = await qf1.locator(".participant").nth(1).boundingBox();
+    const qf1LogoBox = await qf1.locator(".participant .name > img").first().boundingBox();
+    expect(qf1LogoRowBox).not.toBeNull();
+    expect(qf1PlainRowBox).not.toBeNull();
+    expect(qf1LogoBox).not.toBeNull();
+    expect(qf1LogoRowBox!.height).toBeLessThanOrEqual(36);
+    expect(Math.abs(qf1LogoRowBox!.height - qf1PlainRowBox!.height)).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(
+        qf1LogoBox!.y + qf1LogoBox!.height / 2 - (qf1LogoRowBox!.y + qf1LogoRowBox!.height / 2),
+      ),
+    ).toBeLessThanOrEqual(5);
 
     // Narrow viewport scrolls inside the bracket viewer or its wrapper without blowing out page width
     await page.setViewportSize({ width: 390, height: 844 });
