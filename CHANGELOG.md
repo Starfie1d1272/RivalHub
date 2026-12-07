@@ -5,6 +5,21 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.1]
+
+### Patch Changes
+
+- 修复 Major 淘汰赛轮次确认与季军赛计数，并在赛程页展示公开淘汰赛对阵图和轮次。
+- 比赛工作台支持赛前确认替代 Steam 账号、选择本场参赛号及审核错误归属。开赛时冻结本场账号，历史比赛沿用当时的参赛身份。
+
+  人工录完当前地图后，LIVE 进入图间并等待下一图开打，迟到或无效的开始事件不会覆盖正在进行的地图。DAK 可以为待处理的 Demo 保存 Research ZIP，并查看归档状态。
+
+- 自托管实例支持从带升级清单的正式版执行一键升级。维护者可先执行只读预检，确认赛况、Mizar 会话及 PostgreSQL 拓扑，再加密备份并按目标镜像 digest 完成迁移和启动验收。
+
+### Migration
+
+- `0002_match-gameplay-steam.sql` 新增替代 Steam 账号来源和本场冻结账号字段，由标准升级流程应用。
+
 ## [2.29.0]
 
 ### Added
@@ -3836,6 +3851,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.29.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.1...v2.29.0
 [2.28.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.28.0...v2.28.1
 [2.28.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.27.3...v2.28.0
