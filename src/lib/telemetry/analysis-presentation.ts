@@ -23,7 +23,7 @@ export const routeLabels = {
   "/forgot-password": "找回密码",
   "/my/competitions": "我的赛事",
   "/reset-password": "重置密码",
-  "/admin/settings": "后台 · 环境与服务状态",
+  "/admin/settings": "后台 · 系统管理",
   "/admin/telemetry": "后台 · 遥测分析",
   "/announcements": "平台公告",
   "/admin/invites": "后台 · 邀请码",

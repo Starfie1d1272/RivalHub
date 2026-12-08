@@ -1,0 +1,33 @@
+import { requireSuperAdmin } from "@/lib/auth/session";
+import { AppError, ErrorCode } from "@/lib/errors";
+import {
+  readBackupPolicyView,
+  readLastBackupView,
+  readUpgradePolicyView,
+} from "@/lib/maintenance/admin-view";
+import { readMaintenanceProtocol } from "@/lib/maintenance/protocol";
+
+const HEADERS = { "Cache-Control": "private, no-store", Vary: "Cookie" };
+
+/** Progress facts for the backup / update tab; read-only and DB-free. */
+export async function GET(): Promise<Response> {
+  try {
+    await requireSuperAdmin();
+  } catch (error) {
+    const status = error instanceof AppError && error.code === ErrorCode.UNAUTHORIZED ? 401 : 403;
+    return Response.json({ error: "需要超级管理员权限。" }, { status, headers: HEADERS });
+  }
+  const protocol = readMaintenanceProtocol();
+  return Response.json(
+    {
+      available: protocol.available,
+      notice: protocol.notice ?? null,
+      heartbeatAt: protocol.status?.workerHeartbeatAt ?? null,
+      downloads: protocol.downloads ?? [],
+      lastBackup: readLastBackupView(protocol.status?.lastBackup),
+      backupPolicy: readBackupPolicyView(protocol.status?.backupPolicy),
+      upgradePolicy: readUpgradePolicyView(protocol.status?.upgradePolicy),
+    },
+    { headers: HEADERS },
+  );
+}

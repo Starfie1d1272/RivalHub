@@ -28,6 +28,7 @@ import { sendAuthEmail } from "@/lib/auth/mail";
 import { claimAdminInviteInTx } from "@/lib/auth/admin-invites";
 import { verifyTurnstileToken } from "@/lib/auth/turnstile";
 import { shouldGuideToSetup } from "@/lib/setup/gate";
+import { isPublicRegistrationOpen } from "@/lib/settings/service";
 
 const authEmailSchema = z.string().trim().max(320).pipe(z.email());
 const invalidEmail = () =>
@@ -103,6 +104,12 @@ export async function signUp(
       return fail({
         code: ErrorCode.REGISTRATION_CLOSED,
         message: "本站尚未完成初始化，请先完成初始化向导。",
+      });
+    }
+    if (!(await isPublicRegistrationOpen())) {
+      return fail({
+        code: ErrorCode.REGISTRATION_CLOSED,
+        message: "本站暂未开放自助注册，请联系赛事管理员邀请你加入。",
       });
     }
     await admitAuthRequest(normalizedEmail);

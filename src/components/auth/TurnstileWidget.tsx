@@ -7,6 +7,8 @@ interface TurnstileWidgetProps {
   onVerify: (token: string) => void;
   onError?: (failure: TurnstileFailure) => void;
   resetSignal?: number;
+  /** Overrides the deployment-level site key; used by the admin live test. */
+  siteKey?: string;
 }
 
 export type TurnstileFailure =
@@ -41,8 +43,14 @@ function safeErrorCode(value: string | undefined): string | undefined {
   return code && /^[A-Za-z0-9_.:-]{1,100}$/.test(code) ? code : undefined;
 }
 
-export function TurnstileWidget({ onVerify, onError, resetSignal = 0 }: TurnstileWidgetProps) {
+export function TurnstileWidget({
+  onVerify,
+  onError,
+  resetSignal = 0,
+  siteKey: siteKeyOverride,
+}: TurnstileWidgetProps) {
   const { turnstileSiteKey } = usePublicRuntimeConfig();
+  const siteKey = siteKeyOverride ?? turnstileSiteKey;
   const ref = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string>("");
   const onVerifyRef = useRef(onVerify);
@@ -57,7 +65,6 @@ export function TurnstileWidget({ onVerify, onError, resetSignal = 0 }: Turnstil
 
   const renderWidget = useCallback(() => {
     if (!ref.current || !window.turnstile) return;
-    const siteKey = turnstileSiteKey;
     if (!siteKey) {
       onErrorRef.current?.({ kind: "configuration_error", errorCode: "missing_site_key" });
       return;
@@ -72,7 +79,7 @@ export function TurnstileWidget({ onVerify, onError, resetSignal = 0 }: Turnstil
       },
       "expired-callback": () => onVerifyRef.current(""),
     });
-  }, [turnstileSiteKey]);
+  }, [siteKey]);
 
   const resetWidget = useCallback(() => {
     if (widgetId.current && window.turnstile) {

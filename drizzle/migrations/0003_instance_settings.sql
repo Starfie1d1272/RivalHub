@@ -23,10 +23,11 @@ ALTER TABLE "instance_settings" ADD CONSTRAINT "instance_settings_logo_asset_id_
 --> statement-breakpoint
 INSERT INTO "instance_settings" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;
 --> statement-breakpoint
--- 既有 v2.29.x 生产实例已有用户或赛季数据：升级即视为已完成初始化，永久关闭 /setup 认领与恢复分支。
+-- 既有 v2.29.x 生产实例已有用户或赛季数据：升级即视为已完成初始化，永久关闭 /setup 认领与恢复分支，并保持公众自助注册开放。
 UPDATE "instance_settings"
 SET "setup_claimed_at" = now(),
     "setup_completed_at" = now(),
+    "public_registration_enabled" = true,
     "updated_at" = now()
 WHERE "id" = 1
   AND "setup_completed_at" IS NULL

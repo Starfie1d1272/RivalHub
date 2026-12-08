@@ -14,6 +14,7 @@ export const MAINTENANCE_REQUEST_MAX_BYTES = 64 * 1024;
 
 export const MAINTENANCE_REQUEST_ACTIONS = [
   "upgrade",
+  "configure_upgrade",
   "backup_now",
   "restore",
   "configure_backup",
@@ -38,6 +39,7 @@ export interface MaintenanceWorkerStatus {
   currentJob: unknown;
   lastResult: unknown;
   backupPolicy: unknown;
+  upgradePolicy: unknown;
   lastBackup: unknown;
   ageKeyFingerprint: string | null;
   pendingSetupKeyPath: string | null;
@@ -71,6 +73,11 @@ export function maintenanceStateDirectory(env: NodeJS.ProcessEnv = process.env):
 /** Writable staging area for streamed archives and one-time credentials. */
 export function maintenanceStagingDirectory(env: NodeJS.ProcessEnv = process.env): string {
   return join(maintenanceRoot(env), "requests", "staging");
+}
+
+/** Read-only artefacts the worker offers for browser download. */
+export function maintenanceDownloadsDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  return join(maintenanceRoot(env), "state", "downloads");
 }
 
 function heartbeatTimeoutMs(env: NodeJS.ProcessEnv): number {
@@ -116,6 +123,7 @@ function readStatus(root: string): MaintenanceWorkerStatus | null {
     currentJob: raw.currentJob ?? null,
     lastResult: raw.lastResult ?? null,
     backupPolicy: raw.backupPolicy ?? null,
+    upgradePolicy: raw.upgradePolicy ?? null,
     lastBackup: raw.lastBackup ?? null,
     ageKeyFingerprint: optionalString(raw.ageKeyFingerprint),
     pendingSetupKeyPath: optionalString(raw.pendingSetupKeyPath),

@@ -63,11 +63,11 @@ const ADMIN_NAV_GROUPS: readonly AdminNavGroupDefinition[] = [
     items: [{ href: "/admin/logs", label: "跨赛事审计" }],
   },
   {
-    key: "system-status",
-    label: "系统状态",
+    key: "system-management",
+    label: "系统管理",
     superAdminOnly: true,
     items: [
-      { href: "/admin/settings", label: "环境与服务状态" },
+      { href: "/admin/settings", label: "系统管理" },
       { href: "/admin/telemetry", label: "遥测分析" },
     ],
   },

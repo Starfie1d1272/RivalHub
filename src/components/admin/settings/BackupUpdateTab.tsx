@@ -1,0 +1,577 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+
+import {
+  requestBackupNow,
+  requestR2Test,
+  requestUpgrade,
+  saveAutoUpgradeWindow,
+  saveBackupPolicy,
+} from "@/actions/maintenance";
+import { Panel, StatusPill } from "@/components/rivalhub";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+export interface MaintenanceNoticeView {
+  active: boolean;
+  action: string | null;
+  phase: string | null;
+  message: string | null;
+  startedAt: string | null;
+}
+
+export interface BackupUpdateTabProps {
+  available: boolean;
+  unavailableReason: string | null;
+  notice: MaintenanceNoticeView | null;
+  heartbeatAt: string | null;
+  ageKeyFingerprint: string | null;
+  backupPolicy: {
+    enabled: boolean | null;
+    schedule: string | null;
+    retentionDays: number | null;
+    r2Configured: boolean;
+    r2Bucket: string | null;
+    r2AccountId: string | null;
+  };
+  lastBackup: {
+    finishedAt: string | null;
+    bytes: number | null;
+    ok: boolean | null;
+    summary: string | null;
+  } | null;
+  upgradePolicy: { enabled: boolean | null; windowStart: string | null; windowEnd: string | null };
+  downloads: string[];
+  readiness: {
+    ready: boolean;
+    inProgressMatches: number;
+    activeVetoSessions: number;
+    upcomingMatches: number;
+    activeLiveSessions: number;
+  };
+  release: {
+    currentTag: string | null;
+    manifestConfigured: boolean;
+    latestTag: string | null;
+    latestImage: string | null;
+    upgradeAvailable: boolean | null;
+    autoUpgradeAllowed: boolean;
+    autoUpgradeBlockReason: string | null;
+    upgradeNotice: string | null;
+  };
+  estimatedR2Bytes: number | null;
+}
+
+interface BackupFormValues {
+  retentionDays: string;
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  objectKeyPrefix: string;
+}
+
+interface UpgradeWindowValues {
+  enabled: boolean;
+  windowStart: string;
+  windowEnd: string;
+}
+
+interface MaintenanceStatus {
+  available: boolean;
+  notice: MaintenanceNoticeView | null;
+  heartbeatAt: string | null;
+  downloads: string[];
+  lastBackup: BackupUpdateTabProps["lastBackup"];
+}
+
+const UPGRADE_BLOCK_REASONS: Record<string, string> = {
+  unknown_current_tag: "无法识别当前版本号，无法判断是否可以自动更新。",
+  min_auto_upgrade_from_missing: "发行版没有声明可自动更新的最低版本。",
+  min_auto_upgrade_from_invalid: "发行版声明的最低版本无法识别。",
+  current_tag_below_min_auto_upgrade_from: "当前版本低于该发行版允许自动更新的最低版本。",
+};
+
+function formatBytes(bytes: number | null): string {
+  if (bytes === null) return "未知";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GiB`;
+}
+
+function formatTime(value: string | null): string {
+  if (!value) return "未知";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "未知"
+    : date.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
+}
+
+const R2_FREE_TIER_BYTES = 10 * 1024 * 1024 * 1024;
+
+export function BackupUpdateTab(props: BackupUpdateTabProps) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [notice, setNotice] = useState(props.notice);
+  const [downloads, setDownloads] = useState(props.downloads);
+  const [lastBackup, setLastBackup] = useState(props.lastBackup);
+  const [busy, setBusy] = useState(false);
+  const [confirmUpgrade, setConfirmUpgrade] = useState(false);
+
+  const backupForm = useForm<BackupFormValues>({
+    defaultValues: {
+      retentionDays: String(props.backupPolicy.retentionDays ?? 21),
+      accountId: props.backupPolicy.r2AccountId ?? "",
+      accessKeyId: "",
+      secretAccessKey: "",
+      bucket: props.backupPolicy.r2Bucket ?? "",
+      objectKeyPrefix: "",
+    },
+  });
+  const upgradeForm = useForm<UpgradeWindowValues>({
+    defaultValues: {
+      enabled: props.upgradePolicy.enabled ?? false,
+      windowStart: props.upgradePolicy.windowStart ?? "03:00",
+      windowEnd: props.upgradePolicy.windowEnd ?? "05:00",
+    },
+  });
+
+  const poll = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/settings/maintenance", { cache: "no-store" });
+      if (!response.ok) return;
+      const status = (await response.json()) as MaintenanceStatus;
+      setNotice(status.notice);
+      setDownloads(status.downloads);
+      setLastBackup(status.lastBackup);
+      if (!status.notice?.active) setBusy(false);
+    } catch {
+      /* Progress polling is best effort. */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!busy && !notice?.active) return;
+    const timer = window.setInterval(() => void poll(), 5000);
+    return () => window.clearInterval(timer);
+  }, [busy, notice?.active, poll]);
+
+  function run(
+    action: () => Promise<{ success: boolean; error?: { message: string } }>,
+    ok: string,
+  ) {
+    startTransition(async () => {
+      try {
+        const result = await action();
+        if (!result.success) {
+          toast.error(result.error?.message ?? "操作失败。");
+          return;
+        }
+        toast.success(ok);
+        setBusy(true);
+        router.refresh();
+      } catch {
+        toast.error("操作失败，请刷新页面后重试。");
+      }
+    });
+  }
+
+  const readOnly = !props.available;
+  const upgradeBlocked =
+    !props.release.autoUpgradeAllowed || props.release.upgradeAvailable !== true;
+
+  return (
+    <div className="space-y-8">
+      {readOnly && (
+        <Panel contentClassName="space-y-2 p-4">
+          <p className="text-sm font-medium text-[var(--color-warn)]">
+            服务器还没有接入维护组件，本页的更新与备份操作暂时不可用。
+          </p>
+          <p className="text-sm text-[var(--color-fg-mid)]">
+            {props.unavailableReason ?? "维护组件暂时不可用。"}
+          </p>
+          <p className="text-sm text-[var(--color-fg-mid)]">
+            在服务器上可以直接使用维护脚本完成同样的操作：
+            <code className="mx-1 font-mono">scripts/ops/backup.sh</code>立即备份，
+            <code className="mx-1 font-mono">scripts/ops/update.sh</code>更新版本，
+            <code className="mx-1 font-mono">scripts/ops/restore.sh</code>从备份恢复。
+          </p>
+        </Panel>
+      )}
+
+      {notice?.active && (
+        <Panel contentClassName="space-y-2 p-4">
+          <div className="flex items-center gap-2">
+            <StatusPill label="进行中" tone="warn" />
+            <p className="text-sm font-medium text-[var(--color-fg)]">
+              {notice.action ?? "维护任务"} · {notice.phase ?? "处理中"}
+            </p>
+          </div>
+          {notice.message && <p className="text-sm text-[var(--color-fg-mid)]">{notice.message}</p>}
+          <p className="text-xs text-[var(--color-fg-mid)]">
+            开始时间：{formatTime(notice.startedAt)}
+          </p>
+        </Panel>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-[var(--color-fg)]">版本与更新</h2>
+        <Panel contentClassName="space-y-4 p-4">
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1">
+              <dt className="text-xs text-[var(--color-fg-mid)]">当前版本</dt>
+              <dd className="text-sm font-mono text-[var(--color-fg)]">
+                {props.release.currentTag ?? "未知"}
+              </dd>
+            </div>
+            <div className="space-y-1">
+              <dt className="text-xs text-[var(--color-fg-mid)]">最新稳定发行版</dt>
+              <dd className="text-sm font-mono text-[var(--color-fg)]">
+                {props.release.latestTag ?? "未知"}
+              </dd>
+            </div>
+          </dl>
+          {props.release.latestImage && (
+            <p className="break-all text-xs text-[var(--color-fg-mid)]">
+              镜像：<code className="font-mono">{props.release.latestImage}</code>
+            </p>
+          )}
+
+          {!props.release.manifestConfigured && (
+            <p className="text-sm text-[var(--color-fg-mid)]">
+              没有配置版本检查来源，无法自动获知新版本。请在服务器环境变量中设置版本清单地址，或使用维护脚本更新。
+            </p>
+          )}
+          {props.release.manifestConfigured && props.release.upgradeAvailable === false && (
+            <p className="text-sm text-[var(--color-fg-mid)]">当前已经是最新稳定发行版。</p>
+          )}
+          {!props.release.autoUpgradeAllowed && (
+            <div className="space-y-2 rounded-sm border border-[var(--color-warn)] p-3">
+              <p className="text-sm text-[var(--color-warn)]">
+                {UPGRADE_BLOCK_REASONS[props.release.autoUpgradeBlockReason ?? ""] ??
+                  "当前版本不满足一键更新的条件。"}
+              </p>
+              {props.release.upgradeNotice && (
+                <p className="text-sm text-[var(--color-fg-mid)]">{props.release.upgradeNotice}</p>
+              )}
+              <p className="text-sm text-[var(--color-fg-mid)]">
+                请在服务器上使用维护脚本手工升级，并按发行说明完成数据库迁移。
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              disabled={readOnly || pending || upgradeBlocked}
+              onClick={() => {
+                if (!props.readiness.ready) {
+                  setConfirmUpgrade(true);
+                  return;
+                }
+                run(() => requestUpgrade({ acknowledgeInProgress: false }), "已提交更新请求。");
+              }}
+            >
+              立即更新
+            </Button>
+            <span className="text-xs text-[var(--color-fg-mid)]">
+              更新会在服务器上执行，期间网站可能短暂不可用。
+            </span>
+          </div>
+
+          {confirmUpgrade && (
+            <div className="space-y-3 rounded-sm border border-[var(--color-danger)] p-3">
+              <p className="text-sm text-[var(--color-danger)]">
+                现在还有比赛正在进行或即将开始：进行中比赛 {props.readiness.inProgressMatches} 场、
+                进行中 BP {props.readiness.activeVetoSessions} 场、 一小时内开赛{" "}
+                {props.readiness.upcomingMatches} 场、 进行中直播{" "}
+                {props.readiness.activeLiveSessions} 场。
+              </p>
+              <p className="text-sm text-[var(--color-fg-mid)]">更新会中断这些比赛。确认继续吗？</p>
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  variant="destructive"
+                  disabled={pending}
+                  onClick={() => {
+                    setConfirmUpgrade(false);
+                    run(() => requestUpgrade({ acknowledgeInProgress: true }), "已提交更新请求。");
+                  }}
+                >
+                  我已知晓，仍然更新
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirmUpgrade(false)}>
+                  取消
+                </Button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-[var(--color-fg)]">低峰自动更新</h2>
+        <Panel contentClassName="space-y-4 p-4">
+          <label className="flex items-start gap-2 text-sm text-[var(--color-fg)]">
+            <input type="checkbox" className="mt-1" {...upgradeForm.register("enabled")} />
+            <span>允许在低峰时段自动安装新的稳定发行版</span>
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label
+                htmlFor="upgrade-window-start"
+                className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+              >
+                开始时间（北京时间）
+              </Label>
+              <Input
+                id="upgrade-window-start"
+                type="time"
+                {...upgradeForm.register("windowStart")}
+              />
+            </div>
+            <div>
+              <Label
+                htmlFor="upgrade-window-end"
+                className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+              >
+                结束时间（北京时间）
+              </Label>
+              <Input id="upgrade-window-end" type="time" {...upgradeForm.register("windowEnd")} />
+            </div>
+          </div>
+          <p className="text-xs text-[var(--color-fg-mid)]">
+            自动更新只在没有进行中比赛时执行；检测到比赛时会跳过本次窗口。
+          </p>
+          <Button
+            disabled={readOnly || pending}
+            onClick={upgradeForm.handleSubmit((values) =>
+              run(() => saveAutoUpgradeWindow(values), "已提交自动更新设置。"),
+            )}
+          >
+            保存自动更新设置
+          </Button>
+        </Panel>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-[var(--color-fg)]">数据备份</h2>
+        <Panel contentClassName="space-y-4 p-4">
+          <dl className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1">
+              <dt className="text-xs text-[var(--color-fg-mid)]">最近备份时间</dt>
+              <dd className="text-sm text-[var(--color-fg)]">
+                {formatTime(lastBackup?.finishedAt ?? null)}
+              </dd>
+            </div>
+            <div className="space-y-1">
+              <dt className="text-xs text-[var(--color-fg-mid)]">最近备份体积</dt>
+              <dd className="text-sm text-[var(--color-fg)]">
+                {formatBytes(lastBackup?.bytes ?? null)}
+              </dd>
+            </div>
+            <div className="space-y-1">
+              <dt className="text-xs text-[var(--color-fg-mid)]">状态</dt>
+              <dd className="text-sm text-[var(--color-fg)]">
+                {lastBackup ? (lastBackup.ok === false ? "未成功" : "已完成") : "还没有备份记录"}
+              </dd>
+            </div>
+          </dl>
+          {lastBackup?.summary && (
+            <p className="text-sm text-[var(--color-fg-mid)]">{lastBackup.summary}</p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              disabled={readOnly || pending}
+              onClick={() => run(() => requestBackupNow(), "已提交立即备份请求。")}
+            >
+              立即备份
+            </Button>
+            <span className="text-xs text-[var(--color-fg-mid)]">
+              备份完成后可以在下方下载到本地保存。
+            </span>
+          </div>
+
+          {downloads.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs text-[var(--color-fg-mid)]">可下载的备份</p>
+              <ul className="space-y-1">
+                {downloads.map((file) => (
+                  <li key={file}>
+                    <a
+                      href={`/api/admin/settings/backups/${encodeURIComponent(file)}`}
+                      className="font-mono text-sm text-[var(--color-accent)] hover:underline"
+                    >
+                      {file}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Panel>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-[var(--color-fg)]">保留策略与异地备份</h2>
+        <Panel contentClassName="space-y-4 p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label
+                htmlFor="retention-days"
+                className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+              >
+                本地保留天数（1–30）
+              </Label>
+              <Input
+                id="retention-days"
+                type="number"
+                min={1}
+                max={30}
+                {...backupForm.register("retentionDays")}
+              />
+            </div>
+            <div className="space-y-1 pt-6">
+              <p className="text-xs text-[var(--color-fg-mid)]">
+                Cloudflare R2：{props.backupPolicy.r2Configured ? "已配置" : "未配置"}
+                {props.backupPolicy.r2Bucket ? `（${props.backupPolicy.r2Bucket}）` : ""}
+              </p>
+              {props.estimatedR2Bytes !== null && (
+                <p className="text-xs text-[var(--color-fg-mid)]">
+                  按当前体积与保留天数估算，约占用免费额度 {formatBytes(props.estimatedR2Bytes)} /{" "}
+                  {formatBytes(R2_FREE_TIER_BYTES)}。
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label
+                htmlFor="r2-account-id"
+                className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+              >
+                R2 账户 ID
+              </Label>
+              <Input id="r2-account-id" {...backupForm.register("accountId")} />
+            </div>
+            <div>
+              <Label
+                htmlFor="r2-bucket"
+                className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+              >
+                存储桶名称
+              </Label>
+              <Input id="r2-bucket" {...backupForm.register("bucket")} />
+            </div>
+            <div>
+              <Label
+                htmlFor="r2-access-key"
+                className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+              >
+                Access Key ID
+              </Label>
+              <Input id="r2-access-key" {...backupForm.register("accessKeyId")} />
+            </div>
+            <div>
+              <Label
+                htmlFor="r2-secret-key"
+                className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+              >
+                Secret Access Key
+              </Label>
+              <Input
+                id="r2-secret-key"
+                type="password"
+                {...backupForm.register("secretAccessKey")}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Button
+              disabled={readOnly || pending}
+              onClick={backupForm.handleSubmit((values) =>
+                run(
+                  () =>
+                    saveBackupPolicy({
+                      retentionDays: Number(values.retentionDays),
+                      r2:
+                        values.accountId &&
+                        values.bucket &&
+                        values.accessKeyId &&
+                        values.secretAccessKey
+                          ? {
+                              accountId: values.accountId,
+                              accessKeyId: values.accessKeyId,
+                              secretAccessKey: values.secretAccessKey,
+                              bucket: values.bucket,
+                              objectKeyPrefix: values.objectKeyPrefix || undefined,
+                            }
+                          : null,
+                    }),
+                  "已提交备份配置。",
+                ),
+              )}
+            >
+              保存备份配置
+            </Button>
+            <Button
+              variant="outline"
+              disabled={readOnly || pending}
+              onClick={backupForm.handleSubmit((values) =>
+                run(
+                  () =>
+                    requestR2Test({
+                      r2:
+                        values.accountId &&
+                        values.bucket &&
+                        values.accessKeyId &&
+                        values.secretAccessKey
+                          ? {
+                              accountId: values.accountId,
+                              accessKeyId: values.accessKeyId,
+                              secretAccessKey: values.secretAccessKey,
+                              bucket: values.bucket,
+                              objectKeyPrefix: values.objectKeyPrefix || undefined,
+                            }
+                          : null,
+                    }),
+                  "已提交 R2 连通测试：服务器会上传一个测试对象并立即删除它。",
+                ),
+              )}
+            >
+              上传并删除测试对象
+            </Button>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-[var(--color-fg)]">社团换届交接清单</h2>
+        <Panel contentClassName="space-y-3 p-4">
+          <ul className="space-y-2 text-sm text-[var(--color-fg-mid)]">
+            <li>
+              离线恢复私钥：公钥指纹{" "}
+              <code className="font-mono">{props.ageKeyFingerprint ?? "未知"}</code>
+              。私钥必须由上一届离线移交，服务器上不保留副本。
+            </li>
+            <li>
+              最近备份：{formatTime(lastBackup?.finishedAt ?? null)}，
+              {lastBackup?.ok === false
+                ? "未成功，交接前请先重新备份。"
+                : "请确认交接前已下载一份到本地。"}
+            </li>
+            <li>云服务器与域名账号：确认 root 权限、SSH 密钥与域名注册商账号已移交。</li>
+            <li>外部服务账号：发信邮箱、Steam、识别服务、验证码与 R2 的账号归属已移交。</li>
+          </ul>
+        </Panel>
+      </section>
+    </div>
+  );
+}

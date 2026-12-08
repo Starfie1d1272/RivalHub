@@ -161,7 +161,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
         return;
       }
       toast.success("初始化完成。");
-      router.push("/admin");
+      router.push("/admin/seasons/new?first=1");
     });
   }
 
@@ -377,7 +377,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
               稍后配置也可以：公众自助注册会保持关闭，后台顶部会持续提示。
             </p>
             <Button onClick={finish} disabled={pending}>
-              完成初始化并进入后台
+              完成初始化并创建第一届赛事
             </Button>
           </div>
         </Panel>

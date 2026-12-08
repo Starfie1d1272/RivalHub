@@ -5,6 +5,7 @@ import { PageLayout, Panel } from "@/components/rivalhub";
 import { getUserSession } from "@/lib/auth/session";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
 import { shouldGuideLoginToSetup } from "@/lib/setup/gate";
+import { isPublicRegistrationOpen } from "@/lib/settings/service";
 import { redirect } from "next/navigation";
 
 // Login intentionally waits on request-scoped cookies and query parameters.
@@ -28,6 +29,7 @@ export default async function LoginPage({
   if (await shouldGuideLoginToSetup()) redirect("/setup");
   const session = await getUserSession();
   if (session) redirect(safeLocalRedirect(next, "/settings") as never);
+  const registrationOpen = await isPublicRegistrationOpen();
 
   return (
     <PageLayout variant="narrow" className="min-h-screen flex items-center justify-center">
@@ -50,6 +52,7 @@ export default async function LoginPage({
         <LoginForm
           initialMode={params.mode === "register" ? "register" : "login"}
           redirectTo={safeLocalRedirect(next)}
+          registrationOpen={registrationOpen}
         />
         <p className="text-center mt-3">
           <Link

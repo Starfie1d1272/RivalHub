@@ -5,11 +5,13 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db, type DB, type TxDb } from "@/db/client";
 import {
   instanceSettings,
+  storedAssets,
   type EncryptedSecret,
   type InstanceServiceKey,
   type InstanceServiceTestResult,
   type InstanceSettings,
 } from "@/db/schema";
+import { publicAssetPath } from "@/lib/assets-reference";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { captureException } from "@/lib/observability/server";
 import { decryptSecret, isEncryptedSecret, maskSecret, readConfigMasterKey } from "./crypto";
@@ -245,6 +247,18 @@ export async function readPublicRegistrationEnabled(executor: DB | TxDb = db): P
 }
 
 /**
+ * Self-registration closes only on a positively completed instance whose
+ * administrator switched it off. A missing or unreadable row must never lock
+ * visitors out, and an instance that has not finished /setup is governed by the
+ * setup gate instead.
+ */
+export async function isPublicRegistrationOpen(executor: DB | TxDb = db): Promise<boolean> {
+  const row = await readRow(executor);
+  if (!row?.setupCompletedAt) return true;
+  return row.publicRegistrationEnabled;
+}
+
+/**
  * Guard-friendly read for public entrypoints: a missing or unreadable settings
  * row must never lock visitors out, so only a positively uninitialised
  * instance is reported as pending.
@@ -258,6 +272,17 @@ export async function isInstanceSetupPending(executor: DB | TxDb = db): Promise<
 export async function isInstanceSetupUnclaimed(executor: DB | TxDb = db): Promise<boolean> {
   const row = await readRow(executor);
   return row !== null && !row.setupClaimedAt && !row.setupCompletedAt;
+}
+
+export async function readInstanceLogoPath(executor: DB | TxDb = db): Promise<string | null> {
+  const row = await readRow(executor);
+  if (!row?.logoAssetId) return null;
+  const [asset] = await executor
+    .select({ contentHash: storedAssets.contentHash })
+    .from(storedAssets)
+    .where(eq(storedAssets.id, row.logoAssetId))
+    .limit(1);
+  return asset ? publicAssetPath(row.logoAssetId, asset.contentHash) : null;
 }
 
 export interface InstanceSettingsStatus {

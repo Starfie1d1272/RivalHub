@@ -41,9 +41,11 @@ type Mode = "login" | "register";
 export function LoginForm({
   initialMode = "login",
   redirectTo = "/",
+  registrationOpen = true,
 }: {
   initialMode?: Mode;
   redirectTo?: string;
+  registrationOpen?: boolean;
 }) {
   const { authEmailResendCooldownSeconds } = usePublicRuntimeConfig();
   const [email, setEmail] = useState("");
@@ -52,7 +54,9 @@ export function LoginForm({
   const [turnstileToken, setTurnstileToken] = useState<string>("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const needsUpdate = useDeploymentUpdate();
-  const [mode, setMode] = useState<Mode>(initialMode);
+  const [mode, setMode] = useState<Mode>(
+    initialMode === "register" && !registrationOpen ? "login" : initialMode,
+  );
   const [awaitingEmail, setAwaitingEmail] = useState<string | null>(null);
   const [resendAvailableAt, setResendAvailableAt] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -87,6 +91,7 @@ export function LoginForm({
   };
 
   const switchMode = (nextMode: Mode) => {
+    if (nextMode === "register" && !registrationOpen) return;
     setMode(nextMode);
     setConfirmPassword("");
     setTurnstileToken("");
@@ -300,19 +305,27 @@ export function LoginForm({
           >
             登录
           </button>
-          <button
-            type="button"
-            aria-pressed={mode === "register"}
-            onClick={() => switchMode("register")}
-            className={`flex-1 rounded-sm py-1.5 text-sm font-medium transition-colors ${
-              mode === "register"
-                ? "bg-[var(--color-panel)] text-[var(--color-fg)] shadow-sm"
-                : "text-[var(--color-fg-mid)] hover:text-[var(--color-fg)]"
-            }`}
-          >
-            注册
-          </button>
+          {registrationOpen && (
+            <button
+              type="button"
+              aria-pressed={mode === "register"}
+              onClick={() => switchMode("register")}
+              className={`flex-1 rounded-sm py-1.5 text-sm font-medium transition-colors ${
+                mode === "register"
+                  ? "bg-[var(--color-panel)] text-[var(--color-fg)] shadow-sm"
+                  : "text-[var(--color-fg-mid)] hover:text-[var(--color-fg)]"
+              }`}
+            >
+              注册
+            </button>
+          )}
         </div>
+
+        {!registrationOpen && (
+          <p className="text-xs text-[var(--color-fg-mid)]">
+            本站暂未开放自助注册，请联系赛事管理员邀请你加入。
+          </p>
+        )}
 
         <Field
           id="email"
@@ -385,16 +398,18 @@ export function LoginForm({
           </Link>
         )}
 
-        <p className="text-xs text-center text-[var(--color-fg-mid)]">
-          {mode === "register" ? "已有账号？" : "首次参赛？"}
-          <button
-            type="button"
-            onClick={() => switchMode(mode === "login" ? "register" : "login")}
-            className="ml-0.5 underline hover:text-[var(--color-fg)]"
-          >
-            {mode === "register" ? "切换到登录" : "切换到注册"}
-          </button>
-        </p>
+        {registrationOpen && (
+          <p className="text-xs text-center text-[var(--color-fg-mid)]">
+            {mode === "register" ? "已有账号？" : "首次参赛？"}
+            <button
+              type="button"
+              onClick={() => switchMode(mode === "login" ? "register" : "login")}
+              className="ml-0.5 underline hover:text-[var(--color-fg)]"
+            >
+              {mode === "register" ? "切换到登录" : "切换到注册"}
+            </button>
+          </p>
+        )}
       </form>
     </TaskBoundary>
   );
