@@ -5,6 +5,14 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.5]
+
+### Patch Changes
+
+- 公开数据 API 开放原始 Research ZIP 下载（`GET` / `HEAD /api/public/v1/maps/{mapId}/data/package`，支持强 `ETag` 与 `If-None-Match` 条件校验），比赛列表与比赛详情补齐 `hasArchive` 发现字段，单图数据补充 `archive` 下载元数据；公开比赛详情页为有归档的地图提供受 Public API 开关控制的「下载 Demo ZIP」入口。
+- 公开数据 API 补全选手 `steamId64`（字符串或 `null`）：战队名单与选手统计输出当前公开账号，单图 Demo 事实输出实际观测账号与 `participants` 映射，比赛详情按已校验有效投影与历史冻结账号边界输出并在跨图多账号时返回 `null`。同步修复 B12 导入选择问题，待处理或需人工关注的候选导入不再遮蔽已有正式确认的统计、单图事实与归档下载。
+- 增强比赛战术雷达的可读性：上下楼层保持同等亮度，烟雾显示剩余秒数，新增选手持有拆弹器的标记，并改善 C4、玩家与飞行道具的视觉表现；武器与地图展示名统一由 `@cs2-toolkit/game-data` 提供。
+
 ## [2.29.4]
 
 ### Patch Changes
