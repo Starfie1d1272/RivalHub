@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
-  buildTournamentAnalytics,
-  buildTournamentPerformanceAnalytics,
-  type TournamentPerformancePlayerRoundFact,
-} from "@cs2dak/tournament";
+  aggregateMapStats,
+  aggregatePerformanceStats,
+  type PerformancePlayerRoundFact,
+} from "@cs2-toolkit/stats";
 import { MapWorkspace } from "@/components/stats/maps/MapWorkspace";
 import { PlayersExplorer } from "@/components/stats/players/PlayersExplorer";
 import { buildTournamentResults } from "@/lib/stats/results";
@@ -27,7 +27,7 @@ afterEach(() => {
 // Distinct opening, R2 and clutch samples make accidental reuse observable;
 // jsdom is sufficient because neither calculation nor persistence changes here.
 function performanceFixture() {
-  const playerRounds: TournamentPerformancePlayerRoundFact[] = [1, 2].map((roundSeq) => ({
+  const playerRounds: PerformancePlayerRoundFact[] = [1, 2].map((roundSeq) => ({
     roundSeq,
     playerEntityKey: "player",
     teamEntityKey: "team",
@@ -59,7 +59,7 @@ function performanceFixture() {
       utilityDamage: 0,
     },
   }));
-  return buildTournamentPerformanceAnalytics([
+  return aggregatePerformanceStats([
     {
       semanticProfile: "fixture",
       analysisVersion: "fixture",
@@ -75,18 +75,34 @@ function performanceFixture() {
 }
 
 function mapFixture(): TournamentMapDetail {
-  const analytics = buildTournamentAnalytics([]);
-  analytics.maps.push({ ...analytics.totals, mapName: "de_mirage", roundCount: 20 });
-  analytics.totals.round2Conversion = { wins: 3, opportunities: 4, rate: 0.75 };
-  analytics.totals.round2Break = { wins: 1, opportunities: 5, rate: 0.2 };
+  const analytics = aggregateMapStats([], { labels: { teams: {}, players: {} } });
+  analytics.maps.push({
+    mapName: "de_mirage",
+    mapCount: 1,
+    roundCount: 20,
+    sideWins: analytics.totals.sideWins,
+    sideWinRates: analytics.totals.sideWinRates,
+    pistolSides: analytics.totals.pistolSides,
+    pistolSideWinRates: analytics.totals.pistolSideWinRates,
+    round2: analytics.totals.round2,
+    economyVsFull: analytics.totals.economyVsFull,
+    economyVsFullWinRates: analytics.totals.economyVsFullWinRates,
+    ecoSemiUpset: analytics.totals.ecoSemiUpset,
+    ecoSemiUpsetWinRate: analytics.totals.ecoSemiUpsetWinRate,
+    manAdvantage: analytics.totals.manAdvantage,
+    manAdvantageWinRates: analytics.totals.manAdvantageWinRates,
+    teams: [],
+  });
+  analytics.totals.round2.conversionRate = { numerator: 3, denominator: 4, value: 0.75 };
+  analytics.totals.round2.breakRate = { numerator: 1, denominator: 5, value: 0.2 };
   const performance = performanceFixture();
   performance.maps[0].opening = {
     openingRounds: 20,
     roundsWithOpening: 10,
     openingWinnerTeamRoundWins: 7,
     openingLoserTeamComebacks: 3,
-    conversionRate: { successes: 7, attempts: 10, rate: 0.7 },
-    comebackRate: { successes: 3, attempts: 10, rate: 0.3 },
+    conversionRate: { numerator: 7, denominator: 10, value: 0.7 },
+    comebackRate: { numerator: 3, denominator: 10, value: 0.3 },
   };
   return {
     map: "de_mirage",

@@ -4,16 +4,19 @@ Public statistics read versioned per-map sufficient statistics, never immutable
 Evidence. Confirmation and recheck materialize projections in the same transaction
 as the import and scoreboard. The current projection version is owned by
 `src/lib/stats/projection-contract.json`; `projection-version.ts` reads the same
-current/previous values for runtime readers and dual-version writers. Bump the
+current/previous values for runtime readers and rollback tracking. Writers only
+materialize `STATISTICS_PROJECTION_VERSION` and leave existing
+`PREVIOUS_STATISTICS_PROJECTION_VERSION` rows untouched so an application rollback
+can continue reading the previous schema directly. Bump the
 current version when the reducer, adapter or canonical serialized facts change.
 This is a domain review obligation, not automatic semantic change detection:
-review materialization, adapter, record-fact and tournament dependency changes
+review materialization, adapter, record-fact and `@cs2-toolkit/stats` dependency changes
 against that contract. Running backfill with an unchanged version does not rebuild
 otherwise current rows, and must not be used to overwrite old-reader semantics.
 The optional versioned gzip transport sidecar is an additional lossless
 representation of the complete performance accumulator; it does not change those facts or formulas and
 does not require a reducer-version bump. The complete legacy performance remains
-stored for old readers and rollback. Formulas remain in `@cs2dak/tournament`.
+stored for old readers and rollback. Formulas remain in `@cs2-toolkit/stats`.
 Compact record candidates retain all local maxima/ties and round provenance;
 map sufficient statistics also support deterministic flash leave-one-map-out.
 Equipment candidates require all ten known values and verified freeze-end exporter
@@ -91,10 +94,11 @@ coverage check requires a complete scan with zero missing maps. Operators may ex
 workload; partial reports from different snapshots cannot be combined into ready.
 A currently eligible import must have a valid projection. Superseded, rejected, stale-revision and
 non-current-profile imports are not eligible. Older projection versions remain
-for rollback. Confirmation and recheck write Records/2 and Records/3 in the same
-transaction. Records/2 keeps its original `3.0` schema and cs2df major ≥ 3
-sampling rule, along with its full occurrence data. The repair job and coverage
-command track the current version.
+untouched in PostgreSQL for rollback. Confirmation, recheck and backfill write only
+the current projection version (`STATISTICS_PROJECTION_VERSION`, currently `records/3`).
+The repair job and coverage command track the current version. Before deploying a
+projection-version upgrade, run `pnpm db:stats-projections:backfill --apply` and
+verify `pnpm db:stats-projections:coverage` reports `ready: true` (`missing: 0`).
 
 For existing projections, use `pnpm db:stats-projections:backfill` only for
 reducer rebuilds. For transport sidecars, use
@@ -102,9 +106,9 @@ reducer rebuilds. For transport sidecars, use
 with optional `--apply`, `--limit N` and `--cursor <nextCursor>`. Run from the
 matching source in an operator environment connected to the intended instance.
 Dry-run reads only metadata, presence and sizes; `already` means presence, not
-verified integrity. Apply independently verifies each existing reducer version,
-checks existing sidecars, round-trips new ones and commits one map per transaction.
-Apply outcome counts are per projection version; scanned and not-current counts are per map.
+verified integrity. Apply verifies the current projection version,
+checks existing sidecars, round-trips new ones and commits one map per transaction
+without modifying previous projection rows.
 It never reads raw Evidence or overwrites a damaged sidecar. Limits are 500 scanned
 maps, 150 processed maps and 60 seconds for starting work, with each SQL statement
 capped at five seconds; `complete=false` and `nextCursor` require a later run.

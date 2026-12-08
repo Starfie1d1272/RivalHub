@@ -1,4 +1,4 @@
-import type { TournamentPerformancePlayerSummary } from "@cs2dak/tournament";
+import type { PerformancePlayerSummary } from "@cs2-toolkit/stats";
 import {
   buildMetricBenchmark,
   projectMetricBenchmarkScore,
@@ -238,26 +238,26 @@ function ratio(numerator: number, denominator: number): number | null {
   return denominator > 0 ? numerator / denominator : null;
 }
 
-function weaponKills(player: TournamentPerformancePlayerSummary) {
+function weaponKills(player: PerformancePlayerSummary) {
   return player.weapons.reduce((sum, weapon) => sum + weapon.kills, 0);
 }
 
-function weaponKillsByName(player: TournamentPerformancePlayerSummary, names: readonly string[]) {
+function weaponKillsByName(player: PerformancePlayerSummary, names: readonly string[]) {
   const allowed = new Set(names);
   return player.weapons
     .filter((weapon) => allowed.has(weapon.weapon.toLowerCase()))
     .reduce((sum, weapon) => sum + weapon.kills, 0);
 }
 
-function sniperKills(player: TournamentPerformancePlayerSummary) {
+function sniperKills(player: PerformancePlayerSummary) {
   return weaponKillsByName(player, ["awp", "ssg08", "scout"]);
 }
 
-function awpKills(player: TournamentPerformancePlayerSummary) {
+function awpKills(player: PerformancePlayerSummary) {
   return weaponKillsByName(player, ["awp"]);
 }
 
-function killRounds(player: TournamentPerformancePlayerSummary) {
+function killRounds(player: PerformancePlayerSummary) {
   const combat = player.slices.overall.combat;
   const value =
     combat.kills -
@@ -269,7 +269,7 @@ function killRounds(player: TournamentPerformancePlayerSummary) {
 }
 
 export function getPlayerAttributeMetricObservation(
-  player: TournamentPerformancePlayerSummary,
+  player: PerformancePlayerSummary,
   key: PlayerAttributeMetricKey,
 ): MetricObservation {
   const slice = player.slices.overall;
@@ -277,9 +277,9 @@ export function getPlayerAttributeMetricObservation(
 
   switch (key) {
     case "kpr":
-      return { value: slice.combat.killsPerRound.rate, sample: rounds };
+      return { value: slice.combat.killsPerRound.value, sample: rounds };
     case "adr":
-      return { value: slice.combat.damagePerRound.rate, sample: rounds };
+      return { value: slice.combat.damagePerRound.value, sample: rounds };
     case "multiKillRoundRate": {
       const multiKillRounds =
         slice.combat.twoKillRounds +
@@ -303,13 +303,13 @@ export function getPlayerAttributeMetricObservation(
         sample: slice.opening.firstDeaths,
       };
     case "traded":
-      return { value: slice.trade.tradedDeathsPerDeath.rate, sample: slice.trade.deaths };
+      return { value: slice.trade.tradedDeathsPerDeath.value, sample: slice.trade.deaths };
     case "firstDeath":
-      return { value: slice.opening.firstDeathsPerRound.rate, sample: rounds };
+      return { value: slice.opening.firstDeathsPerRound.value, sample: rounds };
     case "assist":
-      return { value: slice.combat.assistsPerRound.rate, sample: rounds };
+      return { value: slice.combat.assistsPerRound.value, sample: rounds };
     case "trade":
-      return { value: slice.trade.tradeKillsPerRound.rate, sample: rounds };
+      return { value: slice.trade.tradeKillsPerRound.value, sample: rounds };
     case "tradeKillShare":
       return {
         value: ratio(slice.trade.tradeKills, slice.combat.kills),
@@ -318,41 +318,41 @@ export function getPlayerAttributeMetricObservation(
     case "damagePerKill":
       return { value: ratio(slice.combat.damage, slice.combat.kills), sample: slice.combat.kills };
     case "openingAttempt":
-      return { value: slice.opening.attemptRate.rate, sample: rounds };
+      return { value: slice.opening.attemptRate.value, sample: rounds };
     case "firstKill":
-      return { value: slice.opening.firstKillsPerRound.rate, sample: rounds };
+      return { value: slice.opening.firstKillsPerRound.value, sample: rounds };
     case "openingWin":
-      return { value: slice.opening.successRate.rate, sample: slice.opening.attempts };
+      return { value: slice.opening.successRate.value, sample: slice.opening.attempts };
     case "winAfterOpeningWin":
       return {
-        value: slice.opening.winRateAfterWinningOpeningDuel.rate,
+        value: slice.opening.winRateAfterWinningOpeningDuel.value,
         sample: slice.opening.firstKills,
       };
     case "winAfterOpeningLoss":
       return {
-        value: slice.opening.comebackRateAfterLosingOpeningDuel.rate,
+        value: slice.opening.comebackRateAfterLosingOpeningDuel.value,
         sample: slice.opening.firstDeaths,
       };
     case "clutchAttemptRate":
-      return { value: slice.clutch.frequency.rate, sample: rounds };
+      return { value: slice.clutch.frequency.value, sample: rounds };
     case "clutch":
-      return { value: slice.clutch.winRate.rate, sample: slice.clutch.attempts };
+      return { value: slice.clutch.winRate.value, sample: slice.clutch.attempts };
     case "clutchFrequency":
       return { value: ratio(slice.clutch.wins, rounds), sample: rounds };
     case "clutch1v1":
       return {
-        value: slice.clutch.byOpponentCount["1"].rate,
-        sample: slice.clutch.byOpponentCount["1"].attempts,
+        value: slice.clutch.byOpponentCount["1"].value,
+        sample: slice.clutch.byOpponentCount["1"].denominator,
       };
     case "clutch1v2":
       return {
-        value: slice.clutch.byOpponentCount["2"].rate,
-        sample: slice.clutch.byOpponentCount["2"].attempts,
+        value: slice.clutch.byOpponentCount["2"].value,
+        sample: slice.clutch.byOpponentCount["2"].denominator,
       };
     case "clutch1v3":
       return {
-        value: slice.clutch.byOpponentCount["3"].rate,
-        sample: slice.clutch.byOpponentCount["3"].attempts,
+        value: slice.clutch.byOpponentCount["3"].value,
+        sample: slice.clutch.byOpponentCount["3"].denominator,
       };
     case "sniperKillShare": {
       const totalKills = weaponKills(player);
@@ -375,18 +375,18 @@ export function getPlayerAttributeMetricObservation(
       return { value: ratio(throws, rounds), sample: rounds };
     }
     case "utility":
-      return { value: slice.utility.utilityDamagePerRound.rate, sample: rounds };
+      return { value: slice.utility.utilityDamagePerRound.value, sample: rounds };
     case "flashAssist":
-      return { value: slice.utility.flashAssistsPerRound.rate, sample: rounds };
+      return { value: slice.utility.flashAssistsPerRound.value, sample: rounds };
     case "blindPerFlash":
       return {
-        value: slice.utility.enemyBlindSecondsPerFlash.rate,
+        value: slice.utility.enemyBlindSecondsPerFlash.value,
         sample: slice.utility.flashesThrown,
       };
     case "hePerThrow":
-      return { value: slice.utility.heDamagePerThrow.rate, sample: slice.utility.heThrows };
+      return { value: slice.utility.heDamagePerThrow.value, sample: slice.utility.heThrows };
     case "firePerThrow":
-      return { value: slice.utility.fireDamagePerThrow.rate, sample: slice.utility.fireThrows };
+      return { value: slice.utility.fireDamagePerThrow.value, sample: slice.utility.fireThrows };
   }
 }
 
@@ -419,9 +419,7 @@ function buildSniperBenchmark(observations: readonly MetricObservation[]): Metri
   return { floor, qualifiedValues };
 }
 
-function buildBenchmarks(
-  population: readonly TournamentPerformancePlayerSummary[],
-): MetricBenchmarks {
+function buildBenchmarks(population: readonly PerformancePlayerSummary[]): MetricBenchmarks {
   return Object.fromEntries(
     ALL_METRIC_KEYS.map((key) => {
       const observations = population.map((player) =>
@@ -436,7 +434,7 @@ function buildBenchmarks(
 }
 
 function projectMetric(
-  player: TournamentPerformancePlayerSummary,
+  player: PerformancePlayerSummary,
   key: PlayerAttributeMetricKey,
   benchmark: MetricBenchmark | null,
 ): MetricBenchmarkProjection | null {
@@ -460,7 +458,7 @@ function projectMetric(
 }
 
 function projectAttributes(
-  player: TournamentPerformancePlayerSummary,
+  player: PerformancePlayerSummary,
   benchmarks: MetricBenchmarks,
 ): PlayerAttributeProjection[] {
   return PLAYER_ATTRIBUTE_DEFINITIONS.map((definition) => {
@@ -531,7 +529,7 @@ interface CompiledPlayerAttributeBenchmark {
 
 /** Compile the player-event corpus once; projecting another player needs no corpus scan. */
 export function compilePlayerAttributeBenchmark(
-  population: readonly TournamentPerformancePlayerSummary[],
+  population: readonly PerformancePlayerSummary[],
 ): CompiledPlayerAttributeBenchmark {
   const benchmarks = buildBenchmarks(population);
   const populationAttributes = population.map((candidate) =>
@@ -554,7 +552,7 @@ export function compilePlayerAttributeBenchmark(
 }
 
 export function projectPlayerAttributeProfile(
-  player: TournamentPerformancePlayerSummary,
+  player: PerformancePlayerSummary,
   benchmark: CompiledPlayerAttributeBenchmark,
 ): PlayerAttributeProfile {
   const attributes = projectAttributes(player, benchmark.metrics).map((attribute) => {

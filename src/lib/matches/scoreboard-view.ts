@@ -1,4 +1,4 @@
-import type { TournamentPerformancePlayerSummary } from "@cs2dak/tournament";
+import type { PerformancePlayerSummary } from "@cs2-toolkit/stats";
 import { aggregatePlayerRows } from "@/lib/stats/aggregate";
 import type { MatchStatsSide } from "./stats-view";
 
@@ -46,7 +46,7 @@ function sameUniqueMaps(mapIds: readonly string[], expectedMapIds: readonly stri
 export function projectMatchStatsRows(
   identities: readonly MatchScoreboardIdentity[],
   scoreboard: readonly BasicScoreboardRow[],
-  performance: readonly TournamentPerformancePlayerSummary[],
+  performance: readonly PerformancePlayerSummary[],
   side: MatchStatsSide,
   samples: {
     expectedMapIds: readonly string[];
@@ -79,7 +79,7 @@ export function projectMatchStatsRows(
       deaths: side === "overall" ? (basic?.deaths ?? null) : (observed?.combat.deaths ?? null),
       assists: side === "overall" ? (basic?.assists ?? null) : (observed?.combat.assists ?? null),
       adr:
-        side === "overall" ? (basic?.adr ?? null) : (observed?.combat.damagePerRound.rate ?? null),
+        side === "overall" ? (basic?.adr ?? null) : (observed?.combat.damagePerRound.value ?? null),
       headshots: detail?.combat.headshots ?? null,
       flashAssists: detail?.utility.flashAssists ?? null,
       tradedDeaths: detail?.trade.tradedDeaths ?? null,
@@ -92,7 +92,7 @@ export function projectMatchStatsRows(
           observed.combat.fiveKillRounds
         : null,
       clutches: observed?.clutch.wins ?? null,
-      kast: observed?.kast.rate ?? null,
+      kast: observed?.kast.value ?? null,
       ratingPro: side === "overall" ? (basic?.ratingPro ?? null) : null,
       basicCoverage:
         side === "overall" ? { maps: new Set(basic?.mapIds ?? []).size, expectedMaps } : null,

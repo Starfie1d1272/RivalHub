@@ -1,4 +1,4 @@
-import type { TournamentPerformanceAnalytics } from "@cs2dak/tournament";
+import type { PerformanceAnalytics } from "@cs2-toolkit/stats";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import type { StatsPlayerBinding } from "./evidence-adapter";
 
@@ -52,22 +52,12 @@ export function resolveEquipmentSampling(
   return VERIFIED_CS2DF_MAJORS.has(Number(match[1])) ? "freezeEnd" : "unverified";
 }
 
-// Keep the previous reducer's sampling rule for rolling deploys and rollback.
-export function resolveRecords2EquipmentSampling(
-  source: Parameters<typeof resolveEquipmentSampling>[0],
-): CompactRecordFacts["equipmentSampling"] {
-  const match = CS2DF_VERSION_PATTERN.exec(source.exporterVersion);
-  return source.sourceSchemaVersion === "cs2-demo-format/3.0" && match && Number(match[1]) >= 3
-    ? "freezeEnd"
-    : "unverified";
-}
-
 export function collectRecordFacts(
   evidence: RivalHubDemoEvidenceV1,
   bindings: ReadonlyMap<string, StatsPlayerBinding>,
-  performance: TournamentPerformanceAnalytics,
-  equipmentSampling = resolveEquipmentSampling(evidence.source),
+  performance: PerformanceAnalytics,
 ): CompactRecordFacts {
+  const equipmentSampling = resolveEquipmentSampling(evidence.source);
   const candidates: RecordCandidate[] = [];
   const entryFor = (id: string) => [...bindings.values()].find((b) => b.userId === id)!.entryId;
   for (const player of performance.players) {

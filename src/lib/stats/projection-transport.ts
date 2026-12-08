@@ -4,10 +4,10 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { gzip, gunzip } from "node:zlib";
 import {
-  TOURNAMENT_PERFORMANCE_PROJECTION_VERSION,
-  type TournamentPerformanceMapProjection,
-  type TournamentMapFacts,
-} from "@cs2dak/tournament";
+  PERFORMANCE_PROJECTION_VERSION,
+  type PerformanceProjection,
+  type MapRoundFacts,
+} from "@cs2-toolkit/stats";
 import { sql } from "drizzle-orm";
 import {
   matchDemoStatProjections,
@@ -96,13 +96,13 @@ async function encodeTransport(
 }
 
 export async function encodePerformanceTransport(
-  value: TournamentPerformanceMapProjection,
+  value: PerformanceProjection,
 ): Promise<StatisticsPerformanceTransport | null> {
   return encodeTransport(value, false);
 }
 
 export async function encodeTournamentTransport(
-  value: TournamentMapFacts,
+  value: MapRoundFacts,
 ): Promise<StatisticsTournamentTransport | null> {
   return (await encodeTransport(value, true)) as StatisticsTournamentTransport | null;
 }
@@ -148,7 +148,7 @@ async function decodeTransport(
         (v) => typeof v === "string" && v.length > 0,
       ) ||
       (!tournament &&
-        (row.version !== TOURNAMENT_PERFORMANCE_PROJECTION_VERSION || !Object.hasOwn(row, "data")))
+        (row.version !== PERFORMANCE_PROJECTION_VERSION || !Object.hasOwn(row, "data")))
     )
       throw new ProjectionTransportIntegrityError();
     return row;
@@ -165,14 +165,12 @@ export const performanceTransportSelection = sql`CASE WHEN ${matchDemoStatProjec
   THEN jsonb_build_object('performanceTransport', ${matchDemoStatProjections.facts}->'performanceTransport')
   ELSE jsonb_build_object('performance', ${matchDemoStatProjections.facts}->'performance') END`;
 
-export async function decodePerformanceTransport(
-  value: unknown,
-): Promise<TournamentPerformanceMapProjection> {
-  return (await decodeTransport(value, false)) as unknown as TournamentPerformanceMapProjection;
+export async function decodePerformanceTransport(value: unknown): Promise<PerformanceProjection> {
+  return (await decodeTransport(value, false)) as unknown as PerformanceProjection;
 }
 
-export async function decodeTournamentTransport(value: unknown): Promise<TournamentMapFacts> {
-  return (await decodeTransport(value, true)) as unknown as TournamentMapFacts;
+export async function decodeTournamentTransport(value: unknown): Promise<MapRoundFacts> {
+  return (await decodeTransport(value, true)) as unknown as MapRoundFacts;
 }
 
 export const tournamentTransportSelection = sql`CASE WHEN ${matchDemoStatProjections.facts} ? 'tournamentTransport'

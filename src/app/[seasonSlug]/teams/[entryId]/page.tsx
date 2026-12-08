@@ -166,7 +166,6 @@ async function EventAdvanced({ sections }: { sections: Sections }) {
               teamId: detail.teamId,
               analytics: detail.analytics,
               performance: detail.performance,
-              economyMatrix: detail.economyMatrix,
               selection: detail.selection,
               maps: detail.maps,
               scoreboard: detail.scoreboard,

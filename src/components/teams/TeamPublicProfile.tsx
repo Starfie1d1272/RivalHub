@@ -312,7 +312,6 @@ export function TeamPublicProfile({
                     teamId: detail.teamId,
                     analytics: detail.analytics,
                     performance: detail.performance,
-                    economyMatrix: detail.economyMatrix,
                     selection: detail.selection,
                     maps: detail.maps,
                     scoreboard: detail.scoreboard,

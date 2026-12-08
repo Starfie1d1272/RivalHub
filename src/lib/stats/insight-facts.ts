@@ -1,27 +1,25 @@
-import type { TournamentAnalytics, TournamentPerformanceAnalytics } from "@cs2dak/tournament";
+import type { MapStatsAnalytics, PerformanceAnalytics, RatioSample } from "@cs2-toolkit/stats";
 import { friendlyBlindPerFlash, openingDeathTraded } from "./derived-metrics";
 import { buildInsights, type InsightEntity, type InsightFact } from "./insights";
-import type { StatsRateValue } from "./presentation";
-import { statsRateDenominator, statsRateNumerator } from "./presentation";
 
 export function buildScopeInsights(
-  analytics: TournamentAnalytics,
-  performance: TournamentPerformanceAnalytics,
-  perMap: { mapKey: string; performance: TournamentPerformanceAnalytics }[],
+  analytics: MapStatsAnalytics,
+  performance: PerformanceAnalytics,
+  perMap: { mapKey: string; performance: PerformanceAnalytics }[],
   teamLinks: Record<string, string>,
   scope: string,
 ) {
   const fact = (
-    value: StatsRateValue,
+    sample: RatioSample,
     coverage: string,
     kind: InsightFact["kind"] = "probability",
-  ): InsightFact | undefined => {
-    const x = statsRateNumerator(value),
-      n = statsRateDenominator(value);
-    return x === undefined || n === undefined
-      ? undefined
-      : { kind, x, n, value: value.rate, coverage };
-  };
+  ): InsightFact => ({
+    kind,
+    x: sample.numerator,
+    n: sample.denominator,
+    value: sample.value,
+    coverage,
+  });
   const teamMaps = (key: string) =>
     perMap
       .filter((m) => m.performance.teams.some((t) => t.team.entityKey === key))
@@ -36,11 +34,11 @@ export function buildScopeInsights(
       href: teamLinks[row.team.entityKey] ?? "/teams",
       type: "team",
       metrics: {
-        fourVFive: fact(row.manAdvantage["4v5"], coverage),
-        fiveVFour: fact(row.manAdvantage["5v4"], coverage),
-        pistol: fact(row.pistol, coverage),
-        conversion: fact(row.round2.conversion, coverage),
-        break: fact(row.round2.break, coverage),
+        fourVFive: fact(row.manAdvantageWinRates["4v5"], coverage),
+        fiveVFour: fact(row.manAdvantageWinRates["5v4"], coverage),
+        pistol: fact(row.pistolWinRate, coverage),
+        conversion: fact(row.round2.conversionRate, coverage),
+        break: fact(row.round2.breakRate, coverage),
       },
     };
   });

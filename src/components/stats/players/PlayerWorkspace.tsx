@@ -149,16 +149,16 @@ export function PlayerWorkspace({
   const sideMultiKillsPerRound =
     slice && sideMultiKillRounds !== null
       ? {
-          rate: slice.sample.rounds > 0 ? sideMultiKillRounds / slice.sample.rounds : null,
-          successes: sideMultiKillRounds,
-          attempts: slice.sample.rounds,
+          numerator: sideMultiKillRounds,
+          denominator: slice.sample.rounds,
+          value: slice.sample.rounds > 0 ? sideMultiKillRounds / slice.sample.rounds : null,
         }
       : null;
   const clutchWinsPerRound = slice
     ? {
-        rate: slice.sample.rounds > 0 ? slice.clutch.wins / slice.sample.rounds : null,
-        successes: slice.clutch.wins,
-        attempts: slice.sample.rounds,
+        numerator: slice.clutch.wins,
+        denominator: slice.sample.rounds,
+        value: slice.sample.rounds > 0 ? slice.clutch.wins / slice.sample.rounds : null,
       }
     : null;
   const playerName = player?.player.displayName ?? detail.scoreboard[0]?.perfectName ?? "未知选手";
@@ -291,7 +291,7 @@ export function PlayerWorkspace({
       metric: "killShare",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killShare.rate,
+      sortValue: (row) => row.killShare.value,
       render: (row) => <MetricValue metric="killShare" value={row.killShare} />,
     },
     {
@@ -300,7 +300,7 @@ export function PlayerWorkspace({
       metric: "killsPerRound",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killsPerRound.rate,
+      sortValue: (row) => row.killsPerRound.value,
       render: (row) => <MetricValue metric="killsPerRound" value={row.killsPerRound} />,
     },
     {
@@ -309,7 +309,7 @@ export function PlayerWorkspace({
       metric: "headshot",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.headshotRate.rate,
+      sortValue: (row) => row.headshotRate.value,
       render: (row) => <MetricValue metric="headshot" value={row.headshotRate} />,
     },
   ];

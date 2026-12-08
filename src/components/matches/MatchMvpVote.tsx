@@ -13,8 +13,8 @@ import { useRoutePolling } from "@/components/use-visible-polling";
 import { StatsMetricHelp } from "@/components/stats/StatsMetricHelp";
 import { HelpTooltip } from "@/components/rivalhub/HelpTooltip";
 import { MetricValue } from "@/components/stats/MetricValue";
+import type { RatioSample } from "@cs2-toolkit/stats";
 import { STATS_METRICS } from "@/lib/stats/metrics";
-import type { StatsRateValue } from "@/lib/stats/presentation";
 import { Button } from "@/components/ui/button";
 import { observeAction } from "@/lib/telemetry/client";
 
@@ -41,10 +41,10 @@ interface MvpCandidate {
 export interface MvpPerformance {
   playerId: string;
   rounds: number;
-  kast: StatsRateValue;
-  trade: StatsRateValue;
-  utility: StatsRateValue;
-  flashAssist: StatsRateValue;
+  kast: RatioSample;
+  trade: RatioSample;
+  utility: RatioSample;
+  flashAssist: RatioSample;
 }
 
 interface MatchMvpVoteProps {

@@ -1,17 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  buildTournamentPerformanceAnalyticsFromProjections,
-  collectTournamentPerformanceMapProjection,
-} from "@cs2dak/tournament";
+import { aggregatePerformanceProjections, collectPerformanceProjection } from "@cs2-toolkit/stats";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "./evidence-adapter";
-import {
-  collectRecordEvents,
-  collectRecordFacts,
-  resolveEquipmentSampling,
-  resolveRecords2EquipmentSampling,
-} from "./record-facts";
+import { collectRecordEvents, collectRecordFacts, resolveEquipmentSampling } from "./record-facts";
 import { parseStatsQuery, statsHref } from "./view-state";
 
 function fixture() {
@@ -98,8 +90,8 @@ describe("Records occurrences", () => {
         other.utility.heDamage = 0;
         other.utility.fireDamage = 0;
       }
-    const performance = buildTournamentPerformanceAnalyticsFromProjections([
-      collectTournamentPerformanceMapProjection(adaptStatsEvidence(evidence, bindings).performance),
+    const performance = aggregatePerformanceProjections([
+      collectPerformanceProjection(adaptStatsEvidence(evidence, bindings).performance),
     ]);
     const facts = collectRecordFacts(evidence, bindings, performance);
     expect(facts.eventCounts).toMatchObject({ fourKill: 2, ace: 1 });
@@ -179,11 +171,10 @@ describe("Equipment sampling exporter version guard", () => {
   });
 
   it.each(["cs2df/5.0.0", "cs2df/5.0.1"])(
-    "recognizes cs2-demo-format/3.1 from %s only in records/3",
+    "recognizes cs2-demo-format/3.1 from %s in records/3",
     (exporterVersion) => {
       const source = { sourceSchemaVersion: "cs2-demo-format/3.1", exporterVersion };
       expect(resolveEquipmentSampling(source)).toBe("freezeEnd");
-      expect(resolveRecords2EquipmentSampling(source)).toBe("unverified");
     },
   );
 
@@ -192,10 +183,8 @@ describe("Equipment sampling exporter version guard", () => {
     (exporterVersion) => {
       const { evidence, bindings } = fixture();
       evidence.source.exporterVersion = exporterVersion;
-      const performance = buildTournamentPerformanceAnalyticsFromProjections([
-        collectTournamentPerformanceMapProjection(
-          adaptStatsEvidence(evidence, bindings).performance,
-        ),
+      const performance = aggregatePerformanceProjections([
+        collectPerformanceProjection(adaptStatsEvidence(evidence, bindings).performance),
       ]);
       const facts = collectRecordFacts(evidence, bindings, performance);
       expect(facts.equipmentSampling).toBe("freezeEnd");

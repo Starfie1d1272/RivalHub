@@ -1,8 +1,9 @@
 import {
-  buildTournamentAnalytics,
-  buildTournamentPerformanceAnalyticsFromProjections as buildTournamentPerformanceAnalytics,
-  scopeTournamentPerformanceMapProjectionToTeam,
-} from "@cs2dak/tournament";
+  aggregateMapStats,
+  aggregatePerformanceProjections as buildPerformanceAnalytics,
+  scopePerformanceProjectionToTeam,
+} from "@cs2-toolkit/stats";
+import type { EconomyVsFull, RatioSample } from "@cs2-toolkit/stats";
 import { buildTournamentResults } from "./results";
 import type { loadStatsContext } from "./tournament-scope";
 import type { loadStatsEvidence, loadStatsDetailEvidence } from "./tournament-projections";
@@ -12,11 +13,26 @@ type PerformanceEvidenceFacts = Awaited<
   ReturnType<typeof loadStatsEvidence>
 >["selected"][number]["facts"]["performance"];
 
+const ECONOMY_TYPES: readonly EconomyVsFull[] = ["eco", "semi", "force"];
+
+export interface EconomyVsFullRow {
+  lowEconomy: EconomyVsFull;
+  highEconomy: "full";
+  sample: RatioSample;
+}
+
+export function economyVsFullRows(rates: Record<EconomyVsFull, RatioSample>): EconomyVsFullRow[] {
+  return ECONOMY_TYPES.flatMap((lowEconomy) => {
+    const sample = rates[lowEconomy];
+    return sample.denominator > 0 ? [{ lowEconomy, highEconomy: "full" as const, sample }] : [];
+  });
+}
+
 export function scopePerformanceFactsToTeam(
   facts: PerformanceEvidenceFacts,
   teamId: string,
 ): PerformanceEvidenceFacts {
-  return scopeTournamentPerformanceMapProjectionToTeam(facts, teamId);
+  return scopePerformanceProjectionToTeam(facts, teamId);
 }
 
 export function performanceFactsForScope(
@@ -57,7 +73,7 @@ export function collectPerformanceSamples(
   });
   if (!includePlayerMapIds && !includeEntryTotals) return { playerMaps, entryTotals };
   for (const fact of facts) {
-    const { players } = buildTournamentPerformanceAnalytics([fact]);
+    const { players } = buildPerformanceAnalytics([fact]);
     for (const player of players) {
       if (includePlayerMapIds) {
         const maps = playerMaps.get(player.player.entityKey) ?? [];
@@ -75,7 +91,7 @@ export function collectPerformanceSamples(
           totals[side].assists += combat.assists;
           totals[side].headshots += combat.headshots;
           totals[side].damage += combat.damage;
-          totals[side].kastRounds += kast.successes;
+          totals[side].kastRounds += kast.numerator;
         }
         entryTotals.set(entryId, totals);
       }
@@ -109,11 +125,11 @@ export function aggregateEvidenceByMap(
   options: { indexPlayers?: boolean } = {},
 ) {
   return groupEvidenceByMap(selected).map(([mapName, rows]) => {
-    const analytics = buildTournamentAnalytics(
+    const analytics = aggregateMapStats(
       rows.map((row) => row.facts.tournament),
       { labels },
     );
-    const performance = buildTournamentPerformanceAnalytics(
+    const performance = buildPerformanceAnalytics(
       rows.map((row) => row.facts.performance),
       { labels },
     );

@@ -1,14 +1,11 @@
 "use client";
 import React from "react";
+import type { RatioSample } from "@cs2-toolkit/stats";
 
-export interface StatsSideRate {
-  rate: number | null;
-}
-
-function pct(value: StatsSideRate | null | undefined) {
-  return value?.rate === null || value?.rate === undefined
+function pct(sample: RatioSample | null | undefined) {
+  return sample?.value === null || sample?.value === undefined
     ? null
-    : Math.max(0, Math.min(100, value.rate * 100));
+    : Math.max(0, Math.min(100, sample.value * 100));
 }
 
 export function StatsSideSplit({
@@ -16,8 +13,8 @@ export function StatsSideSplit({
   t,
   compact = false,
 }: {
-  ct: StatsSideRate | null | undefined;
-  t: StatsSideRate | null | undefined;
+  ct: RatioSample | null | undefined;
+  t: RatioSample | null | undefined;
   compact?: boolean;
 }) {
   const ctPct = pct(ct);
