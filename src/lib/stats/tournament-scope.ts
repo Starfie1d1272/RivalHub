@@ -23,10 +23,6 @@ import {
   loadEffectiveMatchRosterIdentities,
   type EffectiveMatchRosterIdentity,
 } from "@/lib/match-rosters/effective";
-import {
-  performanceTransportSelection,
-  tournamentTransportSelection,
-} from "./projection-transport";
 import { STATISTICS_PROJECTION_VERSION } from "./projection-version";
 import { officialMatchCondition } from "@/lib/matches/scope";
 import type { PlatformStatsScope } from "./types";
@@ -358,8 +354,6 @@ export async function loadStatsContext(
 export async function loadCurrentProjectionRefs(
   tx: TxDb,
   context: Awaited<ReturnType<typeof loadStatsContext>>,
-  includePerformanceHash = false,
-  includeTournamentHash = false,
 ) {
   const ids = context.currentRefs.map(({ current }) => current.id);
   const rows = ids.length
@@ -367,16 +361,6 @@ export async function loadCurrentProjectionRefs(
         .select({
           importId: matchDemoStatProjections.importId,
           identityBindings: matchDemoStatProjections.identityBindings,
-          ...(includePerformanceHash
-            ? {
-                performanceHash: sql<string>`encode(sha256(convert_to((${performanceTransportSelection})::text, 'UTF8')), 'hex')`,
-              }
-            : {}),
-          ...(includeTournamentHash
-            ? {
-                tournamentHash: sql<string>`encode(sha256(convert_to((${tournamentTransportSelection})::text, 'UTF8')), 'hex')`,
-              }
-            : {}),
           metadataMatches: sql<boolean>`
       ${matchDemoStatProjections.payloadSha256} COLLATE "C" = ${matchDemoImports.payloadSha256} COLLATE "C"
       AND ${matchDemoStatProjections.demoSha256} COLLATE "C" = ${matchDemoImports.demoSha256} COLLATE "C"

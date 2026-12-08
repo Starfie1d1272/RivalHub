@@ -13,10 +13,7 @@ This is a domain review obligation, not automatic semantic change detection:
 review materialization, adapter, record-fact and `@cs2-toolkit/stats` dependency changes
 against that contract. Running backfill with an unchanged version does not rebuild
 otherwise current rows, and must not be used to overwrite old-reader semantics.
-The optional versioned gzip transport sidecar is an additional lossless
-representation of the complete performance accumulator; it does not change those facts or formulas and
-does not require a reducer-version bump. The complete legacy performance remains
-stored for old readers and rollback. Formulas remain in `@cs2-toolkit/stats`.
+Formulas remain in `@cs2-toolkit/stats`.
 Compact record candidates retain all local maxima/ties and round provenance;
 map sufficient statistics also support deterministic flash leave-one-map-out.
 Equipment candidates require all ten known values and verified freeze-end exporter
@@ -40,22 +37,6 @@ Match map score segments use the current confirmed import and evidence revision
 for that match, then read its relational round facts in one bounded batch. They
 require a continuous sequence whose cumulative score matches the official map
 result; absent or inconsistent rounds do not supply segment scores. The match statistics tag expires the cached result after source changes.
-
-Full-performance and full-tournament reads may reuse PostgreSQL's original text
-representations in a shared process-local LRU cache (16 MiB total including keys,
-512 entries, 512 KiB per entry). Each snapshot still checks current imports,
-revision and identity bindings, and computes a SHA-256 of the actual selected representation
-in PostgreSQL for each selected representation. Misses are fetched in batches and
-verified before use; every hit still goes through decoding, target checks and the
-normal DAK validation. Tournament and performance entries share the same budget;
-small identity-only tournament selections do not use the full representation cache.
-The cache stores no parsed objects or pending requests and does not replace tag
-invalidation. Entries are evicted by capacity, and process exit clears the cache;
-it is neither backed up nor persistent across restarts. Removed or replaced source
-bytes can remain in process memory until eviction or exit, but current lineage and
-content-hash checks prevent those bytes from being selected unless the same content
-is current again. PostgreSQL still serializes and hashes the representation; the
-effect on actual traffic must be measured under natural usage.
 
 ## Rebuild and release
 
@@ -99,22 +80,6 @@ the current projection version (`STATISTICS_PROJECTION_VERSION`, currently `reco
 The repair job and coverage command track the current version. Before deploying a
 projection-version upgrade, run `pnpm db:stats-projections:backfill --apply` and
 verify `pnpm db:stats-projections:coverage` reports `ready: true` (`missing: 0`).
-
-For existing projections, use `pnpm db:stats-projections:backfill` only for
-reducer rebuilds. For transport sidecars, use
-`pnpm exec tsx scripts/db/run-server-cli.ts scripts/db/stats-projections.ts transport-backfill`
-with optional `--apply`, `--limit N` and `--cursor <nextCursor>`. Run from the
-matching source in an operator environment connected to the intended instance.
-Dry-run reads only metadata, presence and sizes; `already` means presence, not
-verified integrity. Apply verifies the current projection version,
-checks existing sidecars, round-trips new ones and commits one map per transaction
-without modifying previous projection rows.
-It never reads raw Evidence or overwrites a damaged sidecar. Limits are 500 scanned
-maps, 150 processed maps and 60 seconds for starting work, with each SQL statement
-capped at five seconds; `complete=false` and `nextCursor` require a later run.
-Oversized, busy or incompressible maps retain legacy facts. Equivalent sidecar writes
-do not invalidate public caches. Deploy compatible readers before applying; rollback
-to the old application can retain sidecars because legacy performance remains intact.
 
 Use `pnpm db:stats-projections:backfill` and `pnpm db:stats-projections:coverage`
 for backfill and read-back. Set `DATABASE_URL` and `RIVALHUB_DB_TARGET=local`

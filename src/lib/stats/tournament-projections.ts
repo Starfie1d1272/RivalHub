@@ -1,17 +1,8 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
 import { matchDemoStatProjections, steamProfiles, users } from "@/db/schema";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
-import { getPerformanceText, putPerformanceText } from "./performance-text-cache";
-import {
-  decodePerformanceTransport,
-  performanceTransportSelection,
-  decodeTournamentTransport,
-  tournamentTransportSelection,
-  ProjectionTransportIntegrityError,
-} from "./projection-transport";
 import { STATISTICS_PROJECTION_VERSION } from "./projection-version";
 import { loadStatsContext, loadCurrentProjectionRefs } from "./tournament-scope";
 import type { PlatformStatsScope as StatsEvidenceScope, StatsLabels } from "./types";
@@ -105,11 +96,20 @@ export async function loadStatsEvidenceSelection<T extends ProjectionTargets>(
   existingContext?: Awaited<ReturnType<typeof loadStatsContext>>,
 ) {
   const context = existingContext ?? (await loadStatsContext(tx, scope, options));
-  const refs = await loadCurrentProjectionRefs(tx, context, includePerformance, includeTournament);
+  const refs = await loadCurrentProjectionRefs(tx, context);
   const importIds = refs.map(({ current }) => current.id);
+  const selectedFacts = sql<T>`(${factsSelection})${
+    includeTournament
+      ? sql` || jsonb_build_object('tournament', ${matchDemoStatProjections.facts}->'tournament')`
+      : sql``
+  }${
+    includePerformance
+      ? sql` || jsonb_build_object('performance', ${matchDemoStatProjections.facts}->'performance')`
+      : sql``
+  }`;
   const rows = importIds.length
     ? await tx
-        .select({ importId: matchDemoStatProjections.importId, facts: factsSelection })
+        .select({ importId: matchDemoStatProjections.importId, facts: selectedFacts })
         .from(matchDemoStatProjections)
         .where(
           and(
@@ -119,130 +119,13 @@ export async function loadStatsEvidenceSelection<T extends ProjectionTargets>(
         )
     : [];
   const factsByImport = new Map(rows.map((row) => [row.importId, row.facts]));
-  const tournamentTexts = new Map<string, { text: string; key: string; cached: boolean }>();
-  if (includeTournament) {
-    const missing: string[] = [];
-    for (const { current, projection } of refs) {
-      const key = `tournament-text-v1:${STATISTICS_PROJECTION_VERSION}:${current.id}:${projection.tournamentHash}`;
-      const text = getPerformanceText(key);
-      if (text === undefined) missing.push(current.id);
-      else tournamentTexts.set(current.id, { text, key, cached: true });
-    }
-    const texts = missing.length
-      ? await tx
-          .select({
-            importId: matchDemoStatProjections.importId,
-            text: sql<string>`(${tournamentTransportSelection})::text`,
-          })
-          .from(matchDemoStatProjections)
-          .where(
-            and(
-              inArray(matchDemoStatProjections.importId, missing),
-              eq(matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
-            ),
-          )
-      : [];
-    const refsById = new Map(refs.map((ref) => [ref.current.id, ref]));
-    for (const { importId, text } of texts) {
-      const ref = refsById.get(importId)!;
-      const key = `tournament-text-v1:${STATISTICS_PROJECTION_VERSION}:${importId}:${ref.projection.tournamentHash}`;
-      tournamentTexts.set(importId, { text, key, cached: false });
-    }
-  }
-  const performanceTexts = new Map<string, { text: string; key: string; cached: boolean }>();
-  if (includePerformance) {
-    const missing: string[] = [];
-    for (const { current, projection } of refs) {
-      const key = `performance-text-v1:${STATISTICS_PROJECTION_VERSION}:${current.id}:${projection.performanceHash}`;
-      const text = getPerformanceText(key);
-      if (text === undefined) missing.push(current.id);
-      else performanceTexts.set(current.id, { text, key, cached: true });
-    }
-    const texts = missing.length
-      ? await tx
-          .select({
-            importId: matchDemoStatProjections.importId,
-            text: sql<string>`(${performanceTransportSelection})::text`,
-          })
-          .from(matchDemoStatProjections)
-          .where(
-            and(
-              inArray(matchDemoStatProjections.importId, missing),
-              eq(matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
-            ),
-          )
-      : [];
-    const refsById = new Map(refs.map((ref) => [ref.current.id, ref]));
-    for (const { importId, text } of texts) {
-      const ref = refsById.get(importId)!;
-      const key = `performance-text-v1:${STATISTICS_PROJECTION_VERSION}:${importId}:${ref.projection.performanceHash}`;
-      performanceTexts.set(importId, { text, key, cached: false });
-    }
-  }
   const selected: Array<{
     importId: string;
     facts: T;
     identityBindings: (typeof refs)[number]["projection"]["identityBindings"];
   }> = [];
-  const verifiedTexts: Array<{ key: string; text: string }> = [];
-  const verifiedTournamentTexts: Array<{ key: string; text: string }> = [];
   for (const { current, map, match, projection } of refs) {
-    let facts = factsByImport.get(current.id);
-    const tournamentText = includeTournament ? tournamentTexts.get(current.id) : undefined;
-    if (includeTournament && facts) {
-      if (
-        !tournamentText ||
-        (!tournamentText.cached &&
-          createHash("sha256").update(tournamentText.text, "utf8").digest("hex") !==
-            projection.tournamentHash)
-      ) {
-        throw new ProjectionTransportIntegrityError();
-      }
-      facts = { ...facts, ...JSON.parse(tournamentText.text) };
-    }
-    if (facts && Object.hasOwn(facts, "tournamentTransport")) {
-      if (facts.tournament.mapKey !== map.id || facts.tournament.matchKey !== match.id) {
-        throw new Error("Statistics projection target mismatch");
-      }
-      const tournament = await decodeTournamentTransport(
-        (facts as T & { tournamentTransport: unknown }).tournamentTransport,
-      );
-      if (
-        tournament.mapKey !== map.id ||
-        tournament.matchKey !== match.id ||
-        tournament.mapName !== map.mapName ||
-        tournament.semanticProfile !== current.semanticProfile ||
-        tournament.analysisVersion !== current.analysisVersion
-      )
-        throw new ProjectionTransportIntegrityError();
-      facts = { ...facts, tournament };
-    }
-    const performanceText = includePerformance ? performanceTexts.get(current.id) : undefined;
-    if (includePerformance && facts) {
-      if (
-        !performanceText ||
-        (!performanceText.cached &&
-          createHash("sha256").update(performanceText.text, "utf8").digest("hex") !==
-            projection.performanceHash)
-      ) {
-        throw new ProjectionTransportIntegrityError();
-      }
-      facts = { ...facts, ...JSON.parse(performanceText.text) };
-    }
-    if (facts && Object.hasOwn(facts, "performanceTransport")) {
-      const performance = await decodePerformanceTransport(
-        (facts as T & { performanceTransport: unknown }).performanceTransport,
-      );
-      if (
-        performance.mapKey !== map.id ||
-        performance.matchKey !== match.id ||
-        performance.mapName !== map.mapName ||
-        performance.semanticProfile !== current.semanticProfile ||
-        performance.analysisVersion !== current.analysisVersion
-      )
-        throw new ProjectionTransportIntegrityError();
-      facts = { ...facts, performance };
-    }
+    const facts = factsByImport.get(current.id);
     if (
       !facts ||
       facts.tournament.mapKey !== map.id ||
@@ -252,8 +135,6 @@ export async function loadStatsEvidenceSelection<T extends ProjectionTargets>(
     ) {
       throw new Error("Statistics projection target mismatch");
     }
-    if (performanceText && !performanceText.cached) verifiedTexts.push(performanceText);
-    if (tournamentText && !tournamentText.cached) verifiedTournamentTexts.push(tournamentText);
     selected.push({ importId: current.id, facts, identityBindings: projection.identityBindings });
   }
   const userIds = [
@@ -279,8 +160,6 @@ export async function loadStatsEvidenceSelection<T extends ProjectionTargets>(
     teams: Object.fromEntries(context.entries.map((entry) => [entry.id, entry.name])),
     players: Object.fromEntries(identities.map((user) => [user.id, getPublicDisplayName(user)])),
   };
-  for (const { key, text } of verifiedTexts) putPerformanceText(key, text);
-  for (const { key, text } of verifiedTournamentTexts) putPerformanceText(key, text);
   return {
     ...context,
     selected,

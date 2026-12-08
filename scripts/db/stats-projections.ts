@@ -6,7 +6,6 @@ import { Pool } from "pg";
 import * as schema from "../../src/db/schema";
 import {
   backfillStatisticsProjections,
-  backfillStatisticsTransport,
   inspectStatisticsProjectionCoverage,
 } from "../../src/lib/stats/projection-backfill";
 import { assertLocalDatabaseUrl } from "./local-environment";
@@ -17,14 +16,11 @@ export function parseStatsProjectionArguments(argv: readonly string[]) {
   const args = [...argv];
   while (args[0] === "--") args.shift();
   const mode = args.shift();
-  if (mode !== "backfill" && mode !== "transport-backfill" && mode !== "coverage")
-    throw new Error(
-      "用法：stats-projections.ts backfill [--apply] [--limit N] | transport-backfill [--apply] [--limit N] [--cursor CURSOR] | coverage",
-    );
+  if (mode !== "backfill" && mode !== "coverage")
+    throw new Error("用法：stats-projections.ts backfill [--apply] [--limit N] | coverage");
   const coverageOptions: { scanLimit?: number; batchSize?: number; maxDurationMs?: number } = {};
   let apply = false;
   let limit: number | undefined;
-  let cursor: string | undefined;
   for (let index = 0; index < args.length; index++) {
     if (mode !== "coverage" && args[index] === "--apply") {
       apply = true;
@@ -33,10 +29,6 @@ export function parseStatsProjectionArguments(argv: readonly string[]) {
     if (mode !== "coverage" && args[index] === "--limit") {
       limit = Number(args[++index]);
       if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("--limit 必须是正整数。");
-      continue;
-    }
-    if (mode === "transport-backfill" && args[index] === "--cursor" && args[index + 1]) {
-      cursor = args[++index];
       continue;
     }
     const coverageFlags = {
@@ -57,7 +49,6 @@ export function parseStatsProjectionArguments(argv: readonly string[]) {
     mode,
     apply,
     limit,
-    ...(cursor ? { cursor } : {}),
     ...(Object.keys(coverageOptions).length ? { coverageOptions } : {}),
   };
 }
@@ -103,12 +94,6 @@ async function main() {
         throw new Error(
           `统计投影 coverage 未通过：complete=${report.complete}, scanned=${report.scanned}, missing=${report.missing}。旧 Production 保持不变。`,
         );
-    } else if (args.mode === "transport-backfill") {
-      const report = await backfillStatisticsTransport(database, args);
-      console.log(
-        JSON.stringify({ target, mode: args.apply ? "apply" : "dry-run", ...report }, null, 2),
-      );
-      if (report.invalid) throw new Error("统计投影传输表示完整性检查失败。");
     } else {
       const report = await backfillStatisticsProjections(database, args);
       console.log(
