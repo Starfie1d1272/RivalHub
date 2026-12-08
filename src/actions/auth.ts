@@ -17,12 +17,17 @@ import { safeLocalRedirect } from "@/lib/auth/redirect";
 import { withRegistrationReturnPath } from "@/lib/registrations/return-path";
 import { requireAuth, createUserSession, destroyUserSession } from "@/lib/auth/session";
 import { beginAuthentication } from "@/lib/auth/session-registry";
-import { authenticateCredentialInTx, readCredentialByEmail } from "@/lib/auth/credentials";
+import {
+  authenticateCredentialInTx,
+  isPasswordLoginEnabled,
+  readCredentialByEmail,
+} from "@/lib/auth/credentials";
 import { hashNewPassword, verifyPassword } from "@/lib/auth/password";
 import { issueEmailTokenInTx, lockAuthEmail } from "@/lib/auth/email-tokens";
 import { sendAuthEmail } from "@/lib/auth/mail";
 import { claimAdminInviteInTx } from "@/lib/auth/admin-invites";
 import { verifyTurnstileToken } from "@/lib/auth/turnstile";
+import { shouldGuideToSetup } from "@/lib/setup/gate";
 
 const authEmailSchema = z.string().trim().max(320).pipe(z.email());
 const invalidEmail = () =>
@@ -52,7 +57,7 @@ export async function loginWithPassword(
       credential?.status === "active" ? credential.passwordHash : null,
     );
     if (!verified || !credential) return invalidLogin();
-    if (!credential.emailConfirmedAt)
+    if (!credential.emailConfirmedAt && !credential.setupProvisionedAt)
       return fail({
         code: ErrorCode.EMAIL_NOT_CONFIRMED,
         message: "此邮箱尚未验证，请通过找回密码验证邮箱并设置新密码。",
@@ -93,6 +98,13 @@ export async function signUp(
   const normalizedEmail = normalizeEmail(email);
 
   try {
+    // An instance that has not finished /setup keeps public self-registration closed.
+    if (await shouldGuideToSetup()) {
+      return fail({
+        code: ErrorCode.REGISTRATION_CLOSED,
+        message: "本站尚未完成初始化，请先完成初始化向导。",
+      });
+    }
     await admitAuthRequest(normalizedEmail);
 
     // Turnstile 验证码校验
@@ -205,7 +217,7 @@ export async function resendCurrentEmailVerification(
 
       const email = normalizeEmail(user.email);
       const credential = await readCredentialByEmail(tx, email);
-      if (credential?.status !== "active" || !credential.emailConfirmedAt) return null;
+      if (!credential || !isPasswordLoginEnabled(credential)) return null;
       return issueEmailTokenInTx(tx, {
         email,
         purpose: "reverify",

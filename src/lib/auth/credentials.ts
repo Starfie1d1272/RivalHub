@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DB, TxDb } from "@/db/client";
-import { authCredentials, authEmailTokens, userIdentities } from "@/db/schema";
+import { authCredentials, authEmailTokens, userIdentities, users } from "@/db/schema";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { resolveCanonicalUserId, resolveOrCreateCanonicalUserInTx } from "@/lib/identity/canonical";
@@ -22,14 +22,50 @@ export async function readCredentialByEmail(database: Pick<DB, "select">, email:
   return credential;
 }
 
+/**
+ * A credential created by the instance setup wizard may sign in before its
+ * email ownership is proven; every other credential must be confirmed.
+ */
+export function isPasswordLoginEnabled(
+  credential: Pick<Credential, "status" | "emailConfirmedAt" | "setupProvisionedAt">,
+): boolean {
+  return (
+    credential.status === "active" &&
+    Boolean(credential.emailConfirmedAt || credential.setupProvisionedAt)
+  );
+}
+
+/**
+ * The setup account manages the instance without touching any email
+ * verification fact: no identity row and no `emailVerifiedAt` is written.
+ */
+async function authenticateSetupProvisionedInTx(
+  tx: TxDb,
+  credential: Credential,
+  startedAt: string,
+) {
+  const userId = credential.userId ? await resolveCanonicalUserId(tx, credential.userId) : null;
+  if (!userId) throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
+  await assertFreshAuthenticationInTx(tx, userId, startedAt);
+  const [user] = await tx
+    .select()
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.status, "active")));
+  if (!user) throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
+  return user;
+}
+
 export async function authenticateCredentialInTx(
   tx: TxDb,
   credential: Credential,
   startedAt: string,
   source: "signup_confirmation" | "existing_account_reverification",
 ) {
-  if (credential.status !== "active" || !credential.emailConfirmedAt)
+  if (!isPasswordLoginEnabled(credential))
     throw new AppError(ErrorCode.UNAUTHORIZED, "登录方式不可用。");
+  if (!credential.emailConfirmedAt) {
+    return authenticateSetupProvisionedInTx(tx, credential, startedAt);
+  }
 
   const expectedUserId = credential.userId
     ? await resolveCanonicalUserId(tx, credential.userId)

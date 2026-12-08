@@ -11,6 +11,11 @@ export const authCredentials = pgTable(
     passwordHash: text("password_hash"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "restrict" }),
     emailConfirmedAt: timestamp("email_confirmed_at", { withTimezone: true }),
+    /**
+     * Set only for the account created by the instance setup wizard. Password
+     * login stays available while email ownership is still unproven.
+     */
+    setupProvisionedAt: timestamp("setup_provisioned_at", { withTimezone: true }),
     status: text("status", { enum: ["active", "revoked"] })
       .notNull()
       .default("active"),

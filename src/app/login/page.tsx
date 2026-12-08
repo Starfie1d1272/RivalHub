@@ -4,6 +4,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { PageLayout, Panel } from "@/components/rivalhub";
 import { getUserSession } from "@/lib/auth/session";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
+import { shouldGuideLoginToSetup } from "@/lib/setup/gate";
 import { redirect } from "next/navigation";
 
 // Login intentionally waits on request-scoped cookies and query parameters.
@@ -23,6 +24,8 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const next = Array.isArray(params.next) ? params.next[0] : params.next;
+  // An unclaimed instance has no account to sign in with; the wizard comes first.
+  if (await shouldGuideLoginToSetup()) redirect("/setup");
   const session = await getUserSession();
   if (session) redirect(safeLocalRedirect(next, "/settings") as never);
 

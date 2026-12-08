@@ -244,6 +244,22 @@ export async function readPublicRegistrationEnabled(executor: DB | TxDb = db): P
   return row?.publicRegistrationEnabled ?? false;
 }
 
+/**
+ * Guard-friendly read for public entrypoints: a missing or unreadable settings
+ * row must never lock visitors out, so only a positively uninitialised
+ * instance is reported as pending.
+ */
+export async function isInstanceSetupPending(executor: DB | TxDb = db): Promise<boolean> {
+  const row = await readRow(executor);
+  return row !== null && !row.setupCompletedAt;
+}
+
+/** An unclaimed instance has no administrator yet; only then is the restore branch open. */
+export async function isInstanceSetupUnclaimed(executor: DB | TxDb = db): Promise<boolean> {
+  const row = await readRow(executor);
+  return row !== null && !row.setupClaimedAt && !row.setupCompletedAt;
+}
+
 export interface InstanceSettingsStatus {
   setup: InstanceSetupState;
   publicRegistrationEnabled: boolean;

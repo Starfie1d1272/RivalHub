@@ -8,7 +8,7 @@ export const storedAssets = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     kind: text("kind", {
-      enum: ["team-logos", "season-public-assets", "education-evidence"],
+      enum: ["team-logos", "season-public-assets", "education-evidence", "site-logo"],
     }).notNull(),
     visibility: text("visibility", { enum: ["immutable", "revocable", "private"] }).notNull(),
     contentHash: text("content_hash").notNull(),
@@ -22,6 +22,7 @@ export const storedAssets = pgTable(
       "stored_assets_visibility",
       sql`
       (${asset.kind} = 'team-logos' AND ${asset.visibility} = 'immutable') OR
+      (${asset.kind} = 'site-logo' AND ${asset.visibility} = 'immutable') OR
       (${asset.kind} = 'season-public-assets' AND ${asset.visibility} IN ('immutable', 'revocable')) OR
       (${asset.kind} = 'education-evidence' AND ${asset.visibility} = 'private')
     `,

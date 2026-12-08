@@ -63,6 +63,16 @@ function maintenanceRoot(env: NodeJS.ProcessEnv): string {
   return env[MAINTENANCE_ROOT_ENV]?.trim() || DEFAULT_MAINTENANCE_ROOT;
 }
 
+/** Read-only host view; the application never writes into this directory. */
+export function maintenanceStateDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  return join(maintenanceRoot(env), "state");
+}
+
+/** Writable staging area for streamed archives and one-time credentials. */
+export function maintenanceStagingDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  return join(maintenanceRoot(env), "requests", "staging");
+}
+
 function heartbeatTimeoutMs(env: NodeJS.ProcessEnv): number {
   const raw = Number(env[MAINTENANCE_HEARTBEAT_TIMEOUT_ENV]);
   return Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_MAINTENANCE_HEARTBEAT_TIMEOUT_MS;

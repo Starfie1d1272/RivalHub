@@ -12,6 +12,8 @@
 
 Fresh deployment 的 owner bootstrap 只通过 `RIVALHUB_OWNER_EMAIL`：当尚无 `super_admin` 时，该邮箱的正常账号流程可在锁保护下完成首次提权；一旦已有 super admin，此路径失效。
 
+部署签发一次性初始化 Token（`RIVALHUB_SETUP_TOKEN`）时，Web 向导 `/setup` 成为首个管理员的唯一入口：该 Token 在 route handler 中以常量时间比较兑换为短期 `rivalhub-setup` 会话并重定向到无查询参数的 `/setup`，向导未完成前公众自助注册关闭、首页与登录页引导至向导。创建首个 `super_admin` 与写入 `instance_settings.setup_claimed_at` 在同一事务内由 `pg_advisory_xact_lock` 串行化，事务提交即永久关闭「从备份恢复」分支。该账号的凭据带 `auth_credentials.setup_provisioned_at`，允许在邮箱所有权未验证时使用密码登录，且不写入任何邮箱验证事实；后续通过重新验证或找回密码补验邮箱。完成向导写入 `setup_completed_at` 后 `/setup` 永久锁定，未完成的剩余步骤可由已创建的管理员登录后续做。未签发 Token 的部署不启用该门控，继续沿用 owner bootstrap 与公开注册。
+
 ## Authorization
 
 `users.role` 只有 `user` 与 `super_admin`；赛季管理员由 `season_admin_grants` 表达，不是第三个全局 role。
