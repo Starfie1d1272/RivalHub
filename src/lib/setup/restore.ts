@@ -250,6 +250,11 @@ export async function submitRestoreRequestGuarded(
         "已有恢复请求正在处理，请等待其完成或失败后再重新提交。",
       );
     }
+    // A retry replaces the occupancy, so it must never overwrite a restore the
+    // host is still executing.
+    if (input.retry && hasRestoreJobInFlight(env)) {
+      throw new AppError(ErrorCode.FORBIDDEN, "宿主机正在执行恢复任务，请等待其结束后再重新提交。");
+    }
     const request = await submitRestoreRequest(input, env);
     await tx
       .update(instanceSettings)
@@ -266,4 +271,11 @@ function hasRestoreRequestFailed(requestId: string, env: NodeJS.ProcessEnv): boo
   const result = lastResult as Record<string, unknown>;
   if (result.requestId !== requestId) return false;
   return result.ok === false || result.status === "failed" || result.success === false;
+}
+
+/** A running restore job on the host must never be replaced by a retry. */
+function hasRestoreJobInFlight(env: NodeJS.ProcessEnv): boolean {
+  const currentJob = readMaintenanceProtocol(env).status?.currentJob;
+  if (typeof currentJob !== "object" || currentJob === null) return false;
+  return (currentJob as Record<string, unknown>).action === "restore";
 }

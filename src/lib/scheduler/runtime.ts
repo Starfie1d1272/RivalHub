@@ -92,10 +92,19 @@ async function runScheduler(startupDelayMs: number): Promise<void> {
 
   const tick = async (previousTick?: number) => {
     const now = Date.now();
-    if (isMaintenanceLockActive() || (await isSchedulerHeldForSetup())) {
+    const hold = () => {
       // Keep the timer alive and the effective scheduling baseline untouched so
       // maintenance-window work is neither dispatched nor silently dropped.
       setTimeout(() => void tick(previousTick), MINUTE - (Date.now() % MINUTE)).unref();
+    };
+    if (isMaintenanceLockActive() || (await isSchedulerHeldForSetup())) {
+      hold();
+      return;
+    }
+    // The setup read above awaits; a lock taken while it was pending must still
+    // fence this tick instead of letting a dispatch slip into the window.
+    if (isMaintenanceLockActive()) {
+      hold();
       return;
     }
     for (const { key: jobKey, primaryCron } of SCHEDULER_JOB_DEFINITIONS) {

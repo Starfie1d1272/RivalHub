@@ -86,6 +86,18 @@ describe("scheduler holds during a maintenance lock", () => {
     expect(fetch).toHaveBeenCalled();
   });
 
+  it("holds when the lock is taken while the setup gate is still resolving", async () => {
+    mocks.maintenanceLock.mockReturnValue(false);
+    mocks.setupGate.mockImplementation(async () => {
+      mocks.maintenanceLock.mockReturnValue(true);
+      return false;
+    });
+    const fetch = await bootScheduler();
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("dispatches normally when neither gate is active", async () => {
     mocks.maintenanceLock.mockReturnValue(false);
     mocks.setupGate.mockResolvedValue(false);

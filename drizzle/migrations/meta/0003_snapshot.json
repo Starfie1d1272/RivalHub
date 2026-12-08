@@ -1,5 +1,5 @@
 {
-  "id": "ec4593a4-6783-4ea4-bb27-8090f4c06f6b",
+  "id": "411a450f-a1bc-467a-95fc-9bdf90b0535c",
   "prevId": "a8bba272-f63a-4092-b99f-d7e2b7a64a11",
   "version": "7",
   "dialect": "postgresql",
@@ -16822,7 +16822,7 @@
         },
         "stored_assets_visibility": {
           "name": "stored_assets_visibility",
-          "value": "\n      (\"stored_assets\".\"kind\" = 'team-logos' AND \"stored_assets\".\"visibility\" = 'immutable') OR\n      (\"stored_assets\".\"kind\" = 'season-public-assets' AND \"stored_assets\".\"visibility\" IN ('immutable', 'revocable')) OR\n      (\"stored_assets\".\"kind\" = 'education-evidence' AND \"stored_assets\".\"visibility\" = 'private')\n    "
+          "value": "\n      (\"stored_assets\".\"kind\" = 'team-logos' AND \"stored_assets\".\"visibility\" = 'immutable') OR\n      (\"stored_assets\".\"kind\" = 'site-logo' AND \"stored_assets\".\"visibility\" = 'immutable') OR\n      (\"stored_assets\".\"kind\" = 'season-public-assets' AND \"stored_assets\".\"visibility\" IN ('immutable', 'revocable')) OR\n      (\"stored_assets\".\"kind\" = 'education-evidence' AND \"stored_assets\".\"visibility\" = 'private')\n    "
         },
         "stored_assets_image_type": {
           "name": "stored_assets_image_type",
@@ -17009,6 +17009,12 @@
         },
         "email_confirmed_at": {
           "name": "email_confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "setup_provisioned_at": {
+          "name": "setup_provisioned_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

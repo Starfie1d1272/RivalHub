@@ -219,6 +219,29 @@ describe("restore and claim are mutually exclusive", () => {
     ]);
   });
 
+  it("refuses a retry while the host is still executing a restore job", async () => {
+    mocks.row.value = {
+      setupClaimedAt: null,
+      setupCompletedAt: null,
+      setupTokenConsumedAt: null,
+      setupRestoreRequestId: "req-in-flight",
+    };
+    mocks.protocol.value = {
+      available: true,
+      status: { currentJob: { action: "restore", requestId: "req-in-flight" } },
+    };
+
+    await expect(
+      submitRestoreRequestGuarded({
+        source: "upload",
+        archiveFileName: "restore-00000000-0000-4000-8000-000000000000.tar.age",
+        agePrivateKey: "AGE-SECRET-KEY-TEST",
+        retry: true,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(requestFiles()).toHaveLength(0);
+  });
+
   it("refuses to claim the instance while a restore request holds the branch", async () => {
     mocks.row.value = {
       setupClaimedAt: null,
