@@ -1,3 +1,4 @@
+import { mapLabel } from "@/lib/maps";
 import { computeSeriesProgress } from "@/lib/matches/result-rules";
 import { officialMatchCondition } from "@/lib/matches/scope";
 import "server-only";
@@ -220,7 +221,7 @@ async function publishMarkets(tx: TxDb, f: BetFacts) {
         const bpSubject = { ...subject, mapPool: [...pool].sort() };
         const choices = pool.map((name) => ({
           key: name,
-          label: name.replace(/^de_/, "").replace(/^./, (c) => c.toUpperCase()),
+          label: mapLabel(name),
         }));
         if (m.format === "bo3" && publishesPresence) {
           // Never convert or supplement an old BP pool, even after identity corrections.

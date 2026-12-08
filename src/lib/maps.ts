@@ -1,5 +1,7 @@
-import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
+import { getLatestSnapshot, getMapDisplayName } from "@cs2-toolkit/game-data";
 import type { MapPreference, MapPreferenceDraft, MapPreferenceLevel } from "@/types/season";
+
+const LATEST_GAME_DATA = getLatestSnapshot();
 
 export const MAP_PREFERENCE_LEVELS: readonly MapPreferenceLevel[] = [
   "none",
@@ -23,8 +25,20 @@ export const PLAYABLE_MAP_LEVELS = new Set<MapPreferenceLevel>([
   "strong",
 ]);
 
-export function mapLabel(map: string): string {
-  return CS2_MAP_CATALOG.find((entry) => entry.key === map)?.label ?? map.replace(/^de_/, "");
+export function mapLabel(map: string, options?: { fallback?: string }): string {
+  const trimmed = map.trim();
+  if (!trimmed) return options?.fallback ?? "";
+  const canonical = getMapDisplayName(LATEST_GAME_DATA, trimmed, "en");
+  if (canonical) return canonical;
+  if (options?.fallback !== undefined) return options.fallback;
+  const stripped = trimmed.replace(/^(de|cs|ar)_/i, "");
+  return stripped ? stripped.replace(/^./, (c) => c.toUpperCase()) : trimmed;
+}
+
+export function mapZhLabel(map: string): string | null {
+  const trimmed = map.trim();
+  if (!trimmed) return null;
+  return getMapDisplayName(LATEST_GAME_DATA, trimmed, "zh-CN");
 }
 
 export function mapPreferenceLabel(level: MapPreferenceLevel): string {

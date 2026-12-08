@@ -49,7 +49,7 @@
   },
   "dependencies": {
     "@cs2-toolkit/assets": "0.1.0",
-    "@cs2-toolkit/game-data": "0.1.1",
+    "@cs2-toolkit/game-data": "0.2.1",
     "@cs2-toolkit/radar": "0.2.1",
     "@cs2dak/tournament": "1.1.1",
     "@fontsource-variable/noto-sans-sc": "5.3.1",

@@ -1,3 +1,4 @@
+import { mapLabel } from "@/lib/maps";
 import type { MarketType, BetState, BetSubject } from "./types";
 const catalog: Record<
   MarketType,
@@ -84,5 +85,5 @@ export function marketContext(
     subject.kind === "map"
       ? subject.mapName
       : maps.find((m) => m.mapOrder === subject.mapOrder)?.mapName;
-  return `第${subject.mapOrder}图 · ${name ? name.replace(/^de_/, "").replace(/^./, (c) => c.toUpperCase()) : "地图待定"}`;
+  return `第${subject.mapOrder}图 · ${name ? mapLabel(name) : "地图待定"}`;
 }

@@ -1,22 +1,30 @@
-/** Stable CS2 map catalog. Valve rotation never removes historical entries. */
-export const CS2_MAP_CATALOG = [
-  { key: "de_mirage", label: "Mirage" },
-  { key: "de_inferno", label: "Inferno" },
-  { key: "de_nuke", label: "Nuke" },
-  { key: "de_ancient", label: "Ancient" },
-  { key: "de_dust2", label: "Dust2" },
-  { key: "de_anubis", label: "Anubis" },
-  { key: "de_train", label: "Train" },
-  { key: "de_cache", label: "Cache" },
-  { key: "de_overpass", label: "Overpass" },
-  { key: "de_vertigo", label: "Vertigo" },
+import { getLatestSnapshot, getMapDisplayName } from "@cs2-toolkit/game-data";
+
+const LATEST_GAME_DATA = getLatestSnapshot();
+
+const CS2_MAP_KEYS = [
+  "de_mirage",
+  "de_inferno",
+  "de_nuke",
+  "de_ancient",
+  "de_dust2",
+  "de_anubis",
+  "de_train",
+  "de_cache",
+  "de_overpass",
+  "de_vertigo",
 ] as const;
 
-export type Cs2MapKey = (typeof CS2_MAP_CATALOG)[number]["key"];
+export type Cs2MapKey = (typeof CS2_MAP_KEYS)[number];
 
-export const SUPPORTED_CS2_MAP_KEYS: readonly Cs2MapKey[] = CS2_MAP_CATALOG.map(
-  ({ key }) => key,
-) as Cs2MapKey[];
+/** Stable CS2 map catalog. Valve rotation never removes historical entries. */
+export const CS2_MAP_CATALOG: readonly { readonly key: Cs2MapKey; readonly label: string }[] =
+  CS2_MAP_KEYS.map((key) => ({
+    key,
+    label: getMapDisplayName(LATEST_GAME_DATA, key, "en") ?? key.replace(/^de_/, ""),
+  }));
+
+export const SUPPORTED_CS2_MAP_KEYS: readonly Cs2MapKey[] = CS2_MAP_KEYS;
 
 /** Competition BP uses the fixed seven-map sequence. */
 export function isCompetitionVetoPool(mapPool: readonly string[]): boolean {

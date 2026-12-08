@@ -2,17 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
-import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
+import { mapLabel } from "@/lib/maps";
 import {
   playerPerformanceHref,
   type PlayerPerformanceEventOption,
   type PlayerPerformanceQuery,
   type PlayerProfileSection,
 } from "@/lib/players/performance-view-state";
-
-function mapLabel(map: string) {
-  return CS2_MAP_CATALOG.find((candidate) => candidate.key === map)?.label ?? map;
-}
 
 export function PlayerPerformanceFilters({
   userId,

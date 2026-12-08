@@ -8,8 +8,8 @@ import type { Route } from "next";
 import type { RecordSummary } from "@/lib/stats/records";
 import { RECORD_EVENT_NAMES, type RecordEventKind } from "@/lib/stats/record-facts";
 import type { RecordEventPage } from "@/lib/stats/record-events-query";
+import { mapLabel as canonicalMapLabel } from "@/lib/maps";
 import { displayRecordWeapon } from "@/lib/stats/presentation";
-import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
 import { statsHref, navigateStatsScope, type StatsQuery } from "@/lib/stats/view-state";
 
 const linkStyle =
@@ -31,7 +31,7 @@ const groups = [
   { label: "残局与回合", kinds: ["clutch", "economy", "utilityDamage"] },
 ];
 function mapLabel(name: string) {
-  return CS2_MAP_CATALOG.find((map) => map.key === name)?.label ?? "地图";
+  return canonicalMapLabel(name, { fallback: "地图" });
 }
 function Help({ label, children }: { label: string; children: React.ReactNode }) {
   return (

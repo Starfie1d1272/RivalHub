@@ -32,6 +32,7 @@ import {
 } from "../reading-state";
 import { compareStatsValues, type StatsSortValue } from "@/lib/stats/sorting";
 import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
+import { mapLabel } from "@/lib/maps";
 
 interface MapDirectoryRow {
   mapName: string;
@@ -57,10 +58,6 @@ const views = [
   { key: "pool", label: "Map Pool" },
   { key: "veto", label: "Veto" },
 ] as const;
-
-function mapLabel(mapName: string) {
-  return CS2_MAP_CATALOG.find((map) => map.key === mapName)?.label ?? mapName;
-}
 
 function orderedMaps(maps: readonly string[]) {
   const order = new Map<string, number>(CS2_MAP_CATALOG.map((map, index) => [map.key, index]));

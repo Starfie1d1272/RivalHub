@@ -11,7 +11,7 @@ import {
   type SourceHealth,
   type ReviewReason,
 } from "./source-state";
-import { mapLabel } from "@/lib/maps";
+import { mapLabel, mapZhLabel } from "@/lib/maps";
 import {
   projectPostMatchCompletion,
   POST_MATCH_COMPLETION_LABEL,
@@ -66,21 +66,9 @@ export interface PerfectRoomGuideData {
   fields: PerfectRoomGuideFields;
 }
 
-const PERFECT_MAP_OPTION_LABELS: Record<string, string> = {
-  de_mirage: "荒漠迷城 de_mirage",
-  de_inferno: "炼狱小镇 de_inferno",
-  de_nuke: "核子危机 de_nuke",
-  de_ancient: "远古遗迹 de_ancient",
-  de_dust2: "炙热沙城II de_dust2",
-  de_anubis: "阿努比斯 de_anubis",
-  de_train: "列车停放站 de_train",
-  de_cache: "死城之谜 de_cache",
-  de_overpass: "死亡游乐园 de_overpass",
-  de_vertigo: "殒命大厦 de_vertigo",
-};
-
 function perfectMapOptionLabel(mapKey: string): string {
-  return PERFECT_MAP_OPTION_LABELS[mapKey] ?? mapLabel(mapKey);
+  const zhName = mapZhLabel(mapKey);
+  return zhName ? `${zhName} ${mapKey}` : mapLabel(mapKey);
 }
 
 /** A/B stays Team 1/2 for the entire series, independent of the chosen side. */

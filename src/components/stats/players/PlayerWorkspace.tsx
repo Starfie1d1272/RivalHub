@@ -11,8 +11,8 @@ import { MetricValue } from "@/components/stats/MetricValue";
 import { MetricSection } from "@/components/stats/MetricSection";
 import { StatsDataTable, type StatsDataColumn } from "@/components/stats/StatsDataTable";
 import type { TournamentPlayerDetail } from "@/lib/stats/tournament-query";
+import { mapLabel } from "@/lib/maps";
 import { displayWeaponName } from "@/lib/stats/presentation";
-import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
 
 type PlayerTab = "overview" | "opening" | "teamplay" | "utility" | "clutch" | "maps" | "weapons";
 type Side = "overall" | "t" | "ct";
@@ -57,10 +57,6 @@ const tabs = [
   { key: "maps", label: "Maps" },
   { key: "weapons", label: "Weapons" },
 ] as const;
-
-function mapLabel(mapName: string) {
-  return CS2_MAP_CATALOG.find((map) => map.key === mapName)?.label ?? mapName;
-}
 
 function ScopeSideTabs({
   value,

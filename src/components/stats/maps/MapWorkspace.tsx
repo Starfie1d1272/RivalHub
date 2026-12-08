@@ -12,8 +12,8 @@ import { MetricPanel, MetricValue } from "@/components/stats/MetricValue";
 import { StatsMetricLabel } from "@/components/stats/StatsMetricHelp";
 import { StatsDataTable, type StatsDataColumn } from "@/components/stats/StatsDataTable";
 import type { TournamentMapDetail } from "@/lib/stats/tournament-query";
+import { mapLabel } from "@/lib/maps";
 import { formatEconomyLabel, statsRateDenominator } from "@/lib/stats/presentation";
-import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
 
 type MapTab = "overview" | "teams" | "players" | "economy";
 const tabs = [
@@ -25,10 +25,6 @@ const tabs = [
 
 type TeamRow = TournamentMapDetail["analytics"]["teams"][number];
 type EconomyRow = TournamentMapDetail["analytics"]["economyMatrix"][number];
-
-function mapLabel(mapName: string) {
-  return CS2_MAP_CATALOG.find((map) => map.key === mapName)?.label ?? mapName;
-}
 
 export function MapWorkspace({
   detail,

@@ -200,8 +200,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
       '@cs2-toolkit/game-data':
-        specifier: 0.1.1
-        version: 0.1.1
+        specifier: 0.2.1
+        version: 0.2.1
       '@cs2-toolkit/radar':
         specifier: 0.2.1
         version: 0.2.1(react@19.3.1)
@@ -588,6 +588,10 @@ packages:
 
   '@cs2-toolkit/game-data@0.1.1':
     resolution: {integrity: sha512-zlTfpA3VWMLpkM+J3hG7EQAqBllkS3RC54VCkP4lGmg2jP/K7MqPKIsMfAeJv9wa1WpezOoAXMRNn8wrXezOhw==}
+    engines: {node: '>=24.0.0'}
+
+  '@cs2-toolkit/game-data@0.2.1':
+    resolution: {integrity: sha512-l9/IRiJo4A3d/QRdipfn9xSp4Rx2zqmhNqwnqJrOyeemSSpm0ZKatHua/fLh6CJMFhjXNkRmQX1tF+mhJV8OPg==}
     engines: {node: '>=24.0.0'}
 
   '@cs2-toolkit/radar@0.2.1':
@@ -5550,6 +5554,8 @@ snapshots:
       '@cs2-toolkit/game-data': 0.1.1
 
   '@cs2-toolkit/game-data@0.1.1': {}
+
+  '@cs2-toolkit/game-data@0.2.1': {}
 
   '@cs2-toolkit/radar@0.2.1(react@19.3.1)':
     dependencies:
