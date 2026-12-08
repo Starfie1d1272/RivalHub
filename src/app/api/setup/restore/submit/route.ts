@@ -7,7 +7,7 @@ import { BoundedBodyError, readBoundedRequestJson } from "@/lib/integrations/htt
 import { INSTANCE_SETTINGS_ID } from "@/lib/settings/service";
 import { assertRestoreBranchOpen } from "@/lib/setup/access";
 import { assertSameSiteRequest } from "@/lib/setup/http";
-import { submitRestoreRequest } from "@/lib/setup/restore";
+import { submitRestoreRequestGuarded } from "@/lib/setup/restore";
 
 const NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
 const RESTORE_SUBMIT_MAX_BYTES = 16 * 1024;
@@ -63,7 +63,7 @@ export async function POST(request: Request): Promise<Response> {
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
-    const submitted = await submitRestoreRequest(parsed.data);
+    const submitted = await submitRestoreRequestGuarded(parsed.data);
     await db.transaction((tx) =>
       writeAuditInTx(tx, {
         action: "instance.setup.restore_request",

@@ -2,6 +2,7 @@ CREATE TABLE "instance_settings" (
 	"id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
 	"setup_claimed_at" timestamp with time zone,
 	"setup_completed_at" timestamp with time zone,
+	"setup_token_consumed_at" timestamp with time zone,
 	"organization_name" text,
 	"organization_short_name" text,
 	"site_description" text,

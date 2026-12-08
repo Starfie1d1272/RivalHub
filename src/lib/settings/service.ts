@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { db, type DB, type TxDb } from "@/db/client";
 import {
@@ -23,8 +23,9 @@ export type SettingsServiceGroup = "brand" | "smtp" | "steam" | "ocr" | "turnsti
 
 /**
  * A group is taken over by the deployment layer as a whole as soon as one of
- * its key variables holds a non-empty value. An empty string is a placeholder,
- * not a takeover, so a half DB / half env configuration cannot exist.
+ * its anchor variables holds a non-empty value. Only variables that actually
+ * carry configuration are anchors: a compose default such as `SMTP_SECURE` or
+ * `SILICONFLOW_MODEL` must never silently disable the database-backed form.
  */
 export const SERVICE_GROUP_ENV_KEYS: Readonly<Record<SettingsServiceGroup, readonly string[]>> = {
   brand: [
@@ -32,9 +33,9 @@ export const SERVICE_GROUP_ENV_KEYS: Readonly<Record<SettingsServiceGroup, reado
     "RIVALHUB_ORGANIZATION_SHORT_NAME",
     "RIVALHUB_SITE_DESCRIPTION",
   ],
-  smtp: ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"],
+  smtp: ["SMTP_HOST", "SMTP_FROM", "SMTP_USER", "SMTP_PASS"],
   steam: ["STEAM_API_KEY"],
-  ocr: ["OCR_PROVIDER", "SILICONFLOW_API_KEY", "SILICONFLOW_API_URL", "SILICONFLOW_MODEL"],
+  ocr: ["SILICONFLOW_API_KEY"],
   turnstile: ["TURNSTILE_SECRET_KEY", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"],
 };
 
@@ -53,12 +54,7 @@ function envValue(name: string, env: NodeJS.ProcessEnv): string | null {
 /** Reading settings must never take the whole site down; log and degrade instead. */
 async function readRow(executor: DB | TxDb): Promise<InstanceSettings | null> {
   try {
-    const rows = await executor
-      .select()
-      .from(instanceSettings)
-      .where(eq(instanceSettings.id, INSTANCE_SETTINGS_ID))
-      .limit(1);
-    return rows[0] ?? null;
+    return await readRowStrict(executor);
   } catch (error) {
     captureException("settings.read.failure", error, {
       scope: "settings",
@@ -68,10 +64,27 @@ async function readRow(executor: DB | TxDb): Promise<InstanceSettings | null> {
   }
 }
 
+/** Security-critical readers must fail closed instead of degrading to "not configured". */
+async function readRowStrict(executor: DB | TxDb): Promise<InstanceSettings | null> {
+  const rows = await executor
+    .select()
+    .from(instanceSettings)
+    .where(eq(instanceSettings.id, INSTANCE_SETTINGS_ID))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 export async function readInstanceSettings(
   executor: DB | TxDb = db,
 ): Promise<InstanceSettings | null> {
   return readRow(executor);
+}
+
+/** Fail-closed variant for security-critical callers. */
+export async function readInstanceSettingsStrict(
+  executor: DB | TxDb = db,
+): Promise<InstanceSettings | null> {
+  return readRowStrict(executor);
 }
 
 function readStoredSecret(value: EncryptedSecret | null | undefined): string | null {
@@ -190,7 +203,8 @@ export async function readEffectiveTurnstileConfig(
       managedByEnv: true,
     };
   }
-  const stored = (await readRow(db))?.turnstileConfig;
+  // A failed read must stop verification rather than silently skip the challenge.
+  const stored = (await readRowStrict(db))?.turnstileConfig;
   return {
     siteKey: stored?.siteKey ?? null,
     secretKey: readStoredSecret(stored?.secretKey),
@@ -253,7 +267,8 @@ export async function readPublicRegistrationEnabled(executor: DB | TxDb = db): P
  * setup gate instead.
  */
 export async function isPublicRegistrationOpen(executor: DB | TxDb = db): Promise<boolean> {
-  const row = await readRow(executor);
+  // A failed read must not be mistaken for "registration is open".
+  const row = await readRowStrict(executor);
   if (!row?.setupCompletedAt) return true;
   return row.publicRegistrationEnabled;
 }
@@ -293,6 +308,9 @@ export interface InstanceSettingsStatus {
     managedByEnv: boolean;
     configured: boolean;
     host: string | null;
+    port: number | null;
+    secure: boolean | null;
+    user: string | null;
     from: string | null;
     pass: MaskedSecret;
   };
@@ -312,13 +330,21 @@ export interface InstanceSettingsStatus {
   tests: Partial<Record<InstanceServiceKey, InstanceServiceTestResult>>;
 }
 
+function masked(configured: boolean): MaskedSecret {
+  return { configured, masked: true };
+}
+
 /** Browser-safe projection: secrets stay masked, plaintext never leaves the server. */
 export async function readInstanceSettingsStatus(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<InstanceSettingsStatus> {
   const row = await readRow(db);
   const smtpManaged = isServiceGroupManagedByEnv("smtp", env);
+  const steamManaged = isServiceGroupManagedByEnv("steam", env);
   const ocrManaged = isServiceGroupManagedByEnv("ocr", env);
+  const turnstileManaged = isServiceGroupManagedByEnv("turnstile", env);
+  const storedSmtp = row?.smtpConfig;
+  const storedSecure = storedSmtp?.secure ?? true;
   return {
     setup: { claimed: Boolean(row?.setupClaimedAt), completed: Boolean(row?.setupCompletedAt) },
     publicRegistrationEnabled: row?.publicRegistrationEnabled ?? false,
@@ -327,28 +353,41 @@ export async function readInstanceSettingsStatus(
       managedByEnv: smtpManaged,
       configured: smtpManaged
         ? Boolean(envValue("SMTP_HOST", env) && envValue("SMTP_FROM", env))
-        : Boolean(row?.smtpConfig?.host && row?.smtpConfig?.from),
-      host: smtpManaged ? envValue("SMTP_HOST", env) : (row?.smtpConfig?.host ?? null),
-      from: smtpManaged ? envValue("SMTP_FROM", env) : (row?.smtpConfig?.from ?? null),
-      pass: maskSecret(row?.smtpConfig?.pass),
+        : Boolean(storedSmtp?.host && storedSmtp?.from),
+      host: smtpManaged ? envValue("SMTP_HOST", env) : (storedSmtp?.host ?? null),
+      port: smtpManaged
+        ? Number(env.SMTP_PORT?.trim() || (env.SMTP_SECURE?.trim() === "true" ? "465" : "587"))
+        : (storedSmtp?.port ?? (storedSecure ? 465 : 587)),
+      secure: smtpManaged ? env.SMTP_SECURE?.trim() === "true" : (storedSmtp?.secure ?? null),
+      user: smtpManaged ? envValue("SMTP_USER", env) : (storedSmtp?.user ?? null),
+      from: smtpManaged ? envValue("SMTP_FROM", env) : (storedSmtp?.from ?? null),
+      pass: smtpManaged
+        ? masked(Boolean(envValue("SMTP_PASS", env)))
+        : maskSecret(storedSmtp?.pass),
     },
     steam: {
-      managedByEnv: isServiceGroupManagedByEnv("steam", env),
-      apiKey: maskSecret(row?.steamConfig?.apiKey),
+      managedByEnv: steamManaged,
+      apiKey: steamManaged
+        ? masked(Boolean(envValue("STEAM_API_KEY", env)))
+        : maskSecret(row?.steamConfig?.apiKey),
     },
     ocr: {
       managedByEnv: ocrManaged,
       provider: ocrManaged ? envValue("OCR_PROVIDER", env) : (row?.ocrConfig?.provider ?? null),
       apiUrl: ocrManaged ? envValue("SILICONFLOW_API_URL", env) : (row?.ocrConfig?.apiUrl ?? null),
       model: ocrManaged ? envValue("SILICONFLOW_MODEL", env) : (row?.ocrConfig?.model ?? null),
-      apiKey: maskSecret(row?.ocrConfig?.apiKey),
+      apiKey: ocrManaged
+        ? masked(Boolean(envValue("SILICONFLOW_API_KEY", env)))
+        : maskSecret(row?.ocrConfig?.apiKey),
     },
     turnstile: {
-      managedByEnv: isServiceGroupManagedByEnv("turnstile", env),
-      siteKey: isServiceGroupManagedByEnv("turnstile", env)
+      managedByEnv: turnstileManaged,
+      siteKey: turnstileManaged
         ? envValue("NEXT_PUBLIC_TURNSTILE_SITE_KEY", env)
         : (row?.turnstileConfig?.siteKey ?? null),
-      secretKey: maskSecret(row?.turnstileConfig?.secretKey),
+      secretKey: turnstileManaged
+        ? masked(Boolean(envValue("TURNSTILE_SECRET_KEY", env)))
+        : maskSecret(row?.turnstileConfig?.secretKey),
     },
     tests: row?.serviceTestResults ?? {},
   };
@@ -366,20 +405,43 @@ export interface InstanceSettingsPatch {
   turnstileConfig?: InstanceSettings["turnstileConfig"];
 }
 
+const PATCH_SERVICE_KEYS: Partial<Record<keyof InstanceSettingsPatch, InstanceServiceKey>> = {
+  smtpConfig: "smtp",
+  steamConfig: "steam",
+  ocrConfig: "ocr",
+  turnstileConfig: "turnstile",
+};
+
 /**
  * The only writer for application configuration. Values take effect on the
  * next read; no container restart and no second configuration source exist.
+ * Changing a service group invalidates that service's last test result, which
+ * was measured against the previous configuration.
  */
 export async function updateInstanceSettings(
   patch: InstanceSettingsPatch,
   actorId: string,
 ): Promise<void> {
   const changedGroups = Object.keys(patch) as Array<keyof InstanceSettingsPatch>;
+  const invalidated = changedGroups
+    .map((group) => PATCH_SERVICE_KEYS[group])
+    .filter((service): service is InstanceServiceKey => service !== undefined);
   await db.transaction(async (tx) => {
     await tx
       .update(instanceSettings)
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(instanceSettings.id, INSTANCE_SETTINGS_ID));
+    if (invalidated.length > 0) {
+      const keys = sql.join(
+        invalidated.map((service) => sql`${service}`),
+        sql`, `,
+      );
+      await tx.execute(sql`
+        UPDATE instance_settings
+        SET service_test_results = service_test_results - ARRAY[${keys}]::text[]
+        WHERE id = ${INSTANCE_SETTINGS_ID}
+      `);
+    }
     await writeAuditInTx(tx, {
       action: "instance.settings.update",
       actorId,
@@ -389,20 +451,27 @@ export async function updateInstanceSettings(
   });
 }
 
+/**
+ * A single service result is written with `jsonb_set` so parallel tests of
+ * different services can never overwrite each other's entry.
+ */
 export async function recordServiceTestResult(
   service: InstanceServiceKey,
   result: InstanceServiceTestResult,
   actorId: string,
 ): Promise<void> {
-  const row = await readRow(db);
   await db.transaction(async (tx) => {
-    await tx
-      .update(instanceSettings)
-      .set({
-        serviceTestResults: { ...(row?.serviceTestResults ?? {}), [service]: result },
-        updatedAt: new Date(),
-      })
-      .where(eq(instanceSettings.id, INSTANCE_SETTINGS_ID));
+    await tx.execute(sql`
+      UPDATE instance_settings
+      SET service_test_results = jsonb_set(
+            service_test_results,
+            ARRAY[${service}]::text[],
+            ${JSON.stringify(result)}::jsonb,
+            true
+          ),
+          updated_at = now()
+      WHERE id = ${INSTANCE_SETTINGS_ID}
+    `);
     await writeAuditInTx(tx, {
       action: "instance.service.test",
       actorId,
@@ -442,4 +511,35 @@ export async function completeInstanceSetupInTx(tx: TxDb, now: Date): Promise<bo
     )
     .returning({ id: instanceSettings.id });
   return completed.length > 0;
+}
+
+export const SETUP_CLAIM_LOCK_KEY = "rivalhub.setup.claim";
+
+export type SetupTokenConsumption = "consumed" | "already_consumed" | "closed";
+
+/**
+ * The one-time setup token works exactly once. The advisory lock shared with
+ * the claim transaction makes check-and-mark atomic against a concurrent
+ * exchange or a claim that lands at the same moment.
+ */
+export async function consumeSetupToken(): Promise<SetupTokenConsumption> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SETUP_CLAIM_LOCK_KEY}))`);
+    const row = await readRowStrict(tx);
+    if (!row) return "closed";
+    if (row.setupClaimedAt || row.setupCompletedAt) return "closed";
+    if (row.setupTokenConsumedAt) return "already_consumed";
+    const now = new Date();
+    const consumed = await tx
+      .update(instanceSettings)
+      .set({ setupTokenConsumedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(instanceSettings.id, INSTANCE_SETTINGS_ID),
+          isNull(instanceSettings.setupTokenConsumedAt),
+        ),
+      )
+      .returning({ id: instanceSettings.id });
+    return consumed.length > 0 ? "consumed" : "already_consumed";
+  });
 }

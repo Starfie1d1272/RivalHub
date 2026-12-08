@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { HomeFiling } from "./HomeFiling";
 import { APP_BRAND } from "@/lib/branding";
 import { publicApiEnabled } from "@/lib/public-api/instance";
+import { readSiteBrand } from "@/lib/settings/branding";
 import pkg from "@/../package.json";
 
 async function PublicDataApiLink() {
@@ -13,6 +14,21 @@ async function PublicDataApiLink() {
     <a href="/llms.txt" className="hover:text-[var(--color-fg)] transition-colors">
       DATA API ↗
     </a>
+  );
+}
+
+async function OrganizationIdentity() {
+  await connection();
+  const brand = await readSiteBrand();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {brand.logoPath && (
+        // eslint-disable-next-line @next/next/no-img-element -- 站内资源地址，尺寸已由上传校验限制。
+        <img src={brand.logoPath} alt="" className="h-5 w-auto" />
+      )}
+      <span>{brand.name.toUpperCase()}</span>
+      {brand.description && <span className="opacity-70">· {brand.description}</span>}
+    </div>
   );
 }
 
@@ -29,7 +45,12 @@ export function Footer() {
       }}
     >
       <div className="flex flex-col items-center gap-2 text-center sm:flex-row sm:justify-between sm:pr-13 sm:text-left">
-        <div>{APP_BRAND.name.toUpperCase()} · OPEN SOURCE ESPORTS TOURNAMENT PLATFORM</div>
+        <div className="space-y-1">
+          <Suspense fallback={<div>{APP_BRAND.name.toUpperCase()}</div>}>
+            <OrganizationIdentity />
+          </Suspense>
+          <div>{APP_BRAND.name.toUpperCase()} · OPEN SOURCE ESPORTS TOURNAMENT PLATFORM</div>
+        </div>
         <div className="flex gap-3.5 flex-wrap justify-center">
           <a
             href={APP_BRAND.repositoryUrl}

@@ -5,17 +5,23 @@ import { mkdirSync, statfsSync } from "node:fs";
 import { open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { sql } from "drizzle-orm";
+
+import { db } from "@/db/client";
 import { AppError, ErrorCode } from "@/lib/errors";
 import {
   maintenanceStagingDirectory,
   submitMaintenanceRequest,
   type MaintenanceRequest,
 } from "@/lib/maintenance/protocol";
+import { readInstanceSettingsStrict, SETUP_CLAIM_LOCK_KEY } from "@/lib/settings/service";
 
 /** Browser uploads stay bounded; larger archives belong to R2 pull or the CLI. */
 export const RESTORE_ARCHIVE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 /** Headroom the host worker still needs to decrypt and restore the archive. */
 export const RESTORE_FREE_SPACE_RESERVE_BYTES = 512 * 1024 * 1024;
+/** Free space is re-checked while streaming; the host may fill up mid-upload. */
+export const RESTORE_FREE_SPACE_RECHECK_BYTES = 16 * 1024 * 1024;
 const RESTORE_STAGING_FILE = /^restore-[0-9a-f-]{36}\.(?:tar\.age|agekey|r2\.json)$/;
 
 export class RestoreUploadError extends Error {
@@ -88,12 +94,9 @@ export async function receiveRestoreArchive(
   } catch {
     throw new RestoreUploadError(500, "无法写入宿主机维护暂存目录，请确认维护器已安装。");
   }
-  if (Number.isFinite(declared) && declared > 0) {
-    const free = freeBytes(directory);
-    if (free !== null && free < declared + RESTORE_FREE_SPACE_RESERVE_BYTES) {
-      throw new RestoreUploadError(507, "服务器剩余磁盘空间不足，无法接收该备份。");
-    }
-  }
+  // The reserve is required even without a declared length; a declared size only
+  // adds the archive itself on top of it.
+  assertFreeSpace(directory, Number.isFinite(declared) && declared > 0 ? declared : 0);
 
   const body = request.body;
   if (!body) throw new RestoreUploadError(400, "未收到备份内容。");
@@ -107,6 +110,7 @@ export async function receiveRestoreArchive(
     throw new RestoreUploadError(500, "无法写入宿主机维护暂存目录，请确认维护器已安装。");
   }
   let written = 0;
+  let checkedAt = 0;
   try {
     const reader = body.getReader();
     try {
@@ -123,6 +127,10 @@ export async function receiveRestoreArchive(
           );
         }
         await handle.write(value);
+        if (written - checkedAt >= RESTORE_FREE_SPACE_RECHECK_BYTES) {
+          checkedAt = written;
+          assertFreeSpace(directory, 0);
+        }
       }
     } finally {
       reader.releaseLock();
@@ -139,6 +147,14 @@ export async function receiveRestoreArchive(
     throw new RestoreUploadError(400, "未收到备份内容。");
   }
   return { fileName, bytes: written };
+}
+
+/** A failed statfs is not evidence of free space; only a proven shortfall aborts. */
+function assertFreeSpace(directory: string, additionalBytes: number): void {
+  const free = freeBytes(directory);
+  if (free !== null && free < additionalBytes + RESTORE_FREE_SPACE_RESERVE_BYTES) {
+    throw new RestoreUploadError(507, "服务器剩余磁盘空间不足，无法接收该备份。");
+  }
 }
 
 /**
@@ -198,4 +214,24 @@ export async function submitRestoreRequest(
     if (r2CredentialsPath) await rm(r2CredentialsPath, { force: true });
     throw error;
   }
+}
+
+/**
+ * The restore request and the first super_admin claim are mutually exclusive.
+ * Both take the same advisory lock, so a claim that lands first permanently
+ * closes this branch before any restore request reaches the host.
+ */
+export async function submitRestoreRequestGuarded(
+  input: RestoreSubmission,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<MaintenanceRequest> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SETUP_CLAIM_LOCK_KEY}))`);
+    const row = await readInstanceSettingsStrict(tx);
+    if (!row) throw new AppError(ErrorCode.INTERNAL_ERROR, "实例配置暂时不可用。");
+    if (row.setupClaimedAt || row.setupCompletedAt) {
+      throw new AppError(ErrorCode.FORBIDDEN, "该实例已认领，恢复入口已永久关闭。");
+    }
+    return submitRestoreRequest(input, env);
+  });
 }

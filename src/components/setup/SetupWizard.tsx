@@ -34,6 +34,8 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [keyConfirmed, setKeyConfirmed] = useState(false);
+  const [handoverRequested, setHandoverRequested] = useState(false);
+  const handoverPending = state.recoveryKey.handoverRequired && !handoverRequested;
 
   const [organizationName, setOrganizationName] = useState(state.brand.name);
   const [organizationShortName, setOrganizationShortName] = useState(state.brand.shortName);
@@ -91,6 +93,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
         return;
       }
       toast.success("已通知服务器清除私钥副本。");
+      setHandoverRequested(true);
       setStep(3);
       router.refresh();
     });
@@ -232,10 +235,17 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
                 <Button onClick={confirmRecoveryKey} disabled={pending || !keyConfirmed}>
                   已保存，通知服务器清除副本
                 </Button>
-                <Button variant="ghost" onClick={() => setStep(3)} disabled={pending}>
-                  稍后处理
-                </Button>
+                {!state.recoveryKey.handoverRequired && (
+                  <Button variant="ghost" onClick={() => setStep(3)} disabled={pending}>
+                    稍后处理
+                  </Button>
+                )}
               </div>
+              {state.recoveryKey.handoverRequired && (
+                <p className="text-xs text-[var(--color-warn)]">
+                  这把私钥是恢复任何历史备份的唯一凭据，必须先完成交接才能结束初始化。
+                </p>
+              )}
             </>
           ) : (
             <>
@@ -244,9 +254,15 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
                 title="服务器上没有待下载的恢复私钥"
                 sub="可能已经下载并清除，或宿主机尚未安装维护器。备份与恢复可稍后在后台的「备份与更新」中处理。"
               />
-              <Button onClick={() => setStep(3)} disabled={pending}>
-                跳过此步
-              </Button>
+              {state.recoveryKey.handoverRequired ? (
+                <p className="text-sm text-[var(--color-danger)]">
+                  维护组件报告仍有一把待交接的恢复私钥，但本页读取失败。请在服务器上检查维护暂存目录后刷新本页；在完成交接前不能结束初始化。
+                </p>
+              ) : (
+                <Button onClick={() => setStep(3)} disabled={pending}>
+                  跳过此步
+                </Button>
+              )}
             </>
           )}
         </Panel>
@@ -376,7 +392,17 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
             <p className="mb-3 text-xs text-[var(--color-fg-mid)]">
               稍后配置也可以：公众自助注册会保持关闭，后台顶部会持续提示。
             </p>
-            <Button onClick={finish} disabled={pending}>
+            {handoverPending && (
+              <div className="mb-3 space-y-2">
+                <p className="text-sm text-[var(--color-warn)]">
+                  还没有完成离线恢复密钥交接，暂时不能结束初始化。
+                </p>
+                <Button variant="outline" onClick={() => setStep(2)} disabled={pending}>
+                  回到恢复密钥步骤
+                </Button>
+              </div>
+            )}
+            <Button onClick={finish} disabled={pending || handoverPending}>
               完成初始化并创建第一届赛事
             </Button>
           </div>

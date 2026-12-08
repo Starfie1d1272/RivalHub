@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { captureException } from "@/lib/observability/server";
 import { isMaintenanceLockActive } from "@/lib/maintenance/protocol";
+import { shouldGuideToSetup } from "@/lib/setup/gate";
 import { getSchedulerRoute, SCHEDULER_JOB_DEFINITIONS, type SchedulerJobKey } from "./definitions";
 import { readAllSchedulerHealth } from "./health";
 
@@ -89,12 +90,12 @@ async function runScheduler(startupDelayMs: number): Promise<void> {
   const dispatching = state.dispatching;
   const retriesRemaining = new Map<SchedulerJobKey, number>();
 
-  const tick = (previousTick?: number) => {
+  const tick = async (previousTick?: number) => {
     const now = Date.now();
-    if (isMaintenanceLockActive()) {
+    if (isMaintenanceLockActive() || (await isSchedulerHeldForSetup())) {
       // Keep the timer alive and the effective scheduling baseline untouched so
       // maintenance-window work is neither dispatched nor silently dropped.
-      setTimeout(() => tick(previousTick), MINUTE - (Date.now() % MINUTE)).unref();
+      setTimeout(() => void tick(previousTick), MINUTE - (Date.now() % MINUTE)).unref();
       return;
     }
     for (const { key: jobKey, primaryCron } of SCHEDULER_JOB_DEFINITIONS) {
@@ -142,7 +143,20 @@ async function runScheduler(startupDelayMs: number): Promise<void> {
         }
       })();
     }
-    setTimeout(() => tick(now), MINUTE - (Date.now() % MINUTE)).unref();
+    setTimeout(() => void tick(now), MINUTE - (Date.now() % MINUTE)).unref();
   };
-  tick();
+  void tick();
+}
+
+/**
+ * An instance that has not finished the web wizard has no owner yet, so no
+ * official job may advance business state. Deployments that never issue a
+ * one-time setup token keep the legacy bootstrap and are not gated.
+ */
+async function isSchedulerHeldForSetup(): Promise<boolean> {
+  try {
+    return await shouldGuideToSetup();
+  } catch {
+    return false;
+  }
 }

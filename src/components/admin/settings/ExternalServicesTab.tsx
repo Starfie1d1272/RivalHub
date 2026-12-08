@@ -43,6 +43,9 @@ export interface ExternalServicesTabProps {
     managedByEnv: boolean;
     configured: boolean;
     host: string | null;
+    port: number | null;
+    secure: boolean | null;
+    user: string | null;
     from: string | null;
     hasSecret: boolean;
     test: ServiceTestView;
@@ -228,9 +231,9 @@ export function ExternalServicesTab({
   const smtpForm = useForm<SmtpFormValues>({
     defaultValues: {
       host: smtp.host ?? "",
-      port: "465",
-      secure: true,
-      user: "",
+      port: String(smtp.port ?? 465),
+      secure: smtp.secure ?? true,
+      user: smtp.user ?? "",
       pass: "",
       from: smtp.from ?? "",
     },
@@ -332,25 +335,38 @@ export function ExternalServicesTab({
             {...smtpForm.register("pass")}
           />
           <TextField id="smtp-from" label="发件人地址" {...smtpForm.register("from")} />
-          <Button
-            disabled={pending}
-            onClick={smtpForm.handleSubmit((values) =>
-              save(
-                () =>
-                  saveAdminSmtp({
-                    host: values.host,
-                    port: values.port ? Number(values.port) : undefined,
-                    secure: values.secure,
-                    user: values.user,
-                    pass: values.pass,
-                    from: values.from,
-                  }),
-                "发信配置已保存。",
-              ),
+          <div className="flex flex-wrap gap-3">
+            <Button
+              disabled={pending}
+              onClick={smtpForm.handleSubmit((values) =>
+                save(
+                  () =>
+                    saveAdminSmtp({
+                      host: values.host,
+                      port: values.port ? Number(values.port) : undefined,
+                      secure: values.secure,
+                      user: values.user,
+                      pass: values.pass,
+                      from: values.from,
+                    }),
+                  "发信配置已保存。",
+                ),
+              )}
+            >
+              保存发信配置
+            </Button>
+            {smtp.configured && (
+              <Button
+                variant="ghost"
+                disabled={pending}
+                onClick={() =>
+                  save(() => saveAdminSmtp({ host: "", from: "", clear: true }), "发信配置已清除。")
+                }
+              >
+                清除配置
+              </Button>
             )}
-          >
-            保存发信配置
-          </Button>
+          </div>
           <div className="space-y-2 border-t border-[var(--color-border)] pt-4">
             <Label
               htmlFor="smtp-recipient"
@@ -384,14 +400,27 @@ export function ExternalServicesTab({
             type="password"
             {...steamForm.register("apiKey")}
           />
-          <Button
-            disabled={pending}
-            onClick={steamForm.handleSubmit((values) =>
-              save(() => saveAdminSteam({ apiKey: values.apiKey }), "Steam 配置已保存。"),
+          <div className="flex flex-wrap gap-3">
+            <Button
+              disabled={pending}
+              onClick={steamForm.handleSubmit((values) =>
+                save(() => saveAdminSteam({ apiKey: values.apiKey }), "Steam 配置已保存。"),
+              )}
+            >
+              保存 Steam 配置
+            </Button>
+            {steam.hasSecret && (
+              <Button
+                variant="ghost"
+                disabled={pending}
+                onClick={() =>
+                  save(() => saveAdminSteam({ apiKey: "", clear: true }), "Steam 配置已清除。")
+                }
+              >
+                清除配置
+              </Button>
             )}
-          >
-            保存 Steam 配置
-          </Button>
+          </div>
         </div>
       </ServiceCard>
 
@@ -423,23 +452,36 @@ export function ExternalServicesTab({
               </p>
             </div>
           </details>
-          <Button
-            disabled={pending}
-            onClick={ocrForm.handleSubmit((values) =>
-              save(
-                () =>
-                  saveAdminOcr({
-                    apiKey: values.apiKey,
-                    apiUrl: values.apiUrl,
-                    model: values.model,
-                    provider: ocr.provider ?? undefined,
-                  }),
-                "识别服务配置已保存。",
-              ),
+          <div className="flex flex-wrap gap-3">
+            <Button
+              disabled={pending}
+              onClick={ocrForm.handleSubmit((values) =>
+                save(
+                  () =>
+                    saveAdminOcr({
+                      apiKey: values.apiKey,
+                      apiUrl: values.apiUrl,
+                      model: values.model,
+                      provider: ocr.provider ?? undefined,
+                    }),
+                  "识别服务配置已保存。",
+                ),
+              )}
+            >
+              保存识别服务配置
+            </Button>
+            {ocr.hasSecret && (
+              <Button
+                variant="ghost"
+                disabled={pending}
+                onClick={() =>
+                  save(() => saveAdminOcr({ apiKey: "", clear: true }), "识别服务配置已清除。")
+                }
+              >
+                清除配置
+              </Button>
             )}
-          >
-            保存识别服务配置
-          </Button>
+          </div>
           <p className="text-xs text-[var(--color-fg-mid)]">
             「实测连通」会用内置的示例计分板图片真实识别一次，用来确认密钥、模型与额度都可用。
           </p>
@@ -473,14 +515,30 @@ export function ExternalServicesTab({
             type="password"
             {...turnstileForm.register("secretKey")}
           />
-          <Button
-            disabled={pending}
-            onClick={turnstileForm.handleSubmit((values) =>
-              save(() => saveAdminTurnstile(values), "验证码配置已保存。"),
+          <div className="flex flex-wrap gap-3">
+            <Button
+              disabled={pending}
+              onClick={turnstileForm.handleSubmit((values) =>
+                save(() => saveAdminTurnstile(values), "验证码配置已保存。"),
+              )}
+            >
+              保存验证码配置
+            </Button>
+            {turnstile.hasSecret && (
+              <Button
+                variant="ghost"
+                disabled={pending}
+                onClick={() =>
+                  save(
+                    () => saveAdminTurnstile({ siteKey: "", secretKey: "", clear: true }),
+                    "验证码配置已清除。",
+                  )
+                }
+              >
+                清除配置
+              </Button>
             )}
-          >
-            保存验证码配置
-          </Button>
+          </div>
           {turnstile.siteKey && (
             <div className="space-y-2 border-t border-[var(--color-border)] pt-4">
               <p className="text-xs text-[var(--color-fg-mid)]">

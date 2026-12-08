@@ -74,6 +74,27 @@ export default async function SetupPage({
         {params.error === "invalid_token" && (
           <StatusBanner tone="error" title="初始化链接无效或已失效" />
         )}
+        {params.error === "expired_token" && (
+          <StatusBanner
+            tone="error"
+            title="初始化链接已过期"
+            sub="请在服务器上重新签发一次性初始化 Token 后重新打开本页。"
+          />
+        )}
+        {params.error === "token_used" && (
+          <StatusBanner
+            tone="error"
+            title="一次性初始化链接已被使用"
+            sub="每个 Token 只能兑换一次。请在服务器上重新签发，或登录已创建的管理员账号继续。"
+          />
+        )}
+        {params.error === "unavailable" && (
+          <StatusBanner
+            tone="error"
+            title="初始化暂时不可用"
+            sub="实例配置读取失败，请稍后刷新重试。"
+          />
+        )}
         <Panel className="space-y-2">
           {isSetupTokenConfigured() ? (
             <>

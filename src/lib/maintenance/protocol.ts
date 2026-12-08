@@ -47,7 +47,8 @@ export interface MaintenanceWorkerStatus {
 
 export interface MaintenanceProtocolState {
   available: boolean;
-  reason?: "not_mounted" | "status_missing" | "heartbeat_stale" | "invalid_status";
+  reason?:
+    "not_mounted" | "status_missing" | "not_installed" | "heartbeat_stale" | "invalid_status";
   status?: MaintenanceWorkerStatus;
   notice?: MaintenanceNotice | null;
   downloads?: string[];
@@ -154,6 +155,7 @@ export function readMaintenanceProtocol(
   if (!existsSync(root)) return { available: false, reason: "not_mounted" };
   const status = readStatus(root);
   if (!status) return { available: false, reason: "status_missing" };
+  if (!status.installed) return { available: false, reason: "not_installed", status };
   const heartbeat = status.workerHeartbeatAt ? Date.parse(status.workerHeartbeatAt) : Number.NaN;
   if (!Number.isFinite(heartbeat) || now - heartbeat > heartbeatTimeoutMs(env)) {
     return { available: false, reason: "heartbeat_stale", status };

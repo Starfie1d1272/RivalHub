@@ -21,6 +21,7 @@ import {
 import { runExternalServiceTest } from "@/lib/settings/service-test";
 import { requireSetupAdmin } from "@/lib/setup/access";
 import { createFirstSuperAdmin } from "@/lib/setup/claim";
+import { readRecoveryHandoverRequirement } from "@/lib/setup/handover";
 import { destroySetupSession, isSetupSessionAuthorized } from "@/lib/setup/session";
 import { normalizeEmail } from "@/lib/utils/email";
 import { fail, ok, type ActionResult } from "@/types/action";
@@ -95,7 +96,8 @@ export async function acknowledgeRecoveryKey(): Promise<ActionResult<void>> {
     }
     await db.transaction((tx) =>
       writeAuditInTx(tx, {
-        action: "instance.setup.recovery_key_cleared",
+        // The host clears the key asynchronously; this records the request, not the deletion.
+        action: "instance.setup.recovery_key_clear_requested",
         actorId: authorization.userId,
         targetId: String(INSTANCE_SETTINGS_ID),
       }),
@@ -245,6 +247,13 @@ export async function sendSetupTestEmail(
 export async function completeSetup(): Promise<ActionResult<void>> {
   try {
     const authorization = await requireSetupAdmin();
+    const handover = await readRecoveryHandoverRequirement();
+    if (handover.required && !handover.requested) {
+      return fail({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: "请先下载离线恢复密钥并确认已离线保管，再完成初始化。",
+      });
+    }
     const completed = await db.transaction(async (tx) => {
       const done = await completeInstanceSetupInTx(tx, new Date());
       if (done) {

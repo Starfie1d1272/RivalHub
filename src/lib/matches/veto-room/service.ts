@@ -33,7 +33,7 @@ import { isCompetitionVetoPool } from "@/lib/config/cs2-maps";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { logEvent } from "@/lib/observability/server";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { assertMatchAdmissionAllowed } from "@/lib/maintenance/guard";
+import { assertMatchAdmissionAllowed, withMatchAdmissionGuard } from "@/lib/maintenance/guard";
 import type { Side, VetoActionType } from "@/types/match";
 import {
   closeVetoAppealsAfterGameplayInTx,
@@ -1201,106 +1201,111 @@ export async function requestVetoStartReceipt(input: {
   expectedRevision: number;
   expectedTurnKey: string | null;
 }): Promise<VetoMutationReceipt> {
-  return db.transaction(async (tx) => {
-    const receivedAt = await databaseNow(tx);
-    const match = await lockMatchInTx(tx, input.matchId);
-    const facts: VetoMutationReceipt["affectedFacts"] = [];
-    if (
-      (await materializeDefaultLineupsInTx(tx, match, receivedAt, match.scheduledAt === null)) > 0
-    )
-      facts.push("lineups");
-    let session = await getSessionForUpdateInTx(tx, match, () => facts.push("veto_step"));
-    const initialRevision = session.revision;
-    const initialCompleted = Boolean(session.completedAt);
-    const receipt = (outcome: VetoMutationOutcome) =>
-      mutationReceipt(outcome, session, [
-        ...facts,
-        ...(session.revision !== initialRevision ? ["veto_step" as const] : []),
-        ...(Boolean(session.completedAt) !== initialCompleted ? ["map_plan" as const] : []),
-      ]);
-    const processingNow = await databaseNow(tx);
-    session = await reconcileVetoSessionInTx(tx, match, session, processingNow, input.actorId);
-    if (session.startedAt) return receipt("idempotent");
-    assertMatchAdmissionAllowed();
-    if (
-      session.revision !== input.expectedRevision ||
-      session.currentTurnKey !== input.expectedTurnKey
-    ) {
-      logStaleVetoCommand(session.currentTurnKey !== input.expectedTurnKey ? "turn" : "revision");
-      return receipt("stale");
-    }
-    if (match.status !== "scheduled")
-      throw new AppError(ErrorCode.MATCH_INVALID_TRANSITION, "当前比赛状态不能开始 BP。");
-    if (session.privilegedEntryId === null)
-      throw new AppError(ErrorCode.VALIDATION_FAILED, "请先由赛事管理员指定本场 BP 先手队伍。");
-    if (input.entryId !== match.entryAId && input.entryId !== match.entryBId)
-      throw new AppError(ErrorCode.VALIDATION_FAILED, "请求队伍不属于本场比赛。");
-    const { actors, lineupsReady } = await loadStartActorsInTx(tx, match);
-    if (!lineupsReady)
-      throw new AppError(ErrorCode.VALIDATION_FAILED, "双方本场首发就绪后才能开始 BP。");
+  // Starting BP is an admission the host readiness probe must wait for.
+  return withMatchAdmissionGuard(() =>
+    db.transaction(async (tx) => {
+      const receivedAt = await databaseNow(tx);
+      const match = await lockMatchInTx(tx, input.matchId);
+      const facts: VetoMutationReceipt["affectedFacts"] = [];
+      if (
+        (await materializeDefaultLineupsInTx(tx, match, receivedAt, match.scheduledAt === null)) > 0
+      )
+        facts.push("lineups");
+      let session = await getSessionForUpdateInTx(tx, match, () => facts.push("veto_step"));
+      const initialRevision = session.revision;
+      const initialCompleted = Boolean(session.completedAt);
+      const receipt = (outcome: VetoMutationOutcome) =>
+        mutationReceipt(outcome, session, [
+          ...facts,
+          ...(session.revision !== initialRevision ? ["veto_step" as const] : []),
+          ...(Boolean(session.completedAt) !== initialCompleted ? ["map_plan" as const] : []),
+        ]);
+      const processingNow = await databaseNow(tx);
+      session = await reconcileVetoSessionInTx(tx, match, session, processingNow, input.actorId);
+      if (session.startedAt) return receipt("idempotent");
+      assertMatchAdmissionAllowed();
+      if (
+        session.revision !== input.expectedRevision ||
+        session.currentTurnKey !== input.expectedTurnKey
+      ) {
+        logStaleVetoCommand(session.currentTurnKey !== input.expectedTurnKey ? "turn" : "revision");
+        return receipt("stale");
+      }
+      if (match.status !== "scheduled")
+        throw new AppError(ErrorCode.MATCH_INVALID_TRANSITION, "当前比赛状态不能开始 BP。");
+      if (session.privilegedEntryId === null)
+        throw new AppError(ErrorCode.VALIDATION_FAILED, "请先由赛事管理员指定本场 BP 先手队伍。");
+      if (input.entryId !== match.entryAId && input.entryId !== match.entryBId)
+        throw new AppError(ErrorCode.VALIDATION_FAILED, "请求队伍不属于本场比赛。");
+      const { actors, lineupsReady } = await loadStartActorsInTx(tx, match);
+      if (!lineupsReady)
+        throw new AppError(ErrorCode.VALIDATION_FAILED, "双方本场首发就绪后才能开始 BP。");
 
-    const bpRepresentativeId = actors.get(input.entryId)?.bpId;
-    const entryRepresentativeId = actors.get(input.entryId)?.captainId;
-    const timing = await loadStartTimingInTx(tx, match);
-    const isBpRepresentative = bpRepresentativeId === input.actorId;
-    const mayCaptainRequest =
-      timing.effectiveForceAt !== null &&
-      receivedAt >= timing.effectiveForceAt &&
-      entryRepresentativeId === input.actorId;
-    if (!isBpRepresentative && !mayCaptainRequest) {
-      throw new AppError(
-        ErrorCode.FORBIDDEN,
-        "当前只有本场 BP 负责人可以确认开始；宽限时间后赛事负责人可代为请求。",
-      );
-    }
-    if (match.scheduledAt && receivedAt < new Date(match.scheduledAt.getTime() - 15 * 60_000)) {
-      throw new AppError(
-        ErrorCode.VALIDATION_FAILED,
-        "BP 尚未开放，请在计划时间前十五分钟后确认。",
-      );
-    }
-    if (!match.scheduledAt && !isBpRepresentative) {
-      throw new AppError(ErrorCode.FORBIDDEN, "没有计划时间时只能由 BP 负责人确认开始。");
-    }
+      const bpRepresentativeId = actors.get(input.entryId)?.bpId;
+      const entryRepresentativeId = actors.get(input.entryId)?.captainId;
+      const timing = await loadStartTimingInTx(tx, match);
+      const isBpRepresentative = bpRepresentativeId === input.actorId;
+      const mayCaptainRequest =
+        timing.effectiveForceAt !== null &&
+        receivedAt >= timing.effectiveForceAt &&
+        entryRepresentativeId === input.actorId;
+      if (!isBpRepresentative && !mayCaptainRequest) {
+        throw new AppError(
+          ErrorCode.FORBIDDEN,
+          "当前只有本场 BP 负责人可以确认开始；宽限时间后赛事负责人可代为请求。",
+        );
+      }
+      if (match.scheduledAt && receivedAt < new Date(match.scheduledAt.getTime() - 15 * 60_000)) {
+        throw new AppError(
+          ErrorCode.VALIDATION_FAILED,
+          "BP 尚未开放，请在计划时间前十五分钟后确认。",
+        );
+      }
+      if (!match.scheduledAt && !isBpRepresentative) {
+        throw new AppError(ErrorCode.FORBIDDEN, "没有计划时间时只能由 BP 负责人确认开始。");
+      }
 
-    const isEntryA = input.entryId === match.entryAId;
-    const existingRequester = isEntryA
-      ? session.entryAStartRequestedBy
-      : session.entryBStartRequestedBy;
-    const existingAt = isEntryA ? session.entryAStartRequestedAt : session.entryBStartRequestedAt;
-    if (existingRequester === input.actorId && existingAt) return receipt("idempotent");
-    const updated = await updateSessionInTx(
-      tx,
-      match.id,
-      session,
-      isEntryA
-        ? { entryAStartRequestedAt: receivedAt, entryAStartRequestedBy: input.actorId }
-        : { entryBStartRequestedAt: receivedAt, entryBStartRequestedBy: input.actorId },
-    );
-    await writeAuditInTx(tx, {
-      seasonId: match.seasonId,
-      action: "match.veto.start_request",
-      actorId: input.actorId,
-      targetId: match.id,
-      meta: { entryId: input.entryId, asRepresentative: !isBpRepresentative },
-    });
-    session = await reconcileVetoSessionInTx(tx, match, updated, processingNow, input.actorId);
-    const reconciled = session;
-    if (!reconciled.startedAt) {
-      const postRequestTiming = await loadStartTimingInTx(tx, match);
-      logEvent({
-        level: "info",
-        event: "match.veto.start_blocked",
-        scope: "match",
-        operation: "veto.start",
-        safeContext: {
-          phase: postRequestTiming.previousMatchBlocker ? "previous_match" : "awaiting_other_entry",
-          workflow: "veto_room",
-        },
+      const isEntryA = input.entryId === match.entryAId;
+      const existingRequester = isEntryA
+        ? session.entryAStartRequestedBy
+        : session.entryBStartRequestedBy;
+      const existingAt = isEntryA ? session.entryAStartRequestedAt : session.entryBStartRequestedAt;
+      if (existingRequester === input.actorId && existingAt) return receipt("idempotent");
+      const updated = await updateSessionInTx(
+        tx,
+        match.id,
+        session,
+        isEntryA
+          ? { entryAStartRequestedAt: receivedAt, entryAStartRequestedBy: input.actorId }
+          : { entryBStartRequestedAt: receivedAt, entryBStartRequestedBy: input.actorId },
+      );
+      await writeAuditInTx(tx, {
+        seasonId: match.seasonId,
+        action: "match.veto.start_request",
+        actorId: input.actorId,
+        targetId: match.id,
+        meta: { entryId: input.entryId, asRepresentative: !isBpRepresentative },
       });
-    }
-    return receipt("applied");
-  });
+      session = await reconcileVetoSessionInTx(tx, match, updated, processingNow, input.actorId);
+      const reconciled = session;
+      if (!reconciled.startedAt) {
+        const postRequestTiming = await loadStartTimingInTx(tx, match);
+        logEvent({
+          level: "info",
+          event: "match.veto.start_blocked",
+          scope: "match",
+          operation: "veto.start",
+          safeContext: {
+            phase: postRequestTiming.previousMatchBlocker
+              ? "previous_match"
+              : "awaiting_other_entry",
+            workflow: "veto_room",
+          },
+        });
+      }
+      return receipt("applied");
+    }),
+  );
 }
 
 export async function submitVetoCommandReceipt(

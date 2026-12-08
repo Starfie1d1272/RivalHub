@@ -16,6 +16,9 @@ import { readMaintenanceReadiness, type MaintenanceReadiness } from "./readiness
 export interface BackupPolicyView {
   enabled: boolean | null;
   schedule: string | null;
+  /** Rolling copies kept on the host itself. */
+  localCopies: number | null;
+  /** Retention of the off-site R2 copies. */
   retentionDays: number | null;
   r2Configured: boolean;
   r2Bucket: string | null;
@@ -63,6 +66,7 @@ export interface MaintenanceAdminView {
 const UNAVAILABLE_REASONS: Record<string, string> = {
   not_mounted: "服务器还没有挂载维护目录。",
   status_missing: "维护组件没有上报运行状态。",
+  not_installed: "服务器上还没有安装维护组件。",
   heartbeat_stale: "维护组件最近一次心跳已经过期。",
   invalid_status: "维护组件上报的状态无法识别。",
 };
@@ -91,6 +95,7 @@ export function readBackupPolicyView(policy: unknown): BackupPolicyView {
   return {
     enabled: optionalBoolean(source?.enabled),
     schedule: optionalString(source?.schedule),
+    localCopies: optionalInteger(source?.localCopies),
     retentionDays: optionalInteger(source?.retentionDays),
     r2Configured: Boolean(r2?.bucket && r2?.accountId),
     r2Bucket: optionalString(r2?.bucket),
@@ -178,6 +183,7 @@ export async function readMaintenanceAdminView(
       upcomingMatches: 0,
       activeLiveSessions: 0,
       inFlightSchedulerJobs: 0,
+      inFlightMatchAdmissions: 0,
       ready: false,
       drained: false,
     },
@@ -189,4 +195,47 @@ export async function readMaintenanceAdminView(
 /** Only a plain artefact name inside the read-only downloads directory is served. */
 export function isMaintenanceDownloadName(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/.test(value);
+}
+
+export type MaintenanceRequestState = "queued" | "running" | "succeeded" | "failed";
+
+export interface MaintenanceRequestProgress {
+  state: MaintenanceRequestState;
+  detail: string | null;
+}
+
+function requestIdOf(value: unknown): string | null {
+  const source = record(value);
+  return optionalString(source?.requestId);
+}
+
+/**
+ * The host owns the lifecycle; the application only projects it. A request the
+ * worker has not picked up yet stays `queued`, so the UI never mistakes an
+ * inactive maintenance lock for a finished job.
+ */
+export function readMaintenanceRequestProgress(
+  requestId: string,
+  protocol: MaintenanceProtocolState,
+): MaintenanceRequestProgress {
+  const status = protocol.status;
+  if (requestIdOf(status?.currentJob) === requestId) {
+    const job = record(status?.currentJob);
+    return {
+      state: "running",
+      detail: optionalString(job?.phase ?? job?.message) ?? protocol.notice?.message ?? null,
+    };
+  }
+  if (requestIdOf(status?.lastResult) === requestId) {
+    const result = record(status?.lastResult);
+    const failed = result?.ok === false || result?.status === "failed" || result?.success === false;
+    return {
+      state: failed ? "failed" : "succeeded",
+      detail:
+        optionalString(result?.summary ?? result?.message ?? result?.error) ??
+        protocol.notice?.message ??
+        null,
+    };
+  }
+  return { state: "queued", detail: protocol.notice?.message ?? null };
 }

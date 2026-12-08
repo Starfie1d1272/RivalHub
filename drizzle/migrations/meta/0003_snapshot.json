@@ -16858,6 +16858,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "setup_token_consumed_at": {
+          "name": "setup_token_consumed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "organization_name": {
           "name": "organization_name",
           "type": "text",

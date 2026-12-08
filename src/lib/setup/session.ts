@@ -6,6 +6,8 @@ import { getIronSession, type IronSession } from "iron-session";
 import { cookies } from "next/headers";
 
 export const SETUP_TOKEN_ENV = "RIVALHUB_SETUP_TOKEN";
+/** Optional absolute expiry of the one-time token, as an ISO-8601 instant. */
+export const SETUP_TOKEN_EXPIRES_AT_ENV = "RIVALHUB_SETUP_TOKEN_EXPIRES_AT";
 export const SETUP_SESSION_COOKIE_NAME = "rivalhub-setup";
 /** Short-lived: the wizard is either finished in one sitting or resumed by the admin login. */
 export const SETUP_SESSION_MAX_AGE_SECONDS = 2 * 60 * 60;
@@ -47,6 +49,20 @@ export function verifySetupToken(
   const left = Buffer.from(provided.trim());
   const right = Buffer.from(expected);
   return left.byteLength === right.byteLength && timingSafeEqual(left, right);
+}
+
+/**
+ * An unset or unparsable expiry never rejects the token; only a configured
+ * instant that has already passed does.
+ */
+export function isSetupTokenExpired(
+  env: NodeJS.ProcessEnv = process.env,
+  now: number = Date.now(),
+): boolean {
+  const raw = env[SETUP_TOKEN_EXPIRES_AT_ENV]?.trim();
+  if (!raw) return false;
+  const expiresAt = Date.parse(raw);
+  return Number.isFinite(expiresAt) && now >= expiresAt;
 }
 
 async function readSetupSessionCookie(): Promise<IronSession<SetupSessionPayload>> {

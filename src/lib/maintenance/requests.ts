@@ -89,17 +89,39 @@ export function assertUpgradeWindow(start: string, end: string): void {
   }
 }
 
+export function assertLocalCopies(copies: number): void {
+  if (
+    !Number.isSafeInteger(copies) ||
+    copies < BACKUP_RETENTION_MIN_DAYS ||
+    copies > BACKUP_RETENTION_MAX_DAYS
+  ) {
+    throw new AppError(
+      ErrorCode.VALIDATION_FAILED,
+      `本地保留份数需要在 ${BACKUP_RETENTION_MIN_DAYS} 到 ${BACKUP_RETENTION_MAX_DAYS} 之间。`,
+    );
+  }
+}
+
 export async function submitBackupPolicyRequest(input: {
+  localCopies: number;
   retentionDays: number;
   r2: R2CredentialsInput | null;
+  /** Drop the stored R2 configuration instead of keeping it. */
+  clearR2?: boolean;
   env?: NodeJS.ProcessEnv;
 }): Promise<MaintenanceRequest> {
+  assertLocalCopies(input.localCopies);
   assertRetentionDays(input.retentionDays);
   const env = input.env ?? process.env;
   return withStagedR2Credentials(input.r2, env, (r2CredentialsFile) =>
     submitMaintenanceRequest(
       "configure_backup",
-      { retentionDays: input.retentionDays, r2CredentialsFile },
+      {
+        localCopies: input.localCopies,
+        retentionDays: input.retentionDays,
+        r2CredentialsFile,
+        clearR2: input.clearR2 === true,
+      },
       env,
     ),
   );
@@ -116,11 +138,18 @@ export async function submitR2TestRequest(input: {
 }
 
 export function submitBackupNowRequest(env: NodeJS.ProcessEnv = process.env): MaintenanceRequest {
-  return submitMaintenanceRequest("backup_now", {}, env);
+  return submitMaintenanceRequest("backup_now", { prepareDownload: true }, env);
 }
 
-export function submitUpgradeRequest(env: NodeJS.ProcessEnv = process.env): MaintenanceRequest {
-  return submitMaintenanceRequest("upgrade", {}, env);
+export function submitUpgradeRequest(
+  input: { targetTag: string; forceDuringMatch: boolean },
+  env: NodeJS.ProcessEnv = process.env,
+): MaintenanceRequest {
+  return submitMaintenanceRequest(
+    "upgrade",
+    { targetTag: input.targetTag, forceDuringMatch: input.forceDuringMatch },
+    env,
+  );
 }
 
 export function submitUpgradePolicyRequest(input: {

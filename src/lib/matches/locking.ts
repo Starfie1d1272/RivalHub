@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
 import { matches, type Match } from "@/db/schema";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { assertMatchAdmissionAllowed } from "@/lib/maintenance/guard";
 import {
   assertSeasonAllowsTournamentMutationInTx,
   lockSeasonForTournamentInTx,
@@ -33,6 +34,9 @@ async function lockScopedMatchInTx(
   if (match.seasonId !== scope.seasonId) {
     throw new AppError(ErrorCode.VALIDATION_FAILED, "比赛所属赛事已变化，请重新读取后再操作。");
   }
+  // Re-check under the row lock: a maintenance lock taken while this transaction
+  // was waiting must still fence the mutation.
+  assertMatchAdmissionAllowed();
   return match;
 }
 

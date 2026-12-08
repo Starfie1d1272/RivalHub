@@ -7,6 +7,7 @@ import { matches, matchLiveSessions, matchVetoSessions } from "@/db/schema";
 import { readSchedulerInFlightJobKeys } from "@/lib/scheduler/runtime";
 
 import { isMaintenanceLockActive } from "./protocol";
+import { readInFlightMatchAdmissions } from "./guard";
 
 /** A scheduled official match inside this window still blocks a maintenance window. */
 export const UPCOMING_MATCH_WINDOW_MINUTES = 60;
@@ -18,9 +19,11 @@ export interface MaintenanceReadiness {
   upcomingMatches: number;
   activeLiveSessions: number;
   inFlightSchedulerJobs: number;
+  /** Start / BP transactions that already passed the lock check in this process. */
+  inFlightMatchAdmissions: number;
   /** No official match, BP, imminent kickoff or live session blocks a window. */
   ready: boolean;
-  /** `ready` and no scheduler work is still in flight. */
+  /** `ready` and no scheduler or admission work is still in flight. */
   drained: boolean;
 }
 
@@ -62,6 +65,7 @@ export async function readMaintenanceReadiness(
   ]);
 
   const inFlightSchedulerJobs = readSchedulerInFlightJobKeys().length;
+  const inFlightMatchAdmissions = readInFlightMatchAdmissions();
   const inProgressMatches = inProgress?.value ?? 0;
   const activeVetoSessions = activeVeto?.value ?? 0;
   const upcomingMatches = upcoming?.value ?? 0;
@@ -80,7 +84,8 @@ export async function readMaintenanceReadiness(
     upcomingMatches,
     activeLiveSessions,
     inFlightSchedulerJobs,
+    inFlightMatchAdmissions,
     ready,
-    drained: ready && inFlightSchedulerJobs === 0,
+    drained: ready && inFlightSchedulerJobs === 0 && inFlightMatchAdmissions === 0,
   };
 }

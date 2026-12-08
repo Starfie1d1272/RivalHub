@@ -238,6 +238,8 @@ async function callAPI(params: CallParams) {
       },
       body: JSON.stringify(body),
       signal: controller.signal,
+      // A redirect could move the request to an address the endpoint guard rejected.
+      redirect: "error",
     });
     phase = "response";
     const providerTraceId = response.headers.get("x-siliconcloud-trace-id");

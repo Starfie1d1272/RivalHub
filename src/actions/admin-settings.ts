@@ -17,6 +17,7 @@ import {
   type SettingsServiceGroup,
 } from "@/lib/settings/service";
 import { OCR_DEFAULT_API_URL, OCR_DEFAULT_MODEL } from "@/lib/settings/service";
+import { assertPublicHttpsEndpoint, assertPublicSmtpHost } from "@/lib/settings/endpoint-guard";
 import { fail, ok, type ActionResult } from "@/types/action";
 
 const brandSchema = z.object({
@@ -26,26 +27,32 @@ const brandSchema = z.object({
 });
 
 const smtpSchema = z.object({
-  host: z.string().trim().min(1).max(255),
+  host: z.string().trim().max(255),
   port: z.coerce.number().int().min(1).max(65535).optional(),
   secure: z.boolean().optional(),
   user: z.string().trim().max(320).optional(),
   pass: z.string().max(512).optional(),
-  from: z.string().trim().min(1).max(320),
+  from: z.string().trim().max(320),
+  clear: z.boolean().optional(),
 });
 
-const steamSchema = z.object({ apiKey: z.string().trim().max(512) });
+const steamSchema = z.object({
+  apiKey: z.string().trim().max(512),
+  clear: z.boolean().optional(),
+});
 
 const ocrSchema = z.object({
   provider: z.string().trim().max(40).optional(),
   apiKey: z.string().trim().max(512),
   apiUrl: z.string().trim().max(500).optional(),
   model: z.string().trim().max(200).optional(),
+  clear: z.boolean().optional(),
 });
 
 const turnstileSchema = z.object({
   siteKey: z.string().trim().max(200),
   secretKey: z.string().trim().max(512),
+  clear: z.boolean().optional(),
 });
 
 function refuseEnvManaged(group: SettingsServiceGroup, label: string): ActionResult<never> {
@@ -131,14 +138,24 @@ export async function saveAdminSmtp(input: {
   user?: string;
   pass?: string;
   from: string;
+  clear?: boolean;
 }): Promise<ActionResult<void>> {
   const parsed = smtpSchema.safeParse(input);
   if (!parsed.success) return failValidation("发信配置填写有误，请检查后重试。");
   try {
     const authorization = await requireSuperAdmin();
     if (isServiceGroupManagedByEnv("smtp")) return refuseEnvManaged("smtp", "发信配置");
+    if (parsed.data.clear === true) {
+      await updateInstanceSettings({ smtpConfig: null }, authorization.userId);
+      revalidatePath("/admin/settings");
+      return ok(undefined);
+    }
+    if (!parsed.data.host || !parsed.data.from) {
+      return failValidation("请填写发信服务器与发件人地址。");
+    }
     const masterKeyError = requireMasterKey("发信凭据");
     if (masterKeyError) return masterKeyError;
+    await assertPublicSmtpHost(parsed.data.host, "发信服务器");
     const existing = (await readInstanceSettings())?.smtpConfig ?? null;
     const user = parsed.data.user?.trim() || null;
     const pass = parsed.data.pass ?? "";
@@ -165,16 +182,27 @@ export async function saveAdminSmtp(input: {
   }
 }
 
-export async function saveAdminSteam(input: { apiKey: string }): Promise<ActionResult<void>> {
+export async function saveAdminSteam(input: {
+  apiKey: string;
+  clear?: boolean;
+}): Promise<ActionResult<void>> {
   const parsed = steamSchema.safeParse(input);
   if (!parsed.success) return failValidation("Steam 密钥填写有误。");
   try {
     const authorization = await requireSuperAdmin();
     if (isServiceGroupManagedByEnv("steam")) return refuseEnvManaged("steam", "Steam 配置");
+    if (parsed.data.clear === true) {
+      await updateInstanceSettings({ steamConfig: null }, authorization.userId);
+      revalidatePath("/admin/settings");
+      return ok(undefined);
+    }
+    if (!parsed.data.apiKey) {
+      return failValidation("请填写 Steam Web API Key，或使用「清除配置」清空。");
+    }
     const masterKeyError = requireMasterKey("Steam 密钥");
     if (masterKeyError) return masterKeyError;
     await updateInstanceSettings(
-      { steamConfig: { apiKey: parsed.data.apiKey ? encryptSecret(parsed.data.apiKey) : null } },
+      { steamConfig: { apiKey: encryptSecret(parsed.data.apiKey) } },
       authorization.userId,
     );
     revalidatePath("/admin/settings");
@@ -189,21 +217,34 @@ export async function saveAdminOcr(input: {
   apiKey: string;
   apiUrl?: string;
   model?: string;
+  clear?: boolean;
 }): Promise<ActionResult<void>> {
   const parsed = ocrSchema.safeParse(input);
   if (!parsed.success) return failValidation("识别服务配置填写有误，请检查后重试。");
   try {
     const authorization = await requireSuperAdmin();
     if (isServiceGroupManagedByEnv("ocr")) return refuseEnvManaged("ocr", "识别服务配置");
+    if (parsed.data.clear === true) {
+      await updateInstanceSettings({ ocrConfig: null }, authorization.userId);
+      revalidatePath("/admin/settings");
+      return ok(undefined);
+    }
     const masterKeyError = requireMasterKey("识别服务密钥");
     if (masterKeyError) return masterKeyError;
+    const existing = (await readInstanceSettings())?.ocrConfig ?? null;
+    const apiUrl = parsed.data.apiUrl?.trim() || OCR_DEFAULT_API_URL;
+    await assertPublicHttpsEndpoint(apiUrl, "识别服务地址");
+    const apiKey = parsed.data.apiKey;
+    if (!apiKey && !existing?.apiKey) {
+      return failValidation("请填写识别服务 API Key，或使用「清除配置」清空。");
+    }
     await updateInstanceSettings(
       {
         ocrConfig: {
-          provider: parsed.data.provider?.trim() || "siliconflow",
-          apiUrl: parsed.data.apiUrl?.trim() || OCR_DEFAULT_API_URL,
+          provider: parsed.data.provider?.trim() || existing?.provider || "siliconflow",
+          apiUrl,
           model: parsed.data.model?.trim() || OCR_DEFAULT_MODEL,
-          apiKey: parsed.data.apiKey ? encryptSecret(parsed.data.apiKey) : null,
+          apiKey: apiKey ? encryptSecret(apiKey) : (existing?.apiKey ?? null),
         },
       },
       authorization.userId,
@@ -218,19 +259,29 @@ export async function saveAdminOcr(input: {
 export async function saveAdminTurnstile(input: {
   siteKey: string;
   secretKey: string;
+  clear?: boolean;
 }): Promise<ActionResult<void>> {
   const parsed = turnstileSchema.safeParse(input);
   if (!parsed.success) return failValidation("验证码配置填写有误，请检查后重试。");
   try {
     const authorization = await requireSuperAdmin();
     if (isServiceGroupManagedByEnv("turnstile")) return refuseEnvManaged("turnstile", "验证码配置");
+    if (parsed.data.clear === true) {
+      await updateInstanceSettings({ turnstileConfig: null }, authorization.userId);
+      revalidatePath("/admin/settings");
+      return ok(undefined);
+    }
     const masterKeyError = requireMasterKey("验证码私钥");
     if (masterKeyError) return masterKeyError;
+    const existing = (await readInstanceSettings())?.turnstileConfig ?? null;
+    if (!parsed.data.siteKey) return failValidation("请填写验证码站点密钥。");
     await updateInstanceSettings(
       {
         turnstileConfig: {
-          siteKey: parsed.data.siteKey || null,
-          secretKey: parsed.data.secretKey ? encryptSecret(parsed.data.secretKey) : null,
+          siteKey: parsed.data.siteKey,
+          secretKey: parsed.data.secretKey
+            ? encryptSecret(parsed.data.secretKey)
+            : (existing?.secretKey ?? null),
         },
       },
       authorization.userId,

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Source = "upload" | "r2";
+type RequestState = "queued" | "running" | "succeeded" | "failed";
 
 interface RestoreStatus {
   initialized: boolean;
@@ -21,7 +22,22 @@ interface RestoreStatus {
     message: string | null;
     startedAt: string | null;
   } | null;
+  request: { state: RequestState; detail: string | null } | null;
 }
+
+const REQUEST_STATE_LABELS: Record<RequestState, string> = {
+  queued: "已排队",
+  running: "执行中",
+  succeeded: "已完成",
+  failed: "失败",
+};
+
+const REQUEST_STATE_TONES = {
+  queued: "neutral",
+  running: "warn",
+  succeeded: "success",
+  failed: "danger",
+} as const;
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -120,7 +136,10 @@ export function RestoreWizard() {
     let cancelled = false;
     const poll = async () => {
       try {
-        const response = await fetch("/api/setup/restore/status", { cache: "no-store" });
+        const response = await fetch(
+          `/api/setup/restore/status?requestId=${encodeURIComponent(requestId)}`,
+          { cache: "no-store" },
+        );
         if (!response.ok) return;
         const body = (await response.json()) as RestoreStatus;
         if (cancelled) return;
@@ -139,25 +158,35 @@ export function RestoreWizard() {
   }, [requestId, router]);
 
   if (requestId) {
+    const state = status?.request?.state ?? "queued";
     return (
       <Panel label="正在恢复" className="space-y-4">
         <StatusBanner
-          tone="info"
-          title="服务器正在执行恢复，期间站点会显示维护页"
+          tone={state === "failed" ? "error" : "info"}
+          title={state === "failed" ? "恢复没有成功" : "服务器正在执行恢复，期间站点会显示维护页"}
           sub={
+            status?.request?.detail ??
             status?.maintenance?.message ??
             "恢复完成后本页会自动跳转到登录页；整个过程可能需要数分钟，请不要关闭服务器。"
           }
         />
         <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-fg-mid)]">
           <StatusPill label={`请求 ${requestId.slice(0, 8)}`} tone="neutral" />
+          <StatusPill label={REQUEST_STATE_LABELS[state]} tone={REQUEST_STATE_TONES[state]} />
           {status?.maintenance?.phase && (
             <StatusPill label={`阶段 ${status.maintenance.phase}`} tone="info" />
           )}
-          {status?.maintenance?.active === false && (
-            <StatusPill label="维护锁已解除" tone="success" />
-          )}
         </div>
+        {state === "failed" && (
+          <Button
+            onClick={() => {
+              setRequestId(null);
+              setStatus(null);
+            }}
+          >
+            重新提交恢复请求
+          </Button>
+        )}
       </Panel>
     );
   }

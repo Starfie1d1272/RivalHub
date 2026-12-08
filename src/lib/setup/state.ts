@@ -2,17 +2,22 @@ import "server-only";
 
 import { readInstanceSettingsStatus } from "@/lib/settings/service";
 
+import { readRecoveryHandoverRequirement } from "./handover";
 import { readPendingRecoveryKey } from "./recovery-key";
 import type { SetupWizardState } from "./wizard-state";
 
 export async function readSetupWizardState(): Promise<SetupWizardState> {
-  const status = await readInstanceSettingsStatus();
+  const [status, handover] = await Promise.all([
+    readInstanceSettingsStatus(),
+    readRecoveryHandoverRequirement(),
+  ]);
   const recoveryKey = readPendingRecoveryKey();
   return {
     claimed: status.setup.claimed,
     recoveryKey: {
       downloadable: recoveryKey.status === "ready",
       fingerprint: recoveryKey.status === "ready" ? recoveryKey.fingerprint : null,
+      handoverRequired: handover.required && !handover.requested,
     },
     brand: {
       name: status.brand.name ?? "",

@@ -13,10 +13,8 @@ import { hashNewPassword } from "@/lib/auth/password";
 import { createUserSession } from "@/lib/auth/session";
 import { beginAuthentication } from "@/lib/auth/session-registry";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { claimInstanceSetupInTx } from "@/lib/settings/service";
+import { claimInstanceSetupInTx, SETUP_CLAIM_LOCK_KEY } from "@/lib/settings/service";
 import { normalizeEmail } from "@/lib/utils/email";
-
-const SETUP_CLAIM_LOCK_KEY = "rivalhub.setup.claim";
 
 export interface SetupAdminReceipt {
   userId: string;

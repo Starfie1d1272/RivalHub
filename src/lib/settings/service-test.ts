@@ -8,7 +8,12 @@ import { verifyTurnstileToken } from "@/lib/auth/turnstile";
 import { testOcrSampleRecognition } from "@/lib/ocr/sample";
 import { testSteamConnectivity } from "@/lib/steam";
 
-import { recordServiceTestResult } from "./service";
+import { assertPublicHttpsEndpoint, assertPublicSmtpHost } from "./endpoint-guard";
+import {
+  readEffectiveOcrConfig,
+  readEffectiveSmtpConfig,
+  recordServiceTestResult,
+} from "./service";
 
 export const serviceTestInput = z.object({
   service: z.enum(["smtp", "steam", "ocr", "turnstile"]),
@@ -64,6 +69,8 @@ async function runTest(input: {
       if (!input.recipient) {
         return { ok: false, category: "invalid_config", summary: "请填写接收测试邮件的邮箱。" };
       }
+      const smtp = await readEffectiveSmtpConfig();
+      if (smtp && !smtp.managedByEnv) await assertPublicSmtpHost(smtp.host, "发信服务器");
       const result = await sendTestEmail(input.recipient);
       return {
         ok: result.ok,
@@ -80,6 +87,8 @@ async function runTest(input: {
       };
     }
     case "ocr": {
+      const ocr = await readEffectiveOcrConfig();
+      if (ocr && !ocr.managedByEnv) await assertPublicHttpsEndpoint(ocr.apiUrl, "识别服务地址");
       const result = await testOcrSampleRecognition();
       return {
         ok: result.ok,

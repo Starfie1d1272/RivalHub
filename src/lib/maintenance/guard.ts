@@ -13,3 +13,23 @@ export function assertMatchAdmissionAllowed(): void {
     throw new AppError(ErrorCode.MAINTENANCE_ACTIVE, MAINTENANCE_ACTIVE_MESSAGE);
   }
 }
+
+let inFlightMatchAdmissions = 0;
+
+/**
+ * In-process counter for admissions that are already past the lock check. The
+ * host readiness probe uses it so a maintenance window never opens while a
+ * start transaction is still committing.
+ */
+export async function withMatchAdmissionGuard<T>(fn: () => Promise<T>): Promise<T> {
+  inFlightMatchAdmissions += 1;
+  try {
+    return await fn();
+  } finally {
+    inFlightMatchAdmissions -= 1;
+  }
+}
+
+export function readInFlightMatchAdmissions(): number {
+  return inFlightMatchAdmissions;
+}

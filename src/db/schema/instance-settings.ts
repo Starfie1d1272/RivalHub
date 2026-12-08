@@ -75,6 +75,8 @@ export const instanceSettings = pgTable(
     /** Set once the first super_admin exists; the restore branch is closed forever. */
     setupClaimedAt: timestamp("setup_claimed_at", { withTimezone: true }),
     setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
+    /** Set the first time the one-time setup token is exchanged; it never works twice. */
+    setupTokenConsumedAt: timestamp("setup_token_consumed_at", { withTimezone: true }),
 
     organizationName: text("organization_name"),
     organizationShortName: text("organization_short_name"),
