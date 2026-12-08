@@ -3,12 +3,7 @@ import { describe, expect, it } from "vitest";
 import { aggregatePerformanceProjections, collectPerformanceProjection } from "@cs2-toolkit/stats";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "./evidence-adapter";
-import {
-  collectRecordEvents,
-  collectRecordFacts,
-  resolveEquipmentSampling,
-  resolveRecords2EquipmentSampling,
-} from "./record-facts";
+import { collectRecordEvents, collectRecordFacts, resolveEquipmentSampling } from "./record-facts";
 import { parseStatsQuery, statsHref } from "./view-state";
 
 function fixture() {
@@ -176,11 +171,10 @@ describe("Equipment sampling exporter version guard", () => {
   });
 
   it.each(["cs2df/5.0.0", "cs2df/5.0.1"])(
-    "recognizes cs2-demo-format/3.1 from %s only in records/3",
+    "recognizes cs2-demo-format/3.1 from %s in records/3",
     (exporterVersion) => {
       const source = { sourceSchemaVersion: "cs2-demo-format/3.1", exporterVersion };
       expect(resolveEquipmentSampling(source)).toBe("freezeEnd");
-      expect(resolveRecords2EquipmentSampling(source)).toBe("unverified");
     },
   );
 

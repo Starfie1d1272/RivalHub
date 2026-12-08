@@ -14,7 +14,7 @@ import { StatsDataTable, type StatsDataColumn } from "@/components/stats/StatsDa
 import type { TournamentMapDetail } from "@/lib/stats/tournament-query";
 import { economyVsFullRows, type EconomyVsFullRow } from "@/lib/stats/tournament-aggregate";
 import { mapLabel } from "@/lib/maps";
-import { formatEconomyLabel, statsRateDenominator } from "@/lib/stats/presentation";
+import { formatEconomyLabel } from "@/lib/stats/presentation";
 
 type MapTab = "overview" | "teams" | "players" | "economy";
 const tabs = [
@@ -91,14 +91,10 @@ export function MapWorkspace({
       metric: "roundWin",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.roundWinRate,
+      sortValue: (row) => row.roundWinRate.value,
       rankingSample: (row) => row.rounds,
       render: (row) => (
-        <MetricValue
-          metric="roundWin"
-          value={{ wins: row.roundWins, opportunities: row.rounds, rate: row.roundWinRate }}
-          sampleDisplay="hidden"
-        />
+        <MetricValue metric="roundWin" value={row.roundWinRate} sampleDisplay="hidden" />
       ),
     },
     {
@@ -108,9 +104,11 @@ export function MapWorkspace({
       numeric: true,
       className: "hidden sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.ct.rate,
-      rankingSample: (row) => statsRateDenominator(row.ct),
-      render: (row) => <MetricValue metric="roundWin" value={row.ct} sampleDisplay="hidden" />,
+      sortValue: (row) => row.sideWinRates.ct.value,
+      rankingSample: (row) => row.sideWinRates.ct.denominator,
+      render: (row) => (
+        <MetricValue metric="roundWin" value={row.sideWinRates.ct} sampleDisplay="hidden" />
+      ),
     },
     {
       key: "t",
@@ -119,9 +117,11 @@ export function MapWorkspace({
       numeric: true,
       className: "hidden sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.t.rate,
-      rankingSample: (row) => statsRateDenominator(row.t),
-      render: (row) => <MetricValue metric="roundWin" value={row.t} sampleDisplay="hidden" />,
+      sortValue: (row) => row.sideWinRates.t.value,
+      rankingSample: (row) => row.sideWinRates.t.denominator,
+      render: (row) => (
+        <MetricValue metric="roundWin" value={row.sideWinRates.t} sampleDisplay="hidden" />
+      ),
     },
     {
       key: "pistol",
@@ -130,9 +130,11 @@ export function MapWorkspace({
       numeric: true,
       className: "hidden lg:table-cell",
       sortable: true,
-      sortValue: (row) => row.pistol.rate,
-      rankingSample: (row) => statsRateDenominator(row.pistol),
-      render: (row) => <MetricValue metric="pistol" value={row.pistol} sampleDisplay="compact" />,
+      sortValue: (row) => row.pistolWinRate.value,
+      rankingSample: (row) => row.pistolWinRate.denominator,
+      render: (row) => (
+        <MetricValue metric="pistol" value={row.pistolWinRate} sampleDisplay="compact" />
+      ),
     },
     {
       key: "opening",
@@ -143,10 +145,9 @@ export function MapWorkspace({
       sortable: true,
       sortValue: (row) =>
         performanceByTeam.get(row.team.entityKey)?.slices.overall.opening.successRate.value,
-      rankingSample: (row) => {
-        const value = performanceByTeam.get(row.team.entityKey)?.slices.overall.opening.successRate;
-        return value ? statsRateDenominator(value) : null;
-      },
+      rankingSample: (row) =>
+        performanceByTeam.get(row.team.entityKey)?.slices.overall.opening.successRate.denominator ??
+        null,
       render: (row) => {
         const value = performanceByTeam.get(row.team.entityKey)?.slices.overall.opening.successRate;
         return value ? (
@@ -251,7 +252,7 @@ export function MapWorkspace({
       numeric: true,
       sortable: true,
       sortValue: (row) => row.slices.overall.opening.successRate.value,
-      rankingSample: (row) => statsRateDenominator(row.slices.overall.opening.successRate),
+      rankingSample: (row) => row.slices.overall.opening.successRate.denominator,
       render: (row) => (
         <MetricValue
           metric="openingWin"
@@ -290,8 +291,8 @@ export function MapWorkspace({
       label: "Rounds",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.rounds,
-      render: (row) => row.rounds,
+      sortValue: (row) => row.sample.denominator,
+      render: (row) => row.sample.denominator,
     },
     {
       key: "win",
@@ -299,15 +300,9 @@ export function MapWorkspace({
       metric: "ecoSemi",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.lowWinRate,
-      rankingSample: (row) => row.rounds,
-      render: (row) => (
-        <MetricValue
-          metric="ecoSemi"
-          value={{ wins: row.lowEconomyWins, opportunities: row.rounds, rate: row.lowWinRate }}
-          sampleDisplay="compact"
-        />
-      ),
+      sortValue: (row) => row.sample.value,
+      rankingSample: (row) => row.sample.denominator,
+      render: (row) => <MetricValue metric="ecoSemi" value={row.sample} sampleDisplay="compact" />,
     },
   ];
 
@@ -359,12 +354,12 @@ export function MapWorkspace({
                       <dd className="flex flex-wrap gap-2">
                         <MetricValue
                           metric="roundWin"
-                          value={mapAnalytics.ct}
+                          value={mapAnalytics.sideWinRates.ct}
                           sampleLabel="CT rounds"
                         />
                         <MetricValue
                           metric="roundWin"
-                          value={mapAnalytics.t}
+                          value={mapAnalytics.sideWinRates.t}
                           sampleLabel="T rounds"
                         />
                       </dd>
@@ -376,12 +371,12 @@ export function MapWorkspace({
                       <dd className="flex flex-wrap gap-2">
                         <MetricValue
                           metric="pistol"
-                          value={mapAnalytics.pistolCt}
+                          value={mapAnalytics.pistolSideWinRates.ct}
                           sampleLabel="CT pistol rounds"
                         />
                         <MetricValue
                           metric="pistol"
-                          value={mapAnalytics.pistolT}
+                          value={mapAnalytics.pistolSideWinRates.t}
                           sampleLabel="T pistol rounds"
                         />
                       </dd>
@@ -459,7 +454,7 @@ export function MapWorkspace({
                       CT{" "}
                       <MetricValue
                         metric="pistol"
-                        value={detail.analytics.totals.pistolCt}
+                        value={detail.analytics.totals.pistolSideWinRates.ct}
                         sampleLabel="CT pistol rounds"
                       />
                     </span>
@@ -467,7 +462,7 @@ export function MapWorkspace({
                       T{" "}
                       <MetricValue
                         metric="pistol"
-                        value={detail.analytics.totals.pistolT}
+                        value={detail.analytics.totals.pistolSideWinRates.t}
                         sampleLabel="T pistol rounds"
                       />
                     </span>
@@ -482,7 +477,7 @@ export function MapWorkspace({
                 >
                   <MetricValue
                     metric="conversion"
-                    value={detail.analytics.totals.round2Conversion}
+                    value={detail.analytics.totals.round2.conversionRate}
                   />
                 </MetricPanel>
                 <MetricPanel
@@ -490,30 +485,33 @@ export function MapWorkspace({
                     <StatsMetricLabel metric="break">{STATS_METRICS.break.label}</StatsMetricLabel>
                   }
                 >
-                  <MetricValue metric="break" value={detail.analytics.totals.round2Break} />
+                  <MetricValue metric="break" value={detail.analytics.totals.round2.breakRate} />
                 </MetricPanel>
                 <MetricPanel title={<StatsMetricLabel metric="fiveVFour">5v4</StatsMetricLabel>}>
                   <MetricValue
                     metric="fiveVFour"
-                    value={detail.analytics.totals.manAdvantage["5v4"]}
+                    value={detail.analytics.totals.manAdvantageWinRates["5v4"]}
                   />
                 </MetricPanel>
                 <MetricPanel title={<StatsMetricLabel metric="fourVFive">4v5</StatsMetricLabel>}>
                   <MetricValue
                     metric="fourVFive"
-                    value={detail.analytics.totals.manAdvantage["4v5"]}
+                    value={detail.analytics.totals.manAdvantageWinRates["4v5"]}
                   />
                 </MetricPanel>
                 <MetricPanel
                   title={<StatsMetricLabel metric="ecoSemi">Eco/Semi Win%</StatsMetricLabel>}
                 >
-                  <MetricValue metric="ecoSemi" value={detail.analytics.totals.ecoSemiUpset} />
+                  <MetricValue
+                    metric="ecoSemi"
+                    value={detail.analytics.totals.ecoSemiUpsetWinRate}
+                  />
                 </MetricPanel>
               </div>
               <MetricPanel title="Economy Matchups">
                 <StatsDataTable
                   embedded
-                  rows={economyVsFullRows(detail.analytics.totals.economyVsFull)}
+                  rows={economyVsFullRows(detail.analytics.totals.economyVsFullWinRates)}
                   columns={economyColumns}
                   rowKey={(row) => `${row.lowEconomy}:${row.highEconomy}`}
                   emptyLabel="暂无经济样本"

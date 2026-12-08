@@ -188,7 +188,7 @@ export function OverviewStats({
       label: "CT / T",
       className: "hidden w-[34%] sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.ct?.rate,
+      sortValue: (row) => row.ct?.value,
       render: (row) => <StatsSideSplit ct={row.ct} t={row.t} compact />,
     },
   ];
@@ -217,8 +217,8 @@ export function OverviewStats({
       numeric: true,
       className: "w-[24%]",
       sortable: true,
-      sortValue: (row) => row.rounds,
-      render: (row) => row.rounds,
+      sortValue: (row) => row.sample.denominator,
+      render: (row) => row.sample.denominator,
     },
     {
       key: "win",
@@ -227,15 +227,9 @@ export function OverviewStats({
       numeric: true,
       className: "w-[42%]",
       sortable: true,
-      sortValue: (row) => row.lowWinRate,
-      rankingSample: (row) => row.rounds,
-      render: (row) => (
-        <MetricValue
-          metric="ecoSemi"
-          value={{ rate: row.lowWinRate, wins: row.lowEconomyWins, opportunities: row.rounds }}
-          sampleDisplay="compact"
-        />
-      ),
+      sortValue: (row) => row.sample.value,
+      rankingSample: (row) => row.sample.denominator,
+      render: (row) => <MetricValue metric="ecoSemi" value={row.sample} sampleDisplay="compact" />,
     },
   ];
 

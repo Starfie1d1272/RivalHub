@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MetricFamilyTabs } from "@/components/stats/MetricFamilyTabs";
+import type { RatioSample } from "@cs2-toolkit/stats";
 import { StatsSideSplit } from "@/components/stats/StatsSideSplit";
 import { type StatsDataColumn } from "@/components/stats/StatsDataTable";
 import type { TournamentStats } from "@/lib/stats/tournament-query";
@@ -43,8 +44,8 @@ interface MapDirectoryRow {
   deciders: number;
   detailedMaps: number;
   completedMaps: number;
-  ct: TournamentStats["analytics"]["maps"][number]["ct"] | null;
-  t: TournamentStats["analytics"]["maps"][number]["t"] | null;
+  ct: RatioSample | null;
+  t: RatioSample | null;
 }
 
 interface VetoMatrixRow {
@@ -93,8 +94,8 @@ function rowsFor(data: ViewData): MapDirectoryRow[] {
       deciders: selection?.deciders ?? 0,
       detailedMaps: details?.detailedMaps ?? 0,
       completedMaps: details?.completedMaps ?? result?.played ?? 0,
-      ct: analytics.get(mapName)?.ct ?? null,
-      t: analytics.get(mapName)?.t ?? null,
+      ct: analytics.get(mapName)?.sideWinRates.ct ?? null,
+      t: analytics.get(mapName)?.sideWinRates.t ?? null,
     };
   });
 }
@@ -429,7 +430,7 @@ export function MapsExplorer({
       label: "CT / T",
       className: "hidden w-[26%] sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.ct?.rate,
+      sortValue: (row) => row.ct?.value,
       render: (row) => <StatsSideSplit ct={row.ct} t={row.t} compact />,
     },
   ];

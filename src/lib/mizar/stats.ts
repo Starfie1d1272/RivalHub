@@ -6,7 +6,6 @@ import { db } from "@/db/client";
 import { competitionEntries } from "@/db/schema";
 import { readMatchSupport } from "@/lib/bet/match-support";
 import { openingDeathTraded } from "@/lib/stats/derived-metrics";
-import type { StatsRateValue } from "@/lib/stats/presentation";
 import { getTournamentTeamDetailsInTx } from "@/lib/stats/tournament-query";
 import { getPlayerAttributeBenchmark } from "@/lib/stats/player-attribute-benchmark";
 import { projectPlayerAttributeProfile } from "@/lib/stats/player-attributes";
@@ -24,12 +23,12 @@ function broadcastQuantityRate(value: RatioSample): BroadcastQuantityRate {
   return { successes: value.numerator, attempts: value.denominator, rate: value.value };
 }
 
-function broadcastWinRate(value: StatsRateValue | null | undefined): BroadcastWinRate | null {
+function broadcastWinRate(value: RatioSample | null | undefined): BroadcastWinRate | null {
   if (!value) return null;
   return {
-    wins: value.wins ?? 0,
-    opportunities: value.opportunities ?? 0,
-    rate: value.rate,
+    wins: value.numerator,
+    opportunities: value.denominator,
+    rate: value.value,
   };
 }
 
@@ -73,9 +72,7 @@ export async function loadBroadcastStats(
   const benchmark = details.some((detail) => detail.detailedPlayers.length)
     ? await getPlayerAttributeBenchmark()
     : null;
-  const winValid = (value: StatsRateValue | undefined) =>
-    !!value && (value.opportunities ?? 0) > 0 && value.rate !== null && Number.isFinite(value.rate);
-  const quantityValid = (value: RatioSample | undefined) =>
+  const ratioValid = (value: RatioSample | undefined) =>
     !!value && value.denominator > 0 && value.value !== null && Number.isFinite(value.value);
   const entrants: BroadcastStatsEntrant[] = entries.map((entry, index) => {
     const detail = details[index];
@@ -188,9 +185,9 @@ export async function loadBroadcastStats(
         ? {
             wins: value.roundWins,
             rounds: value.rounds,
-            rate: value.roundWinRate,
-            ct: broadcastWinRate(value.ct)!,
-            t: broadcastWinRate(value.t)!,
+            rate: value.roundWinRate.value,
+            ct: broadcastWinRate(value.sideWinRates.ct)!,
+            t: broadcastWinRate(value.sideWinRates.t)!,
           }
         : null;
     const series = detail.official.matches
@@ -278,10 +275,10 @@ export async function loadBroadcastStats(
       rounds: rounds(team),
       manAdvantage: team
         ? {
-            "5v4": broadcastWinRate(team.manAdvantage["5v4"])!,
-            "4v5": broadcastWinRate(team.manAdvantage["4v5"])!,
-            "5v3": broadcastWinRate(team.manAdvantage["5v3"])!,
-            "3v5": broadcastWinRate(team.manAdvantage["3v5"])!,
+            "5v4": broadcastWinRate(team.manAdvantageWinRates["5v4"])!,
+            "4v5": broadcastWinRate(team.manAdvantageWinRates["4v5"])!,
+            "5v3": broadcastWinRate(team.manAdvantageWinRates["5v3"])!,
+            "3v5": broadcastWinRate(team.manAdvantageWinRates["3v5"])!,
           }
         : null,
       opening: overall
@@ -291,7 +288,7 @@ export async function loadBroadcastStats(
             tradeKillsPerRound: broadcastQuantityRate(overall.trade.tradeKillsPerRound),
             tradedOpeningDeaths: overall.trade.tradedOpeningDeaths,
             firstDeaths: overall.opening.firstDeaths,
-            openingDeathTraded: openingDeathTraded(overall),
+            openingDeathTraded: broadcastQuantityRate(openingDeathTraded(overall)),
             comebackRate: broadcastQuantityRate(overall.opening.comebackRateAfterLosingOpeningDuel),
           }
         : null,
@@ -398,16 +395,16 @@ export async function loadBroadcastStats(
       pistol: {
         scope,
         coverage,
-        available: winValid(team?.pistol),
-        pistol: broadcastWinRate(team?.pistol),
-        conversion: broadcastWinRate(team?.round2.conversion),
-        break: broadcastWinRate(team?.round2.break),
+        available: ratioValid(team?.pistolWinRate),
+        pistol: broadcastWinRate(team?.pistolWinRate),
+        conversion: broadcastWinRate(team?.round2.conversionRate),
+        break: broadcastWinRate(team?.round2.breakRate),
       },
       economy: {
         scope,
         coverage,
-        available: winValid(team?.ecoSemiUpset),
-        ecoSemiUpset: broadcastWinRate(team?.ecoSemiUpset),
+        available: ratioValid(team?.ecoSemiUpsetWinRate),
+        ecoSemiUpset: broadcastWinRate(team?.ecoSemiUpsetWinRate),
       },
       utility: {
         scope,
@@ -417,7 +414,7 @@ export async function loadBroadcastStats(
           utility?.flashAssistsPerRound,
           utility?.enemyBlindSecondsPerFlash,
           utility?.enemyBlindSecondsPerRound,
-        ].some(quantityValid),
+        ].some(ratioValid),
         utilityDamagePerRound: utility?.utilityDamagePerRound
           ? broadcastQuantityRate(utility.utilityDamagePerRound)
           : null,

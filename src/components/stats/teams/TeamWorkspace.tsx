@@ -11,14 +11,9 @@ import { StatsDataTable, type StatsDataColumn } from "@/components/stats/StatsDa
 import { mapLabel } from "@/lib/maps";
 import type { LongTeamCareerDetail, TournamentTeamDetail } from "@/lib/stats/tournament-query";
 import type { PublicTeamMapProfile } from "@/lib/teams/map-profile";
+import type { RatioSample } from "@cs2-toolkit/stats";
 import { economyVsFullRows, type EconomyVsFullRow } from "@/lib/stats/tournament-aggregate";
-import {
-  displayWeaponName,
-  formatEconomyLabel,
-  statsRateDenominator,
-  statsRateValue,
-  type StatsRateInput,
-} from "@/lib/stats/presentation";
+import { displayWeaponName, formatEconomyLabel } from "@/lib/stats/presentation";
 
 export type TeamPerformanceDetail = Pick<
   LongTeamCareerDetail | TournamentTeamDetail,
@@ -130,8 +125,8 @@ type PlayerRow = {
   adr: number | null;
   kd: number | null;
   kast: number | null;
-  opening: StatsRateInput | null;
-  trade: StatsRateInput | null;
+  opening: RatioSample | null;
+  trade: RatioSample | null;
   sampleRounds: number | null;
 };
 
@@ -152,8 +147,8 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       label: "Rounds",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.rounds,
-      render: (row) => row.rounds,
+      sortValue: (row) => row.sample.denominator,
+      render: (row) => row.sample.denominator,
     },
     {
       key: "win",
@@ -161,15 +156,9 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       metric: "ecoSemi",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.lowWinRate,
-      rankingSample: (row) => row.rounds,
-      render: (row) => (
-        <MetricValue
-          metric="ecoSemi"
-          value={{ wins: row.lowEconomyWins, opportunities: row.rounds, rate: row.lowWinRate }}
-          sampleDisplay="compact"
-        />
-      ),
+      sortValue: (row) => row.sample.value,
+      rankingSample: (row) => row.sample.denominator,
+      render: (row) => <MetricValue metric="ecoSemi" value={row.sample} sampleDisplay="compact" />,
     },
   ];
 
@@ -222,17 +211,13 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       numeric: true,
       className: "hidden sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.analytics?.roundWinRate,
+      sortValue: (row) => row.analytics?.roundWinRate.value,
       rankingSample: (row) => row.analytics?.rounds,
       render: (row) =>
         row.analytics ? (
           <MetricValue
             metric="roundWin"
-            value={{
-              wins: row.analytics.roundWins,
-              opportunities: row.analytics.rounds,
-              rate: row.analytics.roundWinRate,
-            }}
+            value={row.analytics.roundWinRate}
             sampleDisplay="hidden"
           />
         ) : (
@@ -247,9 +232,17 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       render: (row) =>
         row.analytics ? (
           <span className="inline-flex gap-2">
-            <MetricValue metric="roundWin" value={row.analytics.ct} sampleDisplay="hidden" />
+            <MetricValue
+              metric="roundWin"
+              value={row.analytics.sideWinRates.ct}
+              sampleDisplay="hidden"
+            />
             <span aria-hidden>/</span>
-            <MetricValue metric="roundWin" value={row.analytics.t} sampleDisplay="hidden" />
+            <MetricValue
+              metric="roundWin"
+              value={row.analytics.sideWinRates.t}
+              sampleDisplay="hidden"
+            />
           </span>
         ) : (
           "—"
@@ -388,8 +381,8 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       numeric: true,
       className: "hidden lg:table-cell",
       sortable: true,
-      sortValue: (row) => (row.opening ? statsRateValue(row.opening) : null),
-      rankingSample: (row) => (row.opening ? statsRateDenominator(row.opening) : null),
+      sortValue: (row) => row.opening?.value ?? null,
+      rankingSample: (row) => row.opening?.denominator ?? null,
       render: (row) => (
         <MetricValue metric="openingWin" value={row.opening} sampleDisplay="compact" />
       ),
@@ -401,7 +394,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       numeric: true,
       className: "hidden xl:table-cell",
       sortable: true,
-      sortValue: (row) => (row.trade ? statsRateValue(row.trade) : null),
+      sortValue: (row) => row.trade?.value ?? null,
       rankingSample: (row) => row.sampleRounds,
       render: (row) => <MetricValue metric="trade" value={row.trade} sampleDisplay="hidden" />,
     },
@@ -467,14 +460,22 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
                     label: "CT%",
                     metric: "roundWin",
                     value: (
-                      <MetricValue metric="roundWin" value={analytics.ct} sampleDisplay="hidden" />
+                      <MetricValue
+                        metric="roundWin"
+                        value={analytics.sideWinRates.ct}
+                        sampleDisplay="hidden"
+                      />
                     ),
                   },
                   {
                     label: "T%",
                     metric: "roundWin",
                     value: (
-                      <MetricValue metric="roundWin" value={analytics.t} sampleDisplay="hidden" />
+                      <MetricValue
+                        metric="roundWin"
+                        value={analytics.sideWinRates.t}
+                        sampleDisplay="hidden"
+                      />
                     ),
                   },
                   {
@@ -483,7 +484,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
                     value: (
                       <MetricValue
                         metric="pistol"
-                        value={analytics.pistol}
+                        value={analytics.pistolWinRate}
                         sampleDisplay="hidden"
                       />
                     ),
@@ -508,19 +509,19 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
                     {
                       label: "Pistol",
                       metric: "pistol",
-                      value: <MetricValue metric="pistol" value={analytics.pistol} />,
+                      value: <MetricValue metric="pistol" value={analytics.pistolWinRate} />,
                     },
                     {
                       label: STATS_METRICS.conversion.label,
                       metric: "conversion",
                       value: (
-                        <MetricValue metric="conversion" value={analytics.round2.conversion} />
+                        <MetricValue metric="conversion" value={analytics.round2.conversionRate} />
                       ),
                     },
                     {
                       label: STATS_METRICS.break.label,
                       metric: "break",
-                      value: <MetricValue metric="break" value={analytics.round2.break} />,
+                      value: <MetricValue metric="break" value={analytics.round2.breakRate} />,
                     },
                   ]}
                   columns={3}
@@ -532,28 +533,40 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
                       label: "5v4",
                       metric: "fiveVFour",
                       value: (
-                        <MetricValue metric="fiveVFour" value={analytics.manAdvantage["5v4"]} />
+                        <MetricValue
+                          metric="fiveVFour"
+                          value={analytics.manAdvantageWinRates["5v4"]}
+                        />
                       ),
                     },
                     {
                       label: "4v5",
                       metric: "fourVFive",
                       value: (
-                        <MetricValue metric="fourVFive" value={analytics.manAdvantage["4v5"]} />
+                        <MetricValue
+                          metric="fourVFive"
+                          value={analytics.manAdvantageWinRates["4v5"]}
+                        />
                       ),
                     },
                     {
                       label: "5v3",
                       metric: "fiveVThree",
                       value: (
-                        <MetricValue metric="fiveVThree" value={analytics.manAdvantage["5v3"]} />
+                        <MetricValue
+                          metric="fiveVThree"
+                          value={analytics.manAdvantageWinRates["5v3"]}
+                        />
                       ),
                     },
                     {
                       label: "3v5",
                       metric: "threeVFive",
                       value: (
-                        <MetricValue metric="threeVFive" value={analytics.manAdvantage["3v5"]} />
+                        <MetricValue
+                          metric="threeVFive"
+                          value={analytics.manAdvantageWinRates["3v5"]}
+                        />
                       ),
                     },
                   ]}
@@ -564,7 +577,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
                     {
                       label: "Eco/Semi Win%",
                       metric: "ecoSemi",
-                      value: <MetricValue metric="ecoSemi" value={analytics.ecoSemiUpset} />,
+                      value: <MetricValue metric="ecoSemi" value={analytics.ecoSemiUpsetWinRate} />,
                     },
                   ]}
                   columns={3}
@@ -579,7 +592,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
               <h3 className="mb-1 text-sm font-semibold">Economy Matchups</h3>
               <StatsDataTable
                 embedded
-                rows={analytics ? economyVsFullRows(analytics.economyVsFull) : []}
+                rows={analytics ? economyVsFullRows(analytics.economyVsFullWinRates) : []}
                 columns={economyColumns}
                 rowKey={(row) => `${row.lowEconomy}:${row.highEconomy}`}
                 emptyLabel="暂无经济样本"

@@ -61,17 +61,21 @@ it("shares one team detail per side and preserves canonical samples, missing dat
   ]);
   const value = { successes: 3, attempts: 10, rate: 0.3 };
   const sample = { numerator: value.successes, denominator: value.attempts, value: value.rate };
-  const rate = { wins: 6, opportunities: 10, rate: 0.6 };
+  const winSample = { numerator: 6, denominator: 10, value: 0.6 };
   const analytics = {
     rounds: 10,
     roundWins: 6,
-    roundWinRate: 0.6,
-    ct: rate,
-    t: rate,
-    pistol: rate,
-    round2: { conversion: rate, break: rate },
-    ecoSemiUpset: rate,
-    manAdvantage: { "5v4": rate, "4v5": rate, "5v3": rate, "3v5": rate },
+    roundWinRate: winSample,
+    sideWinRates: { ct: winSample, t: winSample },
+    pistolWinRate: winSample,
+    round2: { conversionRate: winSample, breakRate: winSample },
+    ecoSemiUpsetWinRate: winSample,
+    manAdvantageWinRates: {
+      "5v4": winSample,
+      "4v5": winSample,
+      "5v3": winSample,
+      "3v5": winSample,
+    },
   };
   const slice = {
     sample: { rounds: 10 },

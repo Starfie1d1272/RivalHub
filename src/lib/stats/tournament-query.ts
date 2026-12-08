@@ -3,6 +3,7 @@ import "server-only";
 
 import { and, count, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
+  aggregateMapStats,
   aggregatePerformanceProjections as buildPerformanceAnalytics,
   remapPerformanceProjection,
 } from "@cs2-toolkit/stats";
@@ -60,7 +61,6 @@ import {
   indexStatsRows,
   groupEvidenceByMap,
   aggregateEvidenceByMap,
-  aggregateTournamentRoundStats,
   resultMatchesForMapScope,
   buildCoverage,
 } from "./tournament-aggregate";
@@ -505,9 +505,9 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
   const mapNames = [
     ...new Set([...loaded.maps.map((map) => map.mapName), ...veto.rows.map((row) => row.mapName)]),
   ].sort();
-  const analytics = aggregateTournamentRoundStats(
+  const analytics = aggregateMapStats(
     needs("overview", "teams", "maps") ? loaded.selected.map((row) => row.facts.tournament) : [],
-    loaded.labels,
+    { labels: loaded.labels },
   );
   const performanceFacts =
     needs("overview", "players", "teams", "weapons") || (scope.view === "maps" && scope.mapDetail)
@@ -1216,9 +1216,9 @@ export async function getLongTeamCareerDetail(teamId: string, database: DB = db)
     labels,
   );
   const { remapped, teamPerformance, detailedPlayers } = longPerformance;
-  const analytics = aggregateTournamentRoundStats(
+  const analytics = aggregateMapStats(
     remapped.map((row) => row.facts.tournament),
-    labels,
+    { labels },
   );
   const teamAnalytics = analytics.teams.find((row) => row.team.entityKey === teamId) ?? null;
 
@@ -1325,9 +1325,9 @@ function projectTournamentTeamDetail(
     loaded.scopedMaps,
     loaded.entries,
   );
-  const analytics = aggregateTournamentRoundStats(
+  const analytics = aggregateMapStats(
     loaded.selected.map((row) => row.facts.tournament),
-    loaded.labels,
+    { labels: loaded.labels },
   );
   const performanceProjection = buildCompetitionEntryPerformanceProjection(
     loaded.selected,
@@ -1527,9 +1527,9 @@ export async function getTournamentMapDetail(
   );
   const { loaded, vetoRows } = snapshot;
   const results = buildTournamentResults(loaded.matches, loaded.scopedMaps, loaded.entries);
-  const analytics = aggregateTournamentRoundStats(
+  const analytics = aggregateMapStats(
     loaded.selected.map((row) => row.facts.tournament),
-    loaded.labels,
+    { labels: loaded.labels },
   );
   const performance = buildPerformanceAnalytics(
     loaded.selected.map((row) => row.facts.performance),

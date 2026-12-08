@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import { MetricValue } from "@/components/stats/MetricValue";
 import { type StatsDataColumn } from "@/components/stats/StatsDataTable";
-import { displayWeaponName, statsRateDenominator } from "@/lib/stats/presentation";
+import { displayWeaponName } from "@/lib/stats/presentation";
 import type { TournamentStats } from "@/lib/stats/tournament-query";
 type ViewData = Pick<TournamentStats, "coverage" | "options"> & {
   performance: Pick<TournamentStats["performance"], "weapons">;
@@ -53,7 +53,7 @@ export function WeaponsExplorer({
       numeric: true,
       sortable: true,
       sortValue: (row) => row.killShare.value,
-      rankingSample: (row) => statsRateDenominator(row.killShare),
+      rankingSample: (row) => row.killShare.denominator,
       render: (row) => (
         <MetricValue metric="killShare" value={row.killShare} sampleDisplay="hidden" />
       ),
@@ -64,7 +64,7 @@ export function WeaponsExplorer({
       numeric: true,
       sortable: true,
       sortValue: (row) => row.killsPerRound.value,
-      rankingSample: (row) => statsRateDenominator(row.killsPerRound),
+      rankingSample: (row) => row.killsPerRound.denominator,
       render: (row) => (
         <MetricValue metric="killsPerRound" value={row.killsPerRound} sampleDisplay="hidden" />
       ),
@@ -76,7 +76,7 @@ export function WeaponsExplorer({
       className: "hidden sm:table-cell",
       sortable: true,
       sortValue: (row) => row.headshotRate.value,
-      rankingSample: (row) => statsRateDenominator(row.headshotRate),
+      rankingSample: (row) => row.headshotRate.denominator,
       render: (row) => (
         <MetricValue metric="headshot" value={row.headshotRate} sampleDisplay="compact" />
       ),

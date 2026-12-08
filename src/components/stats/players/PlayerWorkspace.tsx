@@ -149,16 +149,16 @@ export function PlayerWorkspace({
   const sideMultiKillsPerRound =
     slice && sideMultiKillRounds !== null
       ? {
-          rate: slice.sample.rounds > 0 ? sideMultiKillRounds / slice.sample.rounds : null,
-          successes: sideMultiKillRounds,
-          attempts: slice.sample.rounds,
+          numerator: sideMultiKillRounds,
+          denominator: slice.sample.rounds,
+          value: slice.sample.rounds > 0 ? sideMultiKillRounds / slice.sample.rounds : null,
         }
       : null;
   const clutchWinsPerRound = slice
     ? {
-        rate: slice.sample.rounds > 0 ? slice.clutch.wins / slice.sample.rounds : null,
-        successes: slice.clutch.wins,
-        attempts: slice.sample.rounds,
+        numerator: slice.clutch.wins,
+        denominator: slice.sample.rounds,
+        value: slice.sample.rounds > 0 ? slice.clutch.wins / slice.sample.rounds : null,
       }
     : null;
   const playerName = player?.player.displayName ?? detail.scoreboard[0]?.perfectName ?? "未知选手";

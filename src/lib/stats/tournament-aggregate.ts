@@ -3,17 +3,10 @@ import {
   aggregatePerformanceProjections as buildPerformanceAnalytics,
   scopePerformanceProjectionToTeam,
 } from "@cs2-toolkit/stats";
-import type {
-  EconomyVsFull,
-  ManAdvantage,
-  MapRoundFacts,
-  MapStatsAnalytics,
-  RatioSample,
-} from "@cs2-toolkit/stats";
+import type { EconomyVsFull, RatioSample } from "@cs2-toolkit/stats";
 import { buildTournamentResults } from "./results";
 import type { loadStatsContext } from "./tournament-scope";
 import type { loadStatsEvidence, loadStatsDetailEvidence } from "./tournament-projections";
-import { statsRateValueFromSample, type StatsRateValue } from "./presentation";
 import type { StatsLabels } from "./types";
 
 type PerformanceEvidenceFacts = Awaited<
@@ -25,134 +18,14 @@ const ECONOMY_TYPES: readonly EconomyVsFull[] = ["eco", "semi", "force"];
 export interface EconomyVsFullRow {
   lowEconomy: EconomyVsFull;
   highEconomy: "full";
-  rounds: number;
-  lowEconomyWins: number;
-  lowWinRate: number | null;
+  sample: RatioSample;
 }
 
-export interface TournamentStatsTeamAnalytics {
-  team: MapStatsAnalytics["teams"][number]["team"];
-  mapCount: number;
-  rounds: number;
-  roundWins: number;
-  roundWinRate: number | null;
-  ct: StatsRateValue;
-  t: StatsRateValue;
-  pistol: StatsRateValue;
-  round2: { conversion: StatsRateValue; break: StatsRateValue };
-  economyVsFull: Record<EconomyVsFull, StatsRateValue>;
-  ecoSemiUpset: StatsRateValue;
-  manAdvantage: Record<ManAdvantage, StatsRateValue>;
-}
-
-export interface TournamentStatsAnalytics {
-  totals: {
-    ct: StatsRateValue;
-    t: StatsRateValue;
-    pistolCt: StatsRateValue;
-    pistolT: StatsRateValue;
-    round2Conversion: StatsRateValue;
-    round2Break: StatsRateValue;
-    ecoSemiUpset: StatsRateValue;
-    manAdvantage: Record<ManAdvantage, StatsRateValue>;
-    economyVsFull: Record<EconomyVsFull, StatsRateValue>;
-  };
-  maps: Array<{
-    mapName: string;
-    mapCount: number;
-    roundCount: number;
-    ct: StatsRateValue;
-    t: StatsRateValue;
-    pistolCt: StatsRateValue;
-    pistolT: StatsRateValue;
-  }>;
-  teams: TournamentStatsTeamAnalytics[];
-  economyMatrix: EconomyVsFullRow[];
-}
-
-function adaptRates<TKey extends string>(
-  rates: Record<TKey, RatioSample>,
-): Record<TKey, StatsRateValue> {
-  return Object.fromEntries(
-    Object.entries(rates).map(([key, sample]) => [
-      key,
-      statsRateValueFromSample(sample as RatioSample),
-    ]),
-  ) as Record<TKey, StatsRateValue>;
-}
-
-export function economyVsFullRows(
-  rates: Record<EconomyVsFull, StatsRateValue>,
-): EconomyVsFullRow[] {
+export function economyVsFullRows(rates: Record<EconomyVsFull, RatioSample>): EconomyVsFullRow[] {
   return ECONOMY_TYPES.flatMap((lowEconomy) => {
-    const value = rates[lowEconomy];
-    const rounds = value.opportunities ?? 0;
-    return rounds > 0
-      ? [
-          {
-            lowEconomy,
-            highEconomy: "full" as const,
-            rounds,
-            lowEconomyWins: value.wins ?? 0,
-            lowWinRate: value.rate,
-          },
-        ]
-      : [];
+    const sample = rates[lowEconomy];
+    return sample.denominator > 0 ? [{ lowEconomy, highEconomy: "full" as const, sample }] : [];
   });
-}
-
-function teamAnalyticsFromToolkit(
-  row: MapStatsAnalytics["teams"][number],
-): TournamentStatsTeamAnalytics {
-  return {
-    team: row.team,
-    mapCount: row.mapCount,
-    rounds: row.rounds,
-    roundWins: row.roundWins,
-    roundWinRate: row.roundWinRate.value,
-    ct: statsRateValueFromSample(row.sideWinRates.ct),
-    t: statsRateValueFromSample(row.sideWinRates.t),
-    pistol: statsRateValueFromSample(row.pistolWinRate),
-    round2: {
-      conversion: statsRateValueFromSample(row.round2.conversionRate),
-      break: statsRateValueFromSample(row.round2.breakRate),
-    },
-    economyVsFull: adaptRates(row.economyVsFullWinRates),
-    ecoSemiUpset: statsRateValueFromSample(row.ecoSemiUpsetWinRate),
-    manAdvantage: adaptRates(row.manAdvantageWinRates),
-  };
-}
-
-/** Product-facing shape adapter; all counts and rates come from the toolkit aggregate. */
-export function aggregateTournamentRoundStats(
-  facts: readonly MapRoundFacts[],
-  labels: StatsLabels,
-): TournamentStatsAnalytics {
-  const analytics = aggregateMapStats(facts, { labels });
-  return {
-    totals: {
-      ct: statsRateValueFromSample(analytics.totals.sideWinRates.ct),
-      t: statsRateValueFromSample(analytics.totals.sideWinRates.t),
-      pistolCt: statsRateValueFromSample(analytics.totals.pistolSideWinRates.ct),
-      pistolT: statsRateValueFromSample(analytics.totals.pistolSideWinRates.t),
-      round2Conversion: statsRateValueFromSample(analytics.totals.round2.conversionRate),
-      round2Break: statsRateValueFromSample(analytics.totals.round2.breakRate),
-      ecoSemiUpset: statsRateValueFromSample(analytics.totals.ecoSemiUpsetWinRate),
-      manAdvantage: adaptRates(analytics.totals.manAdvantageWinRates),
-      economyVsFull: adaptRates(analytics.totals.economyVsFullWinRates),
-    },
-    maps: analytics.maps.map((row) => ({
-      mapName: row.mapName,
-      mapCount: row.mapCount,
-      roundCount: row.roundCount,
-      ct: statsRateValueFromSample(row.sideWinRates.ct),
-      t: statsRateValueFromSample(row.sideWinRates.t),
-      pistolCt: statsRateValueFromSample(row.pistolSideWinRates.ct),
-      pistolT: statsRateValueFromSample(row.pistolSideWinRates.t),
-    })),
-    teams: analytics.teams.map(teamAnalyticsFromToolkit),
-    economyMatrix: economyVsFullRows(adaptRates(analytics.totals.economyVsFullWinRates)),
-  };
 }
 
 export function scopePerformanceFactsToTeam(
@@ -252,9 +125,9 @@ export function aggregateEvidenceByMap(
   options: { indexPlayers?: boolean } = {},
 ) {
   return groupEvidenceByMap(selected).map(([mapName, rows]) => {
-    const analytics = aggregateTournamentRoundStats(
+    const analytics = aggregateMapStats(
       rows.map((row) => row.facts.tournament),
-      labels,
+      { labels },
     );
     const performance = buildPerformanceAnalytics(
       rows.map((row) => row.facts.performance),

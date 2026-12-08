@@ -10,7 +10,6 @@ import { useRouter } from "next/navigation";
 import { MetricFamilyTabs } from "@/components/stats/MetricFamilyTabs";
 import { MetricValue } from "@/components/stats/MetricValue";
 import { type StatsDataColumn } from "@/components/stats/StatsDataTable";
-import { statsRateDenominator } from "@/lib/stats/presentation";
 import type { TournamentStats } from "@/lib/stats/tournament-query";
 type ViewData = Pick<TournamentStats, "coverage" | "options" | "teamLinks" | "teamRatings"> & {
   analytics: Pick<TournamentStats["analytics"], "teams">;
@@ -150,17 +149,13 @@ function teamColumns(
         metric: "roundWin",
         numeric: true,
         sortable: true,
-        sortValue: (row) => row.analytics?.roundWinRate,
+        sortValue: (row) => row.analytics?.roundWinRate.value,
         rankingSample: (row) => row.analytics?.rounds,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="roundWin"
-              value={{
-                wins: row.analytics.roundWins,
-                opportunities: row.analytics.rounds,
-                rate: row.analytics.roundWinRate,
-              }}
+              value={row.analytics.roundWinRate}
               sampleDisplay="hidden"
             />
           ) : (
@@ -174,11 +169,15 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.ct.rate,
-        rankingSample: (row) => (row.analytics ? statsRateDenominator(row.analytics.ct) : null),
+        sortValue: (row) => row.analytics?.sideWinRates.ct.value,
+        rankingSample: (row) => row.analytics?.sideWinRates.ct.denominator ?? null,
         render: (row) =>
           row.analytics ? (
-            <MetricValue metric="roundWin" value={row.analytics.ct} sampleDisplay="hidden" />
+            <MetricValue
+              metric="roundWin"
+              value={row.analytics.sideWinRates.ct}
+              sampleDisplay="hidden"
+            />
           ) : (
             "—"
           ),
@@ -190,11 +189,15 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.t.rate,
-        rankingSample: (row) => (row.analytics ? statsRateDenominator(row.analytics.t) : null),
+        sortValue: (row) => row.analytics?.sideWinRates.t.value,
+        rankingSample: (row) => row.analytics?.sideWinRates.t.denominator ?? null,
         render: (row) =>
           row.analytics ? (
-            <MetricValue metric="roundWin" value={row.analytics.t} sampleDisplay="hidden" />
+            <MetricValue
+              metric="roundWin"
+              value={row.analytics.sideWinRates.t}
+              sampleDisplay="hidden"
+            />
           ) : (
             "—"
           ),
@@ -205,11 +208,15 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.pistol.rate,
-        rankingSample: (row) => (row.analytics ? statsRateDenominator(row.analytics.pistol) : null),
+        sortValue: (row) => row.analytics?.pistolWinRate.value,
+        rankingSample: (row) => row.analytics?.pistolWinRate.denominator ?? null,
         render: (row) =>
           row.analytics ? (
-            <MetricValue metric="pistol" value={row.analytics.pistol} sampleDisplay="compact" />
+            <MetricValue
+              metric="pistol"
+              value={row.analytics.pistolWinRate}
+              sampleDisplay="compact"
+            />
           ) : (
             "—"
           ),
@@ -225,14 +232,13 @@ function teamColumns(
         metric: "conversion",
         numeric: true,
         sortable: true,
-        sortValue: (row) => row.analytics?.round2.conversion.rate,
-        rankingSample: (row) =>
-          row.analytics ? statsRateDenominator(row.analytics.round2.conversion) : null,
+        sortValue: (row) => row.analytics?.round2.conversionRate.value,
+        rankingSample: (row) => row.analytics?.round2.conversionRate.denominator ?? null,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="conversion"
-              value={row.analytics.round2.conversion}
+              value={row.analytics.round2.conversionRate}
               sampleDisplay="compact"
             />
           ) : (
@@ -245,14 +251,13 @@ function teamColumns(
         numeric: true,
         className: "hidden sm:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.round2.break.rate,
-        rankingSample: (row) =>
-          row.analytics ? statsRateDenominator(row.analytics.round2.break) : null,
+        sortValue: (row) => row.analytics?.round2.breakRate.value,
+        rankingSample: (row) => row.analytics?.round2.breakRate.denominator ?? null,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="break"
-              value={row.analytics.round2.break}
+              value={row.analytics.round2.breakRate}
               sampleDisplay="compact"
             />
           ) : (
@@ -265,14 +270,13 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.manAdvantage["5v4"].rate,
-        rankingSample: (row) =>
-          row.analytics ? statsRateDenominator(row.analytics.manAdvantage["5v4"]) : null,
+        sortValue: (row) => row.analytics?.manAdvantageWinRates["5v4"].value,
+        rankingSample: (row) => row.analytics?.manAdvantageWinRates["5v4"].denominator ?? null,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="fiveVFour"
-              value={row.analytics.manAdvantage["5v4"]}
+              value={row.analytics.manAdvantageWinRates["5v4"]}
               sampleDisplay="compact"
             />
           ) : (
@@ -285,14 +289,13 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.manAdvantage["4v5"].rate,
-        rankingSample: (row) =>
-          row.analytics ? statsRateDenominator(row.analytics.manAdvantage["4v5"]) : null,
+        sortValue: (row) => row.analytics?.manAdvantageWinRates["4v5"].value,
+        rankingSample: (row) => row.analytics?.manAdvantageWinRates["4v5"].denominator ?? null,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="fourVFive"
-              value={row.analytics.manAdvantage["4v5"]}
+              value={row.analytics.manAdvantageWinRates["4v5"]}
               sampleDisplay="compact"
             />
           ) : (
@@ -305,14 +308,13 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.manAdvantage["5v3"].rate,
-        rankingSample: (row) =>
-          row.analytics ? statsRateDenominator(row.analytics.manAdvantage["5v3"]) : null,
+        sortValue: (row) => row.analytics?.manAdvantageWinRates["5v3"].value,
+        rankingSample: (row) => row.analytics?.manAdvantageWinRates["5v3"].denominator ?? null,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="fiveVThree"
-              value={row.analytics.manAdvantage["5v3"]}
+              value={row.analytics.manAdvantageWinRates["5v3"]}
               sampleDisplay="compact"
             />
           ) : (
@@ -325,14 +327,13 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.manAdvantage["3v5"].rate,
-        rankingSample: (row) =>
-          row.analytics ? statsRateDenominator(row.analytics.manAdvantage["3v5"]) : null,
+        sortValue: (row) => row.analytics?.manAdvantageWinRates["3v5"].value,
+        rankingSample: (row) => row.analytics?.manAdvantageWinRates["3v5"].denominator ?? null,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="threeVFive"
-              value={row.analytics.manAdvantage["3v5"]}
+              value={row.analytics.manAdvantageWinRates["3v5"]}
               sampleDisplay="compact"
             />
           ) : (
@@ -346,14 +347,13 @@ function teamColumns(
         numeric: true,
         className: "hidden lg:table-cell",
         sortable: true,
-        sortValue: (row) => row.analytics?.ecoSemiUpset.rate,
-        rankingSample: (row) =>
-          row.analytics ? statsRateDenominator(row.analytics.ecoSemiUpset) : null,
+        sortValue: (row) => row.analytics?.ecoSemiUpsetWinRate.value,
+        rankingSample: (row) => row.analytics?.ecoSemiUpsetWinRate.denominator ?? null,
         render: (row) =>
           row.analytics ? (
             <MetricValue
               metric="ecoSemi"
-              value={row.analytics.ecoSemiUpset}
+              value={row.analytics.ecoSemiUpsetWinRate}
               sampleDisplay="compact"
             />
           ) : (
@@ -373,9 +373,7 @@ function teamColumns(
       sortable: true,
       sortValue: (row) => row.performance?.slices.overall.opening.successRate.value,
       rankingSample: (row) =>
-        row.performance
-          ? statsRateDenominator(row.performance.slices.overall.opening.successRate)
-          : null,
+        row.performance?.slices.overall.opening.successRate.denominator ?? null,
       render: (row) =>
         row.performance ? (
           <MetricValue

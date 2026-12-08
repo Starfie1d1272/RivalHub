@@ -2,6 +2,7 @@
 import React from "react";
 
 import type { ReactNode } from "react";
+import type { RatioSample } from "@cs2-toolkit/stats";
 import type { StatsMetricKey, MetricSampleMode } from "@/lib/stats/metrics";
 import { STATS_METRICS } from "@/lib/stats/metrics";
 import {
@@ -9,11 +10,10 @@ import {
   formatStatsMetric,
   formatStatsRate,
   formatStatsSample,
-  type StatsRateInput,
 } from "@/lib/stats/presentation";
 
-function isRateValue(value: number | StatsRateInput | null | undefined): value is StatsRateInput {
-  return typeof value === "object" && value !== null && ("rate" in value || "value" in value);
+function isRateValue(value: number | RatioSample | null | undefined): value is RatioSample {
+  return typeof value === "object" && value !== null && "numerator" in value;
 }
 
 type SampleDisplay = "auto" | "full" | "compact" | "denominator" | "hidden";
@@ -33,7 +33,7 @@ export function MetricValue({
   sampleDisplay = "auto",
 }: {
   metric: StatsMetricKey;
-  value: number | StatsRateInput | null | undefined;
+  value: number | RatioSample | null | undefined;
   sampleLabel?: string;
   sampleDisplay?: SampleDisplay;
 }) {

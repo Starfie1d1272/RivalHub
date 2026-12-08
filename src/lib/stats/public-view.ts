@@ -61,7 +61,6 @@ export function publicStatsView(data: TournamentStats, query: StatsQuery) {
               analytics: {
                 ...data.analytics,
                 provenance: { semanticProfile: null, analysisVersions: [] },
-                weapons: [],
               },
               performance: {
                 ...data.performance,

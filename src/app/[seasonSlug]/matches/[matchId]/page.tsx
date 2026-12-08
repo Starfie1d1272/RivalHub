@@ -83,7 +83,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { getPublicMatchPerformance } from "@/lib/stats/cached-query";
-import { statsRateValueFromSample } from "@/lib/stats/presentation";
 import { readOptionalPublicStats } from "@/lib/stats/availability";
 import { loadArchivedMapIds } from "@/lib/demo-integration/archive";
 import { publicApiInstance } from "@/lib/public-api/instance";
@@ -988,10 +987,10 @@ async function readMatchMvpPanel({
     ? {
         playerId: match.mvpWinnerUserId!,
         rounds: winnerSlice.sample.rounds,
-        kast: statsRateValueFromSample(winnerSlice.kast),
-        trade: statsRateValueFromSample(winnerSlice.trade.tradeKillsPerRound),
-        utility: statsRateValueFromSample(winnerSlice.utility.utilityDamagePerRound),
-        flashAssist: statsRateValueFromSample(winnerSlice.utility.flashAssistsPerRound),
+        kast: winnerSlice.kast,
+        trade: winnerSlice.trade.tradeKillsPerRound,
+        utility: winnerSlice.utility.utilityDamagePerRound,
+        flashAssist: winnerSlice.utility.flashAssistsPerRound,
       }
     : null;
   return (

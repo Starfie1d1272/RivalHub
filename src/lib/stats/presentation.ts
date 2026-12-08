@@ -4,24 +4,6 @@ import { formatDisplayValue } from "./display";
 import { formatStat } from "./format";
 import { STATS_METRICS, type StatsMetricKey } from "./metrics";
 
-export interface StatsRateValue {
-  rate: number | null;
-  wins?: number;
-  opportunities?: number;
-  successes?: number;
-  attempts?: number;
-}
-
-export type StatsRateInput = StatsRateValue | RatioSample;
-
-export function statsRateValueFromSample(sample: RatioSample): StatsRateValue {
-  return {
-    rate: sample.value,
-    wins: sample.numerator,
-    opportunities: sample.denominator,
-  };
-}
-
 const economyLabels = {
   pistol: "手枪",
   eco: "经济局",
@@ -73,20 +55,6 @@ function formatSampleNumber(value: number): string {
   return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 }).format(value);
 }
 
-export function statsRateNumerator(value: StatsRateInput): number | undefined {
-  if ("numerator" in value) return value.numerator;
-  return value.wins ?? value.successes;
-}
-
-export function statsRateDenominator(value: StatsRateInput): number | undefined {
-  if ("denominator" in value) return value.denominator;
-  return value.opportunities ?? value.attempts;
-}
-
-export function statsRateValue(value: StatsRateInput): number | null {
-  return "value" in value ? value.value : value.rate;
-}
-
 /** Presentation-only Rating bands inferred from reference samples, not an official threshold. */
 export function statValueColor(
   metric: "rating" | "difference",
@@ -111,37 +79,27 @@ export function formatStatsMetric(
   return formatDisplayValue(value, STATS_METRICS[metric]);
 }
 
-function canonicalRate(value: StatsRateInput): number | null {
-  const numerator = statsRateNumerator(value);
-  const denominator = statsRateDenominator(value);
+function canonicalRate(sample: RatioSample): number | null {
   if (
-    numerator !== undefined &&
-    Number.isFinite(numerator) &&
-    denominator !== undefined &&
-    Number.isFinite(denominator) &&
-    denominator > 0
+    Number.isFinite(sample.numerator) &&
+    Number.isFinite(sample.denominator) &&
+    sample.denominator > 0
   ) {
-    return numerator / denominator;
+    return sample.numerator / sample.denominator;
   }
-  const rate = statsRateValue(value);
-  return rate != null && Number.isFinite(rate) ? rate : null;
+  return sample.value != null && Number.isFinite(sample.value) ? sample.value : null;
 }
 
-export function formatStatsRate(metric: StatsMetricKey, value: StatsRateInput): string {
-  return formatDisplayValue(canonicalRate(value), STATS_METRICS[metric]);
+export function formatStatsRate(metric: StatsMetricKey, sample: RatioSample): string {
+  return formatDisplayValue(canonicalRate(sample), STATS_METRICS[metric]);
 }
 
-export function formatStatsSample(value: StatsRateInput): string {
-  const numerator = statsRateNumerator(value);
-  const denominator = statsRateDenominator(value);
-  return numerator === undefined || denominator === undefined
-    ? ""
-    : `${formatSampleNumber(numerator)}/${formatSampleNumber(denominator)}`;
+export function formatStatsSample(sample: RatioSample): string {
+  return `${formatSampleNumber(sample.numerator)}/${formatSampleNumber(sample.denominator)}`;
 }
 
-export function formatStatsDenominator(value: StatsRateInput): string {
-  const denominator = statsRateDenominator(value);
-  return denominator === undefined ? "" : formatSampleNumber(denominator);
+export function formatStatsDenominator(sample: RatioSample): string {
+  return formatSampleNumber(sample.denominator);
 }
 
 export function formatEconomyLabel(economy: keyof typeof economyLabels): string {

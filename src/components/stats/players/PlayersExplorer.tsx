@@ -12,7 +12,6 @@ import { MetricFamilyTabs } from "@/components/stats/MetricFamilyTabs";
 import { MetricValue } from "@/components/stats/MetricValue";
 import { type StatsDataColumn } from "@/components/stats/StatsDataTable";
 import { openingDeathTraded } from "@/lib/stats/derived-metrics";
-import { statsRateDenominator, statsRateNumerator } from "@/lib/stats/presentation";
 import type { TournamentStats } from "@/lib/stats/tournament-query";
 type ViewData = Pick<TournamentStats, "coverage" | "options" | "teamLinks" | "leaderboard"> & {
   performance: Pick<TournamentStats["performance"], "players" | "teams">;
@@ -59,12 +58,12 @@ function DAKColumns(
 ): StatsDataColumn<DAKPlayer>[] {
   const rounds = (row: DAKPlayer) => row.slices.overall.sample.rounds;
   const clutchWinsPerRound = (row: DAKPlayer) => {
-    const wins = statsRateNumerator(row.slices.overall.clutch.winRate);
+    const wins = row.slices.overall.clutch.winRate.numerator;
     const sample = rounds(row);
     return {
-      rate: wins === undefined || sample <= 0 ? null : wins / sample,
-      successes: wins ?? 0,
-      attempts: sample,
+      numerator: wins,
+      denominator: sample,
+      value: sample > 0 ? wins / sample : null,
     };
   };
   const identity: StatsDataColumn<DAKPlayer>[] = [
@@ -132,7 +131,7 @@ function DAKColumns(
         numeric: true,
         sortable: true,
         sortValue: (row) => row.slices.overall.opening.successRate.value,
-        rankingSample: (row) => statsRateDenominator(row.slices.overall.opening.successRate),
+        rankingSample: (row) => row.slices.overall.opening.successRate.denominator,
         render: (row) => (
           <MetricValue
             metric="openingWin"
@@ -179,7 +178,7 @@ function DAKColumns(
         numeric: true,
         className: "hidden w-40 lg:table-cell",
         sortable: true,
-        sortValue: (row) => openingDeathTraded(row.slices.overall).rate,
+        sortValue: (row) => openingDeathTraded(row.slices.overall).value,
         rankingSample: (row) => row.slices.overall.opening.firstDeaths,
         render: (row) => (
           <MetricValue
@@ -240,7 +239,7 @@ function DAKColumns(
         className: "hidden lg:table-cell",
         sortable: true,
         sortValue: (row) => row.slices.overall.trade.tradedDeathsPerDeath.value,
-        rankingSample: (row) => statsRateDenominator(row.slices.overall.trade.tradedDeathsPerDeath),
+        rankingSample: (row) => row.slices.overall.trade.tradedDeathsPerDeath.denominator,
         render: (row) => (
           <MetricValue
             metric="traded"
@@ -288,8 +287,7 @@ function DAKColumns(
         className: "hidden w-40 lg:table-cell",
         sortable: true,
         sortValue: (row) => row.slices.overall.utility.enemyBlindSecondsPerFlash.value,
-        rankingSample: (row) =>
-          statsRateDenominator(row.slices.overall.utility.enemyBlindSecondsPerFlash),
+        rankingSample: (row) => row.slices.overall.utility.enemyBlindSecondsPerFlash.denominator,
         render: (row) => (
           <MetricValue
             metric="blindPerFlash"
@@ -335,7 +333,7 @@ function DAKColumns(
         metric: "clutchFrequency",
         numeric: true,
         sortable: true,
-        sortValue: (row) => clutchWinsPerRound(row).rate,
+        sortValue: (row) => clutchWinsPerRound(row).value,
         rankingSample: rounds,
         render: (row) => (
           <MetricValue
@@ -351,7 +349,7 @@ function DAKColumns(
         numeric: true,
         sortable: true,
         sortValue: (row) => row.slices.overall.clutch.winRate.value,
-        rankingSample: (row) => statsRateDenominator(row.slices.overall.clutch.winRate),
+        rankingSample: (row) => row.slices.overall.clutch.winRate.denominator,
         render: (row) => (
           <MetricValue
             metric="clutch"
@@ -368,8 +366,7 @@ function DAKColumns(
         className: "hidden lg:table-cell",
         sortable: true,
         sortValue: (row) => row.slices.overall.clutch.byOpponentCount["1"].value,
-        rankingSample: (row) =>
-          statsRateDenominator(row.slices.overall.clutch.byOpponentCount["1"]),
+        rankingSample: (row) => row.slices.overall.clutch.byOpponentCount["1"].denominator,
         render: (row) => (
           <MetricValue
             metric="clutchSplit"
@@ -386,8 +383,7 @@ function DAKColumns(
         className: "hidden lg:table-cell",
         sortable: true,
         sortValue: (row) => row.slices.overall.clutch.byOpponentCount["2"].value,
-        rankingSample: (row) =>
-          statsRateDenominator(row.slices.overall.clutch.byOpponentCount["2"]),
+        rankingSample: (row) => row.slices.overall.clutch.byOpponentCount["2"].denominator,
         render: (row) => (
           <MetricValue
             metric="clutchSplit"

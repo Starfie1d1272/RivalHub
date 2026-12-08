@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
-import { collectRoundStats, type MapRoundFacts } from "@cs2-toolkit/stats";
+import { aggregateMapStats, collectRoundStats, type MapRoundFacts } from "@cs2-toolkit/stats";
 import { describe, expect, it } from "vitest";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "./evidence-adapter";
-import { aggregateTournamentRoundStats } from "./tournament-aggregate";
 
 describe("statistics toolkit adapter", () => {
   it("uses frozen source round numbers and passes through historical man-advantage counts", () => {
@@ -112,9 +111,8 @@ describe("statistics toolkit adapter", () => {
       },
     };
     const roundStats = collectRoundStats(facts.rounds);
-    const analytics = aggregateTournamentRoundStats([facts], {
-      teams: { "entry-a": "Alpha", "entry-b": "Bravo" },
-      players: {},
+    const analytics = aggregateMapStats([facts], {
+      labels: { teams: { "entry-a": "Alpha", "entry-b": "Bravo" }, players: {} },
     });
     const alpha = analytics.teams.find((team) => team.team.entityKey === "entry-a")!;
     const bravo = analytics.teams.find((team) => team.team.entityKey === "entry-b")!;
@@ -124,18 +122,18 @@ describe("statistics toolkit adapter", () => {
       denominator: 5,
       value: 0.6,
     });
-    expect(alpha.t).toEqual({ wins: 3, opportunities: 5, rate: 0.6 });
-    expect(alpha.ct).toEqual({ wins: 1, opportunities: 1, rate: 1 });
-    expect(alpha.pistol).toEqual({ wins: 1, opportunities: 1, rate: 1 });
-    expect(alpha.round2.conversion).toEqual({ wins: 1, opportunities: 1, rate: 1 });
-    expect(bravo.round2.break).toEqual({ wins: 0, opportunities: 1, rate: 0 });
-    expect(alpha.economyVsFull).toMatchObject({
-      eco: { wins: 1, opportunities: 1, rate: 1 },
-      semi: { wins: 0, opportunities: 1, rate: 0 },
-      force: { wins: 1, opportunities: 1, rate: 1 },
+    expect(alpha.sideWinRates.t).toEqual({ numerator: 3, denominator: 5, value: 0.6 });
+    expect(alpha.sideWinRates.ct).toEqual({ numerator: 1, denominator: 1, value: 1 });
+    expect(alpha.pistolWinRate).toEqual({ numerator: 1, denominator: 1, value: 1 });
+    expect(alpha.round2.conversionRate).toEqual({ numerator: 1, denominator: 1, value: 1 });
+    expect(bravo.round2.breakRate).toEqual({ numerator: 0, denominator: 1, value: 0 });
+    expect(alpha.economyVsFullWinRates).toMatchObject({
+      eco: { numerator: 1, denominator: 1, value: 1 },
+      semi: { numerator: 0, denominator: 1, value: 0 },
+      force: { numerator: 1, denominator: 1, value: 1 },
     });
-    expect(bravo.economyVsFull.eco).toEqual({ wins: 1, opportunities: 1, rate: 1 });
-    expect(alpha.manAdvantage["5v4"]).toEqual({ wins: 2, opportunities: 2, rate: 1 });
-    expect(bravo.manAdvantage["4v5"]).toEqual({ wins: 0, opportunities: 2, rate: 0 });
+    expect(bravo.economyVsFullWinRates.eco).toEqual({ numerator: 1, denominator: 1, value: 1 });
+    expect(alpha.manAdvantageWinRates["5v4"]).toEqual({ numerator: 2, denominator: 2, value: 1 });
+    expect(bravo.manAdvantageWinRates["4v5"]).toEqual({ numerator: 0, denominator: 2, value: 0 });
   });
 });
