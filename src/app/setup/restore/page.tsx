@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { io } from "next/cache";
 
 import { PageHeader, PageLayout } from "@/components/rivalhub";
 import { RestoreWizard } from "@/components/setup/RestoreWizard";
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function SetupRestorePage() {
+  // The access facts are read per request; never bake them into a prerender.
+  await io();
   const access = await resolveSetupAccess();
   if (access.status !== "unclaimed") redirect("/setup");
 

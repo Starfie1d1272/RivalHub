@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { io } from "next/cache";
 
 import { PageHeader, PageLayout, Panel, StatusBanner } from "@/components/rivalhub";
 import { SetupWizard } from "@/components/setup/SetupWizard";
@@ -27,6 +28,8 @@ export default async function SetupPage({
   // while rendering; the handler redirects back to a clean URL.
   if (token) redirect(`/api/setup/session?token=${encodeURIComponent(token)}` as never);
 
+  // The setup state machine is read per request; never bake it into a prerender.
+  await io();
   const access = await resolveSetupAccess();
 
   if (access.status === "locked") {
