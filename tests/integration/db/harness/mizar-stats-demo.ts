@@ -44,23 +44,6 @@ export async function seedDetailedStats(
     scopes: ["events:read", "evidence:write"],
     seasonIds: [f.seasonId],
   });
-  await db.insert(schema.matchDemoImports).values({
-    id: importId,
-    seasonId: f.seasonId,
-    matchId: history.matchId,
-    matchMapId: map.id,
-    stageKey: match.stage,
-    demoSha256: "a".repeat(64),
-    payloadSha256: "b".repeat(64),
-    contractVersion: "rivalhub-demo-evidence/1",
-    semanticProfile: CURRENT_DAK_SEMANTIC_PROFILE,
-    analysisVersion: "fixture",
-    evidenceRevision: revision,
-    status: "confirmed",
-    payload: {},
-    submittedByPairingId: pairingId,
-    confirmedAt: NOW,
-  });
   const parsed = parseRivalHubDemoEvidenceV1(normalEvidence);
   const members = {
     teamA: roster.filter((member) => member.entryId === f.entryAId),
@@ -80,6 +63,23 @@ export async function seedDetailedStats(
   evidence.target.seasonId = f.seasonId;
   evidence.target.expectedMapName = map.mapName;
   evidence.source.mapName = map.mapName;
+  await db.insert(schema.matchDemoImports).values({
+    id: importId,
+    seasonId: f.seasonId,
+    matchId: history.matchId,
+    matchMapId: map.id,
+    stageKey: match.stage,
+    demoSha256: "a".repeat(64),
+    payloadSha256: "b".repeat(64),
+    contractVersion: "rivalhub-demo-evidence/1",
+    semanticProfile: CURRENT_DAK_SEMANTIC_PROFILE,
+    analysisVersion: "fixture",
+    evidenceRevision: revision,
+    status: "confirmed",
+    payload: evidence,
+    submittedByPairingId: pairingId,
+    confirmedAt: NOW,
+  });
   const bindings = roster.map((member) => ({
     steam64: member.steam64!,
     userId: member.userId,
