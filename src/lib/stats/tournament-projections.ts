@@ -179,7 +179,11 @@ export async function loadStatsEvidenceSelection<T extends ProjectionTargets>(
       performanceTexts.set(importId, { text, key, cached: false });
     }
   }
-  const selected: Array<{ importId: string; facts: T }> = [];
+  const selected: Array<{
+    importId: string;
+    facts: T;
+    identityBindings: (typeof refs)[number]["projection"]["identityBindings"];
+  }> = [];
   const verifiedTexts: Array<{ key: string; text: string }> = [];
   const verifiedTournamentTexts: Array<{ key: string; text: string }> = [];
   for (const { current, map, match, projection } of refs) {
@@ -250,7 +254,7 @@ export async function loadStatsEvidenceSelection<T extends ProjectionTargets>(
     }
     if (performanceText && !performanceText.cached) verifiedTexts.push(performanceText);
     if (tournamentText && !tournamentText.cached) verifiedTournamentTexts.push(tournamentText);
-    selected.push({ importId: current.id, facts });
+    selected.push({ importId: current.id, facts, identityBindings: projection.identityBindings });
   }
   const userIds = [
     ...new Set(

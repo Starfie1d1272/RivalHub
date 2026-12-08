@@ -316,7 +316,7 @@ const winLoss = z.object({ opportunities: count, wins: count });
 const mapArchive = z.object({
   schemaVersion: text,
   byteSize: count,
-  sha256: text,
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
   downloadUrl: text,
 });
 const demoFacts = z.object({

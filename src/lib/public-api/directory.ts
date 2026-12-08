@@ -8,7 +8,6 @@ import {
   competitionEntryRosterRevisions,
   eventRosterMembers,
   eventRosters,
-  matchDemoArchives,
   matchMaps,
   matches,
   seasons,
@@ -28,6 +27,7 @@ import {
   getPublicSeasonCatalog,
   type PublicSeason,
 } from "@/lib/data/public-seasons";
+import { loadArchivedMapIds } from "@/lib/demo-integration/archive";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
 import { getMajorPublicParticipantSummary } from "@/lib/major/public-participants";
 import { requireCompetitionFields } from "@/lib/matches/competition-context";
@@ -331,22 +331,18 @@ export async function readMatches(seasonId: string, slug: string, query?: MatchQ
               )
               .orderBy(asc(matchMaps.mapOrder))
           : [];
-      const archivedMapIds = new Set<string>();
-      if (maps.length > 0) {
-        const statsContext = await loadStatsContext(
-          tx,
-          { seasonId },
-          { matchIds: items.map(({ matchId }) => matchId), skipLabels: true },
-        );
-        const confirmedImportIds = statsContext.currentRefs.map(({ current }) => current.id);
-        if (confirmedImportIds.length > 0) {
-          const archiveRows = await tx
-            .select({ matchMapId: matchDemoArchives.matchMapId })
-            .from(matchDemoArchives)
-            .where(inArray(matchDemoArchives.importId, confirmedImportIds));
-          for (const row of archiveRows) archivedMapIds.add(row.matchMapId);
-        }
-      }
+      const archivedMapIds = maps.length
+        ? await loadArchivedMapIds(
+            tx,
+            (
+              await loadStatsContext(
+                tx,
+                { seasonId },
+                { matchIds: items.map(({ matchId }) => matchId), skipLabels: true },
+              )
+            ).currentRefs.map(({ current }) => current.id),
+          )
+        : new Set<string>();
       const mapsByMatch = Map.groupBy(maps, ({ matchId }) => matchId);
       return {
         items: query.include

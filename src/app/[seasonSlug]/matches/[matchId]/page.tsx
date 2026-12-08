@@ -32,7 +32,6 @@ import {
   eventRosters,
   eventRosterMembers,
   matchCommentators,
-  matchDemoArchives,
   matchMaps,
   matchRosterPlayers,
   matchRosters,
@@ -85,6 +84,7 @@ import {
 } from "@/components/ui/dialog";
 import { getPublicMatchPerformance } from "@/lib/stats/cached-query";
 import { readOptionalPublicStats } from "@/lib/stats/availability";
+import { loadArchivedMapIds } from "@/lib/demo-integration/archive";
 import { publicApiInstance } from "@/lib/public-api/instance";
 
 interface MatchDetailPageProps {
@@ -490,18 +490,8 @@ async function readMatchDetailContent({
     performance?.confirmedImports ?? scoreboardFallback?.confirmedImports ?? {};
   const confirmedImportIds = Object.values(confirmedImports);
   const archivedMapIds =
-    publicApiInstance().enabled &&
-    !match.testConfig &&
-    season.status !== "draft" &&
-    confirmedImportIds.length > 0
-      ? new Set(
-          (
-            await db
-              .select({ matchMapId: matchDemoArchives.matchMapId })
-              .from(matchDemoArchives)
-              .where(inArray(matchDemoArchives.importId, confirmedImportIds))
-          ).map(({ matchMapId }) => matchMapId),
-        )
+    publicApiInstance().enabled && !match.testConfig && season.status !== "draft"
+      ? await loadArchivedMapIds(db, confirmedImportIds)
       : new Set<string>();
   const roundSegments =
     performance?.roundSegments ??

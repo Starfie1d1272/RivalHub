@@ -7,11 +7,16 @@ import {
   competitionEntries,
   competitionEntryRepresentativeChanges,
   competitionEntryRosterRevisions,
+  eventRosterMembers,
   matchDemoArchives,
   matchDemoImports,
+  matchDemoStatProjections,
   matchMaps,
+  matchRosterPlayers,
   matches,
   seasons,
+  userGameplaySteamIds,
+  users,
 } from "@/db/schema";
 import { GET as dataset } from "@/app/api/public/v1/seasons/[slug]/dataset/route";
 import { GET as listMatches } from "@/app/api/public/v1/seasons/[slug]/matches/route";
@@ -21,6 +26,7 @@ import {
   GET as mapPackage,
   HEAD as headMapPackage,
 } from "@/app/api/public/v1/maps/[mapId]/data/package/route";
+import { GET as listPlayerStats } from "@/app/api/public/v1/seasons/[slug]/stats/players/route";
 import { GET as listTeamStats } from "@/app/api/public/v1/seasons/[slug]/stats/teams/route";
 import { publicSeasonTag, seasonMatchesTag, seasonParticipantsTag } from "@/lib/cache/tags";
 import { requireCompetitionFields } from "@/lib/matches/competition-context";
@@ -364,23 +370,41 @@ describe("Public Data API PostgreSQL", () => {
       bytes: zipBytes,
     });
 
-    // Insert a newer pending candidate on the same map; B12 ensures the confirmed import stays authoritative.
-    await db.insert(matchDemoImports).values({
-      seasonId: confirmedImport!.seasonId,
-      matchId: confirmedImport!.matchId,
-      matchMapId: mapId,
-      stageKey: confirmedImport!.stageKey,
-      demoSha256: confirmedImport!.demoSha256,
-      payloadSha256: "f".repeat(64),
-      contractVersion: confirmedImport!.contractVersion,
-      semanticProfile: confirmedImport!.semanticProfile,
-      analysisVersion: confirmedImport!.analysisVersion,
-      evidenceRevision: confirmedImport!.evidenceRevision,
-      status: "pending",
-      payload: confirmedImport!.payload,
-      submittedByPairingId: confirmedImport!.submittedByPairingId,
-      createdAt: new Date(confirmedImport!.createdAt.getTime() + 60_000),
-    });
+    // Insert newer pending and needs_attention candidates on the same map; B12 ensures confirmed stays authoritative.
+    await db.insert(matchDemoImports).values([
+      {
+        seasonId: confirmedImport!.seasonId,
+        matchId: confirmedImport!.matchId,
+        matchMapId: mapId,
+        stageKey: confirmedImport!.stageKey,
+        demoSha256: confirmedImport!.demoSha256,
+        payloadSha256: "e".repeat(64),
+        contractVersion: confirmedImport!.contractVersion,
+        semanticProfile: confirmedImport!.semanticProfile,
+        analysisVersion: confirmedImport!.analysisVersion,
+        evidenceRevision: confirmedImport!.evidenceRevision,
+        status: "pending",
+        payload: confirmedImport!.payload,
+        submittedByPairingId: confirmedImport!.submittedByPairingId,
+        createdAt: new Date(confirmedImport!.createdAt.getTime() + 60_000),
+      },
+      {
+        seasonId: confirmedImport!.seasonId,
+        matchId: confirmedImport!.matchId,
+        matchMapId: mapId,
+        stageKey: confirmedImport!.stageKey,
+        demoSha256: confirmedImport!.demoSha256,
+        payloadSha256: "f".repeat(64),
+        contractVersion: confirmedImport!.contractVersion,
+        semanticProfile: confirmedImport!.semanticProfile,
+        analysisVersion: confirmedImport!.analysisVersion,
+        evidenceRevision: confirmedImport!.evidenceRevision,
+        status: "needs_attention",
+        payload: confirmedImport!.payload,
+        submittedByPairingId: confirmedImport!.submittedByPairingId,
+        createdAt: new Date(confirmedImport!.createdAt.getTime() + 120_000),
+      },
+    ]);
 
     const base = new URL("https://integration.invalid/api/public/v1/");
     const req = (path: string, init?: RequestInit) => new Request(new URL(path, base), init);
@@ -454,5 +478,115 @@ describe("Public Data API PostgreSQL", () => {
       { params: Promise.resolve({ mapId }) },
     );
     expect(hidden.status).toBe(404);
+  });
+
+  it("aligns match SteamID64 with valid projections across alternate accounts and multi-account BO3", async () => {
+    const f = await seedFixture();
+    const history = await seedMizarStatsHistory(f);
+    const userId = f.fixtureUserIds[0]!;
+    const [userRow] = await db
+      .select({ steam64: users.steam64 })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    const primarySteam = userRow!.steam64!;
+    const altSteam = "76561199999999901";
+    await db.insert(userGameplaySteamIds).values({
+      userId,
+      steam64: altSteam,
+      status: "active",
+      provenance: "admin_confirmed_alternate",
+      confirmedByUserId: userId,
+      confirmedAt: NOW,
+      reason: "integration fixture alternate account",
+    });
+    const [memberRow] = await db
+      .select({ id: eventRosterMembers.id })
+      .from(eventRosterMembers)
+      .where(eq(eventRosterMembers.userId, userId))
+      .limit(1);
+    await db
+      .update(matchRosterPlayers)
+      .set({ gameplaySteam64: altSteam })
+      .where(eq(matchRosterPlayers.eventRosterMemberId, memberRow!.id));
+
+    await seedDetailedStats(f, history, {
+      mapIndex: 0,
+      steamOverrides: new Map([[userId, altSteam]]),
+    });
+    await seedDetailedStats(f, history, {
+      mapIndex: 1,
+      steamOverrides: new Map([[userId, primarySteam]]),
+    });
+
+    const base = new URL("https://integration.invalid/api/public/v1/");
+    const req = (path: string) => new Request(new URL(path, base));
+    const map1Id = history.mapIds[0]!;
+    const map2Id = history.mapIds[1]!;
+
+    // /stats/players exposes current primary steam64, while /maps/{map1}/data exposes observed altSteam.
+    const playerStatsRes = await listPlayerStats(req(`seasons/${f.seasonId}/stats/players`), {
+      params: Promise.resolve({ slug: f.seasonId }),
+    });
+    expect(playerStatsRes.status).toBe(200);
+    const playerStatsJson = await playerStatsRes.json();
+    expect(
+      playerStatsJson.items.find((row: { playerId: string }) => row.playerId === userId)?.steamId64,
+    ).toBe(primarySteam);
+
+    const map1Res = await mapData(req(`maps/${map1Id}/data`), {
+      params: Promise.resolve({ mapId: map1Id }),
+    });
+    expect(map1Res.status).toBe(200);
+    const map1Json = await map1Res.json();
+    expect(map1Json.demoFacts.participants).toContainEqual(
+      expect.objectContaining({ playerId: userId, steamId64: altSteam }),
+    );
+
+    // Multi-account BO3: per-map scoreboards reflect each map's observed steam64; series summaries return null.
+    const bo3Res = await match(req(`matches/${history.matchId}`), {
+      params: Promise.resolve({ matchId: history.matchId }),
+    });
+    expect(bo3Res.status).toBe(200);
+    const bo3 = await bo3Res.json();
+    expect(
+      bo3.maps[0].scoreboard.find((row: { playerId: string }) => row.playerId === userId)
+        ?.steamId64,
+    ).toBe(altSteam);
+    expect(
+      bo3.maps[1].scoreboard.find((row: { playerId: string }) => row.playerId === userId)
+        ?.steamId64,
+    ).toBe(primarySteam);
+    expect(
+      bo3.scoreboard.find((row: { playerId: string }) => row.playerId === userId)?.steamId64,
+    ).toBeNull();
+    expect(
+      bo3.demo.find((row: { playerId: string }) => row.playerId === userId)?.steamId64,
+    ).toBeNull();
+
+    // Invalidate map2 projection while keeping its import confirmed and frozen gameplaySteam64 set.
+    // Map 2 must NOT fall back to frozenSteamByUser and must NOT pollute series demo steamId64.
+    const [map2Import] = await db
+      .select({ id: matchDemoImports.id })
+      .from(matchDemoImports)
+      .where(eq(matchDemoImports.matchMapId, map2Id))
+      .limit(1);
+    await db
+      .update(matchDemoStatProjections)
+      .set({ analysisVersion: "invalid-mismatch" })
+      .where(eq(matchDemoStatProjections.importId, map2Import!.id));
+
+    const afterInvalidRes = await match(req(`matches/${history.matchId}`), {
+      params: Promise.resolve({ matchId: history.matchId }),
+    });
+    expect(afterInvalidRes.status).toBe(200);
+    const afterInvalid = await afterInvalidRes.json();
+    expect(
+      afterInvalid.maps[1].scoreboard.find((row: { playerId: string }) => row.playerId === userId)
+        ?.steamId64,
+    ).toBeNull();
+    expect(
+      afterInvalid.demo.find((row: { playerId: string }) => row.playerId === userId)?.steamId64,
+    ).toBe(altSteam);
   });
 });

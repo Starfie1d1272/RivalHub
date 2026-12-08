@@ -31,7 +31,7 @@ const llms = [
   "- 选手统计：`GET /api/public/v1/seasons/{slug}/stats/players`（支持 `stage`、`format`、`map`、`entryId`；输出 `playerId` 与当前公开 `steamId64`；没有 `playerId` 查询参数，个人数据请先按队伍或赛季拉取，再按 `playerId` / `steamId64` / `displayName` 过滤）",
   "- 战队统计：`GET /api/public/v1/seasons/{slug}/stats/teams`（支持 `stage`、`format`、`map` 与单队 `?entryId=...`；`record` 给出系列赛与地图的场次、胜场和负场）",
   "- 单图 Demo 事实：`GET /api/public/v1/maps/{mapId}/data`（逐回合、击杀、目标与经济事实，含实际观测 `steamId64`、`meta.hasDemo` / `meta.hasArchive`、`meta.coverage`、`meta.capabilities` 与 `archive` 下载元数据）",
-  "- 原始 Research ZIP 下载：`GET` / `HEAD /api/public/v1/maps/{mapId}/data/package`（原样返回 `application/zip`，强 `ETag` 对应 `archive.sha256` 且固定 `Cache-Control: no-cache`；重复检查或下载请使用 `HEAD` 或 `If-None-Match`）",
+  "- 原始 Research ZIP 下载：`GET` / `HEAD /api/public/v1/maps/{mapId}/data/package`（原样返回由受信任 DAK 导出器生成的原始研究产物 `application/zip`，不做二次脱敏或重打包；强 `ETag` 对应 `archive.sha256` 且固定 `Cache-Control: no-cache`；重复检查或下载请使用 `HEAD` 或 `If-None-Match`）",
   "- 赛季聚合导出：`GET /api/public/v1/seasons/{slug}/dataset`（包含赛季目录、队伍、赛果摘要 `matchSummary` 与选手/战队聚合统计，不包含全部逐回合或单图原始事实；重复拉取请发送 `If-None-Match` 以获取 `304`）",
   "",
   "## 统计口径与调用约束",

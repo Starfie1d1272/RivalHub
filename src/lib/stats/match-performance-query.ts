@@ -50,6 +50,9 @@ export async function getMatchPerformance(matchId: string, database: DB = db) {
     currentImports: Object.fromEntries(
       loaded.selected.map((row) => [row.facts.performance.mapKey, row.importId]),
     ),
+    identityBindingsByMap: Object.fromEntries(
+      loaded.selected.map((row) => [row.facts.performance.mapKey, row.identityBindings]),
+    ),
   };
 }
 

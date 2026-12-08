@@ -1,11 +1,10 @@
 import "server-only";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db, type TxDb } from "@/db/client";
 import {
   matchDemoArchives,
   matchDemoImports,
-  matchDemoStatProjections,
   matchMaps,
   matchVetoSteps,
   matches,
@@ -20,12 +19,12 @@ import {
   seasonMatchesTag,
   seasonParticipantsTag,
 } from "@/lib/cache/tags";
+import { loadArchivedMapIds } from "@/lib/demo-integration/archive";
 import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
 import { assertCompetitionMatch } from "@/lib/matches/competition-context";
 import { loadMatchScoreboard, type MatchScoreboardPlayer } from "@/lib/matches/detail-scoreboard";
 import { officialMatchCondition } from "@/lib/matches/scope";
 import { getPublicMatchPerformance } from "@/lib/stats/cached-query";
-import { STATISTICS_PROJECTION_VERSION } from "@/lib/stats/projection-version";
 import { withPublicPlayerLabels } from "@/lib/stats/public-player-labels";
 import { loadCurrentProjectionRefs, loadStatsContext } from "@/lib/stats/tournament-scope";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
@@ -122,47 +121,23 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
   ]);
   if (!performance) return null;
   const confirmedImportIds = Object.values(performance.confirmedImports);
-  const [scoreboard, archiveRows, projectionRows] = await Promise.all([
+  const [scoreboard, archivedMaps] = await Promise.all([
     loadMatchScoreboard(
       match,
       maps,
       new Map(roster.map(({ userId, entryId }) => [userId, entryId])),
       performance,
     ),
-    confirmedImportIds.length
-      ? db
-          .select({ matchMapId: matchDemoArchives.matchMapId })
-          .from(matchDemoArchives)
-          .where(inArray(matchDemoArchives.importId, confirmedImportIds))
-      : Promise.resolve([]),
-    confirmedImportIds.length
-      ? db
-          .select({
-            importId: matchDemoStatProjections.importId,
-            identityBindings: matchDemoStatProjections.identityBindings,
-          })
-          .from(matchDemoStatProjections)
-          .where(
-            and(
-              inArray(matchDemoStatProjections.importId, confirmedImportIds),
-              eq(matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
-            ),
-          )
-      : Promise.resolve([]),
+    loadArchivedMapIds(db, confirmedImportIds),
   ]);
   const { id: rowId, ...row } = match;
   const confirmedMaps = new Set(performance.confirmedMapIds);
-  const archivedMaps = new Set(archiveRows.map(({ matchMapId }) => matchMapId));
-  const mapIdByImportId = new Map(
-    Object.entries(performance.confirmedImports).map(([mapId, importId]) => [importId, mapId]),
-  );
+  // Consume only validated projection identity bindings from the exact maps feeding performance.overall.
   const observedByMapAndUser = new Map<string, Map<string, string>>();
   const observedSetByUser = new Map<string, Set<string>>();
-  for (const projection of projectionRows) {
-    const mapId = mapIdByImportId.get(projection.importId);
-    if (!mapId) continue;
+  for (const [mapId, bindings] of Object.entries(performance.identityBindingsByMap)) {
     const byUser = observedByMapAndUser.get(mapId) ?? new Map<string, string>();
-    for (const binding of projection.identityBindings) {
+    for (const binding of bindings) {
       const normalized = normalizeSteamId64(binding.steam64);
       if (!normalized) continue;
       byUser.set(binding.userId, normalized);
@@ -172,14 +147,14 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
     }
     observedByMapAndUser.set(mapId, byUser);
   }
-  // Only expose explicit SPEC-001 frozen match gameplaySteam64 on OCR maps; never fabricate from mutable profile steam64.
+  // Only expose explicit SPEC-001 frozen match gameplaySteam64 on pure-OCR maps; never fall back on confirmed Demo maps.
   const frozenSteamByUser = new Map<string, string | null>(
     roster.map(({ userId, gameplaySteam64 }) => [userId, normalizeSteamId64(gameplaySteam64)]),
   );
   const steamForMapPlayer = (mapId: string, userId: string): string | null =>
-    (confirmedMaps.has(mapId) ? observedByMapAndUser.get(mapId)?.get(userId) : undefined) ??
-    frozenSteamByUser.get(userId) ??
-    null;
+    confirmedMaps.has(mapId)
+      ? (observedByMapAndUser.get(mapId)?.get(userId) ?? null)
+      : (frozenSteamByUser.get(userId) ?? null);
   const steamForSeriesScoreboard = (userId: string, mapIds: readonly string[]): string | null => {
     if (!mapIds.length) return null;
     const values = mapIds.map((mapId) => steamForMapPlayer(mapId, userId));

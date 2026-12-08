@@ -18,13 +18,14 @@ import normalEvidence from "../../../fixtures/demo-evidence/normal-map-v1.json";
 export async function seedDetailedStats(
   f: Awaited<ReturnType<typeof seedFixture>>,
   history: Awaited<ReturnType<typeof seedMizarStatsHistory>>,
+  options: { mapIndex?: number; steamOverrides?: ReadonlyMap<string, string> } = {},
 ) {
   const match = (await db.query.matches.findFirst({
     where: eq(schema.matches.id, history.matchId),
   }))!;
   assertCompetitionMatch(match);
   const map = (await db.query.matchMaps.findFirst({
-    where: eq(schema.matchMaps.id, history.mapIds[0]!),
+    where: eq(schema.matchMaps.id, history.mapIds[options.mapIndex ?? 0]!),
   }))!;
   const roster = await loadEffectiveMatchRoster(db, [history.matchId]);
   const revision = buildEvidenceRevisionForTarget({ match, map, roster });
@@ -51,9 +52,11 @@ export async function seedDetailedStats(
   };
   const offsets = { teamA: 0, teamB: 0 };
   let serialized = JSON.stringify(normalEvidence);
+  const observedSteam = (member: (typeof roster)[number]) =>
+    options.steamOverrides?.get(member.userId) ?? member.steam64!;
   for (const participant of parsed.participants) {
     const member = members[participant.observedTeamKey][offsets[participant.observedTeamKey]++]!;
-    serialized = serialized.replaceAll(participant.steamId64, member.steam64!);
+    serialized = serialized.replaceAll(participant.steamId64, observedSteam(member));
   }
   const evidence = parseRivalHubDemoEvidenceV1(JSON.parse(serialized));
   evidence.target.entryAId = f.entryAId;
@@ -81,7 +84,7 @@ export async function seedDetailedStats(
     confirmedAt: NOW,
   });
   const bindings = roster.map((member) => ({
-    steam64: member.steam64!,
+    steam64: observedSteam(member),
     userId: member.userId,
     entryId: member.entryId,
   }));
