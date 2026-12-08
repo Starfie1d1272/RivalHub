@@ -1,5 +1,5 @@
 import "server-only";
-import type { TournamentPerformancePlayerSlice } from "@cs2dak/tournament";
+import type { PerformancePlayerSlice, PerformanceTeamSlice, RatioSample } from "@cs2-toolkit/stats";
 import { inArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db/client";
@@ -47,20 +47,79 @@ function scoreboard(row: Stats["leaderboard"][number] | undefined) {
   });
 }
 
-function playerSlice(slice: TournamentPerformancePlayerSlice) {
+function playerRate(sample: RatioSample) {
   return {
-    ...slice,
+    successes: sample.numerator,
+    attempts: sample.denominator,
+    rate: sample.value,
+  };
+}
+
+function demoSlice(
+  slice: Pick<PerformancePlayerSlice, "sample" | "opening" | "trade" | "clutch" | "utility">,
+) {
+  return {
     rounds: slice.sample.rounds,
+    opening: {
+      firstKills: slice.opening.firstKills,
+      firstDeaths: slice.opening.firstDeaths,
+      attempts: slice.opening.attempts,
+      successRate: playerRate(slice.opening.successRate),
+      winRateAfterWinningOpeningDuel: playerRate(slice.opening.winRateAfterWinningOpeningDuel),
+      comebackRateAfterLosingOpeningDuel: playerRate(
+        slice.opening.comebackRateAfterLosingOpeningDuel,
+      ),
+    },
+    trade: {
+      tradeKills: slice.trade.tradeKills,
+      tradedDeaths: slice.trade.tradedDeaths,
+      deaths: slice.trade.deaths,
+      tradeKillsPerRound: playerRate(slice.trade.tradeKillsPerRound),
+      tradedDeathsPerDeath: playerRate(slice.trade.tradedDeathsPerDeath),
+    },
+    clutch: {
+      attempts: slice.clutch.attempts,
+      wins: slice.clutch.wins,
+      winRate: playerRate(slice.clutch.winRate),
+      byOpponentCount: {
+        "1": playerRate(slice.clutch.byOpponentCount["1"]),
+        "2": playerRate(slice.clutch.byOpponentCount["2"]),
+        "3": playerRate(slice.clutch.byOpponentCount["3"]),
+        "4": playerRate(slice.clutch.byOpponentCount["4"]),
+        "5": playerRate(slice.clutch.byOpponentCount["5"]),
+      },
+    },
+    utility: {
+      flashesThrown: slice.utility.flashesThrown,
+      enemyBlindSeconds: slice.utility.enemyBlindSeconds,
+      teamBlindSeconds: slice.utility.teamBlindSeconds,
+      enemyBlindVictims: slice.utility.enemyBlindVictims,
+      flashAssists: slice.utility.flashAssists,
+      heThrows: slice.utility.heThrows,
+      heDamage: slice.utility.heDamage,
+      fireThrows: slice.utility.fireThrows,
+      fireDamage: slice.utility.fireDamage,
+      smokesThrown: slice.utility.smokesThrown,
+      utilityKills: slice.utility.utilityKills,
+      enemyBlindSecondsPerFlash: playerRate(slice.utility.enemyBlindSecondsPerFlash),
+      utilityDamagePerRound: playerRate(slice.utility.utilityDamagePerRound),
+    },
+  };
+}
+
+function playerSlice(slice: PerformancePlayerSlice) {
+  return {
+    ...demoSlice(slice),
     kills: slice.combat.kills,
     deaths: slice.combat.deaths,
     assists: slice.combat.assists,
     damage: slice.combat.damage,
-    adr: slice.combat.damagePerRound.rate,
+    adr: slice.combat.damagePerRound.value,
     headshots: slice.combat.headshots,
     hsPercent:
-      slice.combat.headshotRate.rate === null ? null : slice.combat.headshotRate.rate * 100,
-    kastRounds: slice.kast.successes,
-    kast: slice.kast.rate,
+      slice.combat.headshotRate.value === null ? null : slice.combat.headshotRate.value * 100,
+    kastRounds: slice.kast.numerator,
+    kast: slice.kast.value,
   };
 }
 
@@ -176,8 +235,7 @@ export function teamStatsDto(data: Stats, filters: StatsFilters = {}) {
           const slice = slices![side];
           const sample = totals![side];
           return {
-            ...slice,
-            rounds: slice.sample.rounds,
+            ...demoSlice(slice as PerformanceTeamSlice),
             playerCombat: {
               ...sample,
               adr: sample.rounds ? sample.damage / sample.rounds : null,

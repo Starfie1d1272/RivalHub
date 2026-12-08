@@ -602,7 +602,7 @@ it("measures PostgreSQL inbound bytes and SELECTs for the main snapshot and unca
               completeness: "unknown",
               completedMaps: canonical.coverage.completedMaps,
               detailedMaps: canonical.coverage.detailedMaps,
-              totalKills: canonical.performance.weapons[0]?.killShare.attempts ?? null,
+              totalKills: canonical.performance.weapons[0]?.killShare.denominator ?? null,
               rounds: canonical.performance.slices.overall.sample.rounds,
             }
           : null,

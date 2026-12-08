@@ -291,7 +291,7 @@ export function PlayerWorkspace({
       metric: "killShare",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killShare.rate,
+      sortValue: (row) => row.killShare.value,
       render: (row) => <MetricValue metric="killShare" value={row.killShare} />,
     },
     {
@@ -300,7 +300,7 @@ export function PlayerWorkspace({
       metric: "killsPerRound",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killsPerRound.rate,
+      sortValue: (row) => row.killsPerRound.value,
       render: (row) => <MetricValue metric="killsPerRound" value={row.killsPerRound} />,
     },
     {
@@ -309,7 +309,7 @@ export function PlayerWorkspace({
       metric: "headshot",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.headshotRate.rate,
+      sortValue: (row) => row.headshotRate.value,
       render: (row) => <MetricValue metric="headshot" value={row.headshotRate} />,
     },
   ];

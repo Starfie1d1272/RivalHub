@@ -1,17 +1,37 @@
 import { mizarAssetUrl } from "./asset-url";
 import "server-only";
+import type { RatioSample } from "@cs2-toolkit/stats";
 import { inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { competitionEntries } from "@/db/schema";
 import { readMatchSupport } from "@/lib/bet/match-support";
 import { openingDeathTraded } from "@/lib/stats/derived-metrics";
+import type { StatsRateValue } from "@/lib/stats/presentation";
 import { getTournamentTeamDetailsInTx } from "@/lib/stats/tournament-query";
 import { getPlayerAttributeBenchmark } from "@/lib/stats/player-attribute-benchmark";
 import { projectPlayerAttributeProfile } from "@/lib/stats/player-attributes";
 import { broadcastMatchSupport } from "./stats-support";
 import { playerStatsAvailable } from "./stats-scope";
 import { documentRevision, loadMizarMatchDocumentInTx } from "./context";
-import type { BroadcastStatsBundle, BroadcastStatsEntrant } from "./stats-contract";
+import type {
+  BroadcastQuantityRate,
+  BroadcastStatsBundle,
+  BroadcastStatsEntrant,
+  BroadcastWinRate,
+} from "./stats-contract";
+
+function broadcastQuantityRate(value: RatioSample): BroadcastQuantityRate {
+  return { successes: value.numerator, attempts: value.denominator, rate: value.value };
+}
+
+function broadcastWinRate(value: StatsRateValue | null | undefined): BroadcastWinRate | null {
+  if (!value) return null;
+  return {
+    wins: value.wins ?? 0,
+    opportunities: value.opportunities ?? 0,
+    rate: value.rate,
+  };
+}
 
 export async function loadBroadcastStats(
   matchId: string,
@@ -53,10 +73,10 @@ export async function loadBroadcastStats(
   const benchmark = details.some((detail) => detail.detailedPlayers.length)
     ? await getPlayerAttributeBenchmark()
     : null;
-  const winValid = (value: { opportunities: number; rate: number | null } | undefined) =>
-    !!value && value.opportunities > 0 && value.rate !== null && Number.isFinite(value.rate);
-  const quantityValid = (value: { attempts: number; rate: number | null } | undefined) =>
-    !!value && value.attempts > 0 && value.rate !== null && Number.isFinite(value.rate);
+  const winValid = (value: StatsRateValue | undefined) =>
+    !!value && (value.opportunities ?? 0) > 0 && value.rate !== null && Number.isFinite(value.rate);
+  const quantityValid = (value: RatioSample | undefined) =>
+    !!value && value.denominator > 0 && value.value !== null && Number.isFinite(value.value);
   const entrants: BroadcastStatsEntrant[] = entries.map((entry, index) => {
     const detail = details[index];
     const starters = entry.roster.players
@@ -169,8 +189,8 @@ export async function loadBroadcastStats(
             wins: value.roundWins,
             rounds: value.rounds,
             rate: value.roundWinRate,
-            ct: value.ct,
-            t: value.t,
+            ct: broadcastWinRate(value.ct)!,
+            t: broadcastWinRate(value.t)!,
           }
         : null;
     const series = detail.official.matches
@@ -256,43 +276,56 @@ export async function loadBroadcastStats(
         ratingSamples: detail.teamRating.ratingSamples,
       },
       rounds: rounds(team),
-      manAdvantage: team?.manAdvantage ?? null,
+      manAdvantage: team
+        ? {
+            "5v4": broadcastWinRate(team.manAdvantage["5v4"])!,
+            "4v5": broadcastWinRate(team.manAdvantage["4v5"])!,
+            "5v3": broadcastWinRate(team.manAdvantage["5v3"])!,
+            "3v5": broadcastWinRate(team.manAdvantage["3v5"])!,
+          }
+        : null,
       opening: overall
         ? {
-            successRate: overall.opening.successRate,
-            winAfterOpening: overall.opening.winRateAfterWinningOpeningDuel,
-            tradeKillsPerRound: overall.trade.tradeKillsPerRound,
+            successRate: broadcastQuantityRate(overall.opening.successRate),
+            winAfterOpening: broadcastQuantityRate(overall.opening.winRateAfterWinningOpeningDuel),
+            tradeKillsPerRound: broadcastQuantityRate(overall.trade.tradeKillsPerRound),
             tradedOpeningDeaths: overall.trade.tradedOpeningDeaths,
             firstDeaths: overall.opening.firstDeaths,
             openingDeathTraded: openingDeathTraded(overall),
-            comebackRate: overall.opening.comebackRateAfterLosingOpeningDuel,
+            comebackRate: broadcastQuantityRate(overall.opening.comebackRateAfterLosingOpeningDuel),
           }
         : null,
       utility: overall
         ? {
             sample: overall.sample,
             flashesThrown: overall.utility.flashesThrown,
-            utilityDamagePerRound: overall.utility.utilityDamagePerRound,
-            flashAssistsPerRound: overall.utility.flashAssistsPerRound,
-            utilityKillsPerRound: overall.utility.utilityKillsPerRound,
-            enemyBlindSecondsPerFlash: overall.utility.enemyBlindSecondsPerFlash,
-            enemyBlindSecondsPerRound: overall.utility.enemyBlindSecondsPerRound,
-            teamBlindSecondsPerRound: overall.utility.teamBlindSecondsPerRound,
+            utilityDamagePerRound: broadcastQuantityRate(overall.utility.utilityDamagePerRound),
+            flashAssistsPerRound: broadcastQuantityRate(overall.utility.flashAssistsPerRound),
+            utilityKillsPerRound: broadcastQuantityRate(overall.utility.utilityKillsPerRound),
+            enemyBlindSecondsPerFlash: broadcastQuantityRate(
+              overall.utility.enemyBlindSecondsPerFlash,
+            ),
+            enemyBlindSecondsPerRound: broadcastQuantityRate(
+              overall.utility.enemyBlindSecondsPerRound,
+            ),
+            teamBlindSecondsPerRound: broadcastQuantityRate(
+              overall.utility.teamBlindSecondsPerRound,
+            ),
           }
         : null,
-      plantConversions: overall?.objective.plantConversions ?? null,
+      plantConversions: overall ? broadcastQuantityRate(overall.objective.plantConversions) : null,
       weapons:
         detail.performance?.weapons.map(({ weapon, kills, killShare, killsPerRound }) => ({
           weapon,
           kills,
-          killShare,
-          killsPerRound,
+          killShare: broadcastQuantityRate(killShare),
+          killsPerRound: broadcastQuantityRate(killsPerRound),
         })) ?? null,
       weaponsCoverage: detail.performance
         ? {
             completeness: "unknown",
             ...coverage,
-            totalKills: detail.performance.weapons[0]?.killShare.attempts ?? null,
+            totalKills: detail.performance.weapons[0]?.killShare.denominator ?? null,
             rounds: detail.performance.slices.overall.sample.rounds,
           }
         : null,
@@ -327,20 +360,26 @@ export async function loadBroadcastStats(
           detailed: slice
             ? {
                 sample: slice.sample,
-                kast: slice.kast,
-                killsPerRound: slice.combat.killsPerRound,
-                headshotRate: slice.combat.headshotRate,
+                kast: broadcastQuantityRate(slice.kast),
+                killsPerRound: broadcastQuantityRate(slice.combat.killsPerRound),
+                headshotRate: broadcastQuantityRate(slice.combat.headshotRate),
                 twoKillRounds: slice.combat.twoKillRounds,
                 threeKillRounds: slice.combat.threeKillRounds,
                 fourKillRounds: slice.combat.fourKillRounds,
                 fiveKillRounds: slice.combat.fiveKillRounds,
-                openingSuccess: slice.opening.successRate,
-                tradeKillsPerRound: slice.trade.tradeKillsPerRound,
+                openingSuccess: broadcastQuantityRate(slice.opening.successRate),
+                tradeKillsPerRound: broadcastQuantityRate(slice.trade.tradeKillsPerRound),
                 clutch: {
                   attempts: slice.clutch.attempts,
                   wins: slice.clutch.wins,
-                  winRate: slice.clutch.winRate,
-                  byOpponentCount: slice.clutch.byOpponentCount,
+                  winRate: broadcastQuantityRate(slice.clutch.winRate),
+                  byOpponentCount: {
+                    "1": broadcastQuantityRate(slice.clutch.byOpponentCount["1"]),
+                    "2": broadcastQuantityRate(slice.clutch.byOpponentCount["2"]),
+                    "3": broadcastQuantityRate(slice.clutch.byOpponentCount["3"]),
+                    "4": broadcastQuantityRate(slice.clutch.byOpponentCount["4"]),
+                    "5": broadcastQuantityRate(slice.clutch.byOpponentCount["5"]),
+                  },
                 },
               }
             : null,
@@ -360,15 +399,15 @@ export async function loadBroadcastStats(
         scope,
         coverage,
         available: winValid(team?.pistol),
-        pistol: team?.pistol ?? null,
-        conversion: team?.round2.conversion ?? null,
-        break: team?.round2.break ?? null,
+        pistol: broadcastWinRate(team?.pistol),
+        conversion: broadcastWinRate(team?.round2.conversion),
+        break: broadcastWinRate(team?.round2.break),
       },
       economy: {
         scope,
         coverage,
         available: winValid(team?.ecoSemiUpset),
-        ecoSemiUpset: team?.ecoSemiUpset ?? null,
+        ecoSemiUpset: broadcastWinRate(team?.ecoSemiUpset),
       },
       utility: {
         scope,
@@ -379,10 +418,18 @@ export async function loadBroadcastStats(
           utility?.enemyBlindSecondsPerFlash,
           utility?.enemyBlindSecondsPerRound,
         ].some(quantityValid),
-        utilityDamagePerRound: utility?.utilityDamagePerRound ?? null,
-        flashAssistsPerRound: utility?.flashAssistsPerRound ?? null,
-        enemyBlindSecondsPerFlash: utility?.enemyBlindSecondsPerFlash ?? null,
-        enemyBlindSecondsPerRound: utility?.enemyBlindSecondsPerRound ?? null,
+        utilityDamagePerRound: utility?.utilityDamagePerRound
+          ? broadcastQuantityRate(utility.utilityDamagePerRound)
+          : null,
+        flashAssistsPerRound: utility?.flashAssistsPerRound
+          ? broadcastQuantityRate(utility.flashAssistsPerRound)
+          : null,
+        enemyBlindSecondsPerFlash: utility?.enemyBlindSecondsPerFlash
+          ? broadcastQuantityRate(utility.enemyBlindSecondsPerFlash)
+          : null,
+        enemyBlindSecondsPerRound: utility?.enemyBlindSecondsPerRound
+          ? broadcastQuantityRate(utility.enemyBlindSecondsPerRound)
+          : null,
       },
     };
   });

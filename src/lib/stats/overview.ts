@@ -1,8 +1,12 @@
 import type { TournamentStats } from "./tournament-query";
 import { getDynamicRankingFloor, isRankingEligible, partitionRankingPopulation } from "./ranking";
-import { statsRateDenominator, type StatsRateValue } from "./presentation";
+import { statsRateDenominator, statsRateValue, type StatsRateInput } from "./presentation";
 import { STATS_METRICS, type StatsMetricKey } from "./metrics";
 import { sortStatsRows } from "./sorting";
+import {
+  economyVsFullRows as rowsForEconomyVsFull,
+  type EconomyVsFullRow,
+} from "./tournament-aggregate";
 interface MapLandscapeRow {
   mapName: string;
   played: number;
@@ -14,42 +18,41 @@ interface MapLandscapeRow {
 }
 
 type TeamAnalyticsRow = TournamentStats["analytics"]["teams"][number];
-type EconomyMatrixRow = TournamentStats["analytics"]["economyMatrix"][number];
 
 type SituationHighlight = {
   key: string;
   label: string;
   metric: StatsMetricKey;
   team: TeamAnalyticsRow["team"] | null;
-  value: StatsRateValue | null;
+  value: StatsRateInput | null;
 };
 
 const FULL_BUY_ORDER = ["eco", "semi", "force"] as const;
 
-function economyVsFullRows(data: TournamentStats): EconomyMatrixRow[] {
+function economyVsFullRows(data: TournamentStats) {
+  const rows = rowsForEconomyVsFull(data.analytics.totals.economyVsFull);
   return FULL_BUY_ORDER.flatMap((lowEconomy) => {
-    const row = data.analytics.economyMatrix.find(
-      (candidate) => candidate.lowEconomy === lowEconomy && candidate.highEconomy === "full",
-    );
+    const row = rows.find((candidate) => candidate.lowEconomy === lowEconomy);
     return row ? [row] : [];
   });
 }
 
 function selectTeamRate<T extends { team: TeamAnalyticsRow["team"] }>(
   teams: readonly T[],
-  valueFor: (team: T) => StatsRateValue,
+  valueFor: (team: T) => StatsRateInput,
   direction: "asc" | "desc" = "desc",
-): { team: TeamAnalyticsRow["team"]; value: StatsRateValue } | null {
+): { team: TeamAnalyticsRow["team"]; value: StatsRateInput } | null {
   const population = teams.map((row) => ({ team: row.team, value: valueFor(row) }));
   const { ranked } = partitionRankingPopulation(
     population,
-    (row) => row.value.rate,
+    (row) => statsRateValue(row.value),
     (row) => statsRateDenominator(row.value),
   );
   return (
     ranked.sort(
       (left, right) =>
-        (direction === "asc" ? 1 : -1) * ((left.value.rate ?? 0) - (right.value.rate ?? 0)) ||
+        (direction === "asc" ? 1 : -1) *
+          ((statsRateValue(left.value) ?? 0) - (statsRateValue(right.value) ?? 0)) ||
         (statsRateDenominator(right.value) ?? 0) - (statsRateDenominator(left.value) ?? 0) ||
         left.team.displayName.localeCompare(right.team.displayName),
     )[0] ?? null
@@ -61,7 +64,7 @@ function situationHighlight<T extends { team: TeamAnalyticsRow["team"] }>(
   key: string,
   label: string,
   metric: StatsMetricKey,
-  valueFor: (team: T) => StatsRateValue,
+  valueFor: (team: T) => StatsRateInput,
   direction: "asc" | "desc" = "desc",
 ): SituationHighlight {
   const selected = selectTeamRate(teams, valueFor, direction);
@@ -126,7 +129,7 @@ function situationHighlights(data: TournamentStats): SituationHighlight[] {
   ];
 }
 
-function economyOverall(rows: readonly EconomyMatrixRow[]): {
+function economyOverall(rows: readonly EconomyVsFullRow[]): {
   rounds: number;
   wins: number;
   rate: number | null;
@@ -162,6 +165,7 @@ function landscapeRows(data: TournamentStats): MapLandscapeRow[] {
 }
 
 export function buildOverviewReadModel(data: TournamentStats) {
+  const economyRows = economyVsFullRows(data);
   const ratingFloor = getDynamicRankingFloor(
     data.leaderboard.map((row) => (row.avgRating !== null ? row.rounds : null)),
   );
@@ -219,8 +223,8 @@ export function buildOverviewReadModel(data: TournamentStats) {
     })),
     topWeapons: topWeapons.map(({ weapon, kills, killShare }) => ({ weapon, kills, killShare })),
     maps: landscapeRows(data),
-    economyRows: economyVsFullRows(data),
-    overallEconomy: economyOverall(economyVsFullRows(data)),
+    economyRows,
+    overallEconomy: economyOverall(economyRows),
     highlights: situationHighlights(data),
   };
 }

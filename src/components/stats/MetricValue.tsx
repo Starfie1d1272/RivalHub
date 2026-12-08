@@ -9,11 +9,11 @@ import {
   formatStatsMetric,
   formatStatsRate,
   formatStatsSample,
-  type StatsRateValue,
+  type StatsRateInput,
 } from "@/lib/stats/presentation";
 
-function isRateValue(value: number | StatsRateValue | null | undefined): value is StatsRateValue {
-  return typeof value === "object" && value !== null && "rate" in value;
+function isRateValue(value: number | StatsRateInput | null | undefined): value is StatsRateInput {
+  return typeof value === "object" && value !== null && ("rate" in value || "value" in value);
 }
 
 type SampleDisplay = "auto" | "full" | "compact" | "denominator" | "hidden";
@@ -33,7 +33,7 @@ export function MetricValue({
   sampleDisplay = "auto",
 }: {
   metric: StatsMetricKey;
-  value: number | StatsRateValue | null | undefined;
+  value: number | StatsRateInput | null | undefined;
   sampleLabel?: string;
   sampleDisplay?: SampleDisplay;
 }) {

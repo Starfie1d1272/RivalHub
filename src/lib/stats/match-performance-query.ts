@@ -1,7 +1,7 @@
 import "server-only";
 
 import { sql } from "drizzle-orm";
-import { buildTournamentPerformanceAnalyticsFromProjections } from "@cs2dak/tournament";
+import { aggregatePerformanceProjections } from "@cs2-toolkit/stats";
 import { db, type DB } from "@/db/client";
 import { matchDemoStatProjections } from "@/db/schema";
 import { loadMatchRoundSegments } from "@/lib/matches/round-segments-query";
@@ -33,7 +33,7 @@ export async function getMatchPerformance(matchId: string, database: DB = db) {
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
   const aggregate = (rows: typeof loaded.selected) =>
-    buildTournamentPerformanceAnalyticsFromProjections(
+    aggregatePerformanceProjections(
       rows.map((row) => row.facts.performance),
       { labels: loaded.labels },
     ).players;

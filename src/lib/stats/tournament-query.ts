@@ -3,10 +3,9 @@ import "server-only";
 
 import { and, count, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
-  buildTournamentAnalytics,
-  buildTournamentPerformanceAnalyticsFromProjections as buildTournamentPerformanceAnalytics,
-  remapTournamentPerformanceMapProjection,
-} from "@cs2dak/tournament";
+  aggregatePerformanceProjections as buildPerformanceAnalytics,
+  remapPerformanceProjection,
+} from "@cs2-toolkit/stats";
 import { db, type DB, type TxDb } from "@/db/client";
 import {
   competitionEntries,
@@ -61,6 +60,7 @@ import {
   indexStatsRows,
   groupEvidenceByMap,
   aggregateEvidenceByMap,
+  aggregateTournamentRoundStats,
   resultMatchesForMapScope,
   buildCoverage,
 } from "./tournament-aggregate";
@@ -412,16 +412,12 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
                       teamA: remap(row.facts.tournament.teamEntityKeys.teamA),
                       teamB: remap(row.facts.tournament.teamEntityKeys.teamB),
                     },
-                    playerWeapons: row.facts.tournament.playerWeapons.map((weapon) => ({
-                      ...weapon,
-                      teamEntityKey: remap(weapon.teamEntityKey),
-                    })),
                   }
                 : row.facts.tournament,
               performance:
                 needs("overview", "players", "teams", "weapons") ||
                 (scope.view === "maps" && scope.mapDetail)
-                  ? remapTournamentPerformanceMapProjection(row.facts.performance, {
+                  ? remapPerformanceProjection(row.facts.performance, {
                       teamEntityKey: remap,
                       playerEntityKey: (id) => id,
                     })
@@ -509,15 +505,15 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
   const mapNames = [
     ...new Set([...loaded.maps.map((map) => map.mapName), ...veto.rows.map((row) => row.mapName)]),
   ].sort();
-  const analytics = buildTournamentAnalytics(
+  const analytics = aggregateTournamentRoundStats(
     needs("overview", "teams", "maps") ? loaded.selected.map((row) => row.facts.tournament) : [],
-    { labels: loaded.labels },
+    loaded.labels,
   );
   const performanceFacts =
     needs("overview", "players", "teams", "weapons") || (scope.view === "maps" && scope.mapDetail)
       ? performanceFactsForScope(loaded, scope.weaponTeamId ?? scope.teamFilter)
       : [];
-  const performance = buildTournamentPerformanceAnalytics(performanceFacts, {
+  const performance = buildPerformanceAnalytics(performanceFacts, {
     labels: loaded.labels,
   });
   const performanceSamples = collectPerformanceSamples(
@@ -535,7 +531,7 @@ export async function getTournamentStats(scope: PlatformStatsScope, database: DB
     .join(" · ");
   const perMap = (needs("overview") ? loaded.selected : []).map((row) => ({
     mapKey: row.facts.performance.mapKey,
-    performance: buildTournamentPerformanceAnalytics([row.facts.performance], {
+    performance: buildPerformanceAnalytics([row.facts.performance], {
       labels: loaded.labels,
     }),
   }));
@@ -757,14 +753,14 @@ function computeTournamentPlayerDetail({
   mvpRow,
   playerId,
 }: Awaited<ReturnType<typeof loadTournamentPlayerSnapshot>>) {
-  const performance = buildTournamentPerformanceAnalytics(
+  const performance = buildPerformanceAnalytics(
     loaded.selected.map((row) => row.facts.performance),
     { labels: loaded.labels },
   );
   const detail =
     indexStatsRows(performance.players, (row) => row.player.entityKey).get(playerId) ?? null;
   const maps = groupEvidenceByMap(loaded.selected).map(([mapName, rows]) => {
-    const performance = buildTournamentPerformanceAnalytics(
+    const performance = buildPerformanceAnalytics(
       rows.map((row) => row.facts.performance),
       { labels: loaded.labels },
     );
@@ -832,7 +828,7 @@ export async function getTournamentPerformancePlayers(
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
-  return buildTournamentPerformanceAnalytics(
+  return buildPerformanceAnalytics(
     loaded.selected.map((row) => row.facts.performance),
     { labels: loaded.labels },
   ).players;
@@ -860,7 +856,7 @@ export async function getTournamentPerformancePopulations(
   const eventByMap = new Map(loaded.currentRefs.map(({ map, match }) => [map.id, match.seasonId]));
   return events.map(
     (event) =>
-      buildTournamentPerformanceAnalytics(
+      buildPerformanceAnalytics(
         loaded.selected
           .filter((row) => eventByMap.get(row.facts.performance.mapKey) === event.id)
           .map((row) => row.facts.performance),
@@ -934,7 +930,7 @@ export async function getMatchMvpSummary(matchId: string, playerId: string, data
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
   if (!loaded) return null;
-  const player = buildTournamentPerformanceAnalytics(
+  const player = buildPerformanceAnalytics(
     loaded.selected.map((row) => row.facts.performance),
     { labels: loaded.labels },
   ).players.find((row) => row.player.entityKey === playerId);
@@ -1026,7 +1022,7 @@ export async function getPlayerCareerPerformances(playerIds: readonly string[], 
     );
     const mapIds = new Set(maps.map((map) => map.id));
     const performance =
-      buildTournamentPerformanceAnalytics(
+      buildPerformanceAnalytics(
         loaded.selected
           .filter((row) => mapIds.has(row.facts.tournament.mapKey))
           .map((row) => row.facts.performance),
@@ -1062,12 +1058,8 @@ export function remapLinkedTeamFacts(
           teamA: remap(row.facts.tournament.teamEntityKeys.teamA),
           teamB: remap(row.facts.tournament.teamEntityKeys.teamB),
         },
-        playerWeapons: row.facts.tournament.playerWeapons.map((fact) => ({
-          ...fact,
-          teamEntityKey: remap(fact.teamEntityKey),
-        })),
       },
-      performance: remapTournamentPerformanceMapProjection(row.facts.performance, {
+      performance: remapPerformanceProjection(row.facts.performance, {
         teamEntityKey: remap,
         playerEntityKey: projectPlayer,
       }),
@@ -1082,7 +1074,7 @@ export function buildLongTeamPerformanceProjection(
   labels: StatsLabels = { teams: {}, players: {} },
 ) {
   const remapped = remapLinkedTeamFacts(selected, linkedEntryIds, teamId);
-  const performance = buildTournamentPerformanceAnalytics(
+  const performance = buildPerformanceAnalytics(
     remapped.map((row) => row.facts.performance),
     { labels },
   );
@@ -1203,7 +1195,6 @@ export async function getLongTeamCareerDetail(teamId: string, database: DB = db)
       official: { matches: [], maps: [], entries: [] } as ReturnType<typeof officialTeamFacts>,
       results: { played: 0, wins: 0, losses: 0, maps: 0, mapWins: 0, mapLosses: 0 },
       analytics: null,
-      economyMatrix: [],
       performance: null,
       scoreboard: [],
       teamRating: null,
@@ -1225,9 +1216,9 @@ export async function getLongTeamCareerDetail(teamId: string, database: DB = db)
     labels,
   );
   const { remapped, teamPerformance, detailedPlayers } = longPerformance;
-  const analytics = buildTournamentAnalytics(
+  const analytics = aggregateTournamentRoundStats(
     remapped.map((row) => row.facts.tournament),
-    { labels },
+    labels,
   );
   const teamAnalytics = analytics.teams.find((row) => row.team.entityKey === teamId) ?? null;
 
@@ -1299,7 +1290,6 @@ export async function getLongTeamCareerDetail(teamId: string, database: DB = db)
     official: officialTeamFacts(loaded),
     results: { played, wins, losses, maps: mapWins + mapLosses, mapWins, mapLosses },
     analytics: teamAnalytics,
-    economyMatrix: analytics.economyMatrix,
     performance: teamPerformance,
     scoreboard,
     teamRating,
@@ -1335,9 +1325,9 @@ function projectTournamentTeamDetail(
     loaded.scopedMaps,
     loaded.entries,
   );
-  const analytics = buildTournamentAnalytics(
+  const analytics = aggregateTournamentRoundStats(
     loaded.selected.map((row) => row.facts.tournament),
-    { labels: loaded.labels },
+    loaded.labels,
   );
   const performanceProjection = buildCompetitionEntryPerformanceProjection(
     loaded.selected,
@@ -1408,7 +1398,6 @@ function projectTournamentTeamDetail(
     results: results.teams.find((row) => row.entryId === scope.teamId) ?? null,
     selection,
     analytics: teamAnalytics.get(scope.teamId) ?? null,
-    economyMatrix: analytics.economyMatrix,
     performance: performanceProjection.teamPerformance,
     scoreboard,
     teamRating,
@@ -1538,11 +1527,11 @@ export async function getTournamentMapDetail(
   );
   const { loaded, vetoRows } = snapshot;
   const results = buildTournamentResults(loaded.matches, loaded.scopedMaps, loaded.entries);
-  const analytics = buildTournamentAnalytics(
+  const analytics = aggregateTournamentRoundStats(
     loaded.selected.map((row) => row.facts.tournament),
-    { labels: loaded.labels },
+    loaded.labels,
   );
-  const performance = buildTournamentPerformanceAnalytics(
+  const performance = buildPerformanceAnalytics(
     loaded.selected.map((row) => row.facts.performance),
     { labels: loaded.labels },
   );

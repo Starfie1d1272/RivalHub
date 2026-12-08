@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { aggregatePerformanceStats } from "@cs2-toolkit/stats";
 import { GET as dataset } from "@/app/api/public/v1/seasons/[slug]/dataset/route";
 import { GET as matches, POST, OPTIONS } from "@/app/api/public/v1/seasons/[slug]/matches/route";
 import { GET as players } from "@/app/api/public/v1/seasons/[slug]/stats/players/route";
@@ -6,6 +7,8 @@ import { archiveResponse } from "@/lib/public-api/http";
 import { buildOpenApi } from "@/lib/public-api/openapi";
 import { mapDataDto } from "@/lib/public-api/evidence";
 import { parseRivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
+import { adaptStatsEvidence } from "@/lib/stats/evidence-adapter";
+import { playerDemoDto, teamStatsDto } from "@/lib/public-api/statistics";
 import { admitPublicRequest, datasetFlight } from "@/lib/public-api/rate-limit";
 import { schemas } from "@/lib/public-api/schemas";
 import { admitAuthRequest } from "@/lib/auth/admission";
@@ -339,6 +342,81 @@ describe("public DTOs", () => {
     expect(dataset).not.toHaveProperty("facts");
   });
 
+  it("keeps toolkit RatioSample values in the Public Data API v1 rate shape", () => {
+    const evidence = parseRivalHubDemoEvidenceV1(fixture);
+    const bindings = new Map(
+      evidence.participants.map((participant, index) => [
+        participant.steamId64,
+        {
+          userId: `player-${index}`,
+          entryId:
+            participant.observedTeamKey === "teamA"
+              ? evidence.target.entryAId
+              : evidence.target.entryBId,
+        },
+      ]),
+    );
+    const analytics = aggregatePerformanceStats([
+      adaptStatsEvidence(evidence, bindings).performance,
+    ]);
+    const player = analytics.players[0]!;
+    const team = analytics.teams.find((row) => row.team.entityKey === evidence.target.entryAId)!;
+    const playerDto = playerDemoDto(player.slices);
+    const sample = {
+      rounds: 10,
+      kills: 5,
+      deaths: 4,
+      assists: 2,
+      headshots: 3,
+      damage: 400,
+      kastRounds: 8,
+    };
+    const teamResponse = teamStatsDto({
+      entryIdentities: [{ entryId: evidence.target.entryAId, teamId: null }],
+      entryScoreboards: [],
+      results: {
+        teams: [
+          {
+            entryId: evidence.target.entryAId,
+            name: "Alpha",
+            matches: 1,
+            matchWins: 1,
+            matchLosses: 0,
+            maps: 1,
+            mapWins: 1,
+            mapLosses: 0,
+          },
+        ],
+      },
+      performance: { players: [], teams: [team] },
+      performanceSamples: {
+        entryTotals: new Map([
+          [evidence.target.entryAId, { overall: sample, t: sample, ct: sample }],
+        ]),
+      },
+      coverage: { completedMaps: 1, detailedMaps: 1 },
+    } as unknown as Parameters<typeof teamStatsDto>[0]);
+    const teamDemo = teamResponse.items[0]?.demo;
+    if (!teamDemo) throw new Error("Expected the team Demo DTO");
+
+    expect(playerDto.overall.opening.successRate).toEqual({
+      successes: player.slices.overall.opening.successRate.numerator,
+      attempts: player.slices.overall.opening.successRate.denominator,
+      rate: player.slices.overall.opening.successRate.value,
+    });
+    expect(teamDemo.overall.opening.successRate).toEqual({
+      successes: team.slices.overall.opening.successRate.numerator,
+      attempts: team.slices.overall.opening.successRate.denominator,
+      rate: team.slices.overall.opening.successRate.value,
+    });
+    expect(teamDemo.overall.utility.utilityDamagePerRound).toEqual({
+      successes: team.slices.overall.utility.utilityDamagePerRound.numerator,
+      attempts: team.slices.overall.utility.utilityDamagePerRound.denominator,
+      rate: team.slices.overall.utility.utilityDamagePerRound.value,
+    });
+    expect(teamDemo.overall.opening.successRate).not.toHaveProperty("numerator");
+  });
+
   it("serves raw archive responses without reading bytes on HEAD or 304", async () => {
     const meta = {
       etag: `"${"b".repeat(64)}"`,
@@ -388,6 +466,17 @@ describe("public DTOs", () => {
     expect(api.openapi).toBe("3.1.0");
     expect(api.servers).toEqual([{ url: "/api/public/v1" }]);
     expect(Object.keys(api.paths)).toHaveLength(13);
+    const rateSchema = api.components.schemas.Rate as {
+      properties: Record<string, unknown>;
+      required: string[];
+    };
+    expect(rateSchema.properties).toHaveProperty("successes");
+    expect(rateSchema.properties).toHaveProperty("attempts");
+    expect(rateSchema.properties).toHaveProperty("rate");
+    expect(rateSchema.properties).not.toHaveProperty("numerator");
+    expect(rateSchema.properties).not.toHaveProperty("denominator");
+    expect(rateSchema.properties).not.toHaveProperty("value");
+    expect(rateSchema.required).toEqual(expect.arrayContaining(["successes", "attempts", "rate"]));
     const operationIds = new Set<string>();
     for (const [path, methods] of Object.entries(api.paths)) {
       expect(path).toMatch(/^\//);

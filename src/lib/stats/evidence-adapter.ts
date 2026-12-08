@@ -1,8 +1,4 @@
-import type {
-  TournamentMapFacts,
-  TournamentPerformanceMapFacts,
-  TournamentTeamConversionCount,
-} from "@cs2dak/tournament";
+import type { MapRoundFacts, ManAdvantageCounts, PerformanceMapFacts } from "@cs2-toolkit/stats";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { isCurrentDakSemanticProfile } from "@/lib/demo-integration/semantic-profile";
 
@@ -16,8 +12,8 @@ export function adaptStatsEvidence(
   evidence: RivalHubDemoEvidenceV1,
   bindings: ReadonlyMap<string, StatsPlayerBinding>,
 ): {
-  tournament: TournamentMapFacts;
-  performance: TournamentPerformanceMapFacts;
+  tournament: MapRoundFacts;
+  performance: PerformanceMapFacts;
 } {
   if (!isCurrentDakSemanticProfile(evidence.contract.semanticProfile))
     throw new Error("Unsupported stats semantic profile");
@@ -48,63 +44,57 @@ export function adaptStatsEvidence(
     mapName: evidence.source.mapName,
     teamEntityKeys,
   };
-  const teamMaps = Object.fromEntries(
-    evidence.summaries.teamMaps.map(({ teamKey, ...facts }) => [teamKey, facts]),
-  ) as TournamentMapFacts["teamMaps"];
-  const teamConversions = Object.fromEntries(
-    evidence.semanticFacts.teamConversions.map(({ teamKey, manAdvantage, ...facts }) => [
+  const roundFacts: MapRoundFacts["rounds"] = evidence.sourceFacts.rounds.map((round) => ({
+    roundNumber: round.sourceRoundNumber,
+    teamAEconomy: round.teamAEconomy,
+    teamBEconomy: round.teamBEconomy,
+    winnerTeamKey: round.winnerTeamKey,
+    winnerSide: round.winnerSide,
+  }));
+  const manAdvantage = Object.fromEntries(
+    evidence.semanticFacts.teamConversions.map(({ teamKey, manAdvantage }) => [
       teamKey,
-      {
-        ...facts,
-        manAdvantage: Object.fromEntries(
-          manAdvantage.map(({ advantage, ...count }) => [advantage, count]),
-        ) as TournamentTeamConversionCount["manAdvantage"],
-      },
+      Object.fromEntries(
+        manAdvantage.map(({ advantage, ...count }) => [advantage, count]),
+      ) as ManAdvantageCounts,
     ]),
-  ) as TournamentMapFacts["teamConversions"];
+  ) as NonNullable<MapRoundFacts["manAdvantage"]>;
   const playerWeapons = evidence.summaries.playerWeapons.map(({ steamId64, ...facts }) => ({
     ...facts,
     playerEntityKey: player(steamId64).userId,
     teamEntityKey: player(steamId64).entryId,
   }));
-  // Economy classification is frozen by DAK; no local pistol detection.
-  const pistolSides = { t: { opportunities: 0, wins: 0 }, ct: { opportunities: 0, wins: 0 } };
-  for (const round of evidence.sourceFacts.rounds) {
-    if (round.teamAEconomy !== "pistol" || round.teamBEconomy !== "pistol") continue;
-    pistolSides.t.opportunities += 1;
-    pistolSides.ct.opportunities += 1;
-    pistolSides[round.winnerSide].wins += 1;
-  }
-  const rounds = new Map(evidence.sourceFacts.rounds.map((round) => [round.roundSeq, round]));
-  const playerRounds: TournamentPerformanceMapFacts["playerRounds"] =
-    evidence.semanticFacts.playerRounds.map(
-      ({ steamId64, teamKey, utility, clutch, ...facts }) => ({
-        roundSeq: facts.roundSeq,
-        side: facts.side,
-        survived: facts.survived,
-        kills: facts.kills,
-        deaths: facts.deaths,
-        assists: facts.assists,
-        damage: facts.damage,
-        headshots: facts.headshots,
-        tradeKills: facts.tradeKills,
-        tradedDeaths: facts.tradedDeaths,
-        openingDuel: facts.openingDuel,
-        kast: facts.kast,
-        playerEntityKey: player(steamId64).userId,
-        teamEntityKey: player(steamId64).entryId,
-        teamWonRound: rounds.get(facts.roundSeq)!.winnerTeamKey === teamKey,
-        clutch: clutch
-          ? { ...clutch, opponentCount: clutch.opponentCount as 1 | 2 | 3 | 4 | 5 }
-          : null,
-        utility: { ...utility, utilityDamage: utility.heDamage + utility.fireDamage },
-      }),
-    );
-  const objectives: TournamentPerformanceMapFacts["objectives"] =
-    evidence.sourceFacts.objectives.flatMap((fact) => {
+  const sourceRoundsBySeq = new Map(
+    evidence.sourceFacts.rounds.map((round) => [round.roundSeq, round]),
+  );
+  const playerRounds: PerformanceMapFacts["playerRounds"] = evidence.semanticFacts.playerRounds.map(
+    ({ steamId64, teamKey, utility, clutch, ...facts }) => ({
+      roundSeq: facts.roundSeq,
+      side: facts.side,
+      survived: facts.survived,
+      kills: facts.kills,
+      deaths: facts.deaths,
+      assists: facts.assists,
+      damage: facts.damage,
+      headshots: facts.headshots,
+      tradeKills: facts.tradeKills,
+      tradedDeaths: facts.tradedDeaths,
+      openingDuel: facts.openingDuel,
+      kast: facts.kast,
+      playerEntityKey: player(steamId64).userId,
+      teamEntityKey: player(steamId64).entryId,
+      teamWonRound: sourceRoundsBySeq.get(facts.roundSeq)!.winnerTeamKey === teamKey,
+      clutch: clutch
+        ? { ...clutch, opponentCount: clutch.opponentCount as 1 | 2 | 3 | 4 | 5 }
+        : null,
+      utility: { ...utility, utilityDamage: utility.heDamage + utility.fireDamage },
+    }),
+  );
+  const objectives: PerformanceMapFacts["objectives"] = evidence.sourceFacts.objectives.flatMap(
+    (fact) => {
       if (fact.type !== "planted" && fact.type !== "defused") return [];
       const binding = fact.actorSteamId64 ? player(fact.actorSteamId64) : null;
-      const round = rounds.get(fact.roundSeq)!;
+      const round = sourceRoundsBySeq.get(fact.roundSeq)!;
       const teamKey = binding
         ? binding.entryId === teamEntityKeys.teamA
           ? "teamA"
@@ -121,15 +111,13 @@ export function adaptStatsEvidence(
           teamWonRound: teamKey ? round.winnerTeamKey === teamKey : null,
         },
       ];
-    });
+    },
+  );
   return {
     tournament: {
       ...common,
-      teamMaps,
-      teamConversions,
-      economyMatrix: evidence.semanticFacts.economyMatrix,
-      pistolSides,
-      playerWeapons,
+      rounds: roundFacts,
+      manAdvantage,
     },
     performance: { ...common, playerRounds, objectives, playerWeapons },
   };

@@ -1,11 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>Starfie1d1272/.github"],
-  "packageRules": [
-    {
-      "description": "Skip @cs2dak/tournament while local patch @cs2dak__tournament@1.1.1.patch is active",
-      "matchPackageNames": ["@cs2dak/tournament"],
-      "enabled": false
-    }
-  ]
+  "extends": ["github>Starfie1d1272/.github"]
 }

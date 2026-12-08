@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  buildTournamentPerformanceAnalyticsFromProjections,
-  collectTournamentPerformanceMapProjection,
-} from "@cs2dak/tournament";
+import { aggregatePerformanceProjections, collectPerformanceProjection } from "@cs2-toolkit/stats";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "./evidence-adapter";
 import {
@@ -98,8 +95,8 @@ describe("Records occurrences", () => {
         other.utility.heDamage = 0;
         other.utility.fireDamage = 0;
       }
-    const performance = buildTournamentPerformanceAnalyticsFromProjections([
-      collectTournamentPerformanceMapProjection(adaptStatsEvidence(evidence, bindings).performance),
+    const performance = aggregatePerformanceProjections([
+      collectPerformanceProjection(adaptStatsEvidence(evidence, bindings).performance),
     ]);
     const facts = collectRecordFacts(evidence, bindings, performance);
     expect(facts.eventCounts).toMatchObject({ fourKill: 2, ace: 1 });
@@ -192,10 +189,8 @@ describe("Equipment sampling exporter version guard", () => {
     (exporterVersion) => {
       const { evidence, bindings } = fixture();
       evidence.source.exporterVersion = exporterVersion;
-      const performance = buildTournamentPerformanceAnalyticsFromProjections([
-        collectTournamentPerformanceMapProjection(
-          adaptStatsEvidence(evidence, bindings).performance,
-        ),
+      const performance = aggregatePerformanceProjections([
+        collectPerformanceProjection(adaptStatsEvidence(evidence, bindings).performance),
       ]);
       const facts = collectRecordFacts(evidence, bindings, performance);
       expect(facts.equipmentSampling).toBe("freezeEnd");

@@ -2,10 +2,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import {
-  buildTournamentPerformanceAnalyticsFromProjections,
-  collectTournamentPerformanceMapProjection,
-} from "@cs2dak/tournament";
+import { aggregatePerformanceProjections, collectPerformanceProjection } from "@cs2-toolkit/stats";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "./evidence-adapter";
 import {
@@ -32,9 +29,7 @@ function fixture(name: string) {
       },
     ]),
   );
-  return collectTournamentPerformanceMapProjection(
-    adaptStatsEvidence(evidence, bindings).performance,
-  );
+  return collectPerformanceProjection(adaptStatsEvidence(evidence, bindings).performance);
 }
 function envelope(raw: Buffer) {
   return {
@@ -53,8 +48,8 @@ describe("performance transport", () => {
     expect(sidecars.every(Boolean)).toBe(true);
     const decoded = await Promise.all(sidecars.map(decodePerformanceTransport));
     expect(decoded).toEqual(legacy);
-    const before = buildTournamentPerformanceAnalyticsFromProjections(legacy);
-    const after = buildTournamentPerformanceAnalyticsFromProjections([legacy[0]!, decoded[1]!]);
+    const before = aggregatePerformanceProjections(legacy);
+    const after = aggregatePerformanceProjections([legacy[0]!, decoded[1]!]);
     expect(after).toEqual(before);
     const benchmark = compilePlayerAttributeBenchmark(before.players);
     expect(compilePlayerAttributeBenchmark(after.players)).toEqual(benchmark);

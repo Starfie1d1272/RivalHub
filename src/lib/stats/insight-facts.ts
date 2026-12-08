@@ -1,18 +1,19 @@
-import type { TournamentAnalytics, TournamentPerformanceAnalytics } from "@cs2dak/tournament";
+import type { PerformanceAnalytics } from "@cs2-toolkit/stats";
+import type { TournamentStatsAnalytics } from "./tournament-aggregate";
 import { friendlyBlindPerFlash, openingDeathTraded } from "./derived-metrics";
 import { buildInsights, type InsightEntity, type InsightFact } from "./insights";
-import type { StatsRateValue } from "./presentation";
-import { statsRateDenominator, statsRateNumerator } from "./presentation";
+import type { StatsRateInput } from "./presentation";
+import { statsRateDenominator, statsRateNumerator, statsRateValue } from "./presentation";
 
 export function buildScopeInsights(
-  analytics: TournamentAnalytics,
-  performance: TournamentPerformanceAnalytics,
-  perMap: { mapKey: string; performance: TournamentPerformanceAnalytics }[],
+  analytics: TournamentStatsAnalytics,
+  performance: PerformanceAnalytics,
+  perMap: { mapKey: string; performance: PerformanceAnalytics }[],
   teamLinks: Record<string, string>,
   scope: string,
 ) {
   const fact = (
-    value: StatsRateValue,
+    value: StatsRateInput,
     coverage: string,
     kind: InsightFact["kind"] = "probability",
   ): InsightFact | undefined => {
@@ -20,7 +21,7 @@ export function buildScopeInsights(
       n = statsRateDenominator(value);
     return x === undefined || n === undefined
       ? undefined
-      : { kind, x, n, value: value.rate, coverage };
+      : { kind, x, n, value: statsRateValue(value), coverage };
   };
   const teamMaps = (key: string) =>
     perMap

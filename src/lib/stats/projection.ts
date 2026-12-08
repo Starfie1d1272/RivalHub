@@ -1,9 +1,6 @@
 import "server-only";
 
-import {
-  buildTournamentPerformanceAnalyticsFromProjections,
-  collectTournamentPerformanceMapProjection,
-} from "@cs2dak/tournament";
+import { aggregatePerformanceProjections, collectPerformanceProjection } from "@cs2-toolkit/stats";
 import type { TxDb } from "@/db/client";
 import { matchDemoStatProjections, type StatisticsProjectionBinding } from "@/db/schema";
 import type { DemoImportMetadata } from "@/lib/demo-integration/metadata";
@@ -12,12 +9,9 @@ import { getValidatedDemoRevision } from "@/lib/demo-integration/revision";
 import type { CanonicalTarget } from "@/lib/demo-integration/validation";
 import type { GameplayUserResolution } from "@/lib/identity/gameplay-steam";
 import { encodePerformanceTransport, encodeTournamentTransport } from "./projection-transport";
-import { collectRecordFacts, resolveRecords2EquipmentSampling } from "./record-facts";
+import { collectRecordFacts } from "./record-facts";
 import { adaptStatsEvidence } from "./evidence-adapter";
-import {
-  PREVIOUS_STATISTICS_PROJECTION_VERSION,
-  STATISTICS_PROJECTION_VERSION,
-} from "./projection-version";
+import { STATISTICS_PROJECTION_VERSION } from "./projection-version";
 
 export { STATISTICS_PROJECTION_VERSION } from "./projection-version";
 
@@ -47,7 +41,7 @@ export async function materializeStatisticsProjectionInTx(
     .sort((a, b) => a.steam64.localeCompare(b.steam64));
   const bindings = new Map(identityBindings.map((binding) => [binding.steam64, binding]));
   const adapted = adaptStatsEvidence(input.evidence, bindings);
-  const performance = collectTournamentPerformanceMapProjection(adapted.performance);
+  const performance = collectPerformanceProjection(adapted.performance);
   const performanceTransport = await encodePerformanceTransport(performance);
   let tournamentTransport: Awaited<ReturnType<typeof encodeTournamentTransport>> = null;
   try {
@@ -63,13 +57,8 @@ export async function materializeStatisticsProjectionInTx(
   } catch {
     /* Transport is optional; preserve the full legacy projection. */
   }
-  const analytics = buildTournamentPerformanceAnalyticsFromProjections([performance]);
+  const analytics = aggregatePerformanceProjections([performance]);
   const records = collectRecordFacts(input.evidence, bindings, analytics);
-  const previousSampling = resolveRecords2EquipmentSampling(input.evidence.source);
-  const previousRecords =
-    records.equipmentSampling === previousSampling
-      ? records
-      : collectRecordFacts(input.evidence, bindings, analytics, previousSampling);
   const values = {
     importId: input.row.id,
     projectionVersion: STATISTICS_PROJECTION_VERSION,
@@ -89,17 +78,11 @@ export async function materializeStatisticsProjectionInTx(
   };
   // Rechecking an identity is allowed to rebuild the derived projection; the
   // source artifact/hash is never updated. Retries converge on the same key.
-  const previous = {
-    ...values,
-    projectionVersion: PREVIOUS_STATISTICS_PROJECTION_VERSION,
-    facts: { ...values.facts, records: previousRecords },
-  };
-  for (const projection of [previous, values])
-    await input.tx
-      .insert(matchDemoStatProjections)
-      .values(projection)
-      .onConflictDoUpdate({
-        target: [matchDemoStatProjections.importId, matchDemoStatProjections.projectionVersion],
-        set: { ...projection, createdAt: new Date() },
-      });
+  await input.tx
+    .insert(matchDemoStatProjections)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [matchDemoStatProjections.importId, matchDemoStatProjections.projectionVersion],
+      set: { ...values, createdAt: new Date() },
+    });
 }

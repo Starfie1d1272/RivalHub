@@ -9,28 +9,20 @@ import { MetricValue } from "@/components/stats/MetricValue";
 import { MetricSection } from "@/components/stats/MetricSection";
 import { StatsDataTable, type StatsDataColumn } from "@/components/stats/StatsDataTable";
 import { mapLabel } from "@/lib/maps";
-import type {
-  LongTeamCareerDetail,
-  TournamentStats,
-  TournamentTeamDetail,
-} from "@/lib/stats/tournament-query";
+import type { LongTeamCareerDetail, TournamentTeamDetail } from "@/lib/stats/tournament-query";
 import type { PublicTeamMapProfile } from "@/lib/teams/map-profile";
+import { economyVsFullRows, type EconomyVsFullRow } from "@/lib/stats/tournament-aggregate";
 import {
   displayWeaponName,
   formatEconomyLabel,
   statsRateDenominator,
+  statsRateValue,
+  type StatsRateInput,
 } from "@/lib/stats/presentation";
 
 export type TeamPerformanceDetail = Pick<
   LongTeamCareerDetail | TournamentTeamDetail,
-  | "teamId"
-  | "analytics"
-  | "performance"
-  | "economyMatrix"
-  | "selection"
-  | "maps"
-  | "scoreboard"
-  | "detailedPlayers"
+  "teamId" | "analytics" | "performance" | "selection" | "maps" | "scoreboard" | "detailedPlayers"
 >;
 type TeamTab = "overview" | "rounds" | "teamplay" | "maps" | "players" | "weapons";
 
@@ -138,20 +130,8 @@ type PlayerRow = {
   adr: number | null;
   kd: number | null;
   kast: number | null;
-  opening: {
-    rate: number | null;
-    wins?: number;
-    opportunities?: number;
-    successes?: number;
-    attempts?: number;
-  } | null;
-  trade: {
-    rate: number | null;
-    wins?: number;
-    opportunities?: number;
-    successes?: number;
-    attempts?: number;
-  } | null;
+  opening: StatsRateInput | null;
+  trade: StatsRateInput | null;
   sampleRounds: number | null;
 };
 
@@ -160,7 +140,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
   const analytics = detail.analytics;
   const performance = detail.performance;
 
-  const economyColumns: StatsDataColumn<TournamentStats["analytics"]["economyMatrix"][number]>[] = [
+  const economyColumns: StatsDataColumn<EconomyVsFullRow>[] = [
     {
       key: "combo",
       label: "Economy",
@@ -326,7 +306,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
           rating: row.avgRating,
           adr: row.avgAdr,
           kd: row.kdRatio,
-          kast: advanced?.slices.overall.kast.rate ?? null,
+          kast: advanced?.slices.overall.kast.value ?? null,
           opening: advanced?.slices.overall.opening.successRate ?? null,
           trade: advanced?.slices.overall.trade.tradeKillsPerRound ?? null,
           sampleRounds: advanced?.slices.overall.sample.rounds ?? row.rounds,
@@ -408,7 +388,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       numeric: true,
       className: "hidden lg:table-cell",
       sortable: true,
-      sortValue: (row) => row.opening?.rate,
+      sortValue: (row) => (row.opening ? statsRateValue(row.opening) : null),
       rankingSample: (row) => (row.opening ? statsRateDenominator(row.opening) : null),
       render: (row) => (
         <MetricValue metric="openingWin" value={row.opening} sampleDisplay="compact" />
@@ -421,7 +401,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       numeric: true,
       className: "hidden xl:table-cell",
       sortable: true,
-      sortValue: (row) => row.trade?.rate,
+      sortValue: (row) => (row.trade ? statsRateValue(row.trade) : null),
       rankingSample: (row) => row.sampleRounds,
       render: (row) => <MetricValue metric="trade" value={row.trade} sampleDisplay="hidden" />,
     },
@@ -444,7 +424,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       metric: "killShare",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killShare.rate,
+      sortValue: (row) => row.killShare.value,
       render: (row) => <MetricValue metric="killShare" value={row.killShare} />,
     },
     {
@@ -453,7 +433,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       metric: "killsPerRound",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killsPerRound.rate,
+      sortValue: (row) => row.killsPerRound.value,
       render: (row) => <MetricValue metric="killsPerRound" value={row.killsPerRound} />,
     },
     {
@@ -462,7 +442,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
       metric: "headshot",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.headshotRate.rate,
+      sortValue: (row) => row.headshotRate.value,
       render: (row) => <MetricValue metric="headshot" value={row.headshotRate} />,
     },
   ];
@@ -599,7 +579,7 @@ export function TeamWorkspace({ detail }: { detail: TeamPerformanceDetail }) {
               <h3 className="mb-1 text-sm font-semibold">Economy Matchups</h3>
               <StatsDataTable
                 embedded
-                rows={detail.economyMatrix}
+                rows={analytics ? economyVsFullRows(analytics.economyVsFull) : []}
                 columns={economyColumns}
                 rowKey={(row) => `${row.lowEconomy}:${row.highEconomy}`}
                 emptyLabel="暂无经济样本"

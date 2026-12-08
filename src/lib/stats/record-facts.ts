@@ -1,4 +1,4 @@
-import type { TournamentPerformanceAnalytics } from "@cs2dak/tournament";
+import type { PerformanceAnalytics } from "@cs2-toolkit/stats";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import type { StatsPlayerBinding } from "./evidence-adapter";
 
@@ -65,7 +65,7 @@ export function resolveRecords2EquipmentSampling(
 export function collectRecordFacts(
   evidence: RivalHubDemoEvidenceV1,
   bindings: ReadonlyMap<string, StatsPlayerBinding>,
-  performance: TournamentPerformanceAnalytics,
+  performance: PerformanceAnalytics,
   equipmentSampling = resolveEquipmentSampling(evidence.source),
 ): CompactRecordFacts {
   const candidates: RecordCandidate[] = [];

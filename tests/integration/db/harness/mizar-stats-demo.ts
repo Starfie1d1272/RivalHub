@@ -9,7 +9,7 @@ import { buildEvidenceRevisionForTarget } from "@/lib/demo-integration/revision"
 import { CURRENT_DAK_SEMANTIC_PROFILE } from "@/lib/demo-integration/semantic-profile";
 import { parseRivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "@/lib/stats/evidence-adapter";
-import { collectTournamentPerformanceMapProjection } from "@cs2dak/tournament";
+import { collectPerformanceProjection } from "@cs2-toolkit/stats";
 import { STATISTICS_PROJECTION_VERSION } from "@/lib/stats/projection-version";
 import normalEvidence from "../../../fixtures/demo-evidence/normal-map-v1.json";
 
@@ -103,7 +103,7 @@ export async function seedDetailedStats(
     identityBindings: bindings,
     facts: {
       tournament: adapted.tournament,
-      performance: collectTournamentPerformanceMapProjection(adapted.performance),
+      performance: collectPerformanceProjection(adapted.performance),
     },
   });
 }

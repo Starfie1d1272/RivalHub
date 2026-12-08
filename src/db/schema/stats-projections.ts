@@ -10,7 +10,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { TournamentMapFacts, TournamentPerformanceMapProjection } from "@cs2dak/tournament";
+import type { MapRoundFacts, PerformanceProjection } from "@cs2-toolkit/stats";
 import type { CompactRecordFacts } from "@/lib/stats/record-facts";
 import { matchDemoImports } from "./demo-integration";
 
@@ -31,8 +31,8 @@ export interface StatisticsTournamentTransport extends StatisticsPerformanceTran
 }
 export interface StatisticsProjectionFacts {
   records?: CompactRecordFacts;
-  tournament: TournamentMapFacts;
-  performance: TournamentPerformanceMapProjection;
+  tournament: MapRoundFacts;
+  performance: PerformanceProjection;
   performanceTransport?: StatisticsPerformanceTransport;
   tournamentTransport?: StatisticsTournamentTransport;
 }

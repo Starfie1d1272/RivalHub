@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { Client, type PoolClient } from "pg";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { buildTournamentAnalytics, buildTournamentPerformanceAnalytics } from "@cs2dak/tournament";
+import { aggregateMapStats, aggregatePerformanceStats } from "@cs2-toolkit/stats";
 import { describe, expect, it, vi } from "vitest";
 import { extractPgError } from "../../../src/db/errors";
 import { actionError } from "../../../src/lib/action-utils";
@@ -548,7 +548,10 @@ describe("DAK evidence submit persistence", () => {
       ]);
 
       expect(
-        (await getTournamentStats({ seasonId: ids.season }, database)).analytics.totals.mapCount,
+        (await getTournamentStats({ seasonId: ids.season }, database)).analytics.maps.reduce(
+          (sum, map) => sum + map.mapCount,
+          0,
+        ),
       ).toBe(0);
       const first = await submitRivalHubEvidence({
         input: evidence,
@@ -603,18 +606,13 @@ describe("DAK evidence submit persistence", () => {
         (row) => row.projectionVersion === STATISTICS_PROJECTION_VERSION,
       );
       expect(projectionsAfterPromotion).toHaveLength(1);
-      const legacyProjection = allProjections.find(
-        (row) => row.projectionVersion === PREVIOUS_STATISTICS_PROJECTION_VERSION,
-      );
-      const previousRecords = legacyProjection?.facts.records;
+      expect(allProjections).toHaveLength(1);
       const currentRecords = projectionsAfterPromotion[0]?.facts.records;
-      expect(previousRecords).toMatchObject({
-        equipmentSampling: "unverified",
-        economyKnownRounds: 0,
+      expect(currentRecords).toMatchObject({
+        equipmentSampling: "freezeEnd",
+        economyKnownRounds: expect.any(Number),
         events: expect.any(Array),
       });
-      expect(currentRecords?.events).toEqual(previousRecords?.events);
-      expect(currentRecords?.equipmentSampling).toBe("freezeEnd");
       expect(currentRecords?.economyKnownRounds).toBeGreaterThan(0);
       expect(projectionsAfterPromotion[0]).toMatchObject({
         projectionVersion: STATISTICS_PROJECTION_VERSION,
@@ -624,10 +622,89 @@ describe("DAK evidence submit persistence", () => {
       expect(projectionsAfterPromotion[0]?.identityBindings).toHaveLength(10);
       expect(projectionsAfterPromotion[0]?.facts.performance).not.toHaveProperty("playerRounds");
 
+      const currentProjection = projectionsAfterPromotion[0]!;
+      const legacyTeamMaps = Object.fromEntries(
+        evidence.summaries.teamMaps.map(({ teamKey, ...facts }) => [teamKey, facts]),
+      );
+      const legacyTeamConversions = Object.fromEntries(
+        evidence.semanticFacts.teamConversions.map(({ teamKey, manAdvantage, ...facts }) => [
+          teamKey,
+          {
+            ...facts,
+            manAdvantage: Object.fromEntries(
+              manAdvantage.map(({ advantage, ...count }) => [advantage, count]),
+            ),
+          },
+        ]),
+      );
+      const legacyPistolSides = {
+        t: { opportunities: 0, wins: 0 },
+        ct: { opportunities: 0, wins: 0 },
+      };
+      for (const round of evidence.sourceFacts.rounds) {
+        if (round.teamAEconomy !== "pistol" || round.teamBEconomy !== "pistol") continue;
+        legacyPistolSides.t.opportunities++;
+        legacyPistolSides.ct.opportunities++;
+        legacyPistolSides[round.winnerSide].wins++;
+      }
+      const legacyFacts = {
+        performance: currentProjection.facts.performance,
+        records: currentProjection.facts.records,
+        tournament: {
+          semanticProfile: evidence.contract.semanticProfile,
+          analysisVersion: evidence.contract.analysisVersion,
+          mapKey: evidence.target.matchMapId,
+          matchKey: evidence.target.matchId,
+          mapName: evidence.source.mapName,
+          teamEntityKeys: { teamA: ids.entryA, teamB: ids.entryB },
+          teamMaps: legacyTeamMaps,
+          teamConversions: legacyTeamConversions,
+          economyMatrix: evidence.semanticFacts.economyMatrix,
+          pistolSides: legacyPistolSides,
+          playerWeapons: adaptStatsEvidence(
+            evidence,
+            new Map(
+              evidence.participants.map((participant, index) => [
+                participant.steamId64,
+                {
+                  userId: userIds[index]!,
+                  entryId: participant.observedTeamKey === "teamA" ? ids.entryA : ids.entryB,
+                },
+              ]),
+            ),
+          ).performance.playerWeapons,
+        },
+      } as unknown as typeof currentProjection.facts;
+      const previousProjectionSeed = {
+        ...currentProjection,
+        projectionVersion: PREVIOUS_STATISTICS_PROJECTION_VERSION,
+        facts: legacyFacts,
+        createdAt: new Date(now.getTime() - 1_000),
+      };
+      await database.insert(schema.matchDemoStatProjections).values(previousProjectionSeed);
+      const [previousProjectionBeforeCutover] = await database
+        .select()
+        .from(schema.matchDemoStatProjections)
+        .where(
+          and(
+            eq(schema.matchDemoStatProjections.importId, importId),
+            eq(
+              schema.matchDemoStatProjections.projectionVersion,
+              PREVIOUS_STATISTICS_PROJECTION_VERSION,
+            ),
+          ),
+        );
+      expect(previousProjectionBeforeCutover?.facts.tournament).toHaveProperty("teamConversions");
+
       // A missing or older projection lowers coverage without a payload fallback.
       await database
         .delete(schema.matchDemoStatProjections)
-        .where(eq(schema.matchDemoStatProjections.importId, importId));
+        .where(
+          and(
+            eq(schema.matchDemoStatProjections.importId, importId),
+            eq(schema.matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
+          ),
+        );
       queryLog.length = 0;
       queryBindings.length = 0;
       expect(
@@ -693,7 +770,7 @@ describe("DAK evidence submit persistence", () => {
       expect(rebuiltProjection?.facts).toEqual(projectionsAfterPromotion[0]?.facts);
       // Existing current and previous rows are independently encoded under the
       // lineage lock; an old writer may legally strip the sidecar again.
-      const previousFacts = legacyProjection!.facts;
+      const previousFacts = previousProjectionBeforeCutover!.facts;
       const previousPerformance = {
         ...previousFacts.performance,
         data: { ...(previousFacts.performance.data as object), backfillProbe: "previous-only" },
@@ -1642,14 +1719,13 @@ describe("DAK evidence submit persistence", () => {
         );
       expect(stableNumbers(platformStats.performance)).toEqual(
         stableNumbers(
-          buildTournamentPerformanceAnalytics(
-            [expectedFacts.performance, careerFacts.performance],
-            { labels: platformLabels },
-          ),
+          aggregatePerformanceStats([expectedFacts.performance, careerFacts.performance], {
+            labels: platformLabels,
+          }),
         ),
       );
       expect(platformStats.analytics).toEqual(
-        buildTournamentAnalytics([expectedFacts.tournament, careerFacts.tournament], {
+        aggregateMapStats([expectedFacts.tournament, careerFacts.tournament], {
           labels: platformLabels,
         }),
       );
@@ -1931,10 +2007,10 @@ describe("DAK evidence submit persistence", () => {
       );
       expect(stableNumbers(allTimeCareer.maps.map((row) => row.performance))).toEqual(
         stableNumbers([
-          buildTournamentPerformanceAnalytics([expectedFacts.performance], {
+          aggregatePerformanceStats([expectedFacts.performance], {
             labels: platformLabels,
           }).players.find((row) => row.player.entityKey === userIds[0]),
-          buildTournamentPerformanceAnalytics([careerFacts.performance], {
+          aggregatePerformanceStats([careerFacts.performance], {
             labels: platformLabels,
           }).players.find((row) => row.player.entityKey === userIds[0]),
         ]),
@@ -2338,7 +2414,10 @@ describe("DAK evidence submit persistence", () => {
       ).toMatchObject({ dakImportId: revisedImportId });
 
       expect(
-        (await getTournamentStats({ seasonId: ids.season }, database)).analytics.totals.mapCount,
+        (await getTournamentStats({ seasonId: ids.season }, database)).analytics.maps.reduce(
+          (sum, map) => sum + map.mapCount,
+          0,
+        ),
       ).toBe(1);
       const retryRevision = await submitRivalHubEvidence({
         input: evidenceNPlusOne,
@@ -2844,9 +2923,9 @@ describe("DAK evidence submit persistence", () => {
       expect(confirmedMixed.rounds).toHaveLength(mixedEvidence.sourceFacts.rounds.length);
       expect(confirmedMixed.stats).toHaveLength(10);
       expect(confirmedMixed.stats.every((row) => row.dakImportId === ids.mixedImport)).toBe(true);
-      expect(confirmedMixed.projections.map((row) => row.projectionVersion).sort()).toEqual(
-        [PREVIOUS_STATISTICS_PROJECTION_VERSION, STATISTICS_PROJECTION_VERSION].sort(),
-      );
+      expect(confirmedMixed.projections.map((row) => row.projectionVersion)).toEqual([
+        STATISTICS_PROJECTION_VERSION,
+      ]);
       expect(confirmedMixed.projections.every((row) => row.identityBindings.length === 10)).toBe(
         true,
       );

@@ -189,9 +189,6 @@ overrides:
   esbuild@0.18.20: 0.28.2
   brackets-viewer@1.9.1>i18next: 26.3.4
 
-patchedDependencies:
-  '@cs2dak/tournament@1.1.1': db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c
-
 importers:
 
   .:
@@ -205,9 +202,9 @@ importers:
       '@cs2-toolkit/radar':
         specifier: 0.2.1
         version: 0.2.1(react@19.3.1)
-      '@cs2dak/tournament':
-        specifier: 1.1.1
-        version: 1.1.1(patch_hash=db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c)
+      '@cs2-toolkit/stats':
+        specifier: ^0.1.0
+        version: 0.1.0
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -603,8 +600,9 @@ packages:
       react:
         optional: true
 
-  '@cs2dak/tournament@1.1.1':
-    resolution: {integrity: sha512-ZYzT7+xkqEPoeCkX93NeeT+xZLlnumAVLcXqs7wyBQaIcnKwVRqcjinpxOs04Ty8bj2+Mw+3lGG7PxfDS78Vng==}
+  '@cs2-toolkit/stats@0.1.0':
+    resolution: {integrity: sha512-L+mUzDRHnpSDNc6R4dvnLyVEp5RXQOzUUmwsvGtGOqZCtQ0y5lh7NaC7KoMWaer+Ddg/tRgjTnuZE9NbEPq4Ew==}
+    engines: {node: '>=22.0.0'}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -5563,7 +5561,7 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@cs2dak/tournament@1.1.1(patch_hash=db3cc3484eb2c7ff0be4c076d780908c83ce583eb5c34e49d259fd870251143c)': {}
+  '@cs2-toolkit/stats@0.1.0': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:

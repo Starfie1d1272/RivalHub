@@ -12,6 +12,7 @@ import { MetricPanel, MetricValue } from "@/components/stats/MetricValue";
 import { StatsMetricLabel } from "@/components/stats/StatsMetricHelp";
 import { StatsDataTable, type StatsDataColumn } from "@/components/stats/StatsDataTable";
 import type { TournamentMapDetail } from "@/lib/stats/tournament-query";
+import { economyVsFullRows, type EconomyVsFullRow } from "@/lib/stats/tournament-aggregate";
 import { mapLabel } from "@/lib/maps";
 import { formatEconomyLabel, statsRateDenominator } from "@/lib/stats/presentation";
 
@@ -24,7 +25,7 @@ const tabs = [
 ] as const;
 
 type TeamRow = TournamentMapDetail["analytics"]["teams"][number];
-type EconomyRow = TournamentMapDetail["analytics"]["economyMatrix"][number];
+type EconomyRow = EconomyVsFullRow;
 
 export function MapWorkspace({
   detail,
@@ -141,7 +142,7 @@ export function MapWorkspace({
       className: "hidden lg:table-cell",
       sortable: true,
       sortValue: (row) =>
-        performanceByTeam.get(row.team.entityKey)?.slices.overall.opening.successRate.rate,
+        performanceByTeam.get(row.team.entityKey)?.slices.overall.opening.successRate.value,
       rankingSample: (row) => {
         const value = performanceByTeam.get(row.team.entityKey)?.slices.overall.opening.successRate;
         return value ? statsRateDenominator(value) : null;
@@ -203,7 +204,7 @@ export function MapWorkspace({
       metric: "kpr",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.slices.overall.combat.killsPerRound.rate,
+      sortValue: (row) => row.slices.overall.combat.killsPerRound.value,
       rankingSample: (row) => row.slices.overall.sample.rounds,
       render: (row) => (
         <MetricValue
@@ -220,7 +221,7 @@ export function MapWorkspace({
       numeric: true,
       className: "hidden sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.slices.overall.combat.damagePerRound.rate,
+      sortValue: (row) => row.slices.overall.combat.damagePerRound.value,
       rankingSample: (row) => row.slices.overall.sample.rounds,
       render: (row) => (
         <MetricValue
@@ -237,7 +238,7 @@ export function MapWorkspace({
       numeric: true,
       className: "hidden sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.slices.overall.kast.rate,
+      sortValue: (row) => row.slices.overall.kast.value,
       rankingSample: (row) => row.slices.overall.sample.rounds,
       render: (row) => (
         <MetricValue metric="kast" value={row.slices.overall.kast} sampleDisplay="hidden" />
@@ -249,7 +250,7 @@ export function MapWorkspace({
       metric: "openingWin",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.slices.overall.opening.successRate.rate,
+      sortValue: (row) => row.slices.overall.opening.successRate.value,
       rankingSample: (row) => statsRateDenominator(row.slices.overall.opening.successRate),
       render: (row) => (
         <MetricValue
@@ -266,7 +267,7 @@ export function MapWorkspace({
       numeric: true,
       className: "hidden lg:table-cell",
       sortable: true,
-      sortValue: (row) => row.slices.overall.trade.tradeKillsPerRound.rate,
+      sortValue: (row) => row.slices.overall.trade.tradeKillsPerRound.value,
       rankingSample: (row) => row.slices.overall.sample.rounds,
       render: (row) => (
         <MetricValue
@@ -512,7 +513,7 @@ export function MapWorkspace({
               <MetricPanel title="Economy Matchups">
                 <StatsDataTable
                   embedded
-                  rows={detail.analytics.economyMatrix}
+                  rows={economyVsFullRows(detail.analytics.totals.economyVsFull)}
                   columns={economyColumns}
                   rowKey={(row) => `${row.lowEconomy}:${row.highEconomy}`}
                   emptyLabel="暂无经济样本"

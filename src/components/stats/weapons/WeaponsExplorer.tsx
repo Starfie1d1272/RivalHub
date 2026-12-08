@@ -52,7 +52,7 @@ export function WeaponsExplorer({
       metric: "killShare",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killShare.rate,
+      sortValue: (row) => row.killShare.value,
       rankingSample: (row) => statsRateDenominator(row.killShare),
       render: (row) => (
         <MetricValue metric="killShare" value={row.killShare} sampleDisplay="hidden" />
@@ -63,7 +63,7 @@ export function WeaponsExplorer({
       metric: "killsPerRound",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.killsPerRound.rate,
+      sortValue: (row) => row.killsPerRound.value,
       rankingSample: (row) => statsRateDenominator(row.killsPerRound),
       render: (row) => (
         <MetricValue metric="killsPerRound" value={row.killsPerRound} sampleDisplay="hidden" />
@@ -75,7 +75,7 @@ export function WeaponsExplorer({
       numeric: true,
       className: "hidden sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.headshotRate.rate,
+      sortValue: (row) => row.headshotRate.value,
       rankingSample: (row) => statsRateDenominator(row.headshotRate),
       render: (row) => (
         <MetricValue metric="headshot" value={row.headshotRate} sampleDisplay="compact" />

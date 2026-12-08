@@ -1,3 +1,4 @@
+import type { RatioSample } from "@cs2-toolkit/stats";
 import { getItem, getItemDisplayName, getLatestSnapshot } from "@cs2-toolkit/game-data";
 import { formatDisplayValue } from "./display";
 import { formatStat } from "./format";
@@ -9,6 +10,16 @@ export interface StatsRateValue {
   opportunities?: number;
   successes?: number;
   attempts?: number;
+}
+
+export type StatsRateInput = StatsRateValue | RatioSample;
+
+export function statsRateValueFromSample(sample: RatioSample): StatsRateValue {
+  return {
+    rate: sample.value,
+    wins: sample.numerator,
+    opportunities: sample.denominator,
+  };
 }
 
 const economyLabels = {
@@ -62,12 +73,18 @@ function formatSampleNumber(value: number): string {
   return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 }).format(value);
 }
 
-export function statsRateNumerator(value: StatsRateValue): number | undefined {
+export function statsRateNumerator(value: StatsRateInput): number | undefined {
+  if ("numerator" in value) return value.numerator;
   return value.wins ?? value.successes;
 }
 
-export function statsRateDenominator(value: StatsRateValue): number | undefined {
+export function statsRateDenominator(value: StatsRateInput): number | undefined {
+  if ("denominator" in value) return value.denominator;
   return value.opportunities ?? value.attempts;
+}
+
+export function statsRateValue(value: StatsRateInput): number | null {
+  return "value" in value ? value.value : value.rate;
 }
 
 /** Presentation-only Rating bands inferred from reference samples, not an official threshold. */
@@ -94,7 +111,7 @@ export function formatStatsMetric(
   return formatDisplayValue(value, STATS_METRICS[metric]);
 }
 
-function canonicalRate(value: StatsRateValue): number | null {
+function canonicalRate(value: StatsRateInput): number | null {
   const numerator = statsRateNumerator(value);
   const denominator = statsRateDenominator(value);
   if (
@@ -106,14 +123,15 @@ function canonicalRate(value: StatsRateValue): number | null {
   ) {
     return numerator / denominator;
   }
-  return value.rate != null && Number.isFinite(value.rate) ? value.rate : null;
+  const rate = statsRateValue(value);
+  return rate != null && Number.isFinite(rate) ? rate : null;
 }
 
-export function formatStatsRate(metric: StatsMetricKey, value: StatsRateValue): string {
+export function formatStatsRate(metric: StatsMetricKey, value: StatsRateInput): string {
   return formatDisplayValue(canonicalRate(value), STATS_METRICS[metric]);
 }
 
-export function formatStatsSample(value: StatsRateValue): string {
+export function formatStatsSample(value: StatsRateInput): string {
   const numerator = statsRateNumerator(value);
   const denominator = statsRateDenominator(value);
   return numerator === undefined || denominator === undefined
@@ -121,7 +139,7 @@ export function formatStatsSample(value: StatsRateValue): string {
     : `${formatSampleNumber(numerator)}/${formatSampleNumber(denominator)}`;
 }
 
-export function formatStatsDenominator(value: StatsRateValue): string {
+export function formatStatsDenominator(value: StatsRateInput): string {
   const denominator = statsRateDenominator(value);
   return denominator === undefined ? "" : formatSampleNumber(denominator);
 }

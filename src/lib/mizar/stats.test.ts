@@ -60,6 +60,7 @@ it("shares one team detail per side and preserves canonical samples, missing dat
     { entryId: sides[1].entryId, amount: "0" },
   ]);
   const value = { successes: 3, attempts: 10, rate: 0.3 };
+  const sample = { numerator: value.successes, denominator: value.attempts, value: value.rate };
   const rate = { wins: 6, opportunities: 10, rate: 0.6 };
   const analytics = {
     rounds: 10,
@@ -75,21 +76,21 @@ it("shares one team detail per side and preserves canonical samples, missing dat
   const slice = {
     sample: { rounds: 10 },
     opening: {
-      successRate: value,
-      winRateAfterWinningOpeningDuel: value,
+      successRate: sample,
+      winRateAfterWinningOpeningDuel: sample,
       firstDeaths: 10,
-      comebackRateAfterLosingOpeningDuel: value,
+      comebackRateAfterLosingOpeningDuel: sample,
     },
-    trade: { tradeKillsPerRound: value, tradedOpeningDeaths: 3 },
-    objective: { plantConversions: value },
+    trade: { tradeKillsPerRound: sample, tradedOpeningDeaths: 3 },
+    objective: { plantConversions: sample },
     utility: {
       flashesThrown: 10,
-      utilityDamagePerRound: value,
-      flashAssistsPerRound: value,
-      utilityKillsPerRound: value,
-      enemyBlindSecondsPerFlash: value,
-      enemyBlindSecondsPerRound: value,
-      teamBlindSecondsPerRound: value,
+      utilityDamagePerRound: sample,
+      flashAssistsPerRound: sample,
+      utilityKillsPerRound: sample,
+      enemyBlindSecondsPerFlash: sample,
+      enemyBlindSecondsPerRound: sample,
+      teamBlindSecondsPerRound: sample,
     },
   };
   const maps = [
@@ -145,7 +146,7 @@ it("shares one team detail per side and preserves canonical samples, missing dat
     analytics,
     performance: {
       slices: { overall: slice },
-      weapons: [{ weapon: "awp", kills: 3, killShare: value, killsPerRound: value }],
+      weapons: [{ weapon: "awp", kills: 3, killShare: sample, killsPerRound: sample }],
     },
     scoreboard: [
       {
@@ -184,22 +185,28 @@ it("shares one team detail per side and preserves canonical samples, missing dat
         slices: {
           overall: {
             sample: { rounds: 10 },
-            kast: value,
+            kast: sample,
             combat: {
-              killsPerRound: value,
-              headshotRate: value,
+              killsPerRound: sample,
+              headshotRate: sample,
               twoKillRounds: 2,
               threeKillRounds: 1,
               fourKillRounds: 0,
               fiveKillRounds: 0,
             },
-            opening: { successRate: value },
-            trade: { tradeKillsPerRound: value },
+            opening: { successRate: sample },
+            trade: { tradeKillsPerRound: sample },
             clutch: {
               attempts: 10,
               wins: 3,
-              winRate: value,
-              byOpponentCount: { "1": value, "2": value, "3": value, "4": value, "5": value },
+              winRate: sample,
+              byOpponentCount: {
+                "1": sample,
+                "2": sample,
+                "3": sample,
+                "4": sample,
+                "5": sample,
+              },
             },
           },
         },
@@ -243,6 +250,10 @@ it("shares one team detail per side and preserves canonical samples, missing dat
     },
     series: { total: 51, truncated: true },
   });
+  expect(a.facts?.opening?.successRate).toEqual(value);
+  expect(a.facts?.utility?.utilityDamagePerRound).toEqual(value);
+  expect(a.facts?.plantConversions).toEqual(value);
+  expect(a.facts?.weapons?.[0]?.killShare).toEqual(value);
   expect(a.facts?.series.matches).toHaveLength(50);
   expect(a.facts?.series.matches[0]).toMatchObject({
     matchId: "historical",

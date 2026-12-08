@@ -1,5 +1,5 @@
 import "server-only";
-import { TOURNAMENT_PERFORMANCE_PROJECTION_VERSION } from "@cs2dak/tournament";
+import { PERFORMANCE_PROJECTION_VERSION } from "@cs2-toolkit/stats";
 import { extractPgError } from "@/db/errors";
 import { captureException } from "@/lib/observability/server";
 
@@ -557,8 +557,7 @@ export async function backfillStatisticsTransport(
     encodeTournamentTransport,
     ProjectionTransportIntegrityError,
   } = await import("./projection-transport");
-  const { buildTournamentAnalytics } = await import("@cs2dak/tournament");
-  const { PREVIOUS_STATISTICS_PROJECTION_VERSION } = await import("./projection-version");
+  const { aggregateMapStats } = await import("@cs2-toolkit/stats");
   const started = Date.now();
   const deadline = started + 60_000;
   const limit = Math.min(
@@ -593,7 +592,6 @@ export async function backfillStatisticsTransport(
     tournamentLegacyRetained: 0,
     tournamentOriginalBytes: 0,
     tournamentEncodedBytes: 0,
-    missingPrevious: 0,
     complete: false,
     originalBytes: 0,
     encodedBytes: 0,
@@ -689,10 +687,7 @@ export async function backfillStatisticsTransport(
             .where(
               and(
                 eq(matchDemoStatProjections.importId, item.importId),
-                inArray(matchDemoStatProjections.projectionVersion, [
-                  STATISTICS_PROJECTION_VERSION,
-                  PREVIOUS_STATISTICS_PROJECTION_VERSION,
-                ]),
+                eq(matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
               ),
             )
             .for("update");
@@ -708,9 +703,6 @@ export async function backfillStatisticsTransport(
             tournamentLegacyRetained = 0,
             tournamentOriginalBytes = 0,
             tournamentEncodedBytes = 0;
-          const missingPrevious = Number(
-            !rows.some((row) => row.projectionVersion === PREVIOUS_STATISTICS_PROJECTION_VERSION),
-          );
           for (const row of rows) {
             if (
               row.payloadSha256 !== candidate.current.payloadSha256 ||
@@ -739,7 +731,7 @@ export async function backfillStatisticsTransport(
             const performance = row.performance;
             if (
               !performance ||
-              performance.version !== TOURNAMENT_PERFORMANCE_PROJECTION_VERSION ||
+              performance.version !== PERFORMANCE_PROJECTION_VERSION ||
               !Object.hasOwn(performance, "data") ||
               performance.mapKey !== item.mapId ||
               performance.matchKey !== target.match.id ||
@@ -786,7 +778,7 @@ export async function backfillStatisticsTransport(
             )
               throw new ProjectionTransportIntegrityError();
             try {
-              buildTournamentAnalytics([tournament]);
+              aggregateMapStats([tournament]);
             } catch {
               throw new ProjectionTransportIntegrityError();
             }
@@ -834,7 +826,6 @@ export async function backfillStatisticsTransport(
             tournamentLegacyRetained,
             tournamentOriginalBytes,
             tournamentEncodedBytes,
-            missingPrevious,
           };
         });
         report.scanned++;
@@ -851,7 +842,6 @@ export async function backfillStatisticsTransport(
           report.tournamentLegacyRetained += outcome.tournamentLegacyRetained;
           report.tournamentOriginalBytes += outcome.tournamentOriginalBytes;
           report.tournamentEncodedBytes += outcome.tournamentEncodedBytes;
-          report.missingPrevious += outcome.missingPrevious;
         }
       } catch (error) {
         if (Date.now() >= deadline && extractPgError(error)?.code === "57014") return report;

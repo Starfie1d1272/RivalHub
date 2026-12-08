@@ -371,7 +371,7 @@ function teamColumns(
       metric: "openingWin",
       numeric: true,
       sortable: true,
-      sortValue: (row) => row.performance?.slices.overall.opening.successRate.rate,
+      sortValue: (row) => row.performance?.slices.overall.opening.successRate.value,
       rankingSample: (row) =>
         row.performance
           ? statsRateDenominator(row.performance.slices.overall.opening.successRate)
@@ -393,7 +393,7 @@ function teamColumns(
       numeric: true,
       className: "hidden sm:table-cell",
       sortable: true,
-      sortValue: (row) => row.performance?.slices.overall.trade.tradeKillsPerRound.rate,
+      sortValue: (row) => row.performance?.slices.overall.trade.tradeKillsPerRound.value,
       rankingSample: (row) => row.performance?.slices.overall.sample.rounds,
       render: (row) =>
         row.performance ? (
@@ -412,7 +412,7 @@ function teamColumns(
       numeric: true,
       className: "hidden lg:table-cell",
       sortable: true,
-      sortValue: (row) => row.performance?.slices.overall.utility.flashAssistsPerRound.rate,
+      sortValue: (row) => row.performance?.slices.overall.utility.flashAssistsPerRound.value,
       rankingSample: (row) => row.performance?.slices.overall.sample.rounds,
       render: (row) =>
         row.performance ? (
@@ -431,7 +431,7 @@ function teamColumns(
       numeric: true,
       className: "hidden lg:table-cell",
       sortable: true,
-      sortValue: (row) => row.performance?.slices.overall.utility.utilityDamagePerRound.rate,
+      sortValue: (row) => row.performance?.slices.overall.utility.utilityDamagePerRound.value,
       rankingSample: (row) => row.performance?.slices.overall.sample.rounds,
       render: (row) =>
         row.performance ? (

@@ -31,7 +31,7 @@ import {
 import normalEvidence from "../../fixtures/demo-evidence/normal-map-v1.json";
 import { parseRivalHubDemoEvidenceV1 } from "../../../src/lib/demo-evidence/contract";
 import { adaptStatsEvidence } from "../../../src/lib/stats/evidence-adapter";
-import { collectTournamentPerformanceMapProjection } from "@cs2dak/tournament";
+import { collectPerformanceProjection } from "@cs2-toolkit/stats";
 import { STATISTICS_PROJECTION_VERSION } from "../../../src/lib/stats/projection-version";
 const end = new Date("2026-10-01T12:30:00Z");
 async function fixture(aWins = true) {
@@ -349,7 +349,7 @@ describe("reviewed early series completion PostgreSQL", () => {
       identityBindings: bindings,
       facts: {
         tournament: adapted.tournament,
-        performance: collectTournamentPerformanceMapProjection(adapted.performance),
+        performance: collectPerformanceProjection(adapted.performance),
       },
     });
     expect((await getTournamentStats({ seasonId: f.seasonId })).coverage.detailedMaps).toBe(1);
