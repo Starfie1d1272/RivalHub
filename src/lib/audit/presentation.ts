@@ -87,6 +87,13 @@ const TARGET_OVERRIDES: Readonly<Partial<Record<AuditReadAction, AuditTargetCont
   "admin.create_invite": { type: "admin_invite", lifecycle: "stable" },
   "admin.deactivate_invite": { type: "admin_invite", lifecycle: "stable" },
   "admin.revoke_role": { type: "user", lifecycle: "stable" },
+  "instance.settings.update": { type: "instance_settings", lifecycle: "stable" },
+  "instance.service.test": { type: "instance_settings", lifecycle: "stable" },
+  "instance.setup.claim": { type: "instance_settings", lifecycle: "stable" },
+  "instance.setup.complete": { type: "instance_settings", lifecycle: "stable" },
+  "instance.setup.recovery_key_clear_requested": { type: "instance_settings", lifecycle: "stable" },
+  "instance.setup.restore_request": { type: "instance_settings", lifecycle: "stable" },
+  "instance.maintenance.request": { type: "instance_settings", lifecycle: "stable" },
   "announcement.create": { type: "announcement", lifecycle: "stable" },
   "announcement.update": { type: "announcement", lifecycle: "stable" },
   "announcement.publish": { type: "announcement", lifecycle: "stable" },
@@ -273,6 +280,16 @@ export const AUDIT_ACTION_DEFINITIONS = {
   "admin.register": { label: "管理员注册", category: "admin" },
   "admin.change_password": { label: "修改管理员密码", category: "admin" },
   "admin.revoke_role": { label: "撤销管理员权限", category: "admin" },
+  "instance.settings.update": { label: "修改实例配置", category: "admin" },
+  "instance.service.test": { label: "实测外部服务", category: "admin" },
+  "instance.setup.claim": { label: "认领实例并创建首个超级管理员", category: "admin" },
+  "instance.setup.complete": { label: "完成实例初始化", category: "admin" },
+  "instance.setup.recovery_key_clear_requested": {
+    label: "请求服务器清除恢复密钥副本",
+    category: "admin",
+  },
+  "instance.setup.restore_request": { label: "提交备份恢复请求", category: "admin" },
+  "instance.maintenance.request": { label: "提交宿主机维护请求", category: "admin" },
   "admin.deactivate_user": { label: "停用用户", category: "admin" },
   "admin.reactivate_user": { label: "恢复用户", category: "admin" },
 
@@ -696,6 +713,7 @@ const TARGET_TYPE_LABELS: Readonly<Record<string, string>> = {
   season_contact: "赛事联系方式",
   feedback_report: "反馈报告",
   scheduler_job: "调度任务",
+  instance_settings: "实例配置",
 };
 
 export function getAuditTargetTypeLabel(targetType: string | null | undefined): string {

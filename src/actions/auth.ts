@@ -17,12 +17,18 @@ import { safeLocalRedirect } from "@/lib/auth/redirect";
 import { withRegistrationReturnPath } from "@/lib/registrations/return-path";
 import { requireAuth, createUserSession, destroyUserSession } from "@/lib/auth/session";
 import { beginAuthentication } from "@/lib/auth/session-registry";
-import { authenticateCredentialInTx, readCredentialByEmail } from "@/lib/auth/credentials";
+import {
+  authenticateCredentialInTx,
+  isPasswordLoginEnabled,
+  readCredentialByEmail,
+} from "@/lib/auth/credentials";
 import { hashNewPassword, verifyPassword } from "@/lib/auth/password";
 import { issueEmailTokenInTx, lockAuthEmail } from "@/lib/auth/email-tokens";
 import { sendAuthEmail } from "@/lib/auth/mail";
 import { claimAdminInviteInTx } from "@/lib/auth/admin-invites";
-import { captureException, logEvent } from "@/lib/observability/server";
+import { verifyTurnstileToken } from "@/lib/auth/turnstile";
+import { shouldGuideToSetup } from "@/lib/setup/gate";
+import { isPublicRegistrationOpen } from "@/lib/settings/service";
 
 const authEmailSchema = z.string().trim().max(320).pipe(z.email());
 const invalidEmail = () =>
@@ -52,7 +58,7 @@ export async function loginWithPassword(
       credential?.status === "active" ? credential.passwordHash : null,
     );
     if (!verified || !credential) return invalidLogin();
-    if (!credential.emailConfirmedAt)
+    if (!credential.emailConfirmedAt && !credential.setupProvisionedAt)
       return fail({
         code: ErrorCode.EMAIL_NOT_CONFIRMED,
         message: "此邮箱尚未验证，请通过找回密码验证邮箱并设置新密码。",
@@ -93,57 +99,33 @@ export async function signUp(
   const normalizedEmail = normalizeEmail(email);
 
   try {
+    // An instance that has not finished /setup keeps public self-registration closed.
+    if (await shouldGuideToSetup()) {
+      return fail({
+        code: ErrorCode.REGISTRATION_CLOSED,
+        message: "本站尚未完成初始化，请先完成初始化向导。",
+      });
+    }
+    if (!(await isPublicRegistrationOpen())) {
+      return fail({
+        code: ErrorCode.REGISTRATION_CLOSED,
+        message: "本站暂未开放自助注册，请联系赛事管理员邀请你加入。",
+      });
+    }
     await admitAuthRequest(normalizedEmail);
 
     // Turnstile 验证码校验
-    const secretKey = process.env.TURNSTILE_SECRET_KEY;
-    if (secretKey) {
-      if (typeof turnstileToken !== "string" || !turnstileToken) {
-        return fail({ code: ErrorCode.VALIDATION_FAILED, message: "请完成验证码校验" });
-      }
-      try {
-        const verifyResult = await fetch(
-          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ secret: secretKey, response: turnstileToken }),
-          },
-        );
-        const verifyData = (await verifyResult.json()) as {
-          success: boolean;
-          "error-codes"?: string[];
-          hostname?: string;
-          action?: string;
-        };
-        if (!verifyData.success) {
-          logEvent({
-            level: "warn",
-            event: "auth.turnstile.rejected",
-            scope: "security",
-            operation: "signup.turnstile",
-            errorClass: "expected",
-            safeContext: {
-              errorCodes: (verifyData["error-codes"] ?? []).slice(0, 3),
-              hostname: verifyData.hostname,
-              action: verifyData.action,
-            },
-          });
-          return fail({
-            code: ErrorCode.VALIDATION_FAILED,
-            message: "验证码校验失败，请刷新后重试",
-          });
-        }
-      } catch (error) {
-        captureException("provider.turnstile.failure", error, {
-          scope: "provider",
-          operation: "turnstile.verify",
-          errorClass: "dependency",
-          retryable: true,
-          safeContext: { provider: "turnstile" },
-        });
-        return fail({ code: ErrorCode.INTERNAL_ERROR, message: "验证服务暂不可用，请稍后重试" });
-      }
+    const turnstile = await verifyTurnstileToken(turnstileToken, "signup.turnstile");
+    if (turnstile.status === "rejected") {
+      return fail({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: turnstile.errorCodes.includes("missing_input_response")
+          ? "请完成验证码校验"
+          : "验证码校验失败，请刷新后重试",
+      });
+    }
+    if (turnstile.status === "unavailable") {
+      return fail({ code: ErrorCode.INTERNAL_ERROR, message: "验证服务暂不可用，请稍后重试" });
     }
 
     const hash = await hashNewPassword(password);
@@ -242,7 +224,7 @@ export async function resendCurrentEmailVerification(
 
       const email = normalizeEmail(user.email);
       const credential = await readCredentialByEmail(tx, email);
-      if (credential?.status !== "active" || !credential.emailConfirmedAt) return null;
+      if (!credential || !isPasswordLoginEnabled(credential)) return null;
       return issueEmailTokenInTx(tx, {
         email,
         purpose: "reverify",

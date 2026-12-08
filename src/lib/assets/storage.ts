@@ -21,6 +21,7 @@ function hasNoReferences() {
       execution_context #>> '{sides,a,logoUrl}' = '/api/assets/' || stored_assets.id || '/' || stored_assets.content_hash OR
       execution_context #>> '{sides,b,logoUrl}' = '/api/assets/' || stored_assets.id || '/' || stored_assets.content_hash
     UNION ALL SELECT 1 FROM education_verifications WHERE evidence_object_key = stored_assets.id::text
+    UNION ALL SELECT 1 FROM instance_settings WHERE logo_asset_id = stored_assets.id
   )`;
 }
 

@@ -2,6 +2,8 @@ import { ContentReady } from "@/components/telemetry/ContentReady";
 import { getPublicDraftSummary } from "@/lib/draft/data";
 import { getPublicSeasonStagePresentation } from "@/lib/seasons/public-stage";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { shouldGuideToSetup } from "@/lib/setup/gate";
 import { SeasonResults } from "@/components/season/SeasonResults";
 import { getSeasonPersonalNextStep } from "@/lib/seasons/public-next-step";
 import { SeasonNextStep } from "@/components/season/SeasonNextStep";
@@ -33,6 +35,8 @@ export default function HomePage() {
 
 async function HomeContent() {
   await io();
+  // An instance that has not finished /setup guides visitors into the wizard.
+  if (await shouldGuideToSetup()) redirect("/setup");
   const allSeasons = await getPublicSeasonCatalog();
   const featured = selectFeaturedSeason(allSeasons);
 

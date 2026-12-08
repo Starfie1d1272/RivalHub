@@ -4,7 +4,10 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { PageLayout, Panel } from "@/components/rivalhub";
 import { getUserSession } from "@/lib/auth/session";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
+import { shouldGuideLoginToSetup } from "@/lib/setup/gate";
+import { isPublicRegistrationOpen } from "@/lib/settings/service";
 import { redirect } from "next/navigation";
+import { io } from "next/cache";
 
 // Login intentionally waits on request-scoped cookies and query parameters.
 // Keep the auth entrypoint blocking without opting the application shell out.
@@ -23,8 +26,13 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const next = Array.isArray(params.next) ? params.next[0] : params.next;
+  // Instance facts are read per request; never bake them into a prerender.
+  await io();
+  // An unclaimed instance has no account to sign in with; the wizard comes first.
+  if (await shouldGuideLoginToSetup()) redirect("/setup");
   const session = await getUserSession();
   if (session) redirect(safeLocalRedirect(next, "/settings") as never);
+  const registrationOpen = await isPublicRegistrationOpen();
 
   return (
     <PageLayout variant="narrow" className="min-h-screen flex items-center justify-center">
@@ -47,6 +55,7 @@ export default async function LoginPage({
         <LoginForm
           initialMode={params.mode === "register" ? "register" : "login"}
           redirectTo={safeLocalRedirect(next)}
+          registrationOpen={registrationOpen}
         />
         <p className="text-center mt-3">
           <Link

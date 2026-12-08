@@ -5,6 +5,7 @@ import type { TxDb } from "@/db/client";
 import { matches, matchCommentators, type Match } from "@/db/schema";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { assertMatchAdmissionAllowed } from "@/lib/maintenance/guard";
 import { transitionMatchExecution } from "./execution";
 import { lockMatchInTx } from "./locking";
 import { prepareCompetitionMatchTransitionInTx } from "./competition-policy";
@@ -31,7 +32,23 @@ export async function applyMatchStatusTransitionInTx(
     now?: Date;
   },
 ): Promise<MatchTransitionOutcome> {
+  return applyMatchStatusTransition(tx, args);
+}
+
+async function applyMatchStatusTransition(
+  tx: TxDb,
+  args: {
+    matchId: string;
+    nextStatus: "in_progress" | "cancelled";
+    actorId: string;
+    expectedStatus?: Match["status"];
+    now?: Date;
+  },
+): Promise<MatchTransitionOutcome> {
   const locked = await lockMatchInTx(tx, args.matchId);
+  // Re-check under the row lock: a maintenance lock taken while this transaction
+  // was waiting must still fence the start.
+  if (args.nextStatus === "in_progress") assertMatchAdmissionAllowed();
   if (args.expectedStatus && locked.status !== args.expectedStatus) {
     throw new AppError(ErrorCode.MATCH_INVALID_TRANSITION, "比赛状态已变化，请刷新后核对。");
   }

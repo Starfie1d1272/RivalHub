@@ -2,7 +2,7 @@ import "server-only";
 import { ZodError } from "zod";
 import { resolveClientIp } from "@/lib/http/client-ip";
 import { captureException } from "@/lib/observability/server";
-import { publicApiInstance } from "./instance";
+import { publicApiEnabled } from "./instance";
 import { admitPublicRequest } from "./rate-limit";
 
 const cors = {
@@ -93,14 +93,14 @@ export async function archiveResponse(
 }
 
 export function methodNotAllowed() {
-  if (!publicApiInstance().enabled) return problem(404, notFound().message);
+  if (!publicApiEnabled()) return problem(404, notFound().message);
   return problem(405, "This public resource only supports read requests.", {
     Allow: publicMethods,
   });
 }
 
 export function options() {
-  if (!publicApiInstance().enabled) return problem(404, notFound().message);
+  if (!publicApiEnabled()) return problem(404, notFound().message);
   return new Response(null, {
     status: 204,
     headers: {
@@ -119,7 +119,7 @@ export async function publicGet(
   tier: "regular" | "heavy" | "contract" = "regular",
 ) {
   try {
-    if (!publicApiInstance().enabled) throw notFound();
+    if (!publicApiEnabled()) throw notFound();
     if (tier !== "contract") {
       const limit = admitPublicRequest(resolveClientIp(request.headers), tier === "heavy");
       if (limit)

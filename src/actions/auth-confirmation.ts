@@ -6,7 +6,11 @@ import { authCredentials, authPendingSignups } from "@/db/schema";
 import { authenticationError } from "@/lib/auth/action-error";
 import { saveUserSessionCookie } from "@/lib/auth/session";
 import { issueApplicationSessionInTx } from "@/lib/auth/session-registry";
-import { authenticateCredentialInTx, readCredentialByEmail } from "@/lib/auth/credentials";
+import {
+  authenticateCredentialInTx,
+  isPasswordLoginEnabled,
+  readCredentialByEmail,
+} from "@/lib/auth/credentials";
 import { consumeEmailTokenInTx, invalidEmailToken } from "@/lib/auth/email-tokens";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
 import { ok, type ActionResult } from "@/types/action";
@@ -48,8 +52,8 @@ export async function confirmEmailVerification(
         if (
           !proof.userId ||
           credential?.id !== proof.credentialId ||
-          credential?.status !== "active" ||
-          !credential.emailConfirmedAt
+          !credential ||
+          !isPasswordLoginEnabled(credential)
         )
           throw invalidEmailToken();
         [credential] = await tx

@@ -23,7 +23,7 @@ export const routeLabels = {
   "/forgot-password": "找回密码",
   "/my/competitions": "我的赛事",
   "/reset-password": "重置密码",
-  "/admin/settings": "后台 · 环境与服务状态",
+  "/admin/settings": "后台 · 系统管理",
   "/admin/telemetry": "后台 · 遥测分析",
   "/announcements": "平台公告",
   "/admin/invites": "后台 · 邀请码",
@@ -341,6 +341,7 @@ const errorLabels = {
   MATCH_MAP_ORDER_CONFLICT: "地图顺序存在冲突",
   MATCH_FORMAT_MISMATCH: "地图数量与赛制不符",
   MATCH_VOTE_TOO_EARLY: "尚未到投票时间",
+  MAINTENANCE_ACTIVE: "系统正在执行维护升级，请稍后再试",
 } satisfies Record<ErrorCode, string>;
 export const categoryLabels: Record<string, string> = {
   anonymous: "访客",

@@ -1,0 +1,192 @@
+import "server-only";
+
+export const RELEASE_MANIFEST_SCHEMA_VERSION = 2;
+export const RELEASE_MANIFEST_URL_ENV = "RIVALHUB_RELEASE_MANIFEST_URL";
+
+export interface ReleaseManifestV2 {
+  schemaVersion: 2;
+  tag: string;
+  commit: string;
+  image: string;
+  deployBundleUrl: string;
+  deployBundleSha256: string;
+  /** Conservative SemVer lower bound for automatic / web upgrades. */
+  minAutoUpgradeFrom: string | null;
+  /** Conservative SemVer lower bound for automatic rollback after a migration. */
+  backwardCompatibleSince: string | null;
+  upgradeNotice: string | null;
+}
+
+export interface Semver {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: readonly string[];
+}
+
+export type UpgradeBlockReason =
+  | "unknown_current_tag"
+  | "min_auto_upgrade_from_missing"
+  | "min_auto_upgrade_from_invalid"
+  | "current_tag_below_min_auto_upgrade_from"
+  | "backward_compatible_since_missing"
+  | "backward_compatible_since_invalid"
+  | "current_tag_below_backward_compatible_since";
+
+export interface UpgradeEligibility {
+  autoUpgradeAllowed: boolean;
+  rollbackCompatible: boolean;
+  autoUpgradeBlockReason: UpgradeBlockReason | null;
+  rollbackBlockReason: UpgradeBlockReason | null;
+  upgradeNotice: string | null;
+}
+
+export function parseSemver(tag: string | null | undefined): Semver | null {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+    tag?.trim() ?? "",
+  );
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] ? match[4].split(".") : [],
+  };
+}
+
+/** SemVer precedence, never lexicographic. Returns null when either side is not SemVer. */
+export function compareSemver(a: string, b: string): number | null {
+  const left = parseSemver(a);
+  const right = parseSemver(b);
+  if (!left || !right) return null;
+  for (const key of ["major", "minor", "patch"] as const) {
+    if (left[key] !== right[key]) return left[key] < right[key] ? -1 : 1;
+  }
+  return comparePrerelease(left.prerelease, right.prerelease);
+}
+
+function comparePrerelease(left: readonly string[], right: readonly string[]): number {
+  if (left.length === 0 && right.length === 0) return 0;
+  if (left.length === 0) return 1;
+  if (right.length === 0) return -1;
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === undefined) return -1;
+    if (b === undefined) return 1;
+    if (a === b) continue;
+    const numericA = /^\d+$/.test(a);
+    const numericB = /^\d+$/.test(b);
+    if (numericA && numericB) return Number(a) < Number(b) ? -1 : 1;
+    if (numericA) return -1;
+    if (numericB) return 1;
+    return a < b ? -1 : 1;
+  }
+  return 0;
+}
+
+function optionalTag(value: unknown): string | null {
+  return typeof value === "string" && parseSemver(value) ? value.trim() : null;
+}
+
+export function parseReleaseManifest(raw: unknown): ReleaseManifestV2 | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  if (value.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) return null;
+  const tag = optionalTag(value.tag);
+  if (
+    !tag ||
+    typeof value.commit !== "string" ||
+    typeof value.image !== "string" ||
+    typeof value.deployBundleUrl !== "string" ||
+    typeof value.deployBundleSha256 !== "string"
+  ) {
+    return null;
+  }
+  return {
+    schemaVersion: RELEASE_MANIFEST_SCHEMA_VERSION,
+    tag,
+    commit: value.commit,
+    image: value.image,
+    deployBundleUrl: value.deployBundleUrl,
+    deployBundleSha256: value.deployBundleSha256,
+    minAutoUpgradeFrom: optionalTag(value.minAutoUpgradeFrom),
+    backwardCompatibleSince: optionalTag(value.backwardCompatibleSince),
+    upgradeNotice: typeof value.upgradeNotice === "string" ? value.upgradeNotice : null,
+  };
+}
+
+/**
+ * `null`, missing and unrecognised lower bounds are all treated conservatively:
+ * the corresponding automatic operation is refused and the maintainer is
+ * pointed at the release notice instead.
+ */
+export function evaluateUpgradeEligibility(
+  currentTag: string,
+  manifest: ReleaseManifestV2,
+): UpgradeEligibility {
+  const current = parseSemver(currentTag);
+  if (!current) {
+    return {
+      autoUpgradeAllowed: false,
+      rollbackCompatible: false,
+      autoUpgradeBlockReason: "unknown_current_tag",
+      rollbackBlockReason: "unknown_current_tag",
+      upgradeNotice: manifest.upgradeNotice,
+    };
+  }
+
+  const autoUpgrade = evaluateBound(
+    currentTag,
+    manifest.minAutoUpgradeFrom,
+    "min_auto_upgrade_from_missing",
+    "min_auto_upgrade_from_invalid",
+    "current_tag_below_min_auto_upgrade_from",
+  );
+  const rollback = evaluateBound(
+    currentTag,
+    manifest.backwardCompatibleSince,
+    "backward_compatible_since_missing",
+    "backward_compatible_since_invalid",
+    "current_tag_below_backward_compatible_since",
+  );
+
+  return {
+    autoUpgradeAllowed: autoUpgrade.allowed,
+    rollbackCompatible: rollback.allowed,
+    autoUpgradeBlockReason: autoUpgrade.reason,
+    rollbackBlockReason: rollback.reason,
+    upgradeNotice: manifest.upgradeNotice,
+  };
+}
+
+function evaluateBound(
+  currentTag: string,
+  bound: string | null,
+  missing: UpgradeBlockReason,
+  invalid: UpgradeBlockReason,
+  below: UpgradeBlockReason,
+): { allowed: boolean; reason: UpgradeBlockReason | null } {
+  if (bound === null) return { allowed: false, reason: missing };
+  const comparison = compareSemver(currentTag, bound);
+  if (comparison === null) return { allowed: false, reason: invalid };
+  return comparison >= 0 ? { allowed: true, reason: null } : { allowed: false, reason: below };
+}
+
+export async function fetchLatestReleaseManifest(
+  env: NodeJS.ProcessEnv = process.env,
+  timeoutMs = 10_000,
+): Promise<ReleaseManifestV2 | null> {
+  const url = env[RELEASE_MANIFEST_URL_ENV]?.trim();
+  if (!url) return null;
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    return parseReleaseManifest(await response.json());
+  } catch {
+    return null;
+  }
+}

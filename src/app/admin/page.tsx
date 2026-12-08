@@ -51,8 +51,18 @@ async function AdminDashboardContent() {
       />
 
       {allSeasons.length === 0 ? (
-        <Panel>
-          <p className="text-[var(--color-fg-mid)]">暂无可管理的赛事</p>
+        <Panel contentClassName="space-y-3">
+          <p className="text-[var(--color-fg-mid)]">还没有创建任何赛事。</p>
+          {admin.role === "super_admin" && (
+            <>
+              <p className="text-sm text-[var(--color-fg-mid)]">
+                第一届赛事会先保存为草稿，赛制与报名规则已按通用模板预填，之后可以随时调整。
+              </p>
+              <Button size="sm" asChild>
+                <Link href="/admin/seasons/new?first=1">创建第一届赛事</Link>
+              </Button>
+            </>
+          )}
         </Panel>
       ) : (
         <div className="space-y-10">

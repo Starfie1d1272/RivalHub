@@ -72,6 +72,18 @@ session、authorization、admin 与 draft facts 不进入共享 public cache；�
 
 每次读取业务资源先确认赛季公开状态与官方比赛范围，再使用带领域标签的 remote cache。HTTP 响应要求重验，Dataset 的弱 ETag 仅在通过公开守卫后参与匹配，按排除 `manifest.generatedAt` 的内容计算。同一进程内按赛季合并 Dataset 读取，并发最多两份。第三方客户端可从 `/api/public/v1` 导航到元信息、赛事目录、OpenAPI、`/llms.txt` 与 `/.well-known/api-catalog`（RFC 9727）。开启 `RIVALHUB_PUBLIC_API_ENABLED` 时，`robots.txt` 精确放行 API 根路径及子路径，公开页面在请求期输出 RFC 8631 发现 `<link>` 和页脚的 `/llms.txt` 链接，公开赛季页输出 `Schema.org Dataset` JSON-LD。关闭后 API 发现入口返回 `404`，爬虫规则和页面撤回对应发现信息。
 
+### Ecosystem integrations
+
+后台「系统管理 → 外部服务」集中展示下列集成的状态与入口；它们都由配套客户端发起配对，应用侧不保存客户端凭据。
+
+#### Mizar live radar and broadcast
+
+`src/app/api/mizar/` 是 Mizar 的机器接口，提供 Tournament Context、赛程窗口、reliable events 与 live 数据；`/integrations/mizar/connect` 是浏览器授权页。授权记录在比赛执行页的「Mizar 连接授权」中管理，没有全局开关。
+
+#### DAK demo import
+
+`src/app/api/integrations/dak/` 提供配对、事件、Evidence 与原始 Research ZIP 导入；`/integrations/dak/connect` 是浏览器授权页。DAK 导入的统计经 Demo 晋级 owner 确认后才进入公开投影。
+
 ## Competition architecture
 
 赛事功能优先由 persisted capability/config 驱动，而不是按 `seasons.kind` 写业务分支；`competitionTemplate` 表达内置模板身份与固定语义。现有配置包含报名、阶段和院校关联规则，但这不表示已有可供任意社区使用的完整资格政策合同。报名、审核、名单和冻结各自仍需按当前实现核对；资格政策统一及普通社区路径属于 [3.0 工作](https://github.com/Starfie1d1272/RivalHub/issues/1326)，不能用未来合同重新解释既有冻结事实。

@@ -17,6 +17,8 @@ const mock = vi.hoisted(() => ({
 vi.mock("next/server", () => ({ after: mock.after }));
 vi.mock("@/db/client", () => ({
   db: {
+    // Registration gating reads instance settings and must fail closed on error.
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     transaction: async (run: (tx: unknown) => unknown) =>
       run({
         select: () => ({ from: () => ({ where: mock.where }) }),

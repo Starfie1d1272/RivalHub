@@ -1,13 +1,18 @@
 import "server-only";
-import { APP_BRAND } from "@/lib/branding";
+import { readSiteBrand } from "@/lib/settings/branding";
 import { version } from "../../../package.json";
 
-export function publicApiInstance() {
-  // Instance settings will supply these values when the self-hosted settings owner lands.
+/** Deployment-layer switch; it must stay synchronous and free of database reads. */
+export function publicApiEnabled(): boolean {
+  return process.env.RIVALHUB_PUBLIC_API_ENABLED !== "0";
+}
+
+export async function publicApiInstance() {
+  const brand = await readSiteBrand();
   return {
-    enabled: process.env.RIVALHUB_PUBLIC_API_ENABLED !== "0",
-    organizationName: process.env.RIVALHUB_ORGANIZATION_NAME?.trim() || APP_BRAND.name,
-    organizationShortName: process.env.RIVALHUB_ORGANIZATION_SHORT_NAME?.trim() || APP_BRAND.name,
+    enabled: publicApiEnabled(),
+    organizationName: brand.name,
+    organizationShortName: brand.shortName,
     rivalHubVersion: version,
   };
 }

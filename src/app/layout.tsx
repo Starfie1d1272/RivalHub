@@ -14,8 +14,9 @@ import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
 import { PublicRuntimeConfigProvider } from "@/components/layout/PublicRuntimeConfig";
 import { publicApiDiscoveryLinks } from "@/lib/public-api/discovery";
-import { publicApiInstance } from "@/lib/public-api/instance";
+import { publicApiEnabled } from "@/lib/public-api/instance";
 import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
+import { readSiteBrand } from "@/lib/settings/branding";
 
 const siteTheme = "dark";
 
@@ -42,7 +43,16 @@ const siteMetadata: Metadata = {
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
-  return { ...siteMetadata, metadataBase: new URL(requireApplicationOrigin()) };
+  const brand = await readSiteBrand();
+  return {
+    ...siteMetadata,
+    title: { template: brand.titleTemplate, default: brand.name },
+    description: brand.description,
+    icons: brand.logoPath
+      ? { icon: [{ url: brand.logoPath }], apple: [{ url: brand.logoPath }] }
+      : siteMetadata.icons,
+    metadataBase: new URL(requireApplicationOrigin()),
+  };
 }
 
 export default function RootLayout({
@@ -81,7 +91,7 @@ export default function RootLayout({
 
 async function PublicApiDiscoveryLinks() {
   await connection();
-  if (!publicApiInstance().enabled) return null;
+  if (!publicApiEnabled()) return null;
   return (
     <>
       {publicApiDiscoveryLinks.map(({ rel, type, href }) => (
