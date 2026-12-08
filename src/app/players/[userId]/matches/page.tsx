@@ -11,6 +11,7 @@ import { PlayerMatchHistoryTable } from "@/components/players/PlayerMatches";
 import { StatsReturnLink } from "@/components/stats/StatsNavigationContext";
 import { db } from "@/db/client";
 import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
+import { mapLabel } from "@/lib/maps";
 import { getPublicPlayerById } from "@/lib/data/public-players";
 import { resolveCanonicalUserId } from "@/lib/identity/canonical";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
@@ -167,7 +168,7 @@ async function PlayerMatchesContent({ params, searchParams }: Props) {
                 >
                   <option value="">全部地图</option>
                   {query.map && !CS2_MAP_CATALOG.some((map) => map.key === query.map) && (
-                    <option value={query.map}>{query.map}</option>
+                    <option value={query.map}>{mapLabel(query.map)}</option>
                   )}
                   {CS2_MAP_CATALOG.map((map) => (
                     <option key={map.key} value={map.key}>

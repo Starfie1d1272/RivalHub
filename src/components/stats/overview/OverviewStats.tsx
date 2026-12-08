@@ -16,13 +16,9 @@ import type { OverviewReadModel } from "@/lib/stats/overview";
 type MapLandscapeRow = OverviewReadModel["maps"][number];
 type EconomyMatrixRow = OverviewReadModel["economyRows"][number];
 import { statsHref, type StatsQuery } from "@/lib/stats/view-state";
+import { mapLabel } from "@/lib/maps";
 import { displayWeaponName } from "@/lib/stats/presentation";
 import { STATS_METRICS } from "@/lib/stats/metrics";
-import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
-
-function mapLabel(mapName: string) {
-  return CS2_MAP_CATALOG.find((row) => row.key === mapName)?.label ?? mapName;
-}
 
 function economyBuyLabel(value: EconomyMatrixRow["lowEconomy"]): string {
   if (value === "eco") return "Eco";

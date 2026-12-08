@@ -8,8 +8,8 @@ import dynamic from "next/dynamic";
 import type { Route } from "next";
 import { EmptyState } from "@/components/rivalhub";
 import type { TournamentMapDetail } from "@/lib/stats/tournament-query";
+import { mapLabel } from "@/lib/maps";
 import { statsHref, type StatsQuery } from "@/lib/stats/view-state";
-import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
 import type { PublicStatsData } from "@/lib/stats/public-view";
 import { StatsShell } from "./StatsShell";
 import { useStatsReadingState } from "./reading-state";
@@ -54,8 +54,7 @@ export function TournamentStatsView({
   let directoryLabel: string | undefined;
 
   if (mapDetail) {
-    selectedTitle =
-      CS2_MAP_CATALOG.find((row) => row.key === mapDetail.map)?.label ?? mapDetail.map;
+    selectedTitle = mapLabel(mapDetail.map);
     directoryHref = statsHref(seasonSlug, query, { map: "" });
     directoryLabel = "全部地图";
   }
