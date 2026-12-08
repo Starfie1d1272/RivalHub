@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { Client, type PoolClient } from "pg";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { aggregateMapStats, aggregatePerformanceStats } from "@cs2-toolkit/stats";
+import { aggregatePerformanceStats } from "@cs2-toolkit/stats";
 import { describe, expect, it, vi } from "vitest";
 import { extractPgError } from "../../../src/db/errors";
 import { actionError } from "../../../src/lib/action-utils";
@@ -67,6 +67,7 @@ import {
 } from "../../../src/lib/stats/tournament-query";
 import { getTournamentRecordEvents } from "../../../src/lib/stats/record-events-query";
 import { adaptStatsEvidence } from "../../../src/lib/stats/evidence-adapter";
+import { aggregateTournamentRoundStats } from "../../../src/lib/stats/tournament-aggregate";
 import {
   loadLineupCareers,
   loadLineupPopulation,
@@ -1721,9 +1722,10 @@ describe("DAK evidence submit persistence", () => {
         ),
       );
       expect(platformStats.analytics).toEqual(
-        aggregateMapStats([expectedFacts.tournament, careerFacts.tournament], {
-          labels: platformLabels,
-        }),
+        aggregateTournamentRoundStats(
+          [expectedFacts.tournament, careerFacts.tournament],
+          platformLabels,
+        ),
       );
       const linkedTeamId = randomUUID();
       await database.transaction(async (tx) => {
