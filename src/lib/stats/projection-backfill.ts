@@ -15,7 +15,7 @@ import {
 } from "@/db/schema";
 import { demoImportMetadataSelection } from "@/lib/demo-integration/metadata";
 import { lockDemoImportLineageInTx } from "@/lib/demo-integration/promotion";
-import { selectCurrentDemoImport } from "@/lib/demo-integration/read";
+import { selectCurrentConfirmedDemoImport } from "@/lib/demo-integration/read";
 import { parseStoredEvidence, writeRecheckIssue } from "@/lib/demo-integration/revalidation";
 import { CURRENT_DAK_SEMANTIC_PROFILE } from "@/lib/demo-integration/semantic-profile";
 import {
@@ -42,7 +42,7 @@ async function currentProjectionCandidates(
       and(
         inArray(matchDemoImports.matchMapId, [...matchMapIds]),
         eq(matchDemoImports.semanticProfile, CURRENT_DAK_SEMANTIC_PROFILE),
-        ne(matchDemoImports.status, "superseded"),
+        eq(matchDemoImports.status, "confirmed"),
       ),
     )
     .orderBy(
@@ -51,12 +51,12 @@ async function currentProjectionCandidates(
       desc(matchDemoImports.id),
     );
   checkBudget();
-  // Select latest BEFORE checking confirmed: a newer pending/stale import must
-  // never expose an older confirmed artifact.
+  // Public projections follow the latest confirmed import so pending/needs_attention
+  // candidates never eclipse an already confirmed artifact (B12).
   const currentByMap = new Map(
     rows.flatMap((row) => {
-      const current = selectCurrentDemoImport([row]);
-      return current?.status === "confirmed" ? [[current.matchMapId, current] as const] : [];
+      const current = selectCurrentConfirmedDemoImport([row]);
+      return current ? [[current.matchMapId, current] as const] : [];
     }),
   );
   if (!currentByMap.size) return [];
@@ -489,9 +489,8 @@ async function claimNextProjectionRepairMap(database: DB) {
       .from(statisticsProjectionRepairCursors)
       .where(eq(statisticsProjectionRepairCursors.projectionVersion, STATISTICS_PROJECTION_VERSION))
       .for("update");
-    // Select the current lineage BEFORE testing confirmed, so a newer rejected or
-    // pending import cannot resurrect an older confirmed artifact. Only IDs cross
-    // the wire; stale revisions are cheaply skipped before any raw payload read.
+    // Follow the latest confirmed import per map so pending or needs_attention
+    // candidates never eclipse an active confirmed artifact (B12).
     const latest = tx
       .selectDistinctOn([matchDemoImports.matchMapId], {
         importId: matchDemoImports.id,
@@ -502,7 +501,7 @@ async function claimNextProjectionRepairMap(database: DB) {
       .where(
         and(
           eq(matchDemoImports.semanticProfile, CURRENT_DAK_SEMANTIC_PROFILE),
-          ne(matchDemoImports.status, "superseded"),
+          eq(matchDemoImports.status, "confirmed"),
           cursor!.afterMapId ? gt(matchDemoImports.matchMapId, cursor!.afterMapId) : undefined,
         ),
       )

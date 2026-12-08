@@ -1,8 +1,16 @@
 import "server-only";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db, type TxDb } from "@/db/client";
-import { matchDemoImports, matchMaps, matchVetoSteps, matches, seasons } from "@/db/schema";
+import {
+  matchDemoArchives,
+  matchDemoImports,
+  matchDemoStatProjections,
+  matchMaps,
+  matchVetoSteps,
+  matches,
+  seasons,
+} from "@/db/schema";
 import {
   ALL_EVENT_STATS_TAG,
   PUBLIC_STATS_PLAYER_NAMES_TAG,
@@ -12,11 +20,12 @@ import {
   seasonMatchesTag,
   seasonParticipantsTag,
 } from "@/lib/cache/tags";
-import { loadEffectiveMatchRosterIdentities } from "@/lib/match-rosters/effective";
+import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
 import { assertCompetitionMatch } from "@/lib/matches/competition-context";
 import { loadMatchScoreboard, type MatchScoreboardPlayer } from "@/lib/matches/detail-scoreboard";
 import { officialMatchCondition } from "@/lib/matches/scope";
 import { getPublicMatchPerformance } from "@/lib/stats/cached-query";
+import { STATISTICS_PROJECTION_VERSION } from "@/lib/stats/projection-version";
 import { withPublicPlayerLabels } from "@/lib/stats/public-player-labels";
 import { loadCurrentProjectionRefs, loadStatsContext } from "@/lib/stats/tournament-scope";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
@@ -25,7 +34,7 @@ import { getPublicDisplayName } from "@/lib/identity/display-name";
 import { iso, matchDto, readMatchEntryNames, readMatchEntryNamesInTx } from "./directory";
 import { mapDataDto } from "./evidence";
 import { notFound } from "./http";
-import { id, matchDetail } from "./schemas";
+import { id, matchDetail, normalizeSteamId64 } from "./schemas";
 import { playerDemoDto } from "./statistics";
 
 const publicMatch = and(officialMatchCondition(), ne(seasons.status, "draft"));
@@ -73,6 +82,14 @@ function hasOcrRating(rows: MatchScoreboardPlayer[]) {
   return rows.some((row) => row.ratingPro !== null);
 }
 
+function sanitizeFilenameToken(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+}
+
 export async function readMatch(matchId: string, seasonId: string, slug: string) {
   "use cache: remote";
   cacheLife("seconds");
@@ -99,25 +116,90 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
       .from(matchVetoSteps)
       .where(eq(matchVetoSteps.matchId, matchId))
       .orderBy(asc(matchVetoSteps.stepOrder)),
-    loadEffectiveMatchRosterIdentities(db, [matchId]),
+    loadEffectiveMatchRoster(db, [matchId]),
     getPublicMatchPerformance(matchId, "public"),
     readMatchEntryNames(seasonId, match),
   ]);
   if (!performance) return null;
-  const scoreboard = await loadMatchScoreboard(
-    match,
-    maps,
-    new Map(roster.map(({ userId, entryId }) => [userId, entryId])),
-    performance,
-  );
+  const confirmedImportIds = Object.values(performance.confirmedImports);
+  const [scoreboard, archiveRows, projectionRows] = await Promise.all([
+    loadMatchScoreboard(
+      match,
+      maps,
+      new Map(roster.map(({ userId, entryId }) => [userId, entryId])),
+      performance,
+    ),
+    confirmedImportIds.length
+      ? db
+          .select({ matchMapId: matchDemoArchives.matchMapId })
+          .from(matchDemoArchives)
+          .where(inArray(matchDemoArchives.importId, confirmedImportIds))
+      : Promise.resolve([]),
+    confirmedImportIds.length
+      ? db
+          .select({
+            importId: matchDemoStatProjections.importId,
+            identityBindings: matchDemoStatProjections.identityBindings,
+          })
+          .from(matchDemoStatProjections)
+          .where(
+            and(
+              inArray(matchDemoStatProjections.importId, confirmedImportIds),
+              eq(matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
   const { id: rowId, ...row } = match;
   const confirmedMaps = new Set(performance.confirmedMapIds);
+  const archivedMaps = new Set(archiveRows.map(({ matchMapId }) => matchMapId));
+  const mapIdByImportId = new Map(
+    Object.entries(performance.confirmedImports).map(([mapId, importId]) => [importId, mapId]),
+  );
+  const observedByMapAndUser = new Map<string, Map<string, string>>();
+  const observedSetByUser = new Map<string, Set<string>>();
+  for (const projection of projectionRows) {
+    const mapId = mapIdByImportId.get(projection.importId);
+    if (!mapId) continue;
+    const byUser = observedByMapAndUser.get(mapId) ?? new Map<string, string>();
+    for (const binding of projection.identityBindings) {
+      const normalized = normalizeSteamId64(binding.steam64);
+      if (!normalized) continue;
+      byUser.set(binding.userId, normalized);
+      const userSet = observedSetByUser.get(binding.userId) ?? new Set<string>();
+      userSet.add(normalized);
+      observedSetByUser.set(binding.userId, userSet);
+    }
+    observedByMapAndUser.set(mapId, byUser);
+  }
+  // Only expose explicit SPEC-001 frozen match gameplaySteam64 on OCR maps; never fabricate from mutable profile steam64.
+  const frozenSteamByUser = new Map<string, string | null>(
+    roster.map(({ userId, gameplaySteam64 }) => [userId, normalizeSteamId64(gameplaySteam64)]),
+  );
+  const steamForMapPlayer = (mapId: string, userId: string): string | null =>
+    (confirmedMaps.has(mapId) ? observedByMapAndUser.get(mapId)?.get(userId) : undefined) ??
+    frozenSteamByUser.get(userId) ??
+    null;
+  const steamForSeriesScoreboard = (userId: string, mapIds: readonly string[]): string | null => {
+    if (!mapIds.length) return null;
+    const values = mapIds.map((mapId) => steamForMapPlayer(mapId, userId));
+    if (values.some((value) => value === null)) return null;
+    const distinct = new Set(values);
+    return distinct.size === 1 ? (values[0] ?? null) : null;
+  };
+  const steamForSeriesDemo = (userId: string): string | null => {
+    const observed = observedSetByUser.get(userId);
+    return observed && observed.size === 1 ? ([...observed][0] ?? null) : null;
+  };
+
   return withPublicPlayerLabels((label) => {
     const player = (
       row: Omit<MatchScoreboardPlayer, "isProvisional" | "userId"> & { userId: string },
+      steamId64: string | null,
     ) => ({
       playerId: row.userId,
       displayName: label(row.userId, getPublicDisplayName({})),
+      steamId64,
       entryId: row.teamId,
       scoreboard: row,
     });
@@ -130,13 +212,21 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
           mapId: map.id,
           completedAt: iso(map.completedAt),
           hasDemo: confirmedMaps.has(map.id),
+          hasArchive: archivedMaps.has(map.id),
           hasOcrRating: hasOcrRating(players),
-          scoreboard: players.map(player),
+          scoreboard: players.map((p) => player(p, steamForMapPlayer(map.id, p.userId))),
         };
       }),
       veto,
       scoreboard: scoreboard.summaryPlayers.flatMap((row) =>
-        row.userId ? [player({ ...row, userId: row.userId })] : [],
+        row.userId
+          ? [
+              player(
+                { ...row, userId: row.userId },
+                steamForSeriesScoreboard(row.userId, row.mapIds),
+              ),
+            ]
+          : [],
       ),
       demo: performance.overall.flatMap((row) =>
         id.safeParse(row.player.entityKey).success
@@ -144,6 +234,7 @@ export async function readMatch(matchId: string, seasonId: string, slug: string)
               {
                 playerId: row.player.entityKey,
                 displayName: label(row.player.entityKey, getPublicDisplayName({})),
+                steamId64: steamForSeriesDemo(row.player.entityKey),
                 entryIds: row.teamEntityKeys,
                 demo: playerDemoDto(row.slices),
               },
@@ -191,12 +282,22 @@ async function mapSnapshot(
     },
   );
   const current = context.currentRefs[0]?.current;
-  const [stored] = current
-    ? await tx
-        .select({ payload: matchDemoImports.payload })
-        .from(matchDemoImports)
-        .where(eq(matchDemoImports.id, current.id))
-    : [];
+  const [[stored], [archiveRow]] = current
+    ? await Promise.all([
+        tx
+          .select({ payload: matchDemoImports.payload })
+          .from(matchDemoImports)
+          .where(eq(matchDemoImports.id, current.id)),
+        tx
+          .select({
+            schemaVersion: matchDemoArchives.schemaVersion,
+            byteSize: matchDemoArchives.byteSize,
+            sha256: matchDemoArchives.archiveSha256,
+          })
+          .from(matchDemoArchives)
+          .where(eq(matchDemoArchives.importId, current.id)),
+      ])
+    : [[], []];
   const [projection] = current ? await loadCurrentProjectionRefs(tx, context) : [];
   const scoreboard = await loadMatchScoreboard(
     match,
@@ -238,6 +339,7 @@ async function mapSnapshot(
     playerIds,
     hasOcrRating(players),
     players.length > 0,
+    archiveRow ?? null,
   );
 }
 
@@ -249,4 +351,75 @@ export async function readMapData(mapId: string, matchId: string, seasonId: stri
     isolationLevel: "repeatable read",
     accessMode: "read only",
   });
+}
+
+export interface PublicMapArchiveMetadata {
+  importId: string;
+  schemaVersion: string;
+  byteSize: number;
+  sha256: string;
+  etag: string;
+  filename: string;
+}
+
+/** Reads only archive metadata for the current confirmed import; never touches match_demo_archives.bytes. */
+export async function readMapArchiveMetadata(
+  mapId: string,
+  matchId: string,
+  seasonId: string,
+  slug: string,
+): Promise<PublicMapArchiveMetadata | null> {
+  return db.transaction(
+    async (tx) => {
+      const [row] = await tx
+        .select({ match: matches, map: matchMaps })
+        .from(matchMaps)
+        .innerJoin(matches, eq(matches.id, matchMaps.matchId))
+        .where(
+          and(
+            eq(matchMaps.id, mapId),
+            eq(matches.id, matchId),
+            eq(matches.seasonId, seasonId),
+            officialMatchCondition(),
+          ),
+        );
+      if (!row) return null;
+      const context = await loadStatsContext(
+        tx,
+        { seasonId },
+        { matchIds: [matchId], matchMapRows: [row], skipLabels: true },
+      );
+      const current = context.currentRefs[0]?.current;
+      if (!current) return null;
+      const [archive] = await tx
+        .select({
+          importId: matchDemoArchives.importId,
+          schemaVersion: matchDemoArchives.schemaVersion,
+          byteSize: matchDemoArchives.byteSize,
+          sha256: matchDemoArchives.archiveSha256,
+        })
+        .from(matchDemoArchives)
+        .where(eq(matchDemoArchives.importId, current.id))
+        .limit(1);
+      if (!archive) return null;
+      const slugToken = sanitizeFilenameToken(slug) || "match";
+      const mapToken = sanitizeFilenameToken(row.map.mapName) || "map";
+      return {
+        ...archive,
+        etag: `"${archive.sha256}"`,
+        filename: `${slugToken}-map${row.map.mapOrder}-${mapToken}-${mapId.slice(0, 8)}.zip`,
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
+/** Reads raw Research ZIP bytes only for GET responses that miss If-None-Match. */
+export async function readMapArchiveBytes(importId: string): Promise<Buffer | null> {
+  const [row] = await db
+    .select({ bytes: matchDemoArchives.bytes })
+    .from(matchDemoArchives)
+    .where(eq(matchDemoArchives.importId, importId))
+    .limit(1);
+  return row?.bytes ?? null;
 }

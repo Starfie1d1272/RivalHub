@@ -12,7 +12,7 @@ import {
   teams,
 } from "@/db/schema";
 import { isCompetitionMatch } from "@/lib/matches/competition-context";
-import { selectCurrentDemoImport } from "@/lib/demo-integration/read";
+import { selectCurrentConfirmedDemoImport } from "@/lib/demo-integration/read";
 import { CURRENT_DAK_SEMANTIC_PROFILE } from "@/lib/demo-integration/semantic-profile";
 import {
   buildEvidenceRevisionForTarget,
@@ -304,7 +304,7 @@ export async function loadStatsContext(
               scopedMaps.map((map) => map.id),
             ),
             sql`${matchDemoImports.semanticProfile} COLLATE "C" = ${CURRENT_DAK_SEMANTIC_PROFILE} COLLATE "C"`,
-            ne(matchDemoImports.status, "superseded"),
+            eq(matchDemoImports.status, "confirmed"),
           ),
         )
         .orderBy(
@@ -321,7 +321,7 @@ export async function loadStatsContext(
   }
 
   const currentRefs = scopedMaps.flatMap((map) => {
-    const current = selectCurrentDemoImport(importsByMapId.get(map.id) ?? []);
+    const current = selectCurrentConfirmedDemoImport(importsByMapId.get(map.id) ?? []);
     const match = matchesById.get(map.matchId);
     if (
       !current ||

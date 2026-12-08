@@ -118,7 +118,23 @@ const routes = [
     tags: ["Matches"],
     summary: "Read map evidence",
     description:
-      "Read available confirmed Demo facts for one map. Consult coverage and capabilities before interpreting missing data.",
+      "Read available confirmed Demo facts, observed steamId64 values, and archive metadata for one map. Consult coverage and capabilities before interpreting missing data.",
+  },
+  {
+    path: "/maps/{mapId}/data/package",
+    operationId: "downloadMapArchive",
+    headOperationId: "headMapArchive",
+    schema: null,
+    binary: "application/zip",
+    tier: "heavy",
+    cacheControl: "no-cache",
+    tags: ["Matches"],
+    summary: "Download raw map Research ZIP",
+    headSummary: "Check raw map Research ZIP metadata",
+    description:
+      "Download the raw cs2-demo-format Research ZIP for a map with a confirmed Demo archive. Send If-None-Match to revalidate.",
+    headDescription:
+      "Read strong ETag, Content-Length, and Content-Disposition headers without transferring the Research ZIP body.",
   },
   {
     path: "/seasons/{slug}/dataset",
@@ -144,12 +160,16 @@ const routes = [
 ] as const satisfies readonly {
   path: string;
   operationId: string;
+  headOperationId?: string;
   schema: keyof typeof schemas | null;
+  binary?: "application/zip";
   tier: "contract" | "regular" | "heavy";
   cacheControl: string;
   tags: readonly string[];
   summary: string;
+  headSummary?: string;
   description: string;
+  headDescription?: string;
   query?: Record<string, z.ZodType>;
 }[];
 
@@ -165,16 +185,32 @@ function jsonSchema(schema: z.ZodType, io: "input" | "output" = "output"): Recor
   return schemaObject;
 }
 
-const cors = { "Access-Control-Allow-Origin": { schema: { type: "string", const: "*" } } };
+const cors = {
+  "Access-Control-Allow-Origin": { schema: { type: "string", const: "*" } },
+  "Access-Control-Expose-Headers": {
+    schema: { type: "string", const: "ETag, Retry-After, Content-Disposition" },
+  },
+};
 const headers = (cacheControl: string) => ({
   ...cors,
   "Cache-Control": { schema: { type: "string", const: cacheControl } },
 });
-const etag = {
+const weakEtag = {
   ETag: {
     description: "Weak validator for the dataset content, excluding manifest.generatedAt.",
     schema: { type: "string" },
   },
+};
+const strongArchiveEtag = {
+  ETag: {
+    description: "Strong validator equal to the stored Research ZIP SHA-256 hex digest.",
+    schema: { type: "string" },
+  },
+};
+const archiveHeaders = {
+  ...strongArchiveEtag,
+  "Content-Length": { schema: { type: "integer", minimum: 1 } },
+  "Content-Disposition": { schema: { type: "string" } },
 };
 const retry = { "Retry-After": { schema: { type: "integer", minimum: 1 } } };
 const problems = {
@@ -186,8 +222,10 @@ const problems = {
   503: "Service at capacity or under maintenance.",
 };
 
-function operation(route: (typeof routes)[number]) {
+function operation(route: (typeof routes)[number], method: "get" | "head" = "get") {
   const dataset = route.schema === "Dataset";
+  const binary = "binary" in route ? route.binary : undefined;
+  const conditional = dataset || Boolean(binary);
   const parameters = [...route.path.matchAll(/\{([^}]+)\}/g)].map(([, name]) => ({
     name,
     in: "path",
@@ -198,7 +236,7 @@ function operation(route: (typeof routes)[number]) {
     for (const [name, schema] of Object.entries(route.query))
       parameters.push({ name, in: "query", required: false, schema: jsonSchema(schema, "input") });
   }
-  if (dataset)
+  if (conditional)
     parameters.push({
       name: "If-None-Match",
       in: "header",
@@ -211,19 +249,28 @@ function operation(route: (typeof routes)[number]) {
       description: "OK",
       headers: {
         ...headers(route.cacheControl),
-        ...(dataset ? etag : {}),
+        ...(dataset ? weakEtag : {}),
+        ...(binary ? archiveHeaders : {}),
       },
-      content: {
-        "application/json": {
-          schema: route.schema ? { $ref: schemaRef(route.schema) } : { type: "object" },
-        },
-      },
+      ...(method === "head"
+        ? {}
+        : {
+            content: binary
+              ? { [binary]: { schema: { type: "string", format: "binary" } } }
+              : {
+                  "application/json": {
+                    schema: route.schema ? { $ref: schemaRef(route.schema) } : { type: "object" },
+                  },
+                },
+          }),
     },
   };
-  if (dataset) {
+  if (conditional) {
     responses["304"] = {
-      description: "Dataset unchanged and still public.",
-      headers: { ...headers("no-cache"), ...etag },
+      description: binary
+        ? "Archive unchanged and still public."
+        : "Dataset unchanged and still public.",
+      headers: { ...headers("no-cache"), ...(binary ? strongArchiveEtag : weakEtag) },
     };
   }
   for (const [status, description] of Object.entries(problems)) {
@@ -238,11 +285,21 @@ function operation(route: (typeof routes)[number]) {
           ? { Allow: { schema: { type: "string", const: publicMethods } } }
           : {}),
       },
-      content: { "application/problem+json": { schema: { $ref: "#/components/schemas/Problem" } } },
+      ...(method === "head"
+        ? {}
+        : {
+            content: {
+              "application/problem+json": { schema: { $ref: "#/components/schemas/Problem" } },
+            },
+          }),
     };
   }
-  const { operationId, tags, summary, description } = route;
-  return { operationId, tags, summary, description, parameters, responses };
+  const operationId =
+    method === "head" && "headOperationId" in route ? route.headOperationId : route.operationId;
+  const summary = method === "head" && "headSummary" in route ? route.headSummary : route.summary;
+  const description =
+    method === "head" && "headDescription" in route ? route.headDescription : route.description;
+  return { operationId, tags: route.tags, summary, description, parameters, responses };
 }
 
 export function buildOpenApi() {
@@ -256,7 +313,14 @@ export function buildOpenApi() {
     openapi: "3.1.0",
     info: { title: "RivalHub Public Data API", version: "v1" },
     servers: [{ url: "/api/public/v1" }],
-    paths: Object.fromEntries(routes.map((route) => [route.path, { get: operation(route) }])),
+    paths: Object.fromEntries(
+      routes.map((route) => [
+        route.path,
+        "headOperationId" in route
+          ? { get: operation(route, "get"), head: operation(route, "head") }
+          : { get: operation(route, "get") },
+      ]),
+    ),
     components: { schemas: generated },
   };
 }

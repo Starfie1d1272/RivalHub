@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { cacheTag } from "next/cache";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +7,8 @@ import {
   competitionEntries,
   competitionEntryRepresentativeChanges,
   competitionEntryRosterRevisions,
+  matchDemoArchives,
+  matchDemoImports,
   matchMaps,
   matches,
   seasons,
@@ -15,6 +17,10 @@ import { GET as dataset } from "@/app/api/public/v1/seasons/[slug]/dataset/route
 import { GET as listMatches } from "@/app/api/public/v1/seasons/[slug]/matches/route";
 import { GET as match } from "@/app/api/public/v1/matches/[matchId]/route";
 import { GET as mapData } from "@/app/api/public/v1/maps/[mapId]/data/route";
+import {
+  GET as mapPackage,
+  HEAD as headMapPackage,
+} from "@/app/api/public/v1/maps/[mapId]/data/package/route";
 import { GET as listTeamStats } from "@/app/api/public/v1/seasons/[slug]/stats/teams/route";
 import { publicSeasonTag, seasonMatchesTag, seasonParticipantsTag } from "@/lib/cache/tags";
 import { requireCompetitionFields } from "@/lib/matches/competition-context";
@@ -91,6 +97,7 @@ describe("Public Data API PostgreSQL", () => {
             scoreA: 13,
             scoreB: 7,
             completedAt: NOW.toISOString(),
+            hasArchive: false,
           })),
         }),
         expect.objectContaining({
@@ -103,6 +110,7 @@ describe("Public Data API PostgreSQL", () => {
               scoreA: null,
               scoreB: null,
               completedAt: null,
+              hasArchive: false,
             },
             {
               mapId: f.mapTwoId,
@@ -111,6 +119,7 @@ describe("Public Data API PostgreSQL", () => {
               scoreA: null,
               scoreB: null,
               completedAt: null,
+              hasArchive: false,
             },
           ],
         }),
@@ -145,22 +154,31 @@ describe("Public Data API PostgreSQL", () => {
       params: Promise.resolve({ matchId: official.matchId }),
     });
     expect(detail.status).toBe(200);
-    expect(await detail.json()).toMatchObject({
+    const detailJson = await detail.json();
+    expect(detailJson).toMatchObject({
       ...entries,
       maps: [1, 2].map((mapOrder) => ({
         mapOrder,
         hasDemo: false,
+        hasArchive: false,
         hasOcrRating: true,
         scoreboard: expect.any(Array),
       })),
     });
+    // Pure OCR maps without frozen SPEC-001 gameplaySteam64 never fabricate steamId64.
+    expect(
+      detailJson.maps[0].scoreboard.every(
+        (row: { steamId64: string | null }) => row.steamId64 === null,
+      ),
+    ).toBe(true);
     const mapResponse = await mapData(request(`maps/${official.mapIds[0]}/data`), {
       params: Promise.resolve({ mapId: official.mapIds[0]! }),
     });
     expect(mapResponse.status).toBe(200);
     expect(await mapResponse.json()).toMatchObject({
       ...entries,
-      meta: { hasDemo: false, hasOcrRating: true, coverage: "scoreboard_only" },
+      meta: { hasDemo: false, hasArchive: false, hasOcrRating: true, coverage: "scoreboard_only" },
+      archive: null,
       demoFacts: null,
     });
 
@@ -193,7 +211,7 @@ describe("Public Data API PostgreSQL", () => {
       }),
     );
     expect(JSON.stringify(body)).not.toMatch(
-      /private-review-marker|private-perfect-marker|@local\.test|steamId64|verifiedByAdmin/,
+      /private-review-marker|private-perfect-marker|@local\.test|verifiedByAdmin/,
     );
 
     await db.update(seasons).set({ status: "draft" }).where(eq(seasons.id, f.seasonId));
@@ -319,5 +337,122 @@ describe("Public Data API PostgreSQL", () => {
         coverage: { completedMaps: 0, detailedMaps: 0 },
       });
     }
+  });
+
+  it("keeps confirmed stats and raw ZIP downloads active when a newer pending candidate exists (B12)", async () => {
+    const f = await seedFixture();
+    const history = await seedMizarStatsHistory(f);
+    await seedDetailedStats(f, history);
+    const mapId = history.mapIds[0]!;
+    const [confirmedImport] = await db
+      .select()
+      .from(matchDemoImports)
+      .where(eq(matchDemoImports.matchMapId, mapId))
+      .limit(1);
+    expect(confirmedImport?.status).toBe("confirmed");
+
+    const zipBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
+    const archiveSha256 = createHash("sha256").update(zipBytes).digest("hex");
+    await db.insert(matchDemoArchives).values({
+      importId: confirmedImport!.id,
+      matchMapId: mapId,
+      demoSha256: confirmedImport!.demoSha256,
+      archiveSha256,
+      schemaVersion: "cs2-demo-format/3.1",
+      exporterVersion: "cs2df/5.0.1",
+      byteSize: zipBytes.length,
+      bytes: zipBytes,
+    });
+
+    // Insert a newer pending candidate on the same map; B12 ensures the confirmed import stays authoritative.
+    await db.insert(matchDemoImports).values({
+      seasonId: confirmedImport!.seasonId,
+      matchId: confirmedImport!.matchId,
+      matchMapId: mapId,
+      stageKey: confirmedImport!.stageKey,
+      demoSha256: confirmedImport!.demoSha256,
+      payloadSha256: "f".repeat(64),
+      contractVersion: confirmedImport!.contractVersion,
+      semanticProfile: confirmedImport!.semanticProfile,
+      analysisVersion: confirmedImport!.analysisVersion,
+      evidenceRevision: confirmedImport!.evidenceRevision,
+      status: "pending",
+      payload: confirmedImport!.payload,
+      submittedByPairingId: confirmedImport!.submittedByPairingId,
+      createdAt: new Date(confirmedImport!.createdAt.getTime() + 60_000),
+    });
+
+    const base = new URL("https://integration.invalid/api/public/v1/");
+    const req = (path: string, init?: RequestInit) => new Request(new URL(path, base), init);
+
+    const included = await listMatches(req(`seasons/${f.seasonId}/matches?include=maps`), {
+      params: Promise.resolve({ slug: f.seasonId }),
+    });
+    expect(included.status).toBe(200);
+    const expanded = await included.json();
+    const historyItem = expanded.items.find(
+      (item: { matchId: string }) => item.matchId === history.matchId,
+    );
+    expect(historyItem.maps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ mapId, hasArchive: true }),
+        expect.objectContaining({ mapId: history.mapIds[1], hasArchive: false }),
+      ]),
+    );
+
+    const detail = await match(req(`matches/${history.matchId}`), {
+      params: Promise.resolve({ matchId: history.matchId }),
+    });
+    expect(detail.status).toBe(200);
+    const detailJson = await detail.json();
+    expect(detailJson.maps[0]).toMatchObject({ mapId, hasDemo: true, hasArchive: true });
+    expect(detailJson.maps[1]).toMatchObject({
+      mapId: history.mapIds[1],
+      hasDemo: false,
+      hasArchive: false,
+    });
+
+    const data = await mapData(req(`maps/${mapId}/data`), { params: Promise.resolve({ mapId }) });
+    expect(data.status).toBe(200);
+    expect(await data.json()).toMatchObject({
+      meta: { hasDemo: true, hasArchive: true },
+      archive: {
+        schemaVersion: "cs2-demo-format/3.1",
+        byteSize: zipBytes.length,
+        sha256: archiveSha256,
+        downloadUrl: `/api/public/v1/maps/${mapId}/data/package`,
+      },
+      demoFacts: { participants: expect.any(Array) },
+    });
+
+    const head = await headMapPackage(req(`maps/${mapId}/data/package`, { method: "HEAD" }), {
+      params: Promise.resolve({ mapId }),
+    });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("ETag")).toBe(`"${archiveSha256}"`);
+    expect(head.headers.get("Cache-Control")).toBe("no-cache");
+    expect(head.headers.get("Content-Length")).toBe(String(zipBytes.length));
+    expect(head.headers.get("Access-Control-Expose-Headers")).toContain("Content-Disposition");
+
+    const download = await mapPackage(req(`maps/${mapId}/data/package`), {
+      params: Promise.resolve({ mapId }),
+    });
+    expect(download.status).toBe(200);
+    expect(download.headers.get("Content-Type")).toBe("application/zip");
+    const downloadedBytes = Buffer.from(await download.arrayBuffer());
+    expect(createHash("sha256").update(downloadedBytes).digest("hex")).toBe(archiveSha256);
+
+    const notModified = await mapPackage(
+      req(`maps/${mapId}/data/package`, { headers: { "If-None-Match": `"${archiveSha256}"` } }),
+      { params: Promise.resolve({ mapId }) },
+    );
+    expect(notModified.status).toBe(304);
+
+    await db.update(seasons).set({ status: "draft" }).where(eq(seasons.id, f.seasonId));
+    const hidden = await mapPackage(
+      req(`maps/${mapId}/data/package`, { headers: { "If-None-Match": `"${archiveSha256}"` } }),
+      { params: Promise.resolve({ mapId }) },
+    );
+    expect(hidden.status).toBe(404);
   });
 });

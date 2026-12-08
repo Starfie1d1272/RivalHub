@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { currentImportReceipt } from "./read";
+import {
+  currentImportReceipt,
+  selectCurrentConfirmedDemoImport,
+  selectCurrentDemoImport,
+} from "./read";
 import { CURRENT_DAK_SEMANTIC_PROFILE } from "./semantic-profile";
 
 describe("DAK current import receipt", () => {
@@ -35,5 +39,23 @@ describe("DAK current import receipt", () => {
       currentImportReceipt({ ...row, status: "confirmed", semanticProfile: "dak-stable/2" }),
     ).toBeUndefined();
     expect(currentImportReceipt(undefined)).toBeUndefined();
+  });
+
+  it("separates latest import attempt from current confirmed import (B12)", () => {
+    const newerPending = { ...row, id: "pending-id", status: "pending" as const };
+    const newerAttention = { ...row, id: "attention-id", status: "needs_attention" as const };
+    const olderConfirmed = { ...row, id: "confirmed-id", status: "confirmed" as const };
+
+    expect(selectCurrentDemoImport([newerPending, olderConfirmed])?.id).toBe("pending-id");
+    expect(selectCurrentConfirmedDemoImport([newerPending, olderConfirmed])?.id).toBe(
+      "confirmed-id",
+    );
+    expect(selectCurrentDemoImport([newerAttention, olderConfirmed])?.id).toBe("attention-id");
+    expect(selectCurrentConfirmedDemoImport([newerAttention, olderConfirmed])?.id).toBe(
+      "confirmed-id",
+    );
+    expect(
+      selectCurrentConfirmedDemoImport([{ ...olderConfirmed, semanticProfile: "dak-stable/2" }]),
+    ).toBeUndefined();
   });
 });

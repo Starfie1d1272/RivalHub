@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as dataset } from "@/app/api/public/v1/seasons/[slug]/dataset/route";
 import { GET as matches, POST, OPTIONS } from "@/app/api/public/v1/seasons/[slug]/matches/route";
 import { GET as players } from "@/app/api/public/v1/seasons/[slug]/stats/players/route";
+import { archiveResponse } from "@/lib/public-api/http";
 import { buildOpenApi } from "@/lib/public-api/openapi";
 import { mapDataDto } from "@/lib/public-api/evidence";
 import { parseRivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
@@ -211,18 +212,37 @@ describe("public DTOs", () => {
         })),
       },
     };
-    const dto = mapDataDto(identity, injected, players, false, false);
-    expect(dto.meta).toMatchObject({ hasDemo: true, hasOcrRating: false });
+    const unmatchedSteam = evidence.participants[0]!.steamId64;
+    const partialPlayers = new Map(players);
+    partialPlayers.delete(unmatchedSteam);
+    const archiveMeta = {
+      schemaVersion: "cs2-demo-format/3.1",
+      byteSize: 1024,
+      sha256: "a".repeat(64),
+    };
+    const dto = mapDataDto(identity, injected, partialPlayers, false, false, archiveMeta);
+    expect(dto.meta).toMatchObject({ hasDemo: true, hasArchive: true, hasOcrRating: false });
+    expect(dto.archive).toEqual({
+      ...archiveMeta,
+      downloadUrl: `/api/public/v1/maps/${identity.mapId}/data/package`,
+    });
+    expect(dto.demoFacts?.participants).toContainEqual({
+      playerId: null,
+      steamId64: unmatchedSteam,
+      teamKey: evidence.participants[0]!.observedTeamKey,
+    });
     expect(dto.demoFacts?.rounds).toHaveLength(evidence.sourceFacts.rounds.length);
     expect(dto.demoFacts?.kills).toHaveLength(evidence.sourceFacts.kills.length);
-    expect(dto.demoFacts?.kills[0]?.victimPlayerId).toBe(
-      players.get(evidence.sourceFacts.kills[0]!.victimSteamId64),
-    );
+    expect(dto.demoFacts?.kills[0]).toMatchObject({
+      victimPlayerId: partialPlayers.get(evidence.sourceFacts.kills[0]!.victimSteamId64) ?? null,
+      victimSteamId64: evidence.sourceFacts.kills[0]!.victimSteamId64,
+    });
     expect(JSON.stringify(dto)).not.toMatch(
-      /steamId64|\d{17}|nameSnapshot|private|extensions|demoSha256|diagnostic/i,
+      /nameSnapshot|private|extensions|demoSha256|diagnostic/i,
     );
     expect(mapDataDto(identity, null, new Map(), true, true)).toMatchObject({
-      meta: { hasDemo: false, hasOcrRating: true, coverage: "scoreboard_only" },
+      meta: { hasDemo: false, hasArchive: false, hasOcrRating: true, coverage: "scoreboard_only" },
+      archive: null,
       demoFacts: null,
     });
   });
@@ -275,7 +295,7 @@ describe("public DTOs", () => {
           email: "private",
           qq: "private",
           student_id: "private",
-          steamId64: "private",
+          steamId64: "76561198000000001",
           realName: "private",
           educationProof: "private",
         },
@@ -312,9 +332,53 @@ describe("public DTOs", () => {
       coverage: { completedMaps: 0, detailedMaps: 0 },
       facts: { performance: { internal: "private" } },
     });
-    expect(dataset.teams[0]?.roster).toEqual([{ playerId: seasonId, displayName: "Player" }]);
+    expect(dataset.teams[0]?.roster).toEqual([
+      { playerId: seasonId, displayName: "Player", steamId64: "76561198000000001" },
+    ]);
     expect(JSON.stringify(dataset)).not.toContain("private");
     expect(dataset).not.toHaveProperty("facts");
+  });
+
+  it("serves raw archive responses without reading bytes on HEAD or 304", async () => {
+    const meta = {
+      etag: `"${"b".repeat(64)}"`,
+      byteSize: 4,
+      filename: "example-map1-de_mirage-12345678.zip",
+    };
+    const readBytes = vi.fn(async () => Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+
+    const head = await archiveResponse(
+      new Request("https://example.test/package", { method: "HEAD" }),
+      meta,
+    );
+    expect(head.status).toBe(200);
+    expect(head.headers.get("Cache-Control")).toBe("no-cache");
+    expect(head.headers.get("ETag")).toBe(meta.etag);
+    expect(head.headers.get("Content-Type")).toBe("application/zip");
+    expect(head.headers.get("Content-Length")).toBe("4");
+    expect(head.headers.get("Content-Disposition")).toBe(`attachment; filename="${meta.filename}"`);
+    expect(head.headers.get("Access-Control-Expose-Headers")).toContain("Content-Disposition");
+    expect(await head.arrayBuffer()).toHaveProperty("byteLength", 0);
+
+    const notModified = await archiveResponse(
+      new Request("https://example.test/package", { headers: { "If-None-Match": meta.etag } }),
+      meta,
+      readBytes,
+    );
+    expect(notModified.status).toBe(304);
+    expect(notModified.headers.get("Cache-Control")).toBe("no-cache");
+    expect(readBytes).not.toHaveBeenCalled();
+
+    const download = await archiveResponse(
+      new Request("https://example.test/package"),
+      meta,
+      readBytes,
+    );
+    expect(download.status).toBe(200);
+    expect(readBytes).toHaveBeenCalledTimes(1);
+    expect(Buffer.from(await download.arrayBuffer())).toEqual(
+      Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+    );
   });
 
   it("generates a serializable OpenAPI 3.1 contract with resolvable schema references", () => {
@@ -323,22 +387,46 @@ describe("public DTOs", () => {
     expect(JSON.parse(serialized)).toEqual(api);
     expect(api.openapi).toBe("3.1.0");
     expect(api.servers).toEqual([{ url: "/api/public/v1" }]);
-    expect(Object.keys(api.paths)).toHaveLength(12);
+    expect(Object.keys(api.paths)).toHaveLength(13);
     const operationIds = new Set<string>();
-    for (const [path, { get }] of Object.entries(api.paths)) {
+    for (const [path, methods] of Object.entries(api.paths)) {
       expect(path).toMatch(/^\//);
-      expect(get.summary.trim()).not.toBe("");
-      expect(get.description.trim()).not.toBe("");
-      expect(get.tags).toHaveLength(1);
-      expect(get.responses).toHaveProperty("200");
-      expect(operationIds.has(get.operationId)).toBe(false);
-      operationIds.add(get.operationId);
-      expect(get.parameters.filter((parameter) => parameter.in === "path")).toEqual(
-        [...path.matchAll(/\{([^}]+)\}/g)].map(([, name]) =>
-          expect.objectContaining({ name, required: true }),
-        ),
-      );
+      for (const op of Object.values(methods)) {
+        expect(op.summary.trim()).not.toBe("");
+        expect(op.description.trim()).not.toBe("");
+        expect(op.tags).toHaveLength(1);
+        expect(op.responses).toHaveProperty("200");
+        expect(operationIds.has(op.operationId)).toBe(false);
+        operationIds.add(op.operationId);
+        expect(
+          op.parameters.filter((parameter: { in: string }) => parameter.in === "path"),
+        ).toEqual(
+          [...path.matchAll(/\{([^}]+)\}/g)].map(([, name]) =>
+            expect.objectContaining({ name, required: true }),
+          ),
+        );
+      }
     }
+    expect(operationIds.size).toBe(14);
+    expect(api.paths["/maps/{mapId}/data/package"]).toMatchObject({
+      get: {
+        operationId: "downloadMapArchive",
+        responses: {
+          200: {
+            headers: {
+              "Cache-Control": { schema: { const: "no-cache" } },
+              "Content-Disposition": { schema: { type: "string" } },
+            },
+            content: { "application/zip": { schema: { type: "string", format: "binary" } } },
+          },
+          304: { headers: { "Cache-Control": { schema: { const: "no-cache" } } } },
+        },
+      },
+      head: {
+        operationId: "headMapArchive",
+        responses: { 200: { headers: { "Cache-Control": { schema: { const: "no-cache" } } } } },
+      },
+    });
     expect(api.paths["/"].get.responses).toMatchObject({
       200: {
         headers: { "Cache-Control": { schema: { const: "public, max-age=300" } } },
@@ -366,7 +454,7 @@ describe("public DTOs", () => {
     const refs = [...serialized.matchAll(/"\$ref":"([^"]+)"/g)].map(([, ref]) => ref!);
     expect(refs.length).toBeGreaterThan(12);
     for (const ref of new Set(refs)) {
-      expect(ref).toMatch(/^#\/components\/schemas\/[A-Za-z]+$/);
+      expect(ref).toMatch(/^#\/components\/schemas\/[A-Za-z0-9]+$/);
       expect(Object.hasOwn(api.components.schemas, ref.split("/").at(-1)!)).toBe(true);
     }
     expect(serialized).not.toMatch(/"allOf"|#\/\$defs|"\$id"/);
@@ -382,7 +470,7 @@ describe("public DTOs", () => {
       expect.arrayContaining(["maps"]),
     );
     expect(Buffer.byteLength(serialized, "utf8")).toBeLessThan(90_000);
-    expect(serialized).not.toMatch(/steamId64|student_id|verifiedByAdmin/i);
+    expect(serialized).not.toMatch(/student_id|verifiedByAdmin/i);
   });
 });
 

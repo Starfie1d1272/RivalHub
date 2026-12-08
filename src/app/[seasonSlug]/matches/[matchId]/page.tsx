@@ -32,6 +32,7 @@ import {
   eventRosters,
   eventRosterMembers,
   matchCommentators,
+  matchDemoArchives,
   matchMaps,
   matchRosterPlayers,
   matchRosters,
@@ -84,6 +85,7 @@ import {
 } from "@/components/ui/dialog";
 import { getPublicMatchPerformance } from "@/lib/stats/cached-query";
 import { readOptionalPublicStats } from "@/lib/stats/availability";
+import { publicApiInstance } from "@/lib/public-api/instance";
 
 interface MatchDetailPageProps {
   params: Promise<{ seasonSlug: string; matchId: string }>;
@@ -484,6 +486,23 @@ async function readMatchDetailContent({
     performanceRead,
     scoreboardFallbackRead,
   ]);
+  const confirmedImports =
+    performance?.confirmedImports ?? scoreboardFallback?.confirmedImports ?? {};
+  const confirmedImportIds = Object.values(confirmedImports);
+  const archivedMapIds =
+    publicApiInstance().enabled &&
+    !match.testConfig &&
+    season.status !== "draft" &&
+    confirmedImportIds.length > 0
+      ? new Set(
+          (
+            await db
+              .select({ matchMapId: matchDemoArchives.matchMapId })
+              .from(matchDemoArchives)
+              .where(inArray(matchDemoArchives.importId, confirmedImportIds))
+          ).map(({ matchMapId }) => matchMapId),
+        )
+      : new Set<string>();
   const roundSegments =
     performance?.roundSegments ??
     scoreboardFallback?.roundSegments ??
@@ -725,6 +744,7 @@ async function readMatchDetailContent({
               scoreB: map.scoreB,
               completedAt: map.completedAt?.toISOString() ?? null,
               segments: roundSegments[map.id],
+              hasArchive: archivedMapIds.has(map.id),
             }))}
             currentMapId={publicContext.currentMapId}
             entryAId={match.entryAId}

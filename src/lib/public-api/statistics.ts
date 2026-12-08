@@ -1,6 +1,9 @@
 import "server-only";
 import type { TournamentPerformancePlayerSlice } from "@cs2dak/tournament";
+import { inArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
+import { db } from "@/db/client";
+import { users } from "@/db/schema";
 import {
   ALL_EVENT_STATS_TAG,
   PUBLIC_STATS_PLAYER_NAMES_TAG,
@@ -12,7 +15,7 @@ import {
 import { getTournamentStats } from "@/lib/stats/tournament-query";
 import { withPublicPlayerLabels } from "@/lib/stats/public-player-labels";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
-import { id, playerDemo, schemas, statsScoreboard } from "./schemas";
+import { id, normalizeSteamId64, playerDemo, schemas, statsScoreboard } from "./schemas";
 
 type Stats = Awaited<ReturnType<typeof getTournamentStats>>;
 type StatsFilters = {
@@ -97,36 +100,43 @@ export async function readPlayerStats(seasonId: string, slug: string, filters: S
   return playerStatsDto(data);
 }
 
-export function playerStatsDto(data: Stats) {
+export async function playerStatsDto(data: Stats) {
   const scoreboards = new Map(data.leaderboard.map((row) => [row.userId, row]));
   const demo = new Map(data.performance.players.map((row) => [row.player.entityKey, row]));
-  const ids = new Set([...scoreboards.keys(), ...demo.keys()]);
+  const ids = [...new Set([...scoreboards.keys(), ...demo.keys()])].filter(
+    (playerId): playerId is string => Boolean(playerId) && id.safeParse(playerId).success,
+  );
+  const steamRows = ids.length
+    ? await db
+        .select({ id: users.id, steam64: users.steam64 })
+        .from(users)
+        .where(inArray(users.id, ids))
+    : [];
+  const steamById = new Map(steamRows.map((row) => [row.id, normalizeSteamId64(row.steam64)]));
   return withPublicPlayerLabels((label) =>
     schemas.PlayerStats.parse({
       coverage: data.coverage,
-      items: [...ids].flatMap((playerId) => {
-        if (!playerId || !id.safeParse(playerId).success) return [];
+      items: ids.map((playerId) => {
         const score = scoreboards.get(playerId);
         const detail = demo.get(playerId);
         const detailedMapIds = data.performanceSamples.playerMaps.get(playerId) ?? [];
-        return [
-          {
-            playerId,
-            displayName: label(playerId, score?.perfectName ?? getPublicDisplayName({})),
-            entryIds: [
-              ...new Set([
-                ...(score?.teamIds ?? []).filter((entryId) => entryId !== null),
-                ...(detail?.teamEntityKeys ?? []),
-              ]),
-            ].sort(),
-            scoreboard: scoreboard(score),
-            demo: detail ? playerDemoDto(detail.slices) : null,
-            coverage: {
-              completedMaps: new Set([...(score?.mapIds ?? []), ...detailedMapIds]).size,
-              detailedMaps: detailedMapIds.length,
-            },
+        return {
+          playerId,
+          displayName: label(playerId, score?.perfectName ?? getPublicDisplayName({})),
+          steamId64: steamById.get(playerId) ?? null,
+          entryIds: [
+            ...new Set([
+              ...(score?.teamIds ?? []).filter((entryId) => entryId !== null),
+              ...(detail?.teamEntityKeys ?? []),
+            ]),
+          ].sort(),
+          scoreboard: scoreboard(score),
+          demo: detail ? playerDemoDto(detail.slices) : null,
+          coverage: {
+            completedMaps: new Set([...(score?.mapIds ?? []), ...detailedMapIds]).size,
+            detailedMaps: detailedMapIds.length,
           },
-        ];
+        };
       }),
     }),
   );

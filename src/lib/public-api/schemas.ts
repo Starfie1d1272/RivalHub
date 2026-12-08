@@ -5,6 +5,17 @@ import { competitionTemplateEnum, seasonStatusEnum } from "@/db/schema/seasons";
 export const id = z.guid();
 export const slug = z.string().min(1).max(128);
 const text = z.string();
+const steamId64Value = z
+  .string()
+  .regex(/^\d{17}$/)
+  .describe("17-digit SteamID64 string.");
+const steamId64 = steamId64Value
+  .nullable()
+  .describe("17-digit SteamID64 string, or null when unavailable.");
+
+export function normalizeSteamId64(value: string | null | undefined): string | null {
+  return value && /^\d{17}$/.test(value) ? value : null;
+}
 const date = z.iso.datetime();
 const count = z.number().int().nonnegative();
 const number = z.number();
@@ -67,7 +78,12 @@ export const meta = z.object({
   organizationShortName: text,
   rivalHubVersion: text,
   apiVersion: z.literal("v1"),
-  capabilities: z.tuple([z.literal("directory"), z.literal("stats"), z.literal("mapEvidence")]),
+  capabilities: z.tuple([
+    z.literal("directory"),
+    z.literal("stats"),
+    z.literal("mapEvidence"),
+    z.literal("mapArchive"),
+  ]),
 });
 export const season = z.object({
   seasonId: id,
@@ -95,7 +111,7 @@ const seasonDetail = season.extend({
     }),
   ),
 });
-const identity = z.object({ playerId: id, displayName: text });
+const identity = z.object({ playerId: id, displayName: text, steamId64 });
 const team = z.object({
   entryId: id,
   teamId: id.nullable(),
@@ -128,6 +144,7 @@ const matchMapSummary = z.object({
   scoreA: count.nullable(),
   scoreB: count.nullable(),
   completedAt: date.nullable(),
+  hasArchive: z.boolean(),
 });
 const matchListItem = matchSummary.extend({ maps: z.array(matchMapSummary).optional() });
 const matchPage = items(matchListItem).extend({
@@ -273,6 +290,7 @@ const matchMap = z.object({
   scoreB: count.nullable(),
   completedAt: date.nullable(),
   hasDemo: z.boolean(),
+  hasArchive: z.boolean(),
   hasOcrRating: z.boolean(),
 });
 export const matchDetail = matchSummary.extend({
@@ -295,7 +313,20 @@ const availability = z.enum(["available", "partial", "missing"]);
 const teamKey = z.enum(["teamA", "teamB"]);
 const economy = z.enum(["pistol", "eco", "semi", "force", "full"]);
 const winLoss = z.object({ opportunities: count, wins: count });
+const mapArchive = z.object({
+  schemaVersion: text,
+  byteSize: count,
+  sha256: text,
+  downloadUrl: text,
+});
 const demoFacts = z.object({
+  participants: z.array(
+    z.object({
+      playerId: id.nullable(),
+      steamId64: steamId64Value,
+      teamKey,
+    }),
+  ),
   rounds: z.array(
     z.object({
       roundSeq: count,
@@ -320,7 +351,9 @@ const demoFacts = z.object({
       roundSeq: count,
       tick: count,
       killerPlayerId: id.nullable(),
+      killerSteamId64: steamId64,
       victimPlayerId: id.nullable(),
+      victimSteamId64: steamId64,
       weapon: text,
       headshot: z.boolean(),
     }),
@@ -340,11 +373,13 @@ const demoFacts = z.object({
       ]),
       site: z.enum(["a", "b"]).nullable(),
       actorPlayerId: id.nullable(),
+      actorSteamId64: steamId64,
     }),
   ),
   playerRounds: z.array(
     z.object({
       playerId: id.nullable(),
+      steamId64,
       roundSeq: count,
       teamKey,
       side,
@@ -382,7 +417,13 @@ const demoFacts = z.object({
     }),
   ),
   playerWeapons: z.array(
-    z.object({ playerId: id.nullable(), weapon: text, kills: count, headshotKills: count }),
+    z.object({
+      playerId: id.nullable(),
+      steamId64,
+      weapon: text,
+      kills: count,
+      headshotKills: count,
+    }),
   ),
 });
 export const mapData = z.object({
@@ -401,6 +442,7 @@ export const mapData = z.object({
     tickRateHz: count.nullable(),
     equipmentSampling: z.enum(["freezeEnd", "unverified"]).nullable(),
     hasDemo: z.boolean(),
+    hasArchive: z.boolean(),
     hasOcrRating: z.boolean(),
     coverage: z.enum(["demo", "scoreboard_only", "none"]),
     capabilities: z
@@ -416,6 +458,7 @@ export const mapData = z.object({
       })
       .nullable(),
   }),
+  archive: mapArchive.nullable(),
   demoFacts: demoFacts.nullable(),
 });
 
@@ -464,6 +507,7 @@ export const schemas = {
 // These schemas are reused as-is across operations or repeated slices.
 export const sharedSchemas = {
   ResourceId: id,
+  SteamId64: steamId64,
   Timestamp: date,
   NonNegativeInteger: count,
   OpeningDuels: demoSlice.shape.opening,
@@ -478,6 +522,7 @@ export const sharedSchemas = {
   TeamSlice: teamDemo.shape.overall,
   StatsScoreboard: statsScoreboard,
   MatchScoreboardPlayer: matchScoreboardPlayer,
+  MapArchive: mapArchive,
   PlayerStat: playerStat,
   TeamStat: teamStat,
   Team: team,
