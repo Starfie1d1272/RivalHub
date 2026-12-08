@@ -8,7 +8,6 @@ import type { RivalHubEvidenceSubmission } from "@/lib/demo-integration/contract
 import { getValidatedDemoRevision } from "@/lib/demo-integration/revision";
 import type { CanonicalTarget } from "@/lib/demo-integration/validation";
 import type { GameplayUserResolution } from "@/lib/identity/gameplay-steam";
-import { encodePerformanceTransport, encodeTournamentTransport } from "./projection-transport";
 import { collectRecordFacts } from "./record-facts";
 import { adaptStatsEvidence } from "./evidence-adapter";
 import { STATISTICS_PROJECTION_VERSION } from "./projection-version";
@@ -42,21 +41,6 @@ export async function materializeStatisticsProjectionInTx(
   const bindings = new Map(identityBindings.map((binding) => [binding.steam64, binding]));
   const adapted = adaptStatsEvidence(input.evidence, bindings);
   const performance = collectPerformanceProjection(adapted.performance);
-  const performanceTransport = await encodePerformanceTransport(performance);
-  let tournamentTransport: Awaited<ReturnType<typeof encodeTournamentTransport>> = null;
-  try {
-    const t = adapted.tournament;
-    if (
-      t.mapKey === input.target.map.id &&
-      t.matchKey === input.target.match.id &&
-      t.mapName === input.target.map.mapName &&
-      t.semanticProfile === input.row.semanticProfile &&
-      t.analysisVersion === input.row.analysisVersion
-    )
-      tournamentTransport = await encodeTournamentTransport(t);
-  } catch {
-    /* Transport is optional; preserve the full legacy projection. */
-  }
   const analytics = aggregatePerformanceProjections([performance]);
   const records = collectRecordFacts(input.evidence, bindings, analytics);
   const values = {
@@ -71,8 +55,6 @@ export async function materializeStatisticsProjectionInTx(
     facts: {
       tournament: adapted.tournament,
       performance,
-      ...(performanceTransport ? { performanceTransport } : {}),
-      ...(tournamentTransport ? { tournamentTransport } : {}),
       records,
     },
   };
