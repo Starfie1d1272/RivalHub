@@ -5,7 +5,6 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 RIVALHUB_STANDALONE=1
 
 COPY .nvmrc package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY patches/ patches/
 COPY scripts/prepare-radar-assets.mjs scripts/prepare-radar-assets.mjs
 COPY scripts/prepare-brackets-assets.mjs scripts/prepare-brackets-assets.mjs
 RUN test "$(node --version)" = "v$(cat .nvmrc)" \
