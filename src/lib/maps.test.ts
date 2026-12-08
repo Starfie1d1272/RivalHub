@@ -13,7 +13,13 @@ describe("map display labels backed by @cs2-toolkit/game-data", () => {
     expect(mapZhLabel("de_ancient_night")).toBe("远古雨迹");
   });
 
-  it("derives CS2_MAP_CATALOG labels from game-data without hardcoding", () => {
+  it("derives all CS2_MAP_CATALOG labels from official game-data names", () => {
+    expect(CS2_MAP_CATALOG).toHaveLength(10);
+    for (const entry of CS2_MAP_CATALOG) {
+      expect(entry.label).toBe(mapLabel(entry.key));
+      expect(entry.label).not.toMatch(/^de_/);
+      expect(mapZhLabel(entry.key)).toBeTruthy();
+    }
     expect(CS2_MAP_CATALOG.find((entry) => entry.key === "de_dust2")?.label).toBe("Dust II");
     expect(CS2_MAP_CATALOG.find((entry) => entry.key === "de_mirage")?.label).toBe("Mirage");
   });

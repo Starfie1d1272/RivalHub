@@ -33,10 +33,21 @@ const EVENT_WEAPON_LABELS: Readonly<Record<string, string>> = {
   inferno: "火焰",
 };
 
-function resolveWeaponLabel(normalized: string): string | null {
-  const eventLabel = EVENT_WEAPON_LABELS[normalized];
-  if (eventLabel) return eventLabel;
-  const item = getItem(LATEST_GAME_DATA, normalized, "auto");
+function resolveWeaponLabel(raw: string, normalizeSpaces: boolean): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const normalized = normalizeSpaces
+    ? trimmed
+        .toLowerCase()
+        .replace(/^(weapon_|item_)/, "")
+        .replace(/[\s-]+/g, "_")
+    : trimmed.toLowerCase().replace(/^(weapon_|item_)/, "");
+  if (Object.hasOwn(EVENT_WEAPON_LABELS, normalized)) {
+    return EVENT_WEAPON_LABELS[normalized]!;
+  }
+  const item =
+    getItem(LATEST_GAME_DATA, trimmed, "auto") ??
+    (normalized !== trimmed ? getItem(LATEST_GAME_DATA, normalized, "auto") : null);
   if (!item) return null;
   const locale =
     item.category === "knife" || item.id === "weapon_molotov" || item.id === "weapon_incgrenade"
@@ -120,22 +131,13 @@ export function formatEconomyLabel(economy: keyof typeof economyLabels): string 
 }
 
 export function displayWeaponName(value: string): string {
-  const normalized = value
-    .trim()
-    .toLowerCase()
-    .replace(/^(weapon_|item_)/, "")
-    .replace(/[\s-]+/g, "_");
   return (
-    resolveWeaponLabel(normalized) ??
+    resolveWeaponLabel(value, true) ??
     value.trim().replace(/\b\w/g, (letter) => letter.toUpperCase())
   );
 }
 
 /** Event labels never fall back to unreviewed exporter identifiers. */
 export function displayRecordWeapon(value: string): string {
-  const normalized = value
-    .trim()
-    .toLowerCase()
-    .replace(/^(weapon_|item_)/, "");
-  return resolveWeaponLabel(normalized) ?? "其他武器";
+  return resolveWeaponLabel(value, false) ?? "其他武器";
 }

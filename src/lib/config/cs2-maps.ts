@@ -1,6 +1,4 @@
-import { getLatestSnapshot, getMapDisplayName } from "@cs2-toolkit/game-data";
-
-const LATEST_GAME_DATA = getLatestSnapshot();
+import { mapLabel } from "@/lib/maps";
 
 const CS2_MAP_KEYS = [
   "de_mirage",
@@ -21,7 +19,7 @@ export type Cs2MapKey = (typeof CS2_MAP_KEYS)[number];
 export const CS2_MAP_CATALOG: readonly { readonly key: Cs2MapKey; readonly label: string }[] =
   CS2_MAP_KEYS.map((key) => ({
     key,
-    label: getMapDisplayName(LATEST_GAME_DATA, key, "en") ?? key.replace(/^de_/, ""),
+    label: mapLabel(key),
   }));
 
 export const SUPPORTED_CS2_MAP_KEYS: readonly Cs2MapKey[] = CS2_MAP_KEYS;
@@ -35,7 +33,7 @@ export function isCompetitionVetoPool(mapPool: readonly string[]): boolean {
   );
 }
 
-/** Current Valve/Premier reference pool; mutable rotation is isolated here. */
+/** RivalHub's default competition map pool policy (explicitly curated, not auto-synced on toolkit updates). */
 export const CURRENT_CS2_ACTIVE_DUTY_MAP_POOL = [
   "de_mirage",
   "de_inferno",

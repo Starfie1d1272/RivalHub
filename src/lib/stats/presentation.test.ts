@@ -25,6 +25,18 @@ describe("weapon display names backed by @cs2-toolkit/game-data", () => {
     expect(displayRecordWeapon("world")).toBe("环境");
   });
 
+  it("resolves numeric Valve itemDefinitionId strings via toolkit auto mode", () => {
+    expect(displayWeaponName("7")).toBe("AK-47");
+    expect(displayRecordWeapon("9")).toBe("AWP");
+  });
+
+  it("ignores Object.prototype keys in event label lookup", () => {
+    expect(displayWeaponName("constructor")).toBe("Constructor");
+    expect(displayRecordWeapon("constructor")).toBe("其他武器");
+    expect(displayRecordWeapon("__proto__")).toBe("其他武器");
+    expect(displayRecordWeapon("toString")).toBe("其他武器");
+  });
+
   it("keeps distinct fallback contracts for general weapon display vs record events", () => {
     expect(displayWeaponName("custom_blaster")).toBe("Custom_blaster");
     expect(displayRecordWeapon("custom_blaster")).toBe("其他武器");
