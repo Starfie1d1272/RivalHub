@@ -4,7 +4,7 @@ export interface SetupWizardState {
   recoveryKey: {
     downloadable: boolean;
     fingerprint: string | null;
-    /** A staged host key exists, so the handover must be confirmed before finishing. */
+    /** The host still holds a key copy, so finishing must wait until it is cleared. */
     handoverRequired: boolean;
   };
   brand: {

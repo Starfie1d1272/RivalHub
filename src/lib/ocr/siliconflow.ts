@@ -12,6 +12,7 @@ import { OCRFailure, type OCRResponseSummary } from "./errors";
 import { extractOCRDiagnostics } from "./diagnostics";
 import { logEvent } from "@/lib/observability/server";
 import { OCR_DEFAULT_MODEL, readEffectiveOcrConfig } from "@/lib/settings/service";
+import { assertPublicHttpsEndpoint } from "@/lib/settings/endpoint-guard";
 
 // Tuple columns follow the screenshot; expand them only after provider parsing.
 const SCOREBOARD_COLUMNS = [
@@ -347,12 +348,21 @@ async function extract(base64Image: string, mimeType: string): Promise<Scoreboar
     throw new OCRFailure("configuration", "configuration", "missing_credentials");
   }
 
-  const { apiKey, apiUrl, model } = config;
+  const { apiKey, apiUrl, model, managedByEnv } = config;
   try {
     const url = new URL(apiUrl);
     if (url.protocol !== "https:" || url.username || url.password) throw new Error();
   } catch {
     throw new OCRFailure("configuration", "configuration", "invalid_endpoint");
+  }
+  // A database-backed endpoint was typed into the web form, so the network
+  // boundary is enforced again at the moment it is actually fetched.
+  if (!managedByEnv) {
+    try {
+      await assertPublicHttpsEndpoint(apiUrl, "识别服务地址");
+    } catch {
+      throw new OCRFailure("configuration", "configuration", "invalid_endpoint");
+    }
   }
   const requestId = crypto.randomUUID();
 

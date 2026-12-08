@@ -17,7 +17,7 @@ export async function readSetupWizardState(): Promise<SetupWizardState> {
     recoveryKey: {
       downloadable: recoveryKey.status === "ready",
       fingerprint: recoveryKey.status === "ready" ? recoveryKey.fingerprint : null,
-      handoverRequired: handover.required && !handover.requested,
+      handoverRequired: handover.required,
     },
     brand: {
       name: status.brand.name ?? "",

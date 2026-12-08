@@ -34,8 +34,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [keyConfirmed, setKeyConfirmed] = useState(false);
-  const [handoverRequested, setHandoverRequested] = useState(false);
-  const handoverPending = state.recoveryKey.handoverRequired && !handoverRequested;
+  const handoverPending = state.recoveryKey.handoverRequired;
 
   const [organizationName, setOrganizationName] = useState(state.brand.name);
   const [organizationShortName, setOrganizationShortName] = useState(state.brand.shortName);
@@ -93,7 +92,6 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
         return;
       }
       toast.success("已通知服务器清除私钥副本。");
-      setHandoverRequested(true);
       setStep(3);
       router.refresh();
     });
@@ -243,7 +241,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
               </div>
               {state.recoveryKey.handoverRequired && (
                 <p className="text-xs text-[var(--color-warn)]">
-                  这把私钥是恢复任何历史备份的唯一凭据，必须先完成交接才能结束初始化。
+                  这把私钥是恢复任何历史备份的唯一凭据，必须先完成交接，并等宿主机清除副本后才能结束初始化。
                 </p>
               )}
             </>
@@ -395,7 +393,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
             {handoverPending && (
               <div className="mb-3 space-y-2">
                 <p className="text-sm text-[var(--color-warn)]">
-                  还没有完成离线恢复密钥交接，暂时不能结束初始化。
+                  宿主机还没有完成恢复私钥清理，暂时不能结束初始化；清理完成后刷新本页即可继续。
                 </p>
                 <Button variant="outline" onClick={() => setStep(2)} disabled={pending}>
                   回到恢复密钥步骤

@@ -38,6 +38,11 @@ export async function readMaintenanceReadiness(
   const officialMatch = or(isNull(matches.stage), ne(matches.stage, "test"));
   const upcomingDeadline = new Date(now.getTime() + UPCOMING_MATCH_WINDOW_MINUTES * 60_000);
 
+  // In-flight counters are read before the database so `drained` can only ever
+  // report work that had already committed by the time the counts were taken.
+  const inFlightSchedulerJobs = readSchedulerInFlightJobKeys().length;
+  const inFlightMatchAdmissions = readInFlightMatchAdmissions();
+
   const [[inProgress], [activeVeto], [upcoming], [activeLive]] = await Promise.all([
     db
       .select({ value: count() })
@@ -64,8 +69,6 @@ export async function readMaintenanceReadiness(
       .where(and(isNull(matchLiveSessions.closedAt), gt(matchLiveSessions.leaseExpiresAt, now))),
   ]);
 
-  const inFlightSchedulerJobs = readSchedulerInFlightJobKeys().length;
-  const inFlightMatchAdmissions = readInFlightMatchAdmissions();
   const inProgressMatches = inProgress?.value ?? 0;
   const activeVetoSessions = activeVeto?.value ?? 0;
   const upcomingMatches = upcoming?.value ?? 0;

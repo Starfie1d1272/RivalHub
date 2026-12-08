@@ -5,7 +5,7 @@ import type { TxDb } from "@/db/client";
 import { matches, matchCommentators, type Match } from "@/db/schema";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { assertMatchAdmissionAllowed, withMatchAdmissionGuard } from "@/lib/maintenance/guard";
+import { assertMatchAdmissionAllowed } from "@/lib/maintenance/guard";
 import { transitionMatchExecution } from "./execution";
 import { lockMatchInTx } from "./locking";
 import { prepareCompetitionMatchTransitionInTx } from "./competition-policy";
@@ -32,9 +32,7 @@ export async function applyMatchStatusTransitionInTx(
     now?: Date;
   },
 ): Promise<MatchTransitionOutcome> {
-  if (args.nextStatus !== "in_progress") return applyMatchStatusTransition(tx, args);
-  // A start is the admission the host readiness probe must wait for.
-  return withMatchAdmissionGuard(() => applyMatchStatusTransition(tx, args));
+  return applyMatchStatusTransition(tx, args);
 }
 
 async function applyMatchStatusTransition(
@@ -47,8 +45,10 @@ async function applyMatchStatusTransition(
     now?: Date;
   },
 ): Promise<MatchTransitionOutcome> {
-  if (args.nextStatus === "in_progress") assertMatchAdmissionAllowed();
   const locked = await lockMatchInTx(tx, args.matchId);
+  // Re-check under the row lock: a maintenance lock taken while this transaction
+  // was waiting must still fence the start.
+  if (args.nextStatus === "in_progress") assertMatchAdmissionAllowed();
   if (args.expectedStatus && locked.status !== args.expectedStatus) {
     throw new AppError(ErrorCode.MATCH_INVALID_TRANSITION, "比赛状态已变化，请刷新后核对。");
   }

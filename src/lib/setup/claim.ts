@@ -13,7 +13,11 @@ import { hashNewPassword } from "@/lib/auth/password";
 import { createUserSession } from "@/lib/auth/session";
 import { beginAuthentication } from "@/lib/auth/session-registry";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { claimInstanceSetupInTx, SETUP_CLAIM_LOCK_KEY } from "@/lib/settings/service";
+import {
+  claimInstanceSetupInTx,
+  readInstanceSettingsStrict,
+  SETUP_CLAIM_LOCK_KEY,
+} from "@/lib/settings/service";
 import { normalizeEmail } from "@/lib/utils/email";
 
 export interface SetupAdminReceipt {
@@ -49,6 +53,12 @@ export async function createFirstSuperAdmin(input: {
     }
     if (await readCredentialByEmail(tx, email)) {
       throw new AppError(ErrorCode.VALIDATION_FAILED, "该邮箱已存在账号，请更换邮箱。");
+    }
+    if ((await readInstanceSettingsStrict(tx))?.setupRestoreRequestId) {
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        "该实例已有待处理的恢复请求，恢复完成或失败后才能认领。",
+      );
     }
 
     const now = new Date();

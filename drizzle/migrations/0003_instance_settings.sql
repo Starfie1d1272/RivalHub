@@ -3,6 +3,7 @@ CREATE TABLE "instance_settings" (
 	"setup_claimed_at" timestamp with time zone,
 	"setup_completed_at" timestamp with time zone,
 	"setup_token_consumed_at" timestamp with time zone,
+	"setup_restore_request_id" text,
 	"organization_name" text,
 	"organization_short_name" text,
 	"site_description" text,

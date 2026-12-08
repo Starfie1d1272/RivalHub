@@ -77,6 +77,8 @@ export const instanceSettings = pgTable(
     setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
     /** Set the first time the one-time setup token is exchanged; it never works twice. */
     setupTokenConsumedAt: timestamp("setup_token_consumed_at", { withTimezone: true }),
+    /** Restore request currently holding the restore branch; cleared once it fails. */
+    setupRestoreRequestId: text("setup_restore_request_id"),
 
     organizationName: text("organization_name"),
     organizationShortName: text("organization_short_name"),

@@ -4,6 +4,7 @@ import nodemailer from "nodemailer";
 import { requireApplicationOrigin } from "@/lib/runtime/public-config";
 import { logEvent } from "@/lib/observability/server";
 import { readEffectiveSmtpConfig, type EffectiveSmtpConfig } from "@/lib/settings/service";
+import { assertPublicSmtpHost } from "@/lib/settings/endpoint-guard";
 import type { EmailTokenPurpose } from "./email-tokens";
 
 const templates: Record<EmailTokenPurpose, { subject: string; instruction: string }> = {
@@ -107,6 +108,22 @@ function createTransport(config: EffectiveSmtpConfig) {
   });
 }
 
+/**
+ * A database-backed host was typed into the web form, so it must still respect
+ * the network boundary at the moment it is actually dialled. Deployment
+ * environment variables are exempt: an operator may legitimately use an
+ * internal relay.
+ */
+async function isEndpointAllowed(config: EffectiveSmtpConfig): Promise<boolean> {
+  if (config.managedByEnv) return true;
+  try {
+    await assertPublicSmtpHost(config.host, "发信服务器");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function logMailFailure(operation: string, category: MailFailureCategory, purpose?: string): void {
   logEvent({
     level: "error",
@@ -125,7 +142,7 @@ export async function sendAuthEmail(
   query: Record<string, string> = {},
 ): Promise<boolean> {
   const config = await readEffectiveSmtpConfig();
-  if (!config || validateSmtpConfig(config)) {
+  if (!config || validateSmtpConfig(config) || !(await isEndpointAllowed(config))) {
     logMailFailure("auth.mail_send", "invalid_config", purpose);
     return false;
   }
@@ -155,6 +172,7 @@ export async function sendTestEmail(recipient: string): Promise<MailSendResult> 
   if (!config) return failure("invalid_config");
   const invalid = validateSmtpConfig(config);
   if (invalid) return failure(invalid);
+  if (!(await isEndpointAllowed(config))) return failure("invalid_config");
   try {
     await createTransport(config).sendMail({
       from: config.from,

@@ -19,6 +19,7 @@ import {
   updateInstanceSettings,
 } from "@/lib/settings/service";
 import { runExternalServiceTest } from "@/lib/settings/service-test";
+import { assertPublicSmtpHost } from "@/lib/settings/endpoint-guard";
 import { requireSetupAdmin } from "@/lib/setup/access";
 import { createFirstSuperAdmin } from "@/lib/setup/claim";
 import { readRecoveryHandoverRequirement } from "@/lib/setup/handover";
@@ -203,6 +204,7 @@ export async function saveSetupSmtp(input: {
     if (Boolean(user) !== Boolean(pass)) {
       return failValidation("发信账号与密码需要同时填写或同时留空。");
     }
+    await assertPublicSmtpHost(host, "发信服务器");
     await updateInstanceSettings(
       {
         smtpConfig: {
@@ -248,10 +250,12 @@ export async function completeSetup(): Promise<ActionResult<void>> {
   try {
     const authorization = await requireSetupAdmin();
     const handover = await readRecoveryHandoverRequirement();
-    if (handover.required && !handover.requested) {
+    if (handover.required) {
       return fail({
         code: ErrorCode.VALIDATION_FAILED,
-        message: "请先下载离线恢复密钥并确认已离线保管，再完成初始化。",
+        message: handover.requested
+          ? "宿主机还没有完成恢复私钥清理，请等待其完成后再结束初始化。"
+          : "请先下载离线恢复密钥并确认已离线保管，再完成初始化。",
       });
     }
     const completed = await db.transaction(async (tx) => {

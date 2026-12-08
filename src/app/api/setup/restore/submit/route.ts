@@ -16,6 +16,7 @@ const restoreSchema = z.object({
   source: z.enum(["upload", "r2"]),
   archiveFileName: z.string().max(120).nullish(),
   agePrivateKey: z.string().min(1).max(8192),
+  retry: z.boolean().optional(),
   r2: z
     .object({
       accountId: z.string().trim().min(1).max(128),

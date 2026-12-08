@@ -5,16 +5,22 @@ import { mkdirSync, statfsSync } from "node:fs";
 import { open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
+import { instanceSettings } from "@/db/schema";
 import { AppError, ErrorCode } from "@/lib/errors";
 import {
   maintenanceStagingDirectory,
+  readMaintenanceProtocol,
   submitMaintenanceRequest,
   type MaintenanceRequest,
 } from "@/lib/maintenance/protocol";
-import { readInstanceSettingsStrict, SETUP_CLAIM_LOCK_KEY } from "@/lib/settings/service";
+import {
+  INSTANCE_SETTINGS_ID,
+  readInstanceSettingsStrict,
+  SETUP_CLAIM_LOCK_KEY,
+} from "@/lib/settings/service";
 
 /** Browser uploads stay bounded; larger archives belong to R2 pull or the CLI. */
 export const RESTORE_ARCHIVE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
@@ -52,6 +58,8 @@ export interface RestoreSubmission {
   archiveFileName?: string | null;
   agePrivateKey: string;
   r2?: RestoreR2Credentials | null;
+  /** Explicit administrator retry that releases the occupancy of a failed request. */
+  retry?: boolean;
 }
 
 export function isRestoreStagingFileName(value: unknown): value is string {
@@ -219,7 +227,10 @@ export async function submitRestoreRequest(
 /**
  * The restore request and the first super_admin claim are mutually exclusive.
  * Both take the same advisory lock, so a claim that lands first permanently
- * closes this branch before any restore request reaches the host.
+ * closes this branch before any restore request reaches the host. A submitted
+ * request in turn occupies the branch until the host reports it failed or the
+ * administrator explicitly retries, so a claim can never race a pending
+ * restore.
  */
 export async function submitRestoreRequestGuarded(
   input: RestoreSubmission,
@@ -232,6 +243,27 @@ export async function submitRestoreRequestGuarded(
     if (row.setupClaimedAt || row.setupCompletedAt) {
       throw new AppError(ErrorCode.FORBIDDEN, "该实例已认领，恢复入口已永久关闭。");
     }
-    return submitRestoreRequest(input, env);
+    const occupied = row.setupRestoreRequestId;
+    if (occupied && !input.retry && !hasRestoreRequestFailed(occupied, env)) {
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        "已有恢复请求正在处理，请等待其完成或失败后再重新提交。",
+      );
+    }
+    const request = await submitRestoreRequest(input, env);
+    await tx
+      .update(instanceSettings)
+      .set({ setupRestoreRequestId: request.requestId, updatedAt: new Date() })
+      .where(eq(instanceSettings.id, INSTANCE_SETTINGS_ID));
+    return request;
   });
+}
+
+/** Only the host knows whether a request ended; the application reads its projection. */
+function hasRestoreRequestFailed(requestId: string, env: NodeJS.ProcessEnv): boolean {
+  const lastResult = readMaintenanceProtocol(env).status?.lastResult;
+  if (typeof lastResult !== "object" || lastResult === null) return false;
+  const result = lastResult as Record<string, unknown>;
+  if (result.requestId !== requestId) return false;
+  return result.ok === false || result.status === "failed" || result.success === false;
 }

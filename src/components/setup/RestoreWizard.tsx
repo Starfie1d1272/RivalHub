@@ -59,6 +59,7 @@ export function RestoreWizard() {
   const [submitting, setSubmitting] = useState(false);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [status, setStatus] = useState<RestoreStatus | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const uploadRef = useRef<XMLHttpRequest | null>(null);
 
   const startUpload = useCallback(() => {
@@ -112,6 +113,7 @@ export function RestoreWizard() {
           archiveFileName: source === "upload" ? archiveFileName : null,
           agePrivateKey,
           r2: source === "r2" ? r2 : null,
+          retry: retrying,
         }),
       });
       const body = (await response.json().catch(() => null)) as {
@@ -123,6 +125,7 @@ export function RestoreWizard() {
         return;
       }
       setRequestId(body.requestId);
+      setRetrying(false);
       toast.success("恢复请求已提交，服务器将进入维护模式。");
     } catch {
       toast.error("恢复请求提交失败，请检查网络后重试。");
@@ -180,6 +183,7 @@ export function RestoreWizard() {
         {state === "failed" && (
           <Button
             onClick={() => {
+              setRetrying(true);
               setRequestId(null);
               setStatus(null);
             }}
