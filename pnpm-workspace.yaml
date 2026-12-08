@@ -1,8 +1,7 @@
 minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
-  - "@cs2-toolkit/game-data@0.2.1"
-  - "@cs2-toolkit/radar@0.2.1"
+  - "@cs2-toolkit/*"
 trustPolicy: no-downgrade
 trustPolicyExcludePrune: true
 trustPolicyExclude:
