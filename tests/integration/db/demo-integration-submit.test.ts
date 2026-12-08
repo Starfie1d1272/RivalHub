@@ -804,7 +804,7 @@ describe("DAK evidence submit persistence", () => {
       });
       expect(await backfillStatisticsTransport(database, { apply: true })).toMatchObject({
         scanned: 1,
-        encoded: 2,
+        encoded: 1,
         invalid: 0,
         complete: true,
       });
@@ -824,11 +824,10 @@ describe("DAK evidence submit persistence", () => {
         (row) => row.projectionVersion === STATISTICS_PROJECTION_VERSION,
       )!;
       expect(previousTransport.facts.performance).toEqual(previousPerformance);
-      expect(previousTransport.facts.performanceTransport).not.toEqual(
-        currentTransport.facts.performanceTransport,
-      );
+      expect(previousTransport.facts.performanceTransport).toBeUndefined();
+      expect(currentTransport.facts.performanceTransport).toBeDefined();
       expect(await backfillStatisticsTransport(database, { apply: true })).toMatchObject({
-        already: 2,
+        already: 1,
         invalid: 0,
       });
       await database
@@ -839,10 +838,7 @@ describe("DAK evidence submit persistence", () => {
         .where(
           and(
             eq(schema.matchDemoStatProjections.importId, importId),
-            eq(
-              schema.matchDemoStatProjections.projectionVersion,
-              PREVIOUS_STATISTICS_PROJECTION_VERSION,
-            ),
+            eq(schema.matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
           ),
         );
       expect(await backfillStatisticsTransport(database, { apply: true })).toMatchObject({
