@@ -14,7 +14,7 @@ import { ThemeProvider } from "next-themes";
 import { connection } from "next/server";
 import { PublicRuntimeConfigProvider } from "@/components/layout/PublicRuntimeConfig";
 import { publicApiDiscoveryLinks } from "@/lib/public-api/discovery";
-import { publicApiInstance } from "@/lib/public-api/instance";
+import { publicApiEnabled } from "@/lib/public-api/instance";
 import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
 
 const siteTheme = "dark";
@@ -81,7 +81,7 @@ export default function RootLayout({
 
 async function PublicApiDiscoveryLinks() {
   await connection();
-  if (!publicApiInstance().enabled) return null;
+  if (!publicApiEnabled()) return null;
   return (
     <>
       {publicApiDiscoveryLinks.map(({ rel, type, href }) => (

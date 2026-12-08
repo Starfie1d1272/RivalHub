@@ -22,7 +22,7 @@ import { hashNewPassword, verifyPassword } from "@/lib/auth/password";
 import { issueEmailTokenInTx, lockAuthEmail } from "@/lib/auth/email-tokens";
 import { sendAuthEmail } from "@/lib/auth/mail";
 import { claimAdminInviteInTx } from "@/lib/auth/admin-invites";
-import { captureException, logEvent } from "@/lib/observability/server";
+import { verifyTurnstileToken } from "@/lib/auth/turnstile";
 
 const authEmailSchema = z.string().trim().max(320).pipe(z.email());
 const invalidEmail = () =>
@@ -96,54 +96,17 @@ export async function signUp(
     await admitAuthRequest(normalizedEmail);
 
     // Turnstile 验证码校验
-    const secretKey = process.env.TURNSTILE_SECRET_KEY;
-    if (secretKey) {
-      if (typeof turnstileToken !== "string" || !turnstileToken) {
-        return fail({ code: ErrorCode.VALIDATION_FAILED, message: "请完成验证码校验" });
-      }
-      try {
-        const verifyResult = await fetch(
-          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ secret: secretKey, response: turnstileToken }),
-          },
-        );
-        const verifyData = (await verifyResult.json()) as {
-          success: boolean;
-          "error-codes"?: string[];
-          hostname?: string;
-          action?: string;
-        };
-        if (!verifyData.success) {
-          logEvent({
-            level: "warn",
-            event: "auth.turnstile.rejected",
-            scope: "security",
-            operation: "signup.turnstile",
-            errorClass: "expected",
-            safeContext: {
-              errorCodes: (verifyData["error-codes"] ?? []).slice(0, 3),
-              hostname: verifyData.hostname,
-              action: verifyData.action,
-            },
-          });
-          return fail({
-            code: ErrorCode.VALIDATION_FAILED,
-            message: "验证码校验失败，请刷新后重试",
-          });
-        }
-      } catch (error) {
-        captureException("provider.turnstile.failure", error, {
-          scope: "provider",
-          operation: "turnstile.verify",
-          errorClass: "dependency",
-          retryable: true,
-          safeContext: { provider: "turnstile" },
-        });
-        return fail({ code: ErrorCode.INTERNAL_ERROR, message: "验证服务暂不可用，请稍后重试" });
-      }
+    const turnstile = await verifyTurnstileToken(turnstileToken, "signup.turnstile");
+    if (turnstile.status === "rejected") {
+      return fail({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: turnstile.errorCodes.includes("missing_input_response")
+          ? "请完成验证码校验"
+          : "验证码校验失败，请刷新后重试",
+      });
+    }
+    if (turnstile.status === "unavailable") {
+      return fail({ code: ErrorCode.INTERNAL_ERROR, message: "验证服务暂不可用，请稍后重试" });
     }
 
     const hash = await hashNewPassword(password);

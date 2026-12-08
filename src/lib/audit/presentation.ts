@@ -87,6 +87,8 @@ const TARGET_OVERRIDES: Readonly<Partial<Record<AuditReadAction, AuditTargetCont
   "admin.create_invite": { type: "admin_invite", lifecycle: "stable" },
   "admin.deactivate_invite": { type: "admin_invite", lifecycle: "stable" },
   "admin.revoke_role": { type: "user", lifecycle: "stable" },
+  "instance.settings.update": { type: "instance_settings", lifecycle: "stable" },
+  "instance.service.test": { type: "instance_settings", lifecycle: "stable" },
   "announcement.create": { type: "announcement", lifecycle: "stable" },
   "announcement.update": { type: "announcement", lifecycle: "stable" },
   "announcement.publish": { type: "announcement", lifecycle: "stable" },
@@ -273,6 +275,8 @@ export const AUDIT_ACTION_DEFINITIONS = {
   "admin.register": { label: "管理员注册", category: "admin" },
   "admin.change_password": { label: "修改管理员密码", category: "admin" },
   "admin.revoke_role": { label: "撤销管理员权限", category: "admin" },
+  "instance.settings.update": { label: "修改实例配置", category: "admin" },
+  "instance.service.test": { label: "实测外部服务", category: "admin" },
   "admin.deactivate_user": { label: "停用用户", category: "admin" },
   "admin.reactivate_user": { label: "恢复用户", category: "admin" },
 

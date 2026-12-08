@@ -85,7 +85,7 @@ import {
 import { getPublicMatchPerformance } from "@/lib/stats/cached-query";
 import { readOptionalPublicStats } from "@/lib/stats/availability";
 import { loadArchivedMapIds } from "@/lib/demo-integration/archive";
-import { publicApiInstance } from "@/lib/public-api/instance";
+import { publicApiEnabled } from "@/lib/public-api/instance";
 
 interface MatchDetailPageProps {
   params: Promise<{ seasonSlug: string; matchId: string }>;
@@ -490,7 +490,7 @@ async function readMatchDetailContent({
     performance?.confirmedImports ?? scoreboardFallback?.confirmedImports ?? {};
   const confirmedImportIds = Object.values(confirmedImports);
   const archivedMapIds =
-    publicApiInstance().enabled && !match.testConfig && season.status !== "draft"
+    publicApiEnabled() && !match.testConfig && season.status !== "draft"
       ? await loadArchivedMapIds(db, confirmedImportIds)
       : new Set<string>();
   const roundSegments =

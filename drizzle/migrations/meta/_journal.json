@@ -22,6 +22,13 @@
       "when": 1796584164398,
       "tag": "0002_match-gameplay-steam",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796758159267,
+      "tag": "0003_instance_settings",
+      "breakpoints": true
     }
   ]
 }

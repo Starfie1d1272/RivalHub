@@ -56,4 +56,6 @@ export * from "./scoreboard-receipts";
 
 export * from "./stored-assets";
 
+export * from "./instance-settings";
+
 export * from "./local-auth";

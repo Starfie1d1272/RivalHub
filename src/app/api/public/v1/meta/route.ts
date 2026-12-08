@@ -11,10 +11,10 @@ export {
 } from "@/lib/public-api/http";
 
 export function GET(request: Request) {
-  return publicGet(request, () =>
+  return publicGet(request, async () =>
     json(
       meta.parse({
-        ...publicApiInstance(),
+        ...(await publicApiInstance()),
         apiVersion: "v1",
         capabilities: ["directory", "stats", "mapEvidence", "mapArchive"],
       }),

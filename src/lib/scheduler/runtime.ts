@@ -1,10 +1,16 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { captureException } from "@/lib/observability/server";
+import { isMaintenanceLockActive } from "@/lib/maintenance/protocol";
 import { getSchedulerRoute, SCHEDULER_JOB_DEFINITIONS, type SchedulerJobKey } from "./definitions";
 import { readAllSchedulerHealth } from "./health";
 
 const key = Symbol.for("rivalhub.scheduler");
-type State = { token: string; started: boolean; running: Set<SchedulerJobKey> };
+type State = {
+  token: string;
+  started: boolean;
+  running: Set<SchedulerJobKey>;
+  dispatching: Set<SchedulerJobKey>;
+};
 const globals = globalThis as typeof globalThis & { [key]?: State };
 const nodeProcess = process as NodeJS.Process & { [key]?: State };
 const state =
@@ -14,6 +20,7 @@ const state =
       token: randomBytes(32).toString("hex"),
       started: false,
       running: new Set(),
+      dispatching: new Set(),
     });
 
 const MINUTE = 60_000;
@@ -30,6 +37,12 @@ export function isSchedulerAuthorization(value: string | null): boolean {
 }
 
 export const runningSchedulerJobs = state.running;
+export const dispatchingSchedulerJobs = state.dispatching;
+
+/** In-flight scheduler work, reused by the maintenance readiness contract. */
+export function readSchedulerInFlightJobKeys(): SchedulerJobKey[] {
+  return [...new Set([...state.dispatching, ...state.running])];
+}
 
 /** The registry only uses wildcards, steps and fixed values in the UTC minute/hour fields. */
 function matchesField(field: string, part: number): boolean {
@@ -73,11 +86,17 @@ async function runScheduler(startupDelayMs: number): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, startupDelayMs).unref());
   const byKey = new Map((await readAllSchedulerHealth()).map((record) => [record.jobKey, record]));
   const port = process.env.PORT || "3000";
-  const dispatching = new Set<SchedulerJobKey>();
+  const dispatching = state.dispatching;
   const retriesRemaining = new Map<SchedulerJobKey, number>();
 
   const tick = (previousTick?: number) => {
     const now = Date.now();
+    if (isMaintenanceLockActive()) {
+      // Keep the timer alive and the effective scheduling baseline untouched so
+      // maintenance-window work is neither dispatched nor silently dropped.
+      setTimeout(() => tick(previousTick), MINUTE - (Date.now() % MINUTE)).unref();
+      return;
+    }
     for (const { key: jobKey, primaryCron } of SCHEDULER_JOB_DEFINITIONS) {
       const record = byKey.get(jobKey);
       const lastSuccess = Math.max(

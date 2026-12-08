@@ -24,7 +24,9 @@ function failure(error: unknown) {
           ? 403
           : code === ErrorCode.MATCH_NOT_FOUND
             ? 404
-            : 400;
+            : code === ErrorCode.MAINTENANCE_ACTIVE
+              ? 503
+              : 400;
   return Response.json(result, { status, headers });
 }
 

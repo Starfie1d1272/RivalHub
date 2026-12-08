@@ -33,6 +33,7 @@ import { isCompetitionVetoPool } from "@/lib/config/cs2-maps";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { logEvent } from "@/lib/observability/server";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { assertMatchAdmissionAllowed } from "@/lib/maintenance/guard";
 import type { Side, VetoActionType } from "@/types/match";
 import {
   closeVetoAppealsAfterGameplayInTx,
@@ -1220,6 +1221,7 @@ export async function requestVetoStartReceipt(input: {
     const processingNow = await databaseNow(tx);
     session = await reconcileVetoSessionInTx(tx, match, session, processingNow, input.actorId);
     if (session.startedAt) return receipt("idempotent");
+    assertMatchAdmissionAllowed();
     if (
       session.revision !== input.expectedRevision ||
       session.currentTurnKey !== input.expectedTurnKey

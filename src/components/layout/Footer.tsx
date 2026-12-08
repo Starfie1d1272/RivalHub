@@ -3,12 +3,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { HomeFiling } from "./HomeFiling";
 import { APP_BRAND } from "@/lib/branding";
-import { publicApiInstance } from "@/lib/public-api/instance";
+import { publicApiEnabled } from "@/lib/public-api/instance";
 import pkg from "@/../package.json";
 
 async function PublicDataApiLink() {
   await connection();
-  if (!publicApiInstance().enabled) return null;
+  if (!publicApiEnabled()) return null;
   return (
     <a href="/llms.txt" className="hover:text-[var(--color-fg)] transition-colors">
       DATA API ↗

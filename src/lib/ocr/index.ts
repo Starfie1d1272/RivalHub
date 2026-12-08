@@ -4,14 +4,15 @@ import type { OCRProvider, ScoreboardOCRResult } from "./types";
 import { siliconflowProvider } from "./siliconflow";
 import { OCR_MAX_ENCODED_LENGTH, OCR_MAX_IMAGE_BYTES } from "./input-contract";
 import { OCRFailure } from "./errors";
+import { readEffectiveOcrConfig } from "@/lib/settings/service";
 
 // 注册表：可扩展
 const providers: Record<string, OCRProvider> = {
   siliconflow: siliconflowProvider,
 };
 
-function getOCRProvider(): OCRProvider {
-  const name = process.env.OCR_PROVIDER || "siliconflow";
+async function getOCRProvider(): Promise<OCRProvider> {
+  const name = (await readEffectiveOcrConfig())?.provider ?? "siliconflow";
   const provider = Object.hasOwn(providers, name) ? providers[name] : undefined;
   if (!provider) {
     throw new OCRFailure("configuration", "configuration", "unsupported_provider");
@@ -47,7 +48,7 @@ export async function extractScoreboardFromBase64(
   if (!recognized || bytes.length > OCR_MAX_IMAGE_BYTES) {
     throw new OCRFailure("image", "image", "invalid_image_signature");
   }
-  return getOCRProvider().extract(base64Image, mimeType);
+  return (await getOCRProvider()).extract(base64Image, mimeType);
 }
 
 // 重新导出

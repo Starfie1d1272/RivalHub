@@ -58,7 +58,8 @@ import { getPublicSeasonInfo } from "@/lib/season-public-info/read-model";
 import { hasPublicSeasonInfo, activeGroupCount } from "@/lib/season-public-info/presentation";
 import type { PublicSeason } from "@/lib/data/public-seasons";
 import { seasonDatasetJsonLd, serializeJsonLd } from "@/lib/public-api/discovery";
-import { publicApiInstance } from "@/lib/public-api/instance";
+import { publicApiEnabled } from "@/lib/public-api/instance";
+import { readSiteBrand } from "@/lib/settings/branding";
 import { requireApplicationOrigin } from "@/lib/runtime/public-config";
 
 const STATUS_IDX: Record<SeasonStatus, number> = {
@@ -273,10 +274,10 @@ export async function SeasonPageContent({ params }: SeasonPageProps) {
   ].filter((group) => group.entries.length > 0);
 
   const datasetJsonLd = seasonDatasetJsonLd({
-    enabled: publicApiInstance().enabled,
+    enabled: publicApiEnabled(),
     season,
     origin: requireApplicationOrigin(),
-    organizationName: process.env.RIVALHUB_ORGANIZATION_NAME,
+    organizationName: (await readSiteBrand()).name,
   });
 
   return (

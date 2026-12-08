@@ -11,9 +11,7 @@ import {
 import { OCRFailure, type OCRResponseSummary } from "./errors";
 import { extractOCRDiagnostics } from "./diagnostics";
 import { logEvent } from "@/lib/observability/server";
-
-const DEFAULT_API_URL = "https://api.siliconflow.cn/v1/chat/completions";
-const DEFAULT_MODEL = "Qwen/Qwen3.5-27B";
+import { OCR_DEFAULT_MODEL, readEffectiveOcrConfig } from "@/lib/settings/service";
 
 // Tuple columns follow the screenshot; expand them only after provider parsing.
 const SCOREBOARD_COLUMNS = [
@@ -206,7 +204,9 @@ async function callAPI(params: CallParams) {
     requestId: params.requestId,
     safeContext: {
       provider: "siliconflow",
-      model: [DEFAULT_MODEL, "Qwen/Qwen3.5-9B"].includes(params.model) ? params.model : "custom",
+      model: [OCR_DEFAULT_MODEL, "Qwen/Qwen3.5-9B"].includes(params.model)
+        ? params.model
+        : "custom",
       imageBytes: Buffer.byteLength(params.base64Image, "base64"),
       mimeType: params.mimeType,
       imageDigest: createHash("sha256")
@@ -340,13 +340,12 @@ async function callAPI(params: CallParams) {
 }
 
 async function extract(base64Image: string, mimeType: string): Promise<ScoreboardOCRResult> {
-  const apiKey = process.env.SILICONFLOW_API_KEY;
-  if (!apiKey?.trim()) {
+  const config = await readEffectiveOcrConfig();
+  if (!config) {
     throw new OCRFailure("configuration", "configuration", "missing_credentials");
   }
 
-  const apiUrl = process.env.SILICONFLOW_API_URL || DEFAULT_API_URL;
-  const model = process.env.SILICONFLOW_MODEL || DEFAULT_MODEL;
+  const { apiKey, apiUrl, model } = config;
   try {
     const url = new URL(apiUrl);
     if (url.protocol !== "https:" || url.username || url.password) throw new Error();
