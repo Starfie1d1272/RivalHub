@@ -158,6 +158,10 @@ pnpm dev:local
 | [`docs/README.md`](./docs/README.md)                                             | 完整文档导航（架构、领域模型、工作流与运维手册）     |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md)                                           | 开发约定与提交流程                                   |
 
+## 共享基础设施
+
+RivalHub 的版本化 CS2 游戏数据、官方雷达素材与 WebGL 2 雷达渲染基于开源基础设施 [cs2-toolkit](https://github.com/Starfie1d1272/cs2-toolkit)（`@cs2-toolkit/game-data`、`@cs2-toolkit/assets`、`@cs2-toolkit/radar`）。
+
 ## 安全
 
 如发现安全漏洞，请勿在公开 Issue 中披露细节，请通过仓库的 [Security Policy](https://github.com/Starfie1d1272/RivalHub/security/policy) 私密报告。
