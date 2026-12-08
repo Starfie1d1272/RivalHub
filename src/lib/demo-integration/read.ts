@@ -109,6 +109,21 @@ export function selectCurrentDemoImport(
   );
 }
 
+/** Public stats, map facts and Research ZIP downloads consume the latest confirmed import only. */
+export function selectCurrentConfirmedDemoImport<T extends CurrentDemoImportCandidate>(
+  rows: readonly T[],
+): T | undefined;
+export function selectCurrentConfirmedDemoImport(
+  rows: readonly DemoImportMetadata[],
+): DemoImportMetadata | undefined;
+export function selectCurrentConfirmedDemoImport(
+  rows: readonly CurrentDemoImportCandidate[],
+): CurrentDemoImportCandidate | undefined {
+  return rows.find(
+    (row) => isCurrentDakSemanticProfile(row.semanticProfile) && row.status === "confirmed",
+  );
+}
+
 export function isConfirmedDemoImportStale(
   row: Pick<DemoImportMetadata, "status" | "evidenceRevision" | "validatedRevision"> | undefined,
   currentEvidenceRevision: string,

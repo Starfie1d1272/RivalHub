@@ -27,14 +27,22 @@ import {
   getPublicSeasonCatalog,
   type PublicSeason,
 } from "@/lib/data/public-seasons";
+import { loadArchivedMapIds } from "@/lib/demo-integration/archive";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
 import { getMajorPublicParticipantSummary } from "@/lib/major/public-participants";
 import { requireCompetitionFields } from "@/lib/matches/competition-context";
 import { officialMatchCondition } from "@/lib/matches/scope";
 import { presentSeasonStatus } from "@/lib/seasons/presentation";
 import { getPublicSeasonStagePresentation } from "@/lib/seasons/public-stage";
+import { loadStatsContext } from "@/lib/stats/tournament-scope";
 import { invalidParameters, notFound, PublicApiError } from "./http";
-import { schemas, season as seasonSchema, matchSummary, matchQuery } from "./schemas";
+import {
+  schemas,
+  season as seasonSchema,
+  matchSummary,
+  matchQuery,
+  normalizeSteamId64,
+} from "./schemas";
 import type { z } from "zod";
 
 export const iso = (date: Date | null) => date?.toISOString() ?? null;
@@ -90,12 +98,24 @@ export async function readTeams(seasonId: string, slug: string) {
   if (season?.id !== seasonId) return null;
   if (season.competitionTemplate === "major") {
     const { teams } = await getMajorPublicParticipantSummary(season);
+    const userIds = [...new Set(teams.flatMap(({ roster }) => roster.map(({ userId }) => userId)))];
+    const steamRows = userIds.length
+      ? await db
+          .select({ id: users.id, steam64: users.steam64 })
+          .from(users)
+          .where(inArray(users.id, userIds))
+      : [];
+    const steamById = new Map(steamRows.map((row) => [row.id, normalizeSteamId64(row.steam64)]));
     return schemas.Teams.parse({
       items: teams.map(({ entry, roster }) => ({
         entryId: entry.id,
         teamId: entry.teamId,
         name: entry.name,
-        roster: roster.map(({ userId, name }) => ({ playerId: userId, displayName: name })),
+        roster: roster.map(({ userId, name }) => ({
+          playerId: userId,
+          displayName: name,
+          steamId64: steamById.get(userId) ?? null,
+        })),
       })),
     });
   }
@@ -119,6 +139,7 @@ export async function readTeams(seasonId: string, slug: string) {
       .select({
         entryId: eventRosters.entryId,
         playerId: users.id,
+        steam64: users.steam64,
         displayName: users.displayName,
         perfectName: users.perfectName,
         personaName: steamProfiles.personaName,
@@ -142,6 +163,7 @@ export async function readTeams(seasonId: string, slug: string) {
       .select({
         entryId: competitionEntries.id,
         playerId: users.id,
+        steam64: users.steam64,
         displayName: users.displayName,
         perfectName: users.perfectName,
         personaName: steamProfiles.personaName,
@@ -178,6 +200,7 @@ export async function readTeams(seasonId: string, slug: string) {
         (player) => ({
           playerId: player.playerId,
           displayName: getPublicDisplayName(player),
+          steamId64: normalizeSteamId64(player.steam64),
         }),
       ),
     })),
@@ -308,6 +331,18 @@ export async function readMatches(seasonId: string, slug: string, query?: MatchQ
               )
               .orderBy(asc(matchMaps.mapOrder))
           : [];
+      const archivedMapIds = maps.length
+        ? await loadArchivedMapIds(
+            tx,
+            (
+              await loadStatsContext(
+                tx,
+                { seasonId },
+                { matchIds: items.map(({ matchId }) => matchId), skipLabels: true },
+              )
+            ).currentRefs.map(({ current }) => current.id),
+          )
+        : new Set<string>();
       const mapsByMatch = Map.groupBy(maps, ({ matchId }) => matchId);
       return {
         items: query.include
@@ -316,6 +351,7 @@ export async function readMatches(seasonId: string, slug: string, query?: MatchQ
               maps: (mapsByMatch.get(item.matchId) ?? []).map(({ map }) => ({
                 ...map,
                 completedAt: iso(map.completedAt),
+                hasArchive: archivedMapIds.has(map.mapId),
               })),
             }))
           : items,

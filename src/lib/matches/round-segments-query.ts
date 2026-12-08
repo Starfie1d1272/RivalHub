@@ -51,6 +51,9 @@ export async function readMatchScoreboardFallback(matchId: string) {
       const refs = await loadCurrentProjectionRefs(tx, context);
       return {
         roundSegments: await loadMatchRoundSegments(tx, context.currentRefs),
+        confirmedImports: Object.fromEntries(
+          context.currentRefs.map(({ current, map }) => [map.id, current.id]),
+        ),
         currentImports: Object.fromEntries(refs.map(({ current, map }) => [map.id, current.id])),
       };
     },

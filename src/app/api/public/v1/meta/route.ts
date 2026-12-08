@@ -16,7 +16,7 @@ export function GET(request: Request) {
       meta.parse({
         ...publicApiInstance(),
         apiVersion: "v1",
-        capabilities: ["directory", "stats", "mapEvidence"],
+        capabilities: ["directory", "stats", "mapEvidence", "mapArchive"],
       }),
     ),
   );

@@ -40,7 +40,7 @@ check_http() {
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/system/release |
     jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" '.releaseTag == $tag and .releaseCommit == $sha'
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/public/v1/openapi.json |
-    jq -e '.openapi == "3.1.0" and (.paths | length == 12)'
+    jq -e '.openapi == "3.1.0" and (.paths | length == 13) and (.paths["/maps/{mapId}/data/package"] | has("get") and has("head"))'
   test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/root.headers" -o "$directory/root.json" -w '%{http_code}' https://localhost/api/public/v1)" = 200
   grep -iq '^content-type: application/json' "$directory/root.headers"
   grep -iq '^cache-control: public, max-age=300' "$directory/root.headers"

@@ -22,6 +22,7 @@ export interface PublicSeriesMap {
   scoreB: number | null;
   completedAt: string | null;
   segments?: RoundSegments;
+  hasArchive?: boolean;
 }
 
 function HalfScore({
@@ -312,6 +313,17 @@ export function MatchMapSequence({
                       · PICK
                     </p>
                   )}
+                {map.hasArchive && (
+                  <div className="mt-2 flex justify-end border-t border-[var(--color-border)] pt-2">
+                    <a
+                      href={`/api/public/v1/maps/${encodeURIComponent(map.id)}/data/package`}
+                      download
+                      className="inline-flex min-h-8 items-center rounded-sm border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-fg-mid)] transition-colors hover:border-[var(--color-border-hover)] hover:text-[var(--color-fg)]"
+                    >
+                      下载 Demo ZIP
+                    </a>
+                  </div>
+                )}
               </div>
             </li>
           );

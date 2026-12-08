@@ -1,10 +1,10 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { db } from "@/db/client";
+import { db, type TxDb } from "@/db/client";
 import { matchDemoArchives, matchDemoImports } from "@/db/schema";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { AppError, ErrorCode } from "@/lib/errors";
@@ -116,4 +116,17 @@ export async function storeDemoArchive(
       throw new DemoArchiveError(409, "该 Demo 导入已保存不同的 Research ZIP。");
     return { status: "already_stored" as const, ...existing };
   });
+}
+
+/** Batch existence lookup for already-selected confirmed imports; never reads match_demo_archives.bytes. */
+export async function loadArchivedMapIds(
+  database: Pick<TxDb, "select">,
+  confirmedImportIds: readonly string[],
+): Promise<Set<string>> {
+  if (confirmedImportIds.length === 0) return new Set();
+  const rows = await database
+    .select({ matchMapId: matchDemoArchives.matchMapId })
+    .from(matchDemoArchives)
+    .where(inArray(matchDemoArchives.importId, [...confirmedImportIds]));
+  return new Set(rows.map(({ matchMapId }) => matchMapId));
 }

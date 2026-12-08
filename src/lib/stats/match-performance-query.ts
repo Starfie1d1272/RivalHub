@@ -40,12 +40,18 @@ export async function getMatchPerformance(matchId: string, database: DB = db) {
   return {
     roundSegments,
     confirmedMapIds: currentRefs.map(({ map }) => map.id),
+    confirmedImports: Object.fromEntries(
+      currentRefs.map(({ current, map }) => [map.id, current.id]),
+    ),
     overall: aggregate(loaded.selected),
     byMap: Object.fromEntries(
       loaded.selected.map((row) => [row.facts.performance.mapKey, aggregate([row])]),
     ),
     currentImports: Object.fromEntries(
       loaded.selected.map((row) => [row.facts.performance.mapKey, row.importId]),
+    ),
+    identityBindingsByMap: Object.fromEntries(
+      loaded.selected.map((row) => [row.facts.performance.mapKey, row.identityBindings]),
     ),
   };
 }

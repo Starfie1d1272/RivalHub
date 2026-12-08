@@ -7,7 +7,7 @@ import { admitPublicRequest } from "./rate-limit";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Expose-Headers": "ETag, Retry-After",
+  "Access-Control-Expose-Headers": "ETag, Retry-After, Content-Disposition",
 };
 export const publicMethods = "GET, HEAD, OPTIONS";
 const titles = {
@@ -49,19 +49,46 @@ export function json(data: unknown, cacheControl = "no-cache") {
   return Response.json(data, { headers: { ...cors, "Cache-Control": cacheControl } });
 }
 
-export function datasetResponse(request: Request, dataset: { body: string; etag: string }) {
+export function matchesIfNoneMatch(request: Request, etag: string) {
   const condition = request.headers.get("If-None-Match");
-  const unchanged =
+  return Boolean(
     condition &&
     (condition.trim() === "*" ||
       // Entity tags can contain commas inside the quoted opaque value.
       (condition.match(/(?:W\/)?"[^"]*"/g) ?? []).some(
-        (tag) => tag.replace(/^W\//, "") === dataset.etag.replace(/^W\//, ""),
-      ));
+        (tag) => tag.replace(/^W\//, "") === etag.replace(/^W\//, ""),
+      )),
+  );
+}
+
+export function datasetResponse(request: Request, dataset: { body: string; etag: string }) {
   const headers = { ...cors, "Cache-Control": "no-cache", ETag: dataset.etag };
-  if (unchanged) return new Response(null, { status: 304, headers });
+  if (matchesIfNoneMatch(request, dataset.etag))
+    return new Response(null, { status: 304, headers });
   return new Response(dataset.body, {
     headers: { ...headers, "Content-Type": "application/json" },
+  });
+}
+
+export async function archiveResponse(
+  request: Request,
+  archive: { etag: string; byteSize: number; filename: string },
+  readBytes?: () => Promise<Buffer | null>,
+) {
+  const baseHeaders = { ...cors, "Cache-Control": "no-cache", ETag: archive.etag };
+  if (matchesIfNoneMatch(request, archive.etag))
+    return new Response(null, { status: 304, headers: baseHeaders });
+  const headers = {
+    ...baseHeaders,
+    "Content-Type": "application/zip",
+    "Content-Length": String(archive.byteSize),
+    "Content-Disposition": `attachment; filename="${archive.filename}"`,
+  };
+  if (!readBytes) return new Response(null, { status: 200, headers });
+  const bytes = publicResource(await readBytes());
+  return new Response(new Uint8Array(bytes), {
+    status: 200,
+    headers,
   });
 }
 
