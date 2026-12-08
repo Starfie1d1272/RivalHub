@@ -48,6 +48,17 @@ const TONE_LABELS = {
   neutral: "未知",
 } as const;
 
+/**
+ * The preview only ever renders a local object URL or a stored public asset
+ * path; anything else is dropped instead of being handed to the DOM.
+ */
+const PREVIEW_URL_PATTERN =
+  /^(?:blob:|\/api\/assets\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/[0-9a-f]{64})$/;
+
+function safePreviewUrl(value: string | null): string | null {
+  return value !== null && PREVIEW_URL_PATTERN.test(value) ? value : null;
+}
+
 export function OverviewSiteTab({
   health,
   brand,
@@ -130,7 +141,7 @@ export function OverviewSiteTab({
     });
   }
 
-  const shownLogo = logoPreview ?? brand.logoUrl;
+  const shownLogo = safePreviewUrl(logoPreview ?? brand.logoUrl);
 
   return (
     <div className="space-y-8">
