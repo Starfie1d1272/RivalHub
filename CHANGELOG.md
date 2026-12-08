@@ -5,6 +5,17 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.6]
+
+### Patch Changes
+
+- 战队统计与单图详情保持既有指标与字段不变，回合经济对比（`economyVsFull`）统一由 `@cs2-toolkit/stats` 计算；公开数据 API 的统计响应继续向后兼容。
+
+### Migration
+
+- 统计投影版本升级为 `toolkit-stats/0.1.0:performance/1:adapter/3:records/3`；确认、复核与回填只写入当前版本，旧版本投影保留用于应用回滚。
+- 升级到本版本前运行 `pnpm db:stats-projections:backfill --apply`，并确认 `pnpm db:stats-projections:coverage` 返回 `ready: true`（`missing: 0`）。
+
 ## [2.29.5]
 
 ### Patch Changes
@@ -3881,6 +3892,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.29.6]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.5...v2.29.6
 [2.29.4]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.3...v2.29.4
 [2.29.3]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.2...v2.29.3
 [2.29.2]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.1...v2.29.2
