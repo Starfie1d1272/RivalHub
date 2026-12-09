@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 
@@ -179,10 +179,10 @@ case "$1" in
       exit 0
     fi
     [[ "$(rendered_image)" == "$target_image" ]]
-    [[ "$scenario" != startup-failure ]]
     if [[ "$1" == run ]]; then
       [[ "${*: -1}" == /app/migrate.cjs && "$scenario" != migration-failure ]]
     else
+      [[ "$scenario" != startup-failure ]]
       echo target > "$TMPDIR/running"
     fi ;;
   *) exit 1 ;;
