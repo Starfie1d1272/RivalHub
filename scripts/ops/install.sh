@@ -20,6 +20,7 @@ host_caddy=0
 reissue_token=0
 non_interactive=0
 skip_systemd=0
+force_during_match=0
 stable='^v[0-9]+\.[0-9]+\.[0-9]+$'
 
 usage() {
@@ -32,6 +33,7 @@ Options:
   --tag <vX.Y.Z>          Specific stable release tag (default: latest)
   --host-caddy            Use host Caddy reverse proxy (compose.host-caddy.yaml)
   --reissue-setup-token   Reissue a 24h setup token for an unclaimed instance
+  --force-during-match    Allow takeover even if a match, BP or live session is active
   --non-interactive       Do not prompt for missing values
   --skip-systemd          Skip installing systemd maintenance service/timer
   -h, --help              Show this help message
@@ -46,6 +48,7 @@ while (( $# )); do
     --tag) target_tag="${2:?--tag requires a value}"; shift ;;
     --host-caddy) host_caddy=1 ;;
     --reissue-setup-token) reissue_token=1 ;;
+    --force-during-match) force_during_match=1 ;;
     --non-interactive) non_interactive=1 ;;
     --skip-systemd) skip_systemd=1 ;;
     *) fail "unknown argument: $1" ;;
@@ -260,27 +263,50 @@ if [[ -z "$(read_scalar "$env_file" RIVALHUB_BACKUP_INSTANCE_ID)" ]]; then
   upsert_scalar "$env_file" RIVALHUB_BACKUP_INSTANCE_ID "$(openssl rand -hex 4)"
 fi
 
-# Generate backup age keypair if not already configured; placement depends on whether /setup is still open.
-generated_age_key=''
+# Generate backup age keypair if not already configured, persisting the private key
+# to a protected host path BEFORE publishing the public recipient to .env.
+new_age_key_generated=0
+pending_age_key_path="$maint_root/state/pending-setup-age.key"
 if [[ -z "$(read_scalar "$env_file" RIVALHUB_BACKUP_RECIPIENT)" ]]; then
   info '生成默认加密备份 age 密钥对'
-  generated_age_key="$work/age.key"
-  age-keygen -o "$generated_age_key" >/dev/null 2>&1
-  age_pub="$(age-keygen -y "$generated_age_key" | tr -d '\r\n')"
+  age_tmp="$work/age.key"
+  age-keygen -o "$age_tmp" >/dev/null 2>&1
+  age_pub="$(age-keygen -y "$age_tmp" | tr -d '\r\n')"
+  install -m 400 -o 1000 -g 1000 "$age_tmp" "$pending_age_key_path"
+  rm -f -- "$age_tmp"
   upsert_scalar "$env_file" RIVALHUB_BACKUP_RECIPIENT "$age_pub"
+  new_age_key_generated=1
+fi
+
+pg_running=''
+if (( is_takeover )) && [[ -f "$install_dir/compose.yaml" ]]; then
+  pg_running="$(dc_in "$install_dir" ps --status running -q postgres 2>/dev/null || true)"
+  if [[ -n "$pg_running" ]] && (( ! force_during_match )); then
+    active_rows="$(dc_in "$install_dir" exec -T postgres psql -X -U rivalhub -d rivalhub -At -v ON_ERROR_STOP=1 -c "
+      SELECT id::text || '|in_progress' FROM public.matches WHERE status = 'in_progress'
+      UNION ALL
+      SELECT match_id::text || '|active_veto' FROM public.match_veto_sessions WHERE started_at IS NOT NULL AND completed_at IS NULL
+      UNION ALL
+      SELECT match_id::text || '|active_mizar' FROM public.match_live_sessions WHERE closed_at IS NULL AND lease_expires_at > now();" </dev/null 2>/dev/null || true)"
+    [[ -z "$active_rows" ]] || fail "takeover blocked by active match, BP or live session (rerun with --force-during-match to override): $active_rows"
+  fi
+fi
+
+info "预先拉取目标镜像 ($image)"
+docker pull "$image"
+docker compose --project-directory "$work/bundle" --env-file "$env_file" -f "$work/bundle/compose.yaml" pull postgres
+if [[ "$(read_scalar "$env_file" COMPOSE_FILE)" != "compose.yaml:compose.host-caddy.yaml" ]]; then
+  docker compose --project-directory "$work/bundle" --env-file "$env_file" -f "$work/bundle/compose.yaml" pull caddy
 fi
 
 takeover_backup=''
-if (( is_takeover )) && [[ -f "$install_dir/compose.yaml" ]]; then
-  # Takeover an existing installation safely: stop old app and take a quiescent backup before overwriting files or migrating.
-  pg_running="$(dc_in "$install_dir" ps --status running -q postgres 2>/dev/null || true)"
-  if [[ -n "$pg_running" ]]; then
-    info '停止旧版应用并生成接管前加密快照'
-    dc_in "$install_dir" stop rivalhub </dev/null || true
-    mkdir -p "$install_dir/.backups"
-    takeover_backup="$install_dir/.backups/takeover-$(date -u +%Y%m%dT%H%M%SZ).tar.age"
-    RIVALHUB_BACKUP_ENV_FILE="$env_file" bash "$work/bundle/scripts/ops/backup.sh" "$takeover_backup" </dev/null
-  fi
+if [[ -n "$pg_running" ]]; then
+  info '停止旧版应用并生成接管前加密快照'
+  dc_in "$install_dir" stop rivalhub </dev/null
+  mkdir -p "$install_dir/.backups"
+  takeover_backup="$install_dir/.backups/takeover-$(date -u +%Y%m%dT%H%M%SZ).tar.age"
+  (cd "$install_dir" && RIVALHUB_BACKUP_ENV_FILE="$env_file" bash "$work/bundle/scripts/ops/backup.sh" "$takeover_backup" </dev/null)
+  [[ -s "$takeover_backup" ]] || fail 'takeover pre-upgrade encrypted backup missing'
 fi
 
 tar -xzf "$work/deploy-bundle.tar.gz" -C "$install_dir" --strip-components=1
@@ -291,11 +317,7 @@ upsert_scalar "$env_file" RIVALHUB_IMAGE "$image"
 upsert_scalar "$env_file" RIVALHUB_RELEASE_TAG "$tag"
 upsert_scalar "$env_file" RIVALHUB_RELEASE_COMMIT "$commit"
 
-info "拉取镜像并启动 PostgreSQL ($image)"
-dc_in "$install_dir" pull rivalhub postgres
-if [[ "$(read_scalar "$env_file" COMPOSE_FILE)" != "compose.yaml:compose.host-caddy.yaml" ]]; then
-  dc_in "$install_dir" pull caddy
-fi
+info '启动 PostgreSQL 并等待就绪'
 dc_in "$install_dir" up -d --pull never --wait postgres </dev/null
 
 info '执行数据库迁移'
@@ -306,14 +328,12 @@ already_initialized="$(dc_in "$install_dir" exec -T postgres psql -X -U rivalhub
   "SELECT (setup_claimed_at IS NOT NULL OR setup_completed_at IS NOT NULL OR EXISTS (SELECT 1 FROM public.users WHERE role = 'super_admin')) FROM public.instance_settings WHERE id = 1;" </dev/null 2>/dev/null || echo f)"
 
 takeover_key_path=''
-if [[ -n "$generated_age_key" ]]; then
+if (( new_age_key_generated )); then
   if [[ "$already_initialized" == "t" ]]; then
     takeover_key_path="/root/rivalhub-backup-age-$(date -u +%Y%m%dT%H%M%SZ).key"
-    install -m 600 "$generated_age_key" "$takeover_key_path"
-  else
-    install -m 400 -o 1000 -g 1000 "$generated_age_key" "$maint_root/state/pending-setup-age.key"
+    install -m 600 "$pending_age_key_path" "$takeover_key_path"
+    shred -u "$pending_age_key_path" 2>/dev/null || rm -f -- "$pending_age_key_path"
   fi
-  rm -f -- "$generated_age_key"
 fi
 
 setup_token=''

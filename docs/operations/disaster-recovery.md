@@ -44,7 +44,7 @@ RivalHub 通过 `age` 非对称加密把数据库快照、实例元信息与加�
    脚本会先校验密文完整性并确认目标库为空，随后在单个事务内恢复完整数据库和原迁移账本。导入完成后，脚本会自动清理历史邮件验证 Token、待验证注册记录与待确认的身份绑定，避免旧链接在恢复后被误触发。
 
 3. **对齐镜像、恢复主密钥并轮换会话密钥**
-   根据 `restored-metadata/version.txt` 固定目标镜像版本（或更晚的兼容版本并运行 `/app/migrate.cjs`）；如果 `restored-metadata/config-master.key` 存在，将其写回 `.env` 的 `RIVALHUB_CONFIG_MASTER_KEY` 以解密既有外部服务配置（`v2.29.x` 旧备份无此文件，生成新密钥即可）。务必换用一个新的 `ADMIN_SESSION_SECRET`，让旧登录态全部失效；如果备份时间点之后发生过账号封禁、管理员撤权或设备撤销，恢复后记得同步补处理。
+   根据 `restored-metadata/version.txt` 固定目标镜像版本（或更晚的兼容版本并运行 `/app/migrate.cjs`）；如果 `restored-metadata/config-master.key` 存在，将其写回 `.env` 的 `RIVALHUB_CONFIG_MASTER_KEY` 以解密既有外部服务配置（`v2.29.x` 旧备份无此文件，生成新密钥即可）。同时从恢复私钥导出公钥写回 `.env` 的 `RIVALHUB_BACKUP_RECIPIENT`（`age-keygen -y "$RIVALHUB_BACKUP_KEY_FILE"`），保持后续备份密钥一致。务必换用一个新的 `ADMIN_SESSION_SECRET`，让旧登录态全部失效；如果备份时间点之后发生过账号封禁、管理员撤权或设备撤销，恢复后记得同步补处理。
 
 4. **启动、验收并切流**
    拉取并启动对应版本的应用容器：

@@ -105,7 +105,7 @@ bash scripts/ops/update.sh
 bash scripts/ops/update.sh vX.Y.Z
 ```
 
-升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑。正式升级会拉起维护锁、在停应用前生成一份加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），并在迁移与验活通过后自动清理旧快照（保留最近两份）。
+升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑。正式升级会拉起维护锁、在停止应用后生成一份静默加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），并在迁移与验活通过后自动清理旧快照（保留最近两份）。
 
 目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败时，按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
 

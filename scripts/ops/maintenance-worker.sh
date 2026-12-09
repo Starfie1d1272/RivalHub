@@ -164,6 +164,7 @@ record_last_backup() {
 
 validate_staging_name() {
   local name="$1" pattern="$2"
+  [[ ! -L "$maint_root" && ! -L "$requests_dir" && ! -L "$staging_dir" ]]
   [[ "$name" =~ $pattern && ! -L "$staging_dir/$name" && -f "$staging_dir/$name" ]]
 }
 
@@ -468,14 +469,16 @@ SQL
   # Run forward migrations and start the restored application.
   set_maintenance_lock "$maint_root" "restore" "verifying" "数据已恢复，正在补齐数据库迁移并验活站点…" "$started_at"
   if ! dc run --rm --no-deps --pull never rivalhub node /app/migrate.cjs </dev/null; then
-    set_maintenance_lock "$maint_root" "restore" "failed" "恢复后迁移失败，站点已停机，请通过 CLI 检查日志。" "$started_at"
-    record_result "$req_id" "restore" false "恢复后数据库迁移失败"
+    dc stop rivalhub </dev/null 2>/dev/null || true
+    set_maintenance_lock "$maint_root" "restore" "failed" "恢复后迁移失败，站点已停机，原数据库保留在 rivalhub_pre_restore。" "$started_at"
+    record_result "$req_id" "restore" false "恢复后数据库迁移失败（原库已保留在 rivalhub_pre_restore）"
     return 0
   fi
 
   if ! dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null; then
-    set_maintenance_lock "$maint_root" "restore" "failed" "恢复后应用启动失败，请通过 CLI 检查日志。" "$started_at"
-    record_result "$req_id" "restore" false "恢复后应用启动验活失败"
+    dc stop rivalhub </dev/null 2>/dev/null || true
+    set_maintenance_lock "$maint_root" "restore" "failed" "恢复后应用启动失败，站点已停机，原数据库保留在 rivalhub_pre_restore。" "$started_at"
+    record_result "$req_id" "restore" false "恢复后应用启动验活失败（原库已保留在 rivalhub_pre_restore）"
     return 0
   fi
 

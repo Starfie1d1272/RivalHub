@@ -166,16 +166,18 @@ readiness_json() {
 }
 
 wait_for_drain() {
-  local deadline=$(( SECONDS + 30 )) json drained busy
+  local deadline=$(( SECONDS + 30 )) json ready in_flight
   while (( SECONDS < deadline )); do
     json="$(readiness_json 2>/dev/null || true)"
     if [[ -n "$json" ]] && jq -e . >/dev/null 2>&1 <<< "$json"; then
-      busy="$(jq -r '((.inProgressMatches // 0) > 0) or ((.activeVetoSessions // 0) > 0) or ((.activeLiveSessions // 0) > 0)' <<< "$json")"
-      if [[ "$busy" == "true" ]]; then
-        (( force_during_match )) || return 1
+      ready="$(jq -r '.ready // false' <<< "$json")"
+      if [[ "$ready" != "true" ]] && (( ! force_during_match )); then
+        return 1
       fi
-      drained="$(jq -r '.drained // false' <<< "$json")"
-      if [[ "$drained" == "true" ]]; then return 0; fi
+      in_flight="$(jq -r '((.inFlightSchedulerJobs // 0) > 0) or ((.inFlightMatchAdmissions // 0) > 0)' <<< "$json")"
+      if [[ "$in_flight" == "false" ]]; then
+        return 0
+      fi
     fi
     sleep 2
   done
@@ -415,14 +417,15 @@ done
 cp -a scripts/ops "$snap/scripts/"
 printf '%s\n' "$old_image" > "$snap/previous-image.txt"
 
-# Pre-check live match/BP/Mizar activity before raising the public maintenance lock
-# so active matches defer cleanly without flashing the maintenance page.
+# Pre-check full readiness (including upcoming matches) before raising the public maintenance lock
+# so active or imminent matches defer cleanly without flashing the maintenance page.
 if [[ -n "$maintenance_token" ]] && (( ! force_during_match )); then
   pre_json="$(readiness_json 2>/dev/null || true)"
-  if [[ -n "$pre_json" ]] && jq -e . >/dev/null 2>&1 <<< "$pre_json"; then
-    if [[ "$(jq -r '((.inProgressMatches // 0) > 0) or ((.activeVetoSessions // 0) > 0) or ((.activeLiveSessions // 0) > 0)' <<< "$pre_json")" == "true" ]]; then
-      fail 'upgrade deferred: matches, BP or live sessions are currently active (rerun with --force-during-match to override)'
-    fi
+  if [[ -z "$pre_json" ]] || ! jq -e . >/dev/null 2>&1 <<< "$pre_json"; then
+    fail 'upgrade aborted: could not read application readiness'
+  fi
+  if [[ "$(jq -r '.ready // false' <<< "$pre_json")" != "true" ]]; then
+    fail 'upgrade deferred: matches, BP, upcoming matches or live sessions are currently active (rerun with --force-during-match to override)'
   fi
 fi
 

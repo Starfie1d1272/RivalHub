@@ -122,11 +122,20 @@ describe("SPEC-003 host maintenance scripts", () => {
     expect(caddy).toContain("application/problem+json");
   });
 
-  it("install.sh strips bundle root and substitutes __RIVALHUB_ROOT_DIR__ in systemd unit", () => {
+  it("install.sh strips bundle root, persists pending age key early, and supports --force-during-match", () => {
     const installScript = readFileSync(join(OPS_DIR, "install.sh"), "utf8");
     expect(installScript).toContain("--strip-components=1");
     expect(installScript).toContain("__RIVALHUB_ROOT_DIR__");
     expect(installScript).toContain("setup_token_consumed_at = NULL");
+    expect(installScript).toContain("--force-during-match");
+    expect(installScript).toContain("pending-setup-age.key");
+  });
+
+  it("update.sh checks readiness and in-flight counters separately in wait_for_drain", () => {
+    const updateScript = readFileSync(join(OPS_DIR, "update.sh"), "utf8");
+    expect(updateScript).toContain(".ready // false");
+    expect(updateScript).toContain("inFlightSchedulerJobs");
+    expect(updateScript).toContain("inFlightMatchAdmissions");
   });
 
   it("maintenance-worker.sh never overrides SQL heredocs with </dev/null", () => {

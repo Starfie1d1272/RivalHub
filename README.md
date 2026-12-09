@@ -90,14 +90,14 @@ RivalHub 是一个面向高校与社区 CS2 赛事的开源运营平台，目前
 
 ## 快速自托管部署
 
-> 第一次买服务器、配域名？直接跟着 **[安装与初始化指南](docs/guides/install.md)** 走，10 分钟内从空白服务器跑到上线建赛。
+> 第一次买服务器、配域名？直接跟着 **[安装与初始化指南](docs/guides/install.md)** 走，从空白服务器跑到上线建赛。
 
 RivalHub 运行在单台 Ubuntu 24.04 云服务器上（2 核 2 GB 起即可部署），自动配置 HTTPS 证书、数据库与每日加密备份。
 
-1. **一条命令完成安装**：把域名 `A` 记录指向服务器公网 IP 并放行 `80` / `443` 端口，从最新 [GitHub Release](https://github.com/Starfie1d1272/RivalHub/releases) 下载 `install.sh` 并执行：
+1. **一条命令完成安装**：把域名 `A` 记录指向服务器公网 IP 并放行 `80` / `443` 端口，在服务器执行：
 
    ```sh
-   sudo bash install.sh --domain match.example.edu.cn
+   curl -fsSL https://github.com/Starfie1d1272/RivalHub/releases/latest/download/install.sh -o install.sh && sudo bash install.sh --domain match.example.edu.cn
    ```
 
    脚本会自动装齐依赖、拉取正式版本、生成全部随机密钥并启用后台维护任务，最后在终端打印一次性初始化入口。
