@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: domain_libs/stats/bracket_display
+title: 赛事签表适配与参与者统计
+scope:
+    - src/lib/bracket/
+    - src/lib/participants/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ee209053-08a3-4804-9410-f3fdb8385df8
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 2470997c-b927-4707-ab41-3ca20a21dc76
+        title: 赛事签表适配与参与者统计
+    coding_conventions:
+        id: dfaeccfc-fe50-4a1b-b388-8d9b8292a2ca
+        title: 赛事签表适配与参与者统计
+    overview:
+        id: 1103b141-fd82-4795-81c9-898c8718a788
+        title: 赛事签表适配与参与者统计
+    tech_stack:
+        id: ce2ac5a6-8267-4954-82b7-a58ddc33b012
+        title: 赛事签表适配与参与者统计

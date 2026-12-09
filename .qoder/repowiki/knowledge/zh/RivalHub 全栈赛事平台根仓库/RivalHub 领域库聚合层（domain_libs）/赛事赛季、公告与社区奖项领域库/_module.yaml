@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: domain_libs/seasons
+title: 赛事赛季、公告与社区奖项领域库
+scope:
+    - src/lib/seasons/
+    - src/lib/announcements/
+    - src/lib/community-awards/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/admin_console/season_console/community_awards_and_discipline
+      reason: seasons 中的 community-awards 子域为 admin_console/community_awards_and_discipline 路由提供社区奖项申报、候选证据提交与核验的业务模型。
+kk_module_id: 782a6cad-a450-4420-be4f-f9215fc3fe7a
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 6794af76-deb5-4039-bb86-ad50d87c5678
+        title: 赛事赛季、公告与社区奖项领域库
+    coding_conventions:
+        id: 0104ae2c-688e-4f64-ba1e-11ea43210714
+        title: 赛事赛季、公告与社区奖项领域库
+    overview:
+        id: 97e8634d-a55b-468d-b2af-9388fc56983c
+        title: 赛事赛季、公告与社区奖项领域库
+    tech_stack:
+        id: 4357d7a8-731f-45da-a702-8077de81f3bc
+        title: 赛事赛季、公告与社区奖项领域库

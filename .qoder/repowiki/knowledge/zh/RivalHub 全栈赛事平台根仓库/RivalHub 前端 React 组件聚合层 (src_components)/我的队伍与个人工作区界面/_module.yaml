@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: shared_components/my_team
+title: 我的队伍与个人工作区界面
+scope:
+    - src/components/my/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 1023a80b-af90-4e31-bd7b-b272a2b4b4e5
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: 1780176a-eb5b-41cf-b45e-19ac6cc997de
+        title: 我的队伍与个人工作区界面
+    coding_conventions:
+        id: dd199bef-45f1-4eee-935c-a1a58c83f9dc
+        title: 我的队伍与个人工作区界面
+    overview:
+        id: a825fbee-a11b-481f-b5f4-80e08ed87025
+        title: 我的队伍与个人工作区界面
+    tech_stack:
+        id: c31e20eb-f0e1-4e97-99c0-0771aa528e1c
+        title: 我的队伍与个人工作区界面
+    unique_setup_and_commands:
+        id: 74679b20-6661-427d-8f84-f88214668445
+        title: 我的队伍与个人工作区界面

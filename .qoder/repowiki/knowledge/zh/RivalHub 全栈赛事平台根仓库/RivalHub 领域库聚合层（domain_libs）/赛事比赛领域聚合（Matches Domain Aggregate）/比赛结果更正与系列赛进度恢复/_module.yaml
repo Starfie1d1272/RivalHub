@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: domain_libs/matches/match_corrections
+title: 比赛结果更正与系列赛进度恢复
+scope:
+    - src/lib/match-corrections/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/matches/match_core
+      reason: match_core 的状态机转换与生命周期管理被 match_corrections 的结果更正逻辑在下游影响分析中复用。
+similar_to:
+    - path: domain_libs/matches/match_core
+      reason: domain_libs/matches/match_core 封装状态机转换与生命周期管理，与 domain_libs/matches/match_corrections 的结果更正计划并列服务于同一 Match 实体，但前者面向正常执行后者面向修复场景。
+kk_module_id: d37d0b9e-2496-4e6f-b15e-33e3994661af
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 19935b63-53e5-4e7a-8428-c5786ac482a5
+        title: 比赛结果更正与系列赛进度恢复
+    coding_conventions:
+        id: 3ac543f9-bbc9-45db-99c0-d79691623562
+        title: 比赛结果更正与系列赛进度恢复
+    overview:
+        id: e040de71-07a6-4c97-93e9-2edffdc0dc7f
+        title: 比赛结果更正与系列赛进度恢复
+    tech_stack:
+        id: d9d421fe-18c7-4bb2-bea4-bbe179c13e76
+        title: 比赛结果更正与系列赛进度恢复

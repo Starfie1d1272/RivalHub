@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: shared_components/betting/bet_operations
+title: BET 盘口运营管理与低保领取
+scope:
+    - src/components/bet/BetOperations.tsx
+    - src/components/bet/BetOperations.test.tsx
+    - src/components/bet/BetRelief.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/betting
+      reason: betting 领域库提供的投注盘口启用/暂停/锁盘能力对应 bet_operations 组件的管理界面，构成下注后台运营链路。
+similar_to:
+    - path: shared_components/betting/bet_options_and_support
+      reason: bet_operations（盘口启用/暂停/锁盘）与 bet_options_and_support（官方开局确认、选项资料跳转）同为 BET 运营子模块，分别负责全局盘口控制与单比赛交互入口。
+kk_module_id: 2dbee223-7d91-4b51-99b2-fe0b2fac7184
+kk_cards:
+    architecture_design:
+        id: 9b085660-7fb8-48d1-a467-68c099ec8ba7
+        title: BET 盘口运营管理与低保领取
+    coding_conventions:
+        id: bc529073-46e8-4fb5-a7db-6f437d0f3d94
+        title: BET 盘口运营管理与低保领取
+    overview:
+        id: c8747132-64b3-4bbf-830d-ab7c28477a01
+        title: BET 盘口运营管理与低保领取
+    tech_stack:
+        id: 4693f020-c30b-4575-9cfa-5ea746f28819
+        title: BET 盘口运营管理与低保领取

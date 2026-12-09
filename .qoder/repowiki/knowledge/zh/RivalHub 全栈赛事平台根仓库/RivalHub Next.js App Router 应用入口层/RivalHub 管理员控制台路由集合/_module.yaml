@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console
+title: RivalHub 管理员控制台路由集合
+scope:
+    - src/app/admin/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7b472ab7-b224-4d57-ae84-b29a32a061f7
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 1629449d-adef-4996-be97-ee1f83ac336f
+        title: RivalHub 管理员控制台路由集合
+    coding_conventions:
+        id: 344c107b-0181-4b63-bb22-94201d75b922
+        title: RivalHub 管理员控制台路由集合
+    overview:
+        id: 26957f1f-0050-4329-9c43-d0cdcce027ce
+        title: RivalHub 管理员控制台路由集合
+    tech_stack:
+        id: 8eb2034f-a40b-4156-8cdb-c1be563aff0b
+        title: RivalHub 管理员控制台路由集合

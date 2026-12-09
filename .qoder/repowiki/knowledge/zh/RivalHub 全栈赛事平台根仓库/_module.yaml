@@ -1,0 +1,70 @@
+schema_version: 1
+module_path: root
+title: RivalHub 全栈赛事平台根仓库
+scope:
+    - README.md
+    - DESIGN.md
+    - Dockerfile
+    - .gitignore
+    - .dockerignore
+    - .changeset/
+    - .github/
+    - .impeccable/
+    - compose.yaml
+    - compose.host-caddy.yaml
+    - drizzle.config.ts
+    - drizzle.local.config.ts
+    - package.json
+    - pnpm-workspace.yaml
+    - next.config.ts
+    - vitest.config.ts
+    - vitest.integration.config.ts
+    - playwright.config.ts
+    - tailwind.config.ts
+    - components.json
+    - data/institutions/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 0b081aee-1534-4bbd-b96d-caab922f6da4
+kk_cards:
+    architecture_design:
+        id: e7ce1b91-9fb5-44cf-b185-0ec88c44c3fe
+        title: RivalHub 全栈赛事平台根仓库
+    coding_conventions:
+        id: 0a0e0336-e39f-4950-b51d-5095a65124b4
+        title: RivalHub 全栈赛事平台根仓库
+    overview:
+        id: 2de26558-f809-4425-bbe7-f3c0f2e75ae3
+        title: RivalHub 全栈赛事平台根仓库
+    tech_stack:
+        id: 7325e323-65a0-4af5-8ed4-6050c1b8923e
+        title: RivalHub 全栈赛事平台根仓库
+    unique_setup_and_commands:
+        id: 16f47345-a717-4561-ac7e-a8334d856a63
+        title: RivalHub 全栈赛事平台根仓库
+    build_system:
+        id: fca28fc1-48a0-4daa-88c8-83c686512322
+        title: RivalHub 构建系统与宿主机运维发布编排
+    configuration_system:
+        id: 95e8c2ec-1718-42b1-bfb8-ef9a9af43254
+        title: RivalHub 运行时配置系统（环境变量 / Next Public Config / Drizzle / Wrangler / 自托管 .env）
+    dependency_management:
+        id: bac376ba-3762-4146-9350-94a14ec75603
+        title: pnpm workspace + pnpm-lock.yaml 依赖管理与自动化更新
+    error_handling:
+        id: 94d6b901-2e94-4360-804a-f8f838bc9111
+        title: RivalHub 统一错误分类与 Server Action 错误契约
+    frontend_style:
+        id: d752f76f-717e-4836-825f-d0aaf10f6ffb
+        title: RivalHub 前端视觉系统：Tailwind + shadcn + CSS 变量 Token
+    logging_system:
+        id: 8dcd12fe-3a6a-4b72-aafa-c7e59db762c6
+        title: 结构化日志系统：src/lib/observability/logger 与统一事件格式
+kk_repo_cards:
+    - build_system
+    - configuration_system
+    - dependency_management
+    - error_handling
+    - frontend_style
+    - logging_system

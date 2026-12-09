@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/season_info
+title: 赛季公开信息与结果展示组件集
+scope:
+    - src/components/season/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/season_user_pages
+      reason: 赛事赛季用户端路由通过 season_info 组件渲染赛事规则、交流群、联系方式、结果排名与裁决公告等公开信息。
+kk_module_id: 269f19d7-195f-44b7-a3e6-93e14a90c730
+kk_ordinal: 15
+kk_cards:
+    architecture_design:
+        id: 108477b6-ee89-4633-9c23-c92995bcc5fd
+        title: 赛季公开信息与结果展示组件集
+    coding_conventions:
+        id: d3858222-8d0c-4664-a950-c3c7353eb7c1
+        title: 赛季公开信息与结果展示组件集
+    overview:
+        id: 4be74615-3b69-4dd5-b2d7-f4e185079a35
+        title: 赛季公开信息与结果展示组件集
+    tech_stack:
+        id: c3618709-6a83-4471-a637-858266a7bcbc
+        title: 赛季公开信息与结果展示组件集

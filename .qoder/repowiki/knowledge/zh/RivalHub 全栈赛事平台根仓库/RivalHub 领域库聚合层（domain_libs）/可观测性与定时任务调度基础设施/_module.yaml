@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: domain_libs/observability_scheduler
+title: 可观测性与定时任务调度基础设施
+scope:
+    - src/lib/observability/
+    - src/lib/scheduler/
+source_files: []
+depends_on: []
+related_to:
+    - path: mcp_server
+      reason: observability_scheduler 的 cron 任务与 health snapshot 为 mcp_server 运维脚本（SSH/Compose + Postgres 17）提供实例健康检查能力。
+kk_module_id: 02257528-83c2-414b-9bac-8d67e62367e3
+kk_ordinal: 10
+kk_cards:
+    architecture_design:
+        id: 9fbf9431-5b34-421e-a54f-b4ee3b09b375
+        title: 可观测性与定时任务调度基础设施
+    coding_conventions:
+        id: 05690aa8-9dcc-4488-8a7d-5872c6901006
+        title: 可观测性与定时任务调度基础设施
+    overview:
+        id: b6bf6123-3f7c-4065-b69d-90ce54bc20a1
+        title: 可观测性与定时任务调度基础设施
+    tech_stack:
+        id: 362ad539-5971-40c5-a6ee-2a3e238b7266
+        title: 可观测性与定时任务调度基础设施
+    unique_setup_and_commands:
+        id: 45914f6a-1082-440e-9944-bf16391cacdf
+        title: 可观测性与定时任务调度基础设施

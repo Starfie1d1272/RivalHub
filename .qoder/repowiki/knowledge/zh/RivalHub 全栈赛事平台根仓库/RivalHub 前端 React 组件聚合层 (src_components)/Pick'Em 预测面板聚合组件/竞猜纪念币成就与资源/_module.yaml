@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/predictions/coin_assets_and_achievement
+title: 竞猜纪念币成就与资源
+scope:
+    - src/components/predictions/coin-assets.ts
+    - src/components/predictions/coin-geometry.ts
+    - src/components/predictions/PickEmAchievement.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 5cf525ce-a825-4745-a943-5dd404fa385d
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 627f10ef-2af9-421e-9dac-9b206a50ccd3
+        title: 竞猜纪念币成就与资源
+    coding_conventions:
+        id: 0c60ebdd-5284-4671-9367-bdcc7604c36e
+        title: 竞猜纪念币成就与资源
+    overview:
+        id: 11bcd15d-df4e-49e0-b29f-f969328faef0
+        title: 竞猜纪念币成就与资源
+    tech_stack:
+        id: 9e701a3f-711d-4119-b315-37e1d2532392
+        title: 竞猜纪念币成就与资源

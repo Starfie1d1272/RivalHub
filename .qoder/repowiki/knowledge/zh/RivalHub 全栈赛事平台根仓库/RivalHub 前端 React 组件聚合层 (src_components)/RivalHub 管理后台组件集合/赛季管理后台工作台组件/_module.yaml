@@ -1,0 +1,33 @@
+schema_version: 1
+module_path: shared_components/admin/season_operations
+title: 赛季管理后台工作台组件
+scope:
+    - src/components/admin/SeasonWorkspaceOverview.tsx
+    - src/components/admin/SeasonPublicInfoManager.tsx
+    - src/components/admin/SeasonSettingsFacts.tsx
+    - src/components/admin/SeasonLogoEditor.tsx
+    - src/components/admin/SeasonForm.tsx
+    - src/components/admin/SeasonPostEventOverview.tsx
+    - src/components/admin/SeasonPrestartCapabilityPanel.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/admin_tooling
+      reason: admin_tooling 的赛事工作区服务函数为 shared_components/admin/season_operations 赛季概览、设置与阶段能力面板提供数据访问能力。
+    - path: app_routes_and_pages/admin_console/season_console/site_info_settings_logs
+      reason: admin_console/season_console/site_info_settings_logs 中的设置编辑与日志查询路由，对应 shared_components/admin/season_operations 的季节设置面板与操作审计 UI。
+kk_module_id: 422d3cff-4779-43e3-99aa-2780de41c16f
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 260d8c30-0723-49d7-8d87-22aef6e417d6
+        title: 赛季管理后台工作台组件
+    coding_conventions:
+        id: b691a3fb-5f5b-45ff-9805-dc27ef53f4e3
+        title: 赛季管理后台工作台组件
+    overview:
+        id: 49c610bf-26cc-4460-974d-7f8d24fd130a
+        title: 赛季管理后台工作台组件
+    tech_stack:
+        id: 1fba1026-57f5-400a-9890-847ed17c1a2a
+        title: 赛季管理后台工作台组件

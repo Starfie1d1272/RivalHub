@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/telemetry
+title: 遥测管理仪表盘 (telemetry)
+scope:
+    - src/components/telemetry/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/admin_console/global_admin_pages
+      reason: global_admin_pages 的遥测分析路由为 shared_components/telemetry 仪表盘渲染后端，二者通过 API 路由交换遥测数据。
+kk_module_id: 8fea97ed-4e7f-411c-9a13-320b54b1a099
+kk_ordinal: 19
+kk_cards:
+    architecture_design:
+        id: ddfc9dc3-6a30-45a8-9bce-71d2f5796cd1
+        title: 遥测管理仪表盘 (telemetry)
+    coding_conventions:
+        id: ecb8fb50-f172-42b4-9096-943bf947c4c1
+        title: 遥测管理仪表盘 (telemetry)
+    overview:
+        id: 5bcd203c-00b0-4d69-9a8d-0fe7a4238a21
+        title: 遥测管理仪表盘 (telemetry)
+    tech_stack:
+        id: c8b9b1d4-0a04-49eb-b411-dedbcd03b17d
+        title: 遥测管理仪表盘 (telemetry)

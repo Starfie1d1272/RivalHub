@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: domain_libs/ocr_mizar
+title: RivalHub 外部数据接入域（OCR/Mizar/DAK Demo）
+scope:
+    - src/lib/ocr/
+    - src/lib/mizar/
+    - src/lib/demo-integration/
+source_files: []
+depends_on: []
+related_to:
+    - path: server_actions
+      reason: server_actions 通过 domain_libs/ocr_mizar 的 OCR/Mizar/Demo 集成模块接入完美平台与制播数据，驱动比赛事实产出。
+kk_module_id: 4a1a4d02-b96f-4fbf-8ec6-c04feeddc3c8
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: 358ef503-377f-4b71-b991-1dfd978969ca
+        title: RivalHub 外部数据接入域（OCR/Mizar/DAK Demo）
+    coding_conventions:
+        id: a43ea239-79dc-4a45-a34b-ebe0ffedf352
+        title: RivalHub 外部数据接入域（OCR/Mizar/DAK Demo）
+    overview:
+        id: d429e942-583b-4bf3-bede-e6e5d3a32b0b
+        title: RivalHub 外部数据接入域（OCR/Mizar/DAK Demo）
+    tech_stack:
+        id: db7cb9cc-14be-49b8-aeae-d67a3c98bac5
+        title: RivalHub 外部数据接入域（OCR/Mizar/DAK Demo）

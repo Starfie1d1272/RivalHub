@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/invites_logs_users_settings
+title: 管理员控制台：邀请码 / 操作日志 / 用户管理
+scope:
+    - src/app/admin/invites/
+    - src/app/admin/logs/
+    - src/app/admin/users/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/admin_console/operations
+      reason: admin_console/invites_logs_users_settings 与 admin_console/operations 是并列的管理后台入口，分别为超级管理员提供邀请码、审计日志、用户管理与公告/反馈运营能力。
+    - path: app_routes_and_pages/admin_console/global_admin_pages
+      reason: global_admin_pages 提供站点级运维与遥测分析路由，与 inv_ite_logs_users_settings 共同承担非赛季维度的平台管理职责。
+kk_module_id: 105ce59a-eeff-404e-a697-05eb422339e5
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 10f4ddb1-b380-4569-9161-c7ba5041ec92
+        title: 管理员控制台：邀请码 / 操作日志 / 用户管理
+    coding_conventions:
+        id: 1905ff37-b3dc-4126-a3c2-740108c8736c
+        title: 管理员控制台：邀请码 / 操作日志 / 用户管理
+    overview:
+        id: 0e7cfabc-080f-4ed2-871d-1f0dff3d4483
+        title: 管理员控制台：邀请码 / 操作日志 / 用户管理
+    tech_stack:
+        id: ec1fa987-7ef9-4828-97ca-41b3e0e8575e
+        title: 管理员控制台：邀请码 / 操作日志 / 用户管理

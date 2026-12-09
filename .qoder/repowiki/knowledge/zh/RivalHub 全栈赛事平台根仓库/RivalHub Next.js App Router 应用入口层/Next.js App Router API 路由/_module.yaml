@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: app_routes_and_pages/api_routes
+title: Next.js App Router API 路由
+scope:
+    - src/app/api/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ebf219b3-f77f-4af7-aef4-704da4e730ca
+kk_cards:
+    architecture_design:
+        id: b52d5c3e-daf8-4029-854d-218861b06dd9
+        title: Next.js App Router API 路由
+    coding_conventions:
+        id: 14350646-20aa-4a28-bc14-5fc0b539fe48
+        title: Next.js App Router API 路由
+    overview:
+        id: a8607be1-399b-4ceb-a2b6-e85e0238a6f2
+        title: Next.js App Router API 路由
+    tech_stack:
+        id: 59a72adf-fd35-49aa-af58-fc18bb3ae167
+        title: Next.js App Router API 路由

@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: domain_libs/competitions_workflow
+title: 赛事报名与资格管理领域库
+scope:
+    - src/lib/competition-entries/
+    - src/lib/competition-qualification/
+    - src/lib/registrations/
+    - src/lib/registration/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: cab17928-0f90-49ea-9e57-4c7c21b61845
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 9fdf3bb6-336c-42f6-a67f-f3b0e0cf5629
+        title: 赛事报名与资格管理领域库
+    coding_conventions:
+        id: 43d95a8f-6df5-4ad0-9fe5-b8b8585a1c72
+        title: 赛事报名与资格管理领域库
+    overview:
+        id: 0332063c-1958-4800-b86e-a8efbab4c165
+        title: 赛事报名与资格管理领域库
+    tech_stack:
+        id: caaba1e9-f1a1-4f57-9550-7c81cba8af7c
+        title: 赛事报名与资格管理领域库

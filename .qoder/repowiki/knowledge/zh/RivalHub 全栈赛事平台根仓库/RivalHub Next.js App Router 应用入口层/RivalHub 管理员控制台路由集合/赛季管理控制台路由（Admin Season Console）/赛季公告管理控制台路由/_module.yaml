@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/season_console/announcements
+title: 赛季公告管理控制台路由
+scope:
+    - src/app/admin/[seasonSlug]/announcements/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/seasons
+      reason: seasons 领域库通过 announcements 子域为 admin_console/season_console/announcements 路由提供公告读写与展示模型。
+kk_module_id: 196bf331-3207-4178-ae54-45a87a46fd69
+kk_cards:
+    architecture_design:
+        id: a465190d-4bbf-4447-a62f-3996e168f626
+        title: 赛季公告管理控制台路由
+    coding_conventions:
+        id: 2af28de9-56f5-48a0-a2dd-273bbdbab461
+        title: 赛季公告管理控制台路由
+    overview:
+        id: bc96d377-f8c0-4a86-a95a-e28b809740d9
+        title: 赛季公告管理控制台路由
+    tech_stack:
+        id: ee34cfc9-9299-45af-a719-2d48dbecb4b1
+        title: 赛季公告管理控制台路由

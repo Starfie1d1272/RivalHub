@@ -1,0 +1,41 @@
+schema_version: 1
+module_path: domain_libs/public_api
+title: Public Data API 与公共数据层 (public-api / home / my / steam-profiles)
+scope:
+    - src/lib/public-api/
+    - src/lib/home/
+    - src/lib/my/
+    - src/lib/steam-profiles.ts
+    - src/lib/steam.ts
+    - src/lib/maps.ts
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/stats/projection_and_tournament_aggregates
+      reason: public_api 聚合的目录、赛季、比赛、统计等数据接口依赖 stats/projection_and_tournament_aggregates 构建的 AggregatedPlayerStats 与查询层。
+    - path: app_routes_and_pages/my_dashboard
+      reason: public_api 中的 home、my 工作区与 steam-profiles 读取逻辑被 my_dashboard 用户主页路由驱动用于个人面板展示。
+    - path: domain_libs/stats/projection_and_tournament_aggregates/query_layer
+      reason: public_api 聚合层依赖 projection_and_tournament_aggregates/query_layer 的公共 SQL 与缓存封装对外暴露选手/比赛/统计查询。
+    - path: app_routes_and_pages/api_routes
+      reason: Next.js API 路由暴露 v1 公开数据接口（目录、赛季、比赛、统计、地图证据），实际数据由 domain_libs/public_api 聚合提供。
+    - path: domain_libs/stats/bracket_display
+      reason: public_api 通过 bracket_display 提供签表序列化与参与者汇总，对外暴露赛事目录与签表视图。
+kk_module_id: 8799c390-2823-4ac3-91ea-10c107a700b4
+kk_ordinal: 12
+kk_cards:
+    architecture_design:
+        id: 5984c580-2611-4b6e-93f1-52161bee15db
+        title: Public Data API 与公共数据层 (public-api / home / my / steam-profiles)
+    coding_conventions:
+        id: bb59295d-4a25-40cf-80a2-00f0482913c1
+        title: Public Data API 与公共数据层 (public-api / home / my / steam-profiles)
+    overview:
+        id: 702b4c76-104c-45fa-ad54-29cbd4be5791
+        title: Public Data API 与公共数据层 (public-api / home / my / steam-profiles)
+    tech_stack:
+        id: 626e1b6b-f4a0-4a13-99d9-51d049e6f137
+        title: Public Data API 与公共数据层 (public-api / home / my / steam-profiles)
+    unique_setup_and_commands:
+        id: 72e4cc81-ce9e-4f5f-86a5-3645648d4710
+        title: Public Data API 与公共数据层 (public-api / home / my / steam-profiles)

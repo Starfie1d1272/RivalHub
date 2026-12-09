@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: domain_libs/matches/match_core
+title: 比赛核心领域逻辑 (match_core)
+scope:
+    - src/lib/matches/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e8051eec-1fa0-498d-bf1c-a30aa7e32a6f
+kk_cards:
+    architecture_design:
+        id: a7402bae-dcb6-4bec-8550-1c5f69a8ef58
+        title: 比赛核心领域逻辑 (match_core)
+    coding_conventions:
+        id: 3941a84a-7348-41b9-9640-995fcbedc408
+        title: 比赛核心领域逻辑 (match_core)
+    overview:
+        id: 4bc6885d-e565-4cb1-8888-a03df3f0a1d7
+        title: 比赛核心领域逻辑 (match_core)
+    tech_stack:
+        id: e16de3c7-649f-4da0-9b50-2446b3eee687
+        title: 比赛核心领域逻辑 (match_core)

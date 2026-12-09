@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: shared_components/betting/free_prediction_and_leaderboard
+title: 免费预测面板与竞猜排行榜
+scope:
+    - src/components/bet/FreePrediction.tsx
+    - src/components/bet/free-prediction-presentation.ts
+    - src/components/bet/PredictionLeaderboard.tsx
+source_files: []
+depends_on: []
+related_to: []
+similar_to:
+    - path: shared_components/predictions/board_and_tournament
+      reason: free_prediction_and_leaderboard 的免费预测面板与 board_and_tournament 的付费推演面板同属 Pick'Em 竞猜体系的不同交付形态，均消费 predictions 领域的裁决计分逻辑。
+kk_module_id: 79cb6580-b481-4552-9645-aa54ccc5cef8
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: b9640ea3-e92b-424b-8f3c-be42180abb03
+        title: 免费预测面板与竞猜排行榜
+    coding_conventions:
+        id: 50ad7d4c-2f7c-468d-b976-ddea3be40948
+        title: 免费预测面板与竞猜排行榜
+    overview:
+        id: 78f56a6f-f134-442f-bad4-3942c66d84c7
+        title: 免费预测面板与竞猜排行榜
+    tech_stack:
+        id: d897f93d-d9c2-496f-b588-c94d696aa65d
+        title: 免费预测面板与竞猜排行榜

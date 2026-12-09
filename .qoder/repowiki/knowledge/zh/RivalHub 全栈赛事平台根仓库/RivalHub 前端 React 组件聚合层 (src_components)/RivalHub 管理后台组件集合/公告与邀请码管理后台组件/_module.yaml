@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/admin/announcements_and_invites
+title: 公告与邀请码管理后台组件
+scope:
+    - src/components/admin/AnnouncementManager.tsx
+    - src/components/admin/AnnouncementForm.tsx
+    - src/components/admin/InviteManager.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: b94ca2b5-1249-4909-acbc-658ac7146505
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 0b0c1a58-56f1-4e9e-b343-14ae05e5cf0f
+        title: 公告与邀请码管理后台组件
+    coding_conventions:
+        id: 79acc3ac-b988-4dda-9d6c-618dbf5b9b70
+        title: 公告与邀请码管理后台组件
+    overview:
+        id: 266024d9-a89f-46ca-bef3-34a827b01faa
+        title: 公告与邀请码管理后台组件
+    tech_stack:
+        id: 7b3c9a50-fdda-4e5d-8716-b5bc6cbccc3c
+        title: 公告与邀请码管理后台组件

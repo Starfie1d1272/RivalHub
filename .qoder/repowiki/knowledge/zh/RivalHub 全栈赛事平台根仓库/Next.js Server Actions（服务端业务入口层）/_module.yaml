@@ -1,0 +1,31 @@
+schema_version: 1
+module_path: server_actions
+title: Next.js Server Actions（服务端业务入口层）
+scope:
+    - src/actions/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/matches/match_rosters
+      reason: server_actions 中比赛相关 action（阵容提交/确认）驱动 matches/match_rosters 的服务层写入，二者构成 G1 服务器动作与阵容事务链。
+    - path: domain_libs/competitions_workflow
+      reason: server_actions 的 competition-entries/registration 等 action 调用 competitions_workflow 完成选手报名、队伍阵容变更与管理员审核流程。
+    - path: domain_libs/predictions
+      reason: server_actions 中 predictions/ 文件驱动 predictions 领域的 Pick'Em 预测单管理、裁决计分与审计流水写入。
+    - path: domain_libs/betting
+      reason: server_actions 的 bet/ 与 free-prediction/ action 文件直接驱动 betting 与 predictions 领域的下注提交与预测单确认业务。
+kk_module_id: a2bd8298-098d-4c37-a638-60cb0fff274b
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 7d8dbefb-b52f-4189-a30d-2e7ed370cc88
+        title: Next.js Server Actions（服务端业务入口层）
+    coding_conventions:
+        id: f621f564-4037-4e43-83fc-8188cb4bccaf
+        title: Next.js Server Actions（服务端业务入口层）
+    overview:
+        id: 0ca19a44-859d-4430-90b4-ad475e89d8ba
+        title: Next.js Server Actions（服务端业务入口层）
+    tech_stack:
+        id: 4a4b8b8d-5574-43fb-8d50-f7152eacd115
+        title: Next.js Server Actions（服务端业务入口层）

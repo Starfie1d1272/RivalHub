@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: app_routes_and_pages/root_and_static
+title: 站点根布局与静态资源
+scope:
+    - src/app/layout.tsx
+    - src/app/page.tsx
+    - src/app/fonts/
+    - src/app/globals.css
+    - src/app/sitemap.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8588abfa-600d-4ceb-8f8b-33976ec8aa46
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: 4b29a54a-dde8-4e21-95b9-f87b2c2af1c1
+        title: 站点根布局与静态资源
+    coding_conventions:
+        id: 9bbd7ca3-b56f-4a0c-816f-848700b687ab
+        title: 站点根布局与静态资源
+    overview:
+        id: 870c9bca-2ac0-4388-bfc3-1278249f4491
+        title: 站点根布局与静态资源
+    tech_stack:
+        id: b86650b2-1ae0-4c59-b2d7-16820f605221
+        title: 站点根布局与静态资源

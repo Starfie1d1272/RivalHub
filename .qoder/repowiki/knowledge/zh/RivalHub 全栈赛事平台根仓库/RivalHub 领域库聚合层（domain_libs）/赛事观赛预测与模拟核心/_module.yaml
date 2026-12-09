@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: domain_libs/predictions
+title: 赛事观赛预测与模拟核心
+scope:
+    - src/lib/predictions/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e55eacc1-464b-42b5-a9ba-2939b76f06b2
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: ba040af3-d19c-410e-9f75-5d002c9fba41
+        title: 赛事观赛预测与模拟核心
+    coding_conventions:
+        id: daf388e2-f395-43f9-a83a-03316248e5d6
+        title: 赛事观赛预测与模拟核心
+    overview:
+        id: 8d013331-7c1b-41c8-9906-a5a564756cc0
+        title: 赛事观赛预测与模拟核心
+    tech_stack:
+        id: 57d92b1a-a93d-4914-ab3b-af55c0f33f89
+        title: 赛事观赛预测与模拟核心

@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: shared_components/layout_shell
+title: 站点布局外壳与赛季运营上下文
+scope:
+    - src/components/layout/
+    - src/components/operations/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/root_and_static
+      reason: 站点根布局提供全局 HTML 外壳、首页内容与样式资源，作为 root_and_static 层支撑整体站点导航结构。
+kk_module_id: 29226fdb-9ba7-41b6-8d3f-0382f9396fe0
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: f8713e06-b75f-426a-a4ca-295618c4088d
+        title: 站点布局外壳与赛季运营上下文
+    coding_conventions:
+        id: 33f23929-0a9d-413a-b35a-2e8653ee43b1
+        title: 站点布局外壳与赛季运营上下文
+    overview:
+        id: 48c224b4-bf23-40f7-9f78-faf05170b03d
+        title: 站点布局外壳与赛季运营上下文
+    tech_stack:
+        id: 1385431c-b538-4300-915f-85affee86986
+        title: 站点布局外壳与赛季运营上下文

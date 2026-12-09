@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: shared_components/auth_flow
+title: 账号认证流程与队长投票 UI
+scope:
+    - src/components/auth/
+    - src/components/captains/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/auth_flows
+      reason: 认证流程页面提供登录/忘记密码/重置密码三个身份入口，与 auth_flow 组件层（登录注册、邮箱确认）形成前后端契约。
+kk_module_id: 66115a66-2bd4-4497-80a5-97f7eb534242
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 89589dc4-1c28-403a-b60f-d5e51019c7ed
+        title: 账号认证流程与队长投票 UI
+    coding_conventions:
+        id: 5b9c48e9-be04-438b-8ac1-e44800b70bc7
+        title: 账号认证流程与队长投票 UI
+    overview:
+        id: 1df86728-9193-4187-9266-a9792f97a615
+        title: 账号认证流程与队长投票 UI
+    tech_stack:
+        id: 91db14b4-00b8-4b4f-be63-308d8dc257d4
+        title: 账号认证流程与队长投票 UI

@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: domain_libs/stats/projection_and_tournament_aggregates/query_layer
+title: 公开统计查询层（公共 SQL 片段 + 缓存封装 + 事务型玩家查询）
+scope:
+    - src/lib/stats/public-query.ts
+    - src/lib/stats/cached-query.ts
+    - src/lib/stats/sql.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ce1c0f5e-f9fe-4092-8c68-e23393099d87
+kk_cards:
+    architecture_design:
+        id: a85e840a-bfe2-462a-b791-735576d16ea7
+        title: 公开统计查询层（公共 SQL 片段 + 缓存封装 + 事务型玩家查询）
+    coding_conventions:
+        id: d0748a1b-228b-49cd-94c0-6610b958f797
+        title: 公开统计查询层（公共 SQL 片段 + 缓存封装 + 事务型玩家查询）
+    overview:
+        id: 10d2d43a-9172-4486-afb2-23ed324c9734
+        title: 公开统计查询层（公共 SQL 片段 + 缓存封装 + 事务型玩家查询）
+    tech_stack:
+        id: 7bcf29bf-93ab-4863-bb08-620ebc97bb80
+        title: 公开统计查询层（公共 SQL 片段 + 缓存封装 + 事务型玩家查询）

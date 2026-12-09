@@ -1,0 +1,32 @@
+schema_version: 1
+module_path: domain_libs/ocr_mizar/mizar_live_protocol
+title: Mizar 实时协议与数据接入层
+scope:
+    - src/lib/mizar/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/ocr_mizar/ocr_pipeline
+      reason: ocr_mizar 的 ocr_pipeline（记分板截图解析）与 mizar_live_protocol（Mizar 实时帧）作为互补的上游比分源，共同产出比赛事实。
+    - path: app_routes_and_pages/api_routes
+      reason: api_routes 的 /mizar 路径路由处理 Mizar 实时协议帧，由 mizar_live_protocol 层负责鉴权、校验与幂等存储及快照投影。
+    - path: scripts_and_tooling/telemetry_observability
+      reason: telemetry_observability 的 Mizar/Statistics 可观测性报告脚本与 mizar_live_protocol 共享 Mizar 协议解析逻辑与数据源。
+kk_module_id: e26f2152-c8c0-4a7a-a38f-dcedc307c750
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 1e344f4f-54ae-4160-b4b6-98680db70274
+        title: Mizar 实时协议与数据接入层
+    coding_conventions:
+        id: 05e77b98-d403-46d3-89ea-5b90428a9b02
+        title: Mizar 实时协议与数据接入层
+    overview:
+        id: c66c9d72-581a-484e-81fc-1c64b91d9024
+        title: Mizar 实时协议与数据接入层
+    tech_stack:
+        id: 433c4b06-6e11-43bf-96d4-545561651509
+        title: Mizar 实时协议与数据接入层
+    unique_setup_and_commands:
+        id: ae36dce4-728c-4a3e-9a0a-c0ba03069a62
+        title: Mizar 实时协议与数据接入层

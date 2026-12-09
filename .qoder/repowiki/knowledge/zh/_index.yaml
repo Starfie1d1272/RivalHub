@@ -1,0 +1,1402 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+commit: 92e1eaed171d31493b1ef0c1d70eb04131d8017d
+branch: main
+exported_at: "2026-12-09T12:23:36Z"
+modules:
+    app_routes_and_pages:
+        dir_name: RivalHub Next.js App Router 应用入口层
+        title: RivalHub Next.js App Router 应用入口层
+        scope:
+            - src/app/
+        source_files: []
+        children:
+            - app_routes_and_pages/admin_console
+            - app_routes_and_pages/api_routes
+            - app_routes_and_pages/auth_flows
+            - app_routes_and_pages/community_content
+            - app_routes_and_pages/integrations_connect
+            - app_routes_and_pages/invite_and_privacy
+            - app_routes_and_pages/my_dashboard
+            - app_routes_and_pages/root_and_static
+            - app_routes_and_pages/season_user_pages
+            - app_routes_and_pages/teams_overview
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/admin_console:
+        dir_name: RivalHub 管理员控制台路由集合
+        title: RivalHub 管理员控制台路由集合
+        scope:
+            - src/app/admin/
+        source_files: []
+        children:
+            - app_routes_and_pages/admin_console/global_admin_pages
+            - app_routes_and_pages/admin_console/invites_logs_users_settings
+            - app_routes_and_pages/admin_console/operations
+            - app_routes_and_pages/admin_console/season_console
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/admin_console/global_admin_pages:
+        dir_name: 全局管理控制台与运维页面
+        title: 全局管理控制台与运维页面
+        scope:
+            - src/app/admin/settings/
+            - src/app/admin/telemetry/
+            - src/app/admin/page.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/api_routes
+              reason: global_admin_pages 通过 /settings、/telemetry 等路由直接驱动 observability 监控数据，构成遥测面板的服务端渲染入口。
+    app_routes_and_pages/admin_console/invites_logs_users_settings:
+        dir_name: 管理员控制台：邀请码 _ 操作日志 _ 用户管理
+        title: 管理员控制台：邀请码 / 操作日志 / 用户管理
+        scope:
+            - src/app/admin/invites/
+            - src/app/admin/logs/
+            - src/app/admin/users/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/admin_console/operations
+              reason: admin_console/invites_logs_users_settings 与 admin_console/operations 是并列的管理后台入口，分别为超级管理员提供邀请码、审计日志、用户管理与公告/反馈运营能力。
+            - path: app_routes_and_pages/admin_console/global_admin_pages
+              reason: global_admin_pages 提供站点级运维与遥测分析路由，与 inv_ite_logs_users_settings 共同承担非赛季维度的平台管理职责。
+    app_routes_and_pages/admin_console/operations:
+        dir_name: 运营管理后台页面集合
+        title: 运营管理后台页面集合
+        scope:
+            - src/app/admin/operations/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/admin_console/season_console:
+        dir_name: 赛季管理控制台路由（Admin Season Console）
+        title: 赛季管理控制台路由（Admin Season Console）
+        scope:
+            - src/app/admin/[seasonSlug]/
+        source_files: []
+        children:
+            - app_routes_and_pages/admin_console/season_console/announcements
+            - app_routes_and_pages/admin_console/season_console/community_awards_and_discipline
+            - app_routes_and_pages/admin_console/season_console/league_ops_pages
+            - app_routes_and_pages/admin_console/season_console/matches
+            - app_routes_and_pages/admin_console/season_console/site_info_settings_logs
+            - app_routes_and_pages/admin_console/season_console/team_registrations
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/admin_console/season_console/announcements:
+        dir_name: 赛季公告管理控制台路由
+        title: 赛季公告管理控制台路由
+        scope:
+            - src/app/admin/[seasonSlug]/announcements/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/seasons
+              reason: seasons 领域库通过 announcements 子域为 admin_console/season_console/announcements 路由提供公告读写与展示模型。
+    app_routes_and_pages/admin_console/season_console/community_awards_and_discipline:
+        dir_name: 社区奖励与个人纪律处罚管理面板
+        title: 社区奖励与个人纪律处罚管理面板
+        scope:
+            - src/app/admin/[seasonSlug]/community-awards/
+            - src/app/admin/[seasonSlug]/discipline/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/admin_console/season_console/league_ops_pages:
+        dir_name: 赛事管理控制台下的联赛运营页面
+        title: 赛事管理控制台下的联赛运营页面
+        scope:
+            - src/app/admin/[seasonSlug]/bet/
+            - src/app/admin/[seasonSlug]/post-event/
+            - src/app/admin/[seasonSlug]/test-matches/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/betting
+              reason: betting 领域库的盘口结算与规则裁决能力通过 league_ops_pages（/bet）提供 BET 投注运营管理入口与数据加载。
+            - path: shared_components/admin/major_season_management
+              reason: shared_components/admin/major_season_management 的每赛季工作区由 admin_console/season_console/league_ops_pages（BET/赛后处理/测试赛）路由装配到 Season Console 下。
+    app_routes_and_pages/admin_console/season_console/matches:
+        dir_name: 比赛管理控制台页面（Admin Matches Console）
+        title: 比赛管理控制台页面（Admin Matches Console）
+        scope:
+            - src/app/admin/[seasonSlug]/matches/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/matches/match_rosters
+              reason: matches/match_rosters 的冻结名单/提交阵容校验服务于 admin_console/season_console/matches 的比赛管理工作台，二者构成赛事执行名单的数据面与管控面。
+    app_routes_and_pages/admin_console/season_console/site_info_settings_logs:
+        dir_name: 后台管理控制台：赛事信息与设置日志页面
+        title: 后台管理控制台：赛事信息与设置日志页面
+        scope:
+            - src/app/admin/[seasonSlug]/information/
+            - src/app/admin/[seasonSlug]/logs/
+            - src/app/admin/[seasonSlug]/settings/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/admin_console/season_console/team_registrations:
+        dir_name: 赛事控制台：队伍报名审核与赛前准备页
+        title: 赛事控制台：队伍报名审核与赛前准备页
+        scope:
+            - src/app/admin/[seasonSlug]/registrations/
+            - src/app/admin/[seasonSlug]/prestart/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/competitions_workflow
+              reason: competitions_workflow 的选手报名、队伍阵容变更与管理员审核能力，由 season_console/team_registrations 路由驱动。
+    app_routes_and_pages/api_routes:
+        dir_name: Next.js App Router API 路由
+        title: Next.js App Router API 路由
+        scope:
+            - src/app/api/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/auth_flows:
+        dir_name: 认证流程页面 (登录_忘记密码_重置密码)
+        title: 认证流程页面 (登录/忘记密码/重置密码)
+        scope:
+            - src/app/login/
+            - src/app/forgot-password/
+            - src/app/reset-password/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/community_content:
+        dir_name: 社区内容与赛事数据展示页面
+        title: 社区内容与赛事数据展示页面
+        scope:
+            - src/app/announcements/
+            - src/app/rules/
+            - src/app/stats/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/community_awards
+              reason: community_content 的社区奖项页面渲染 community-awards 子域的公开展示模型，并由 community_awards 组件提供用户提交证据与管理端核验 UI。
+    app_routes_and_pages/integrations_connect:
+        dir_name: DAK Studio 与 Mizar 集成授权连接页
+        title: DAK Studio 与 Mizar 集成授权连接页
+        scope:
+            - src/app/integrations/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/invite_and_privacy:
+        dir_name: 邀请码与隐私页面
+        title: 邀请码与隐私页面
+        scope:
+            - src/app/privacy/
+            - src/app/invite/
+            - src/app/team-invites/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/auth_flows
+              reason: 邀请码与隐私页面通过邀请码申请管理员权限，与 auth_flows 的登录流程共同构成身份认证入口链路。
+    app_routes_and_pages/my_dashboard:
+        dir_name: 我的主页与设置页
+        title: 我的主页与设置页
+        scope:
+            - src/app/my/
+            - src/app/settings/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/root_and_static:
+        dir_name: 站点根布局与静态资源
+        title: 站点根布局与静态资源
+        scope:
+            - src/app/layout.tsx
+            - src/app/page.tsx
+            - src/app/fonts/
+            - src/app/globals.css
+            - src/app/sitemap.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    app_routes_and_pages/season_user_pages:
+        dir_name: 赛事赛季用户端路由与页面集
+        title: 赛事赛季用户端路由与页面集
+        scope:
+            - src/app/[seasonSlug]/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/registration
+              reason: 赛季用户端路由与 registration 组件的分节报名表单一同覆盖按赛季角色的完整报名 UI 流程。
+            - path: shared_components/matches
+              reason: season_user_pages 中的比赛页面与 matches 组件（对阵树、瑞士轮/双败淘汰视图）共同提供赛程与比赛详情展示。
+    app_routes_and_pages/teams_overview:
+        dir_name: 队伍概览与招募大厅路由
+        title: 队伍概览与招募大厅路由
+        scope:
+            - src/app/teams/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/teams
+              reason: 队伍概览与招募大厅路由与 teams 组件集合（TeamCard、TeamDirectoryCard 等）协作展示队伍目录与公开档案。
+    db_schema:
+        dir_name: Drizzle Postgres Schema 与连接层
+        title: Drizzle Postgres Schema 与连接层
+        scope:
+            - src/db/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: scripts_and_tooling/db_migrations
+              reason: db_migrations 的 Drizzle SQL 迁移链由 db_schema 的 Schema 定义生成，二者共同维护 PostgreSQL 表结构版本一致性。
+            - path: server_actions
+              reason: server_actions 作为 Next.js Server Actions 入口，调用 db_schema 的 Drizzle db 客户端与 audit_identity_releases 的会话/审计能力。
+    docs:
+        dir_name: RivalHub 项目文档与赛事规则归档
+        title: RivalHub 项目文档与赛事规则归档
+        scope:
+            - docs/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: scripts_and_tooling/ci_checks
+              reason: ci_checks 对已发布规则不可变性的约束校验 docs/rules 归档中的历史规则条目，确保文档发布的原子性。
+    domain_libs:
+        dir_name: RivalHub 领域库聚合层（domain_libs）
+        title: RivalHub 领域库聚合层（domain_libs）
+        scope:
+            - src/lib/
+        source_files: []
+        children:
+            - domain_libs/admin_tooling
+            - domain_libs/audit_identity_releases
+            - domain_libs/betting
+            - domain_libs/competitions_workflow
+            - domain_libs/domain_models
+            - domain_libs/infra_helpers
+            - domain_libs/major
+            - domain_libs/matches
+            - domain_libs/observability_scheduler
+            - domain_libs/ocr_mizar
+            - domain_libs/players
+            - domain_libs/predictions
+            - domain_libs/public_api
+            - domain_libs/seasons
+            - domain_libs/stats
+            - domain_libs/teams
+        depends_on: []
+        related_to:
+            - path: server_actions
+              reason: server_actions 通过 domain_libs 下各业务领域库（matches/betting/predictions/seasons 等）执行事务型写入，作为上层服务端业务入口。
+    domain_libs/admin_tooling:
+        dir_name: 管理员运营工具与领域子域服务
+        title: 管理员运营工具与领域子域服务
+        scope:
+            - src/lib/admin/
+            - src/lib/education/
+            - src/lib/discipline/
+            - src/lib/postevent/
+            - src/lib/recruitment/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/admin/education_review
+              reason: admin_tooling 的赛事服务函数与 education_review 审核工作台共同支撑教育身份认证与赛事/选手审核的操作后端。
+            - path: domain_libs/audit_identity_releases
+              reason: audit_identity_releases 的审计日志写入与会话能力为 admin_tooling 的赛事/选手审核等运营操作提供身份校验与审计记录。
+    domain_libs/audit_identity_releases:
+        dir_name: 审计日志、认证与会话、服务健康与发布标识
+        title: 审计日志、认证与会话、服务健康与发布标识
+        scope:
+            - src/lib/audit/
+            - src/lib/auth/
+            - src/lib/service-health/
+            - src/lib/release/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/betting:
+        dir_name: 竞技赛事下注与免费预测领域库
+        title: 竞技赛事下注与免费预测领域库
+        scope:
+            - src/lib/bet/
+            - src/lib/free-predictions/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/competitions_workflow:
+        dir_name: 赛事报名与资格管理领域库
+        title: 赛事报名与资格管理领域库
+        scope:
+            - src/lib/competition-entries/
+            - src/lib/competition-qualification/
+            - src/lib/registrations/
+            - src/lib/registration/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/domain_models:
+        dir_name: 领域模型与通用库（状态机、排序、错误分类、缓存失效）
+        title: 领域模型与通用库（状态机、排序、错误分类、缓存失效）
+        scope:
+            - src/lib/standings.ts
+            - src/lib/list-query.ts
+            - src/lib/player-declared-profile.ts
+            - src/lib/external-url.ts
+            - src/lib/map-thumbnail.ts
+            - src/lib/match-transitions.ts
+            - src/lib/registration-transitions.ts
+            - src/lib/presentation.ts
+            - src/lib/errors.ts
+            - src/lib/assets-reference.ts
+            - src/lib/branding.ts
+            - src/lib/cron-auth.ts
+            - src/lib/deployment-update.ts
+            - src/lib/revalidation.ts
+            - src/lib/action-utils.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/stats/projection_and_tournament_aggregates/presentation_sorting_format
+              reason: domain_models 的 standings 排名计算与 presentation_sorting_format 的本地化展示格式化共同服务于 stats_explorer 统计表的排序与等级着色。
+            - path: domain_libs/stats/projection_and_tournament_aggregates
+              reason: domain_models 提供 standings 排名计算、列表查询与全局错误分类，被 stats/projection_and_tournament_aggregates 的 AggregatedPlayerStats 归集逻辑引用。
+            - path: domain_libs/players
+              reason: domain_models 提供 players 公共展示类型（如 player-declared-profile），被 players 模块用于公开信息暴露与多账号归并。
+            - path: domain_libs/matches/match_core
+              reason: domain_models 提供的状态机转换校验与错误分类被 matches/match_core 的比赛生命周期与比分读写所依赖。
+            - path: domain_libs/stats/bracket_display
+              reason: standings 排名计算（domain_models）为 bracket_display 的签表投影与参与者汇总提供队伍排序基准，二者共同用于赛事结果展示。
+    domain_libs/infra_helpers:
+        dir_name: 基础设施辅助库（配置_校验_缓存标签_工具）
+        title: 基础设施辅助库（配置/校验/缓存标签/工具）
+        scope:
+            - src/lib/utils/
+            - src/lib/config/
+            - src/lib/validators/
+            - src/lib/http/
+            - src/lib/cache/
+            - src/lib/data/
+            - src/lib/db/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: server_actions
+              reason: server_actions 使用 infra_helpers 提供的 zod schema、缓存标签与校验工具进行请求参数校验。
+            - path: domain_libs/betting
+              reason: infra_helpers 提供的 zod schema、缓存标签与配置常量被 betting、predictions、competitions_workflow 等业务域共同消费作为基础设施能力。
+    domain_libs/major:
+        dir_name: Major 赛事生命周期编排与跨阶段快照总线
+        title: Major 赛事生命周期编排与跨阶段快照总线
+        scope:
+            - src/lib/major/
+            - src/lib/admin/season-workspace/
+        source_files: []
+        children:
+            - domain_libs/major/rules_ranking_public
+            - domain_libs/major/run_playoff_swiss
+        depends_on: []
+        related_to: []
+    domain_libs/major/rules_ranking_public:
+        dir_name: Major 赛事公开参与者与排名换算
+        title: Major 赛事公开参与者与排名换算
+        scope:
+            - src/lib/major/composite-rank.ts
+            - src/lib/major/frozen-affiliation-rules.ts
+            - src/lib/major/public-participants.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/major/run_playoff_swiss:
+        dir_name: Major 阶段运行期编排：瑞士轮与淘汰赛收尾
+        title: Major 阶段运行期编排：瑞士轮与淘汰赛收尾
+        scope:
+            - src/lib/major/swiss-runtime.ts
+            - src/lib/major/playoff-runtime.ts
+            - src/lib/major/stage-transition.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/matches:
+        dir_name: 赛事比赛领域聚合（Matches Domain Aggregate）
+        title: 赛事比赛领域聚合（Matches Domain Aggregate）
+        scope:
+            - src/lib/matches/
+            - src/lib/match-rosters/
+            - src/lib/match-corrections/
+            - src/lib/postmatch/
+        source_files: []
+        children:
+            - domain_libs/matches/match_core
+            - domain_libs/matches/match_corrections
+            - domain_libs/matches/match_rosters
+            - domain_libs/matches/postmatch
+        depends_on: []
+        related_to: []
+    domain_libs/matches/match_core:
+        dir_name: 比赛核心领域逻辑 (match_core)
+        title: 比赛核心领域逻辑 (match_core)
+        scope:
+            - src/lib/matches/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/matches/match_corrections:
+        dir_name: 比赛结果更正与系列赛进度恢复
+        title: 比赛结果更正与系列赛进度恢复
+        scope:
+            - src/lib/match-corrections/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/matches/match_core
+              reason: match_core 的状态机转换与生命周期管理被 match_corrections 的结果更正逻辑在下游影响分析中复用。
+        similar_to:
+            - path: domain_libs/matches/match_core
+              reason: domain_libs/matches/match_core 封装状态机转换与生命周期管理，与 domain_libs/matches/match_corrections 的结果更正计划并列服务于同一 Match 实体，但前者面向正常执行后者面向修复场景。
+    domain_libs/matches/match_rosters:
+        dir_name: 比赛名单与首发阵容服务层
+        title: 比赛名单与首发阵容服务层
+        scope:
+            - src/lib/match-rosters/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/matches/postmatch:
+        dir_name: 赛后解说与录像管理（Post-Match Commentary & Recording）
+        title: 赛后解说与录像管理（Post-Match Commentary & Recording）
+        scope:
+            - src/lib/postmatch/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/ocr_mizar/mizar_live_protocol
+              reason: mizar_live_protocol 解析的实时帧事件在赛后时段由 postmatch 解说/录像管理消费，形成实时数据接入到赛后归档的数据链。
+            - path: domain_libs/ocr_mizar/ocr_pipeline
+              reason: ocr_pipeline 解析出的记分板事实写入后由 postmatch 赛后解说/录像管理环节消费，形成从上游接入到赛后归档的数据链。
+            - path: app_routes_and_pages/api_routes
+              reason: API 路由中赛事后资源托管与回放文件存取逻辑委托给 postmatch 模块的录像条目增删改移能力。
+    domain_libs/observability_scheduler:
+        dir_name: 可观测性与定时任务调度基础设施
+        title: 可观测性与定时任务调度基础设施
+        scope:
+            - src/lib/observability/
+            - src/lib/scheduler/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: mcp_server
+              reason: observability_scheduler 的 cron 任务与 health snapshot 为 mcp_server 运维脚本（SSH/Compose + Postgres 17）提供实例健康检查能力。
+    domain_libs/ocr_mizar:
+        dir_name: RivalHub 外部数据接入域（OCR_Mizar_DAK Demo）
+        title: RivalHub 外部数据接入域（OCR/Mizar/DAK Demo）
+        scope:
+            - src/lib/ocr/
+            - src/lib/mizar/
+            - src/lib/demo-integration/
+        source_files: []
+        children:
+            - domain_libs/ocr_mizar/demo_integration
+            - domain_libs/ocr_mizar/mizar_live_protocol
+            - domain_libs/ocr_mizar/ocr_pipeline
+        depends_on: []
+        related_to:
+            - path: server_actions
+              reason: server_actions 通过 domain_libs/ocr_mizar 的 OCR/Mizar/Demo 集成模块接入完美平台与制播数据，驱动比赛事实产出。
+    domain_libs/ocr_mizar/demo_integration:
+        dir_name: DAK Demo Integration（RivalHub DAK Studio）服务端适配层
+        title: DAK Demo Integration（RivalHub DAK Studio）服务端适配层
+        scope:
+            - src/lib/demo-integration/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/ocr_mizar/mizar_live_protocol
+              reason: ocr_mizar 的 mizar_live_protocol 与 demo_integration 同属外部数据接入层，分别处理实时制播协议与 DAK Studio HTTP 集成两条数据通道。
+            - path: app_routes_and_pages/integrations_connect
+              reason: 集成授权页的服务端 action 调用 demo-integration 的凭据配对与 DAK Studio 同步链路，构成 Pairing 协议的前端入口与服务端适配。
+    domain_libs/ocr_mizar/mizar_live_protocol:
+        dir_name: Mizar 实时协议与数据接入层
+        title: Mizar 实时协议与数据接入层
+        scope:
+            - src/lib/mizar/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/ocr_mizar/ocr_pipeline
+              reason: ocr_mizar 的 ocr_pipeline（记分板截图解析）与 mizar_live_protocol（Mizar 实时帧）作为互补的上游比分源，共同产出比赛事实。
+            - path: app_routes_and_pages/api_routes
+              reason: api_routes 的 /mizar 路径路由处理 Mizar 实时协议帧，由 mizar_live_protocol 层负责鉴权、校验与幂等存储及快照投影。
+            - path: scripts_and_tooling/telemetry_observability
+              reason: telemetry_observability 的 Mizar/Statistics 可观测性报告脚本与 mizar_live_protocol 共享 Mizar 协议解析逻辑与数据源。
+    domain_libs/ocr_mizar/ocr_pipeline:
+        dir_name: 记分板 OCR 识别与计分板幂等审计
+        title: 记分板 OCR 识别与计分板幂等审计
+        scope:
+            - src/lib/ocr/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/api_routes
+              reason: API 路由的健康检查与计分板上报处理调用 OCR 管线的大模型解析结果写入能力。
+    domain_libs/players:
+        dir_name: 玩家身份、对外展示与选秀规则库
+        title: 玩家身份、对外展示与选秀规则库
+        scope:
+            - src/lib/players/
+            - src/lib/identity/
+            - src/lib/draft/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/stats/projection_and_tournament_aggregates/player_attributes_and_records
+              reason: players 模块的玩家档案/比赛记录与 stats/player_attributes_and_records 属性合成和纪录归集形成选手数据的“身份+统计”两端视图。
+    domain_libs/predictions:
+        dir_name: 赛事观赛预测与模拟核心
+        title: 赛事观赛预测与模拟核心
+        scope:
+            - src/lib/predictions/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/public_api:
+        dir_name: Public Data API 与公共数据层 (public-api _ home _ my _ steam-profiles)
+        title: Public Data API 与公共数据层 (public-api / home / my / steam-profiles)
+        scope:
+            - src/lib/public-api/
+            - src/lib/home/
+            - src/lib/my/
+            - src/lib/steam-profiles.ts
+            - src/lib/steam.ts
+            - src/lib/maps.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/stats/projection_and_tournament_aggregates
+              reason: public_api 聚合的目录、赛季、比赛、统计等数据接口依赖 stats/projection_and_tournament_aggregates 构建的 AggregatedPlayerStats 与查询层。
+            - path: app_routes_and_pages/my_dashboard
+              reason: public_api 中的 home、my 工作区与 steam-profiles 读取逻辑被 my_dashboard 用户主页路由驱动用于个人面板展示。
+            - path: domain_libs/stats/projection_and_tournament_aggregates/query_layer
+              reason: public_api 聚合层依赖 projection_and_tournament_aggregates/query_layer 的公共 SQL 与缓存封装对外暴露选手/比赛/统计查询。
+            - path: app_routes_and_pages/api_routes
+              reason: Next.js API 路由暴露 v1 公开数据接口（目录、赛季、比赛、统计、地图证据），实际数据由 domain_libs/public_api 聚合提供。
+            - path: domain_libs/stats/bracket_display
+              reason: public_api 通过 bracket_display 提供签表序列化与参与者汇总，对外暴露赛事目录与签表视图。
+    domain_libs/seasons:
+        dir_name: 赛事赛季、公告与社区奖项领域库
+        title: 赛事赛季、公告与社区奖项领域库
+        scope:
+            - src/lib/seasons/
+            - src/lib/announcements/
+            - src/lib/community-awards/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/admin_console/season_console/community_awards_and_discipline
+              reason: seasons 中的 community-awards 子域为 admin_console/community_awards_and_discipline 路由提供社区奖项申报、候选证据提交与核验的业务模型。
+    domain_libs/stats:
+        dir_name: RivalHub 赛事统计数据与签表适配域
+        title: RivalHub 赛事统计数据与签表适配域
+        scope:
+            - src/lib/stats/
+            - src/lib/bracket/
+            - src/lib/participants/
+        source_files: []
+        children:
+            - domain_libs/stats/bracket_display
+            - domain_libs/stats/projection_and_tournament_aggregates
+        depends_on: []
+        related_to: []
+    domain_libs/stats/bracket_display:
+        dir_name: 赛事签表适配与参与者统计
+        title: 赛事签表适配与参与者统计
+        scope:
+            - src/lib/bracket/
+            - src/lib/participants/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/stats/projection_and_tournament_aggregates:
+        dir_name: CS2 玩家统计聚合与赛事预测库
+        title: CS2 玩家统计聚合与赛事预测库
+        scope:
+            - src/lib/stats/
+        source_files: []
+        children:
+            - domain_libs/stats/projection_and_tournament_aggregates/player_attributes_and_records
+            - domain_libs/stats/projection_and_tournament_aggregates/presentation_sorting_format
+            - domain_libs/stats/projection_and_tournament_aggregates/query_layer
+        depends_on: []
+        related_to: []
+    domain_libs/stats/projection_and_tournament_aggregates/player_attributes_and_records:
+        dir_name: 玩家属性合成与纪录归集
+        title: 玩家属性合成与纪录归集
+        scope:
+            - src/lib/stats/player-attributes.ts
+            - src/lib/stats/records.ts
+            - src/lib/stats/metrics.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/stats/projection_and_tournament_aggregates/presentation_sorting_format:
+        dir_name: 统计展示与排序格式化
+        title: 统计展示与排序格式化
+        scope:
+            - src/lib/stats/presentation.ts
+            - src/lib/stats/format.ts
+            - src/lib/stats/sorting.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/stats/projection_and_tournament_aggregates/query_layer:
+        dir_name: 公开统计查询层（公共 SQL 片段 + 缓存封装 + 事务型玩家查询）
+        title: 公开统计查询层（公共 SQL 片段 + 缓存封装 + 事务型玩家查询）
+        scope:
+            - src/lib/stats/public-query.ts
+            - src/lib/stats/cached-query.ts
+            - src/lib/stats/sql.ts
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    domain_libs/teams:
+        dir_name: 队伍、队长与赛事名单编排域库
+        title: 队伍、队长与赛事名单编排域库
+        scope:
+            - src/lib/teams/
+            - src/lib/captains/
+            - src/lib/event-rosters/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/admin_console/season_console/team_registrations
+              reason: teams 模块中的 Event Rosters 提供赛事执行名单投影，被 season_console/team_registrations 管理后台用于报名审核与赛前准备。
+    mcp_server:
+        dir_name: RivalHub Ops MCP Server
+        title: RivalHub Ops MCP Server
+        scope:
+            - tools/rivalhub-mcp/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    root:
+        dir_name: RivalHub 全栈赛事平台根仓库
+        title: RivalHub 全栈赛事平台根仓库
+        scope:
+            - README.md
+            - DESIGN.md
+            - Dockerfile
+            - .gitignore
+            - .dockerignore
+            - .changeset/
+            - .github/
+            - .impeccable/
+            - compose.yaml
+            - compose.host-caddy.yaml
+            - drizzle.config.ts
+            - drizzle.local.config.ts
+            - package.json
+            - pnpm-workspace.yaml
+            - next.config.ts
+            - vitest.config.ts
+            - vitest.integration.config.ts
+            - playwright.config.ts
+            - tailwind.config.ts
+            - components.json
+            - data/institutions/
+        source_files: []
+        children:
+            - app_routes_and_pages
+            - db_schema
+            - docs
+            - domain_libs
+            - mcp_server
+            - scripts_and_tooling
+            - server_actions
+            - shared_components
+            - telemetry_worker
+        depends_on: []
+        related_to: []
+    scripts_and_tooling:
+        dir_name: RivalHub 脚本与工具总控
+        title: RivalHub 脚本与工具总控
+        scope:
+            - scripts/
+        source_files: []
+        children:
+            - scripts_and_tooling/build_and_dev_utilities
+            - scripts_and_tooling/ci_checks
+            - scripts_and_tooling/db_migrations
+            - scripts_and_tooling/ops_scripts
+            - scripts_and_tooling/telemetry_observability
+        depends_on: []
+        related_to: []
+    scripts_and_tooling/build_and_dev_utilities:
+        dir_name: 架构规则与领域依赖检查工具
+        title: 架构规则与领域依赖检查工具
+        scope:
+            - scripts/architecture/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components
+              reason: build_and_dev_utilities 的 AST 扫描检测领域分层依赖违规与客户端/服务端边界，校验 domain_libs 与各组件层之间的依赖契约。
+    scripts_and_tooling/ci_checks:
+        dir_name: CI 检查脚本
+        title: CI 检查脚本
+        scope:
+            - scripts/ci/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    scripts_and_tooling/db_migrations:
+        dir_name: Drizzle 数据库迁移与本地环境脚本集
+        title: Drizzle 数据库迁移与本地环境脚本集
+        scope:
+            - scripts/db/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    scripts_and_tooling/ops_scripts:
+        dir_name: RivalHub 运维脚本集（备份_还原_初始化_更新与主机维护）
+        title: RivalHub 运维脚本集（备份/还原/初始化/更新与主机维护）
+        scope:
+            - scripts/ops/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    scripts_and_tooling/telemetry_observability:
+        dir_name: 遥测与可观测性集成脚本
+        title: 遥测与可观测性集成脚本
+        scope:
+            - scripts/telemetry/
+            - scripts/observability/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    server_actions:
+        dir_name: Next.js Server Actions（服务端业务入口层）
+        title: Next.js Server Actions（服务端业务入口层）
+        scope:
+            - src/actions/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/matches/match_rosters
+              reason: server_actions 中比赛相关 action（阵容提交/确认）驱动 matches/match_rosters 的服务层写入，二者构成 G1 服务器动作与阵容事务链。
+            - path: domain_libs/competitions_workflow
+              reason: server_actions 的 competition-entries/registration 等 action 调用 competitions_workflow 完成选手报名、队伍阵容变更与管理员审核流程。
+            - path: domain_libs/predictions
+              reason: server_actions 中 predictions/ 文件驱动 predictions 领域的 Pick'Em 预测单管理、裁决计分与审计流水写入。
+            - path: domain_libs/betting
+              reason: server_actions 的 bet/ 与 free-prediction/ action 文件直接驱动 betting 与 predictions 领域的下注提交与预测单确认业务。
+    shared_components:
+        dir_name: RivalHub 前端 React 组件聚合层 (src_components)
+        title: RivalHub 前端 React 组件聚合层 (src/components)
+        scope:
+            - src/components/
+        source_files: []
+        children:
+            - shared_components/admin
+            - shared_components/auth_flow
+            - shared_components/betting
+            - shared_components/community_awards
+            - shared_components/content_and_rules
+            - shared_components/draft
+            - shared_components/home_page
+            - shared_components/layout_shell
+            - shared_components/matches
+            - shared_components/my_team
+            - shared_components/players
+            - shared_components/predictions
+            - shared_components/recruitment
+            - shared_components/registration
+            - shared_components/season_info
+            - shared_components/settings_profile
+            - shared_components/shared_widgets
+            - shared_components/stats_explorer
+            - shared_components/teams
+            - shared_components/telemetry
+            - shared_components/tournament_primitives
+            - shared_components/ui_primitives
+        depends_on: []
+        related_to: []
+    shared_components/admin:
+        dir_name: RivalHub 管理后台组件集合
+        title: RivalHub 管理后台组件集合
+        scope:
+            - src/components/admin/
+        source_files: []
+        children:
+            - shared_components/admin/admin_shell_and_theming
+            - shared_components/admin/announcements_and_invites
+            - shared_components/admin/education_review
+            - shared_components/admin/major_season_management
+            - shared_components/admin/platform_operations
+            - shared_components/admin/post_event_playin_discipline
+            - shared_components/admin/season_operations
+            - shared_components/admin/team_and_institution_forms
+            - shared_components/admin/user_session_management
+        depends_on: []
+        related_to: []
+    shared_components/admin/admin_shell_and_theming:
+        dir_name: 管理后台骨架与主题定制组件
+        title: 管理后台骨架与主题定制组件
+        scope:
+            - src/components/admin/AdminSidebar.tsx
+            - src/components/admin/AdminExceptionSummary.tsx
+            - src/components/admin/PlatformOperationsOverview.tsx
+            - src/components/admin/ThemeColorPicker.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/admin/team_and_institution_forms
+              reason: admin_shell_and_theming 的 AdminSidebar 同时串联 team_and_institution_forms、announcements_and_invites、user_session_management、season_operations 等后台工作区。
+            - path: shared_components/admin/announcements_and_invites
+              reason: admin_shell_and_theming 的 AdminSidebar 为 annou ncements_and_invites、user_session_management、season_operations 等后台工作区提供统一导航外壳。
+            - path: shared_components/admin/user_session_management
+              reason: admin_shell_and_theming 的 AdminSidebar 串联 user_session_management、season_operations 与 team_and_institution_forms 等后台工作区入口。
+    shared_components/admin/announcements_and_invites:
+        dir_name: 公告与邀请码管理后台组件
+        title: 公告与邀请码管理后台组件
+        scope:
+            - src/components/admin/AnnouncementManager.tsx
+            - src/components/admin/AnnouncementForm.tsx
+            - src/components/admin/InviteManager.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/admin/education_review:
+        dir_name: 教育认证后台审核工作区
+        title: 教育认证后台审核工作区
+        scope:
+            - src/components/admin/EducationReviewOverview.tsx
+            - src/components/admin/EducationReviewControls.tsx
+            - src/components/admin/EducationVerificationReviewQueue.tsx
+            - src/components/admin/EducationReviewWorkspace.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/admin/major_season_management:
+        dir_name: Admin 管理后台与赛事工作区集合
+        title: Admin 管理后台与赛事工作区集合
+        scope:
+            - src/components/admin/
+        source_files: []
+        children:
+            - shared_components/admin/major_season_management/ranking_and_seeds
+        depends_on: []
+        related_to: []
+    shared_components/admin/major_season_management/ranking_and_seeds:
+        dir_name: Major 种子排序与队伍实力工作台
+        title: Major 种子排序与队伍实力工作台
+        scope:
+            - src/components/admin/MajorTournamentSeedsManagement.tsx
+            - src/components/admin/MajorRankingWorkspace.tsx
+            - src/components/admin/MajorStrengthStarterSummary.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/admin/platform_operations:
+        dir_name: 后台管理平台操作面板
+        title: 后台管理平台操作面板
+        scope:
+            - src/components/admin/MapPoolEditor.tsx
+            - src/components/admin/CompetitivePlatformCatalog.tsx
+            - src/components/admin/CompetitionEntryReviewList.tsx
+            - src/components/admin/SchedulerHealthPanel.tsx
+            - src/components/admin/ServiceHealthPanel.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/admin/post_event_playin_discipline:
+        dir_name: 赛后事件与纪律管理后台组件
+        title: 赛后事件与纪律管理后台组件
+        scope:
+            - src/components/admin/PostEventManagement.tsx
+            - src/components/admin/PlayInRoundControl.tsx
+            - src/components/admin/DisciplineManagement.tsx
+            - src/components/admin/PositionEditor.tsx
+            - src/components/admin/FeedbackManager.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/admin/major_season_management/ranking_and_seeds
+              reason: major_season_management 中的 Major 种子排序工作台与 post_event_playin_discipline 的赛后 Play-in 轮对阵共同服务赛事生命周期后阶段。
+    shared_components/admin/season_operations:
+        dir_name: 赛季管理后台工作台组件
+        title: 赛季管理后台工作台组件
+        scope:
+            - src/components/admin/SeasonWorkspaceOverview.tsx
+            - src/components/admin/SeasonPublicInfoManager.tsx
+            - src/components/admin/SeasonSettingsFacts.tsx
+            - src/components/admin/SeasonLogoEditor.tsx
+            - src/components/admin/SeasonForm.tsx
+            - src/components/admin/SeasonPostEventOverview.tsx
+            - src/components/admin/SeasonPrestartCapabilityPanel.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/admin_tooling
+              reason: admin_tooling 的赛事工作区服务函数为 shared_components/admin/season_operations 赛季概览、设置与阶段能力面板提供数据访问能力。
+            - path: app_routes_and_pages/admin_console/season_console/site_info_settings_logs
+              reason: admin_console/season_console/site_info_settings_logs 中的设置编辑与日志查询路由，对应 shared_components/admin/season_operations 的季节设置面板与操作审计 UI。
+    shared_components/admin/team_and_institution_forms:
+        dir_name: Admin 队伍_机构与赛程编排表单
+        title: Admin 队伍/机构与赛程编排表单
+        scope:
+            - src/components/admin/TeamConfigForm.tsx
+            - src/components/admin/TeamRegistrationProgress.tsx
+            - src/components/admin/ManualInstitutionCreateForm.tsx
+            - src/components/admin/DraftRegistrationTable.tsx
+            - src/components/admin/StagePlanEditor.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/competitions_workflow
+              reason: team_and_institution_forms 中的报名进度查看与赛程编排表单调用 competitions_workflow 的报名状态与资格计算逻辑。
+    shared_components/admin/user_session_management:
+        dir_name: 管理员用户列表与会话管理
+        title: 管理员用户列表与会话管理
+        scope:
+            - src/components/admin/AdminUserList.tsx
+            - src/components/admin/AdminUsersListWorkspace.tsx
+            - src/components/admin/UserSearchBar.tsx
+            - src/components/admin/UserSessionControl.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/auth_flow:
+        dir_name: 账号认证流程与队长投票 UI
+        title: 账号认证流程与队长投票 UI
+        scope:
+            - src/components/auth/
+            - src/components/captains/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/auth_flows
+              reason: 认证流程页面提供登录/忘记密码/重置密码三个身份入口，与 auth_flow 组件层（登录注册、邮箱确认）形成前后端契约。
+    shared_components/betting:
+        dir_name: BET 投注前端展示层
+        title: BET 投注前端展示层
+        scope:
+            - src/components/bet/
+        source_files: []
+        children:
+            - shared_components/betting/bet_operations
+            - shared_components/betting/bet_options_and_support
+            - shared_components/betting/free_prediction_and_leaderboard
+            - shared_components/betting/match_betting_helpers
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/season_user_pages
+              reason: 赛事赛季用户端路由与 betting 组件集协作，在单赛季下渲染投注看板、免费预测与竞猜排行榜。
+            - path: domain_libs/betting
+              reason: betting 领域库为 frontend 组件提供投注市场发布、资金结算与准入校验的核心业务逻辑入口。
+    shared_components/betting/bet_operations:
+        dir_name: BET 盘口运营管理与低保领取
+        title: BET 盘口运营管理与低保领取
+        scope:
+            - src/components/bet/BetOperations.tsx
+            - src/components/bet/BetOperations.test.tsx
+            - src/components/bet/BetRelief.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/betting
+              reason: betting 领域库提供的投注盘口启用/暂停/锁盘能力对应 bet_operations 组件的管理界面，构成下注后台运营链路。
+        similar_to:
+            - path: shared_components/betting/bet_options_and_support
+              reason: bet_operations（盘口启用/暂停/锁盘）与 bet_options_and_support（官方开局确认、选项资料跳转）同为 BET 运营子模块，分别负责全局盘口控制与单比赛交互入口。
+    shared_components/betting/bet_options_and_support:
+        dir_name: 投注选项资料链接与官方开局确认
+        title: 投注选项资料链接与官方开局确认
+        scope:
+            - src/components/bet/BetOptionProfile.tsx
+            - src/components/bet/BetRelief.test.tsx
+            - src/components/bet/OfficialMapStart.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/betting/free_prediction_and_leaderboard:
+        dir_name: 免费预测面板与竞猜排行榜
+        title: 免费预测面板与竞猜排行榜
+        scope:
+            - src/components/bet/FreePrediction.tsx
+            - src/components/bet/free-prediction-presentation.ts
+            - src/components/bet/PredictionLeaderboard.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+        similar_to:
+            - path: shared_components/predictions/board_and_tournament
+              reason: free_prediction_and_leaderboard 的免费预测面板与 board_and_tournament 的付费推演面板同属 Pick'Em 竞猜体系的不同交付形态，均消费 predictions 领域的裁决计分逻辑。
+    shared_components/betting/match_betting_helpers:
+        dir_name: 比赛投注看板与支持率展示
+        title: 比赛投注看板与支持率展示
+        scope:
+            - src/components/bet/BetBoard.tsx
+            - src/components/bet/MatchBetLink.tsx
+            - src/components/bet/MatchSupport.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/community_awards:
+        dir_name: 社区奖项申报与审核组件
+        title: 社区奖项申报与审核组件
+        scope:
+            - src/components/community-awards/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/content_and_rules:
+        dir_name: 赛事内容与规则文档组件
+        title: 赛事内容与规则文档组件
+        scope:
+            - src/components/content/
+            - src/components/rules/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/community_content
+              reason: 社区内容页面通过 content_and_rules 的 Markdown 文档与公告列表能力渲染 NJU Major 规则长文与公告展示。
+            - path: domain_libs/seasons
+              reason: seasons 模块的公告子域数据由 shared_components/content_and_rules 的公告列表与 Markdown 文档渲染层呈现给用户。
+    shared_components/draft:
+        dir_name: Rivals 蛇形选秀 UI 组件集
+        title: Rivals 蛇形选秀 UI 组件集
+        scope:
+            - src/components/draft/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/players
+              reason: draft 模块中的蛇形选秀 picks 顺序计算被 shared_components/draft 选秀直播间与队长选人面板消费，形成业务逻辑与 UI 的双向协作。
+    shared_components/home_page:
+        dir_name: 首页 & 赛季展示组件
+        title: 首页 & 赛季展示组件
+        scope:
+            - src/components/home/
+            - src/components/seasons/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/season_user_pages
+              reason: 赛事赛季用户端路由与 home_page 组件中的赛季卡片网格、报名面板、倒计时能力协同渲染单赛季主视觉与导航区块。
+            - path: app_routes_and_pages/root_and_static
+              reason: 站点根布局的首页内容与 home_page 组件中的赛事主视觉、导航区块与赛季卡片网格协同渲染站点主页。
+    shared_components/layout_shell:
+        dir_name: 站点布局外壳与赛季运营上下文
+        title: 站点布局外壳与赛季运营上下文
+        scope:
+            - src/components/layout/
+            - src/components/operations/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/root_and_static
+              reason: 站点根布局提供全局 HTML 外壳、首页内容与样式资源，作为 root_and_static 层支撑整体站点导航结构。
+    shared_components/matches:
+        dir_name: 赛程与比赛详情 UI 组件
+        title: 赛程与比赛详情 UI 组件
+        scope:
+            - src/components/matches/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/my_team:
+        dir_name: 我的队伍与个人工作区界面
+        title: 我的队伍与个人工作区界面
+        scope:
+            - src/components/my/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/players:
+        dir_name: 选手信息展示组件集合
+        title: 选手信息展示组件集合
+        scope:
+            - src/components/players/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/season_user_pages
+              reason: 赛事赛季用户端路由与 players 组件的选手头像、属性画像及档案导航共同渲染选手目录页。
+    shared_components/predictions:
+        dir_name: Pick'Em 预测面板聚合组件
+        title: Pick'Em 预测面板聚合组件
+        scope:
+            - src/components/predictions/
+        source_files: []
+        children:
+            - shared_components/predictions/board_and_tournament
+            - shared_components/predictions/coin_assets_and_achievement
+            - shared_components/predictions/pick_editor
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/season_user_pages
+              reason: 赛事赛季用户端路由与 predictions 组件的 PredictionBoard/PickEditor 共同驱动 Bracket/Swiss 预测面板的编辑与提交。
+    shared_components/predictions/board_and_tournament:
+        dir_name: 预测比赛与赛事推演展示面板
+        title: 预测比赛与赛事推演展示面板
+        scope:
+            - src/components/predictions/PredictionBoard.tsx
+            - src/components/predictions/TournamentBoard.tsx
+            - src/components/predictions/SimulationMatchCard.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/predictions/coin_assets_and_achievement:
+        dir_name: 竞猜纪念币成就与资源
+        title: 竞猜纪念币成就与资源
+        scope:
+            - src/components/predictions/coin-assets.ts
+            - src/components/predictions/coin-geometry.ts
+            - src/components/predictions/PickEmAchievement.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/predictions/pick_editor:
+        dir_name: 预测单编辑与 Pick’Em 确认组件
+        title: 预测单编辑与 Pick’Em 确认组件
+        scope:
+            - src/components/predictions/PickEditor.tsx
+            - src/components/predictions/usePredictionConfirmation.tsx
+            - src/components/predictions/PickEmCoin3D.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/predictions
+              reason: predictions 模块提供的 Pick'Em 预测单管理与裁决计分被 predictions/pick_editor 前端编辑与确认 UI 驱动。
+    shared_components/recruitment:
+        dir_name: CS2 组队大厅招募 UI 组件
+        title: CS2 组队大厅招募 UI 组件
+        scope:
+            - src/components/recruitment/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/season_user_pages
+              reason: 赛事赛季用户端路由通过 recruitment 组件渲染 CS2 队伍招募大厅与找队交互 UI。
+    shared_components/registration:
+        dir_name: 比赛报名系统 UI 组件
+        title: 比赛报名系统 UI 组件
+        scope:
+            - src/components/register/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/season_info:
+        dir_name: 赛季公开信息与结果展示组件集
+        title: 赛季公开信息与结果展示组件集
+        scope:
+            - src/components/season/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/season_user_pages
+              reason: 赛事赛季用户端路由通过 season_info 组件渲染赛事规则、交流群、联系方式、结果排名与裁决公告等公开信息。
+    shared_components/settings_profile:
+        dir_name: 参赛资料与账号设置界面组件集
+        title: 参赛资料与账号设置界面组件集
+        scope:
+            - src/components/settings/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/my_dashboard
+              reason: 我的主页路由承载用户工作区入口，与 settings_profile 组件层共同构成用户“我的”页面下的工作区导航。
+    shared_components/shared_widgets:
+        dir_name: Rivalhub 共享通用 UI 组件库
+        title: Rivalhub 共享通用 UI 组件库
+        scope:
+            - src/components/rivalhub/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/stats_explorer:
+        dir_name: CS2 统计数据总览与多维探索器
+        title: CS2 统计数据总览与多维探索器
+        scope:
+            - src/components/stats/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/community_content
+              reason: 社区内容页面的数据中心统计路由与 stats_explorer 组件共同渲染 CS2 统计数据交互式浏览器，并调用 public-api 数据层。
+            - path: domain_libs/stats/projection_and_tournament_aggregates/presentation_sorting_format
+              reason: stats/presentation_sorting_format 的本地化展示格式化被 stats_explorer 探索器的表格列、排序器与度量卡片消费以渲染统计指标。
+    shared_components/teams:
+        dir_name: 队伍展示与档案组件集合
+        title: 队伍展示与档案组件集合
+        scope:
+            - src/components/teams/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/teams
+              reason: teams 模块中 Event Rosters 的阵容投影被 shared_components/teams 的 TeamRoster/TeamPublicProfile 渲染队名与参赛名单。
+    shared_components/telemetry:
+        dir_name: 遥测管理仪表盘 (telemetry)
+        title: 遥测管理仪表盘 (telemetry)
+        scope:
+            - src/components/telemetry/
+        source_files: []
+        children:
+            - shared_components/telemetry/analysis
+            - shared_components/telemetry/dashboards_and_ui
+        depends_on: []
+        related_to:
+            - path: app_routes_and_pages/admin_console/global_admin_pages
+              reason: global_admin_pages 的遥测分析路由为 shared_components/telemetry 仪表盘渲染后端，二者通过 API 路由交换遥测数据。
+    shared_components/telemetry/analysis:
+        dir_name: 遥测数据分析面板
+        title: 遥测数据分析面板
+        scope:
+            - src/components/telemetry/analysis/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/telemetry/dashboards_and_ui
+              reason: telemetry_dashboards_and_ui 组件渲染 databaseTraffic / contentReady 等面板，消费 telemetry/analysis 提供的维度指标与筛选控件。
+    shared_components/telemetry/dashboards_and_ui:
+        dir_name: 遥测产品仪表盘与观测组件
+        title: 遥测产品仪表盘与观测组件
+        scope:
+            - src/components/telemetry/AnalysisContentReady.tsx
+            - src/components/telemetry/ContentReady.tsx
+            - src/components/telemetry/DatabaseTraffic.tsx
+            - src/components/telemetry/ObservedActionForm.tsx
+            - src/components/telemetry/ProductTelemetry.tsx
+            - src/components/telemetry/TaskBoundary.tsx
+            - src/components/telemetry/TelemetryDashboard.tsx
+            - src/components/telemetry/TelemetryFilters.tsx
+            - src/components/telemetry/TelemetryLongWindowDashboard.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    shared_components/tournament_primitives:
+        dir_name: 锦标赛渲染基元与流动布局
+        title: 锦标赛渲染基元与流动布局
+        scope:
+            - src/components/tournament/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: domain_libs/stats/bracket_display
+              reason: bracket_display 的签表可视化投影与 tournament_primitives 的按轮次流程图/瑞士结果组展示共同渲染赛事对阵树。
+            - path: shared_components/predictions/board_and_tournament
+              reason: predictions/board_and_tournament 中的赛事推演面板通过 tournament_primitives 的按轮次流程图渲染 Bracket/Swiss 晋级路径可视化。
+    shared_components/ui_primitives:
+        dir_name: UI 基础组件库（Radix + CVA 原子样式）
+        title: UI 基础组件库（Radix + CVA 原子样式）
+        scope:
+            - src/components/ui/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    telemetry_worker:
+        dir_name: Telemetry 数据采集与聚合 Worker
+        title: Telemetry 数据采集与聚合 Worker
+        scope:
+            - workers/telemetry/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: shared_components/telemetry/dashboards_and_ui
+              reason: telemetry_worker 聚合的 D1 遥测数据被 shared_components/telemetry/dashboards_and_ui 中的数据库流量查看器消费以渲染监控面板。
+            - path: scripts_and_tooling/telemetry_observability
+              reason: telemetry_observability 脚本生成基线测量与端到端验证报告，直接驱动 telemetry_worker 采集与聚合遥测指标。

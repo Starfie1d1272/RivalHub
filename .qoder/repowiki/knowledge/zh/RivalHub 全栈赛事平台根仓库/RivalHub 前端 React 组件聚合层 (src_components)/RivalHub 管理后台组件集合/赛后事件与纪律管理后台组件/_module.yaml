@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: shared_components/admin/post_event_playin_discipline
+title: 赛后事件与纪律管理后台组件
+scope:
+    - src/components/admin/PostEventManagement.tsx
+    - src/components/admin/PlayInRoundControl.tsx
+    - src/components/admin/DisciplineManagement.tsx
+    - src/components/admin/PositionEditor.tsx
+    - src/components/admin/FeedbackManager.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/admin/major_season_management/ranking_and_seeds
+      reason: major_season_management 中的 Major 种子排序工作台与 post_event_playin_discipline 的赛后 Play-in 轮对阵共同服务赛事生命周期后阶段。
+kk_module_id: 19b121c1-34c4-47ea-822e-0539b3bebba4
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: 3cbaaf8d-66f0-4eae-8e25-6da6a3739895
+        title: 赛后事件与纪律管理后台组件
+    coding_conventions:
+        id: b50bf9e9-27b3-4e0e-b62a-29ba9685a5f1
+        title: 赛后事件与纪律管理后台组件
+    overview:
+        id: c37a09a1-18d0-4d4d-8584-452b71e1711e
+        title: 赛后事件与纪律管理后台组件
+    tech_stack:
+        id: cafea569-c970-4b4c-816e-80542d0ec4e5
+        title: 赛后事件与纪律管理后台组件

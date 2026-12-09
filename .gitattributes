@@ -1,3 +1,6 @@
 # pnpm's patch parser requires LF even in Windows checkouts.
 patches/*.patch text eol=lf
 src/lib/mizar/protocol.ts text eol=lf
+
+# Generated Repo Wiki: collapse in PR diffs and exclude from language stats.
+.qoder/repowiki/** linguist-generated=true

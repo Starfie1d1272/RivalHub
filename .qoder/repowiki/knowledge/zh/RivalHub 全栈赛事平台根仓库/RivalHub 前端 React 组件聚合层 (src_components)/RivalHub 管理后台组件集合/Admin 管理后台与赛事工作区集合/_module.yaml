@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: shared_components/admin/major_season_management
+title: Admin 管理后台与赛事工作区集合
+scope:
+    - src/components/admin/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f7abafc3-daa5-45c9-aa5a-2a27e79aa878
+kk_cards:
+    architecture_design:
+        id: 79b9514a-0993-4c59-b1eb-44ed0c1f2f2f
+        title: Admin 管理后台与赛事工作区集合
+    coding_conventions:
+        id: 6e058643-a8c6-41fa-bf17-b41e467682c8
+        title: Admin 管理后台与赛事工作区集合
+    overview:
+        id: a4773143-d2a5-49e9-bdac-8c921c380886
+        title: Admin 管理后台与赛事工作区集合
+    tech_stack:
+        id: 85626015-7f6f-4bd5-b624-bf5cfea0406a
+        title: Admin 管理后台与赛事工作区集合

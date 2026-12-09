@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: shared_components/tournament_primitives
+title: 锦标赛渲染基元与流动布局
+scope:
+    - src/components/tournament/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/stats/bracket_display
+      reason: bracket_display 的签表可视化投影与 tournament_primitives 的按轮次流程图/瑞士结果组展示共同渲染赛事对阵树。
+    - path: shared_components/predictions/board_and_tournament
+      reason: predictions/board_and_tournament 中的赛事推演面板通过 tournament_primitives 的按轮次流程图渲染 Bracket/Swiss 晋级路径可视化。
+kk_module_id: 0c8f3182-e871-4812-aa4b-f5a987e95b99
+kk_ordinal: 20
+kk_cards:
+    architecture_design:
+        id: a9948d97-a92f-4790-804a-3b2f6edffcb1
+        title: 锦标赛渲染基元与流动布局
+    coding_conventions:
+        id: 38c1f0ae-0992-4cc6-a564-e3c9a9d0bf73
+        title: 锦标赛渲染基元与流动布局
+    overview:
+        id: 3fc2b4aa-1c3a-4be1-a246-cd0556203a6b
+        title: 锦标赛渲染基元与流动布局
+    tech_stack:
+        id: 1fa1278c-1712-4d16-a1d0-ffb093cf5878
+        title: 锦标赛渲染基元与流动布局

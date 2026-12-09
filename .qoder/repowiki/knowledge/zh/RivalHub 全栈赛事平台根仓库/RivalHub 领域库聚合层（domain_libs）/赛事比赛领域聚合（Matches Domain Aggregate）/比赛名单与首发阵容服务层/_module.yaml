@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: domain_libs/matches/match_rosters
+title: 比赛名单与首发阵容服务层
+scope:
+    - src/lib/match-rosters/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: b1ec93a2-5dc5-48c3-8910-9c0d93a9fe7b
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 61f594df-4330-4ab9-a06c-2ca40afc6ffa
+        title: 比赛名单与首发阵容服务层
+    coding_conventions:
+        id: da8982e6-0d28-4099-880b-a04daeb8f8b9
+        title: 比赛名单与首发阵容服务层
+    overview:
+        id: ee408922-1e6a-4fb2-9f5a-395bd7343269
+        title: 比赛名单与首发阵容服务层
+    tech_stack:
+        id: ab31bde2-391c-4d11-a5ba-346f63ef67c4
+        title: 比赛名单与首发阵容服务层

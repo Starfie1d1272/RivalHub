@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: shared_components/telemetry/analysis
+title: 遥测数据分析面板
+scope:
+    - src/components/telemetry/analysis/
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/telemetry/dashboards_and_ui
+      reason: telemetry_dashboards_and_ui 组件渲染 databaseTraffic / contentReady 等面板，消费 telemetry/analysis 提供的维度指标与筛选控件。
+kk_module_id: 376660cc-a319-463b-b6af-680802b6bcb1
+kk_cards:
+    architecture_design:
+        id: c522f556-a930-4630-90ab-08e9136239da
+        title: 遥测数据分析面板
+    coding_conventions:
+        id: e20b93cb-39b9-4481-a048-c60804bc9eee
+        title: 遥测数据分析面板
+    overview:
+        id: 4b99e63e-6a79-4edd-ba7b-beb57399f420
+        title: 遥测数据分析面板
+    tech_stack:
+        id: 16357f65-a13e-474f-bf39-040f9c1658d0
+        title: 遥测数据分析面板

@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: domain_libs/matches
+title: 赛事比赛领域聚合（Matches Domain Aggregate）
+scope:
+    - src/lib/matches/
+    - src/lib/match-rosters/
+    - src/lib/match-corrections/
+    - src/lib/postmatch/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 668d8a2c-8349-4b52-b723-756896395c30
+kk_cards:
+    architecture_design:
+        id: b80ab787-b4fd-4a0e-966c-9b40c103289b
+        title: 赛事比赛领域聚合（Matches Domain Aggregate）
+    coding_conventions:
+        id: c57b29a7-e210-42a2-9d48-f9406f70efd8
+        title: 赛事比赛领域聚合（Matches Domain Aggregate）
+    overview:
+        id: d06d671f-d142-4253-b782-7ee0cf65d94f
+        title: 赛事比赛领域聚合（Matches Domain Aggregate）
+    tech_stack:
+        id: 29478195-687e-4659-8698-19b763eabaa2
+        title: 赛事比赛领域聚合（Matches Domain Aggregate）

@@ -1,0 +1,31 @@
+schema_version: 1
+module_path: shared_components/telemetry/dashboards_and_ui
+title: 遥测产品仪表盘与观测组件
+scope:
+    - src/components/telemetry/AnalysisContentReady.tsx
+    - src/components/telemetry/ContentReady.tsx
+    - src/components/telemetry/DatabaseTraffic.tsx
+    - src/components/telemetry/ObservedActionForm.tsx
+    - src/components/telemetry/ProductTelemetry.tsx
+    - src/components/telemetry/TaskBoundary.tsx
+    - src/components/telemetry/TelemetryDashboard.tsx
+    - src/components/telemetry/TelemetryFilters.tsx
+    - src/components/telemetry/TelemetryLongWindowDashboard.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 49f3d6dd-00b3-4b01-924d-a5fe3188b19e
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: fb7c666a-2492-4398-a17d-3c5730eab4ee
+        title: 遥测产品仪表盘与观测组件
+    coding_conventions:
+        id: 4904316c-c094-4a6a-9d14-086ce189b54a
+        title: 遥测产品仪表盘与观测组件
+    overview:
+        id: 710604d2-3915-4a23-b78d-abe23e3b93f3
+        title: 遥测产品仪表盘与观测组件
+    tech_stack:
+        id: 4d38eafd-83a7-4af6-8ce0-eb1ecdfaac1d
+        title: 遥测产品仪表盘与观测组件

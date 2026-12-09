@@ -1,0 +1,30 @@
+schema_version: 1
+module_path: db_schema
+title: Drizzle Postgres Schema 与连接层
+scope:
+    - src/db/
+source_files: []
+depends_on: []
+related_to:
+    - path: scripts_and_tooling/db_migrations
+      reason: db_migrations 的 Drizzle SQL 迁移链由 db_schema 的 Schema 定义生成，二者共同维护 PostgreSQL 表结构版本一致性。
+    - path: server_actions
+      reason: server_actions 作为 Next.js Server Actions 入口，调用 db_schema 的 Drizzle db 客户端与 audit_identity_releases 的会话/审计能力。
+kk_module_id: 044437f7-5d8e-4343-bb05-44eab52c0f9d
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 2ca51259-56d1-4a13-9985-1bbaad5cfcad
+        title: Drizzle Postgres Schema 与连接层
+    coding_conventions:
+        id: c13342d1-d410-4bb3-8f37-03d8c33b4280
+        title: Drizzle Postgres Schema 与连接层
+    overview:
+        id: b81f9079-0aed-40b7-8037-972b76623f0c
+        title: Drizzle Postgres Schema 与连接层
+    tech_stack:
+        id: 31a62cf0-a110-411d-9ffb-a57885f9ed92
+        title: Drizzle Postgres Schema 与连接层
+    unique_setup_and_commands:
+        id: 636f0879-b23d-47cc-a356-ed926ca13967
+        title: Drizzle Postgres Schema 与连接层

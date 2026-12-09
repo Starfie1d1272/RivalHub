@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/settings_profile
+title: 参赛资料与账号设置界面组件集
+scope:
+    - src/components/settings/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/my_dashboard
+      reason: 我的主页路由承载用户工作区入口，与 settings_profile 组件层共同构成用户“我的”页面下的工作区导航。
+kk_module_id: 5dca0cc5-6c39-45fd-b7b4-d85d1a0bdddb
+kk_ordinal: 16
+kk_cards:
+    architecture_design:
+        id: 0e92e8ec-8fd2-4bca-bb63-55c60bd36099
+        title: 参赛资料与账号设置界面组件集
+    coding_conventions:
+        id: 1d8f5ddd-e247-43fe-8818-7c00bdd2a58c
+        title: 参赛资料与账号设置界面组件集
+    overview:
+        id: 1b5ccfcc-48cb-42e9-8993-30d10df8d61a
+        title: 参赛资料与账号设置界面组件集
+    tech_stack:
+        id: 32846db1-70bb-4791-a8be-75b4463e3c70
+        title: 参赛资料与账号设置界面组件集

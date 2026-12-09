@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: shared_components/predictions/pick_editor
+title: 预测单编辑与 Pick’Em 确认组件
+scope:
+    - src/components/predictions/PickEditor.tsx
+    - src/components/predictions/usePredictionConfirmation.tsx
+    - src/components/predictions/PickEmCoin3D.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/predictions
+      reason: predictions 模块提供的 Pick'Em 预测单管理与裁决计分被 predictions/pick_editor 前端编辑与确认 UI 驱动。
+kk_module_id: 8bbce528-8b7c-43c7-bdae-a266551c853b
+kk_cards:
+    architecture_design:
+        id: 6c847990-227c-4089-a42e-358d5b28a4ff
+        title: 预测单编辑与 Pick’Em 确认组件
+    coding_conventions:
+        id: 0c25e007-f9aa-49c9-b482-e99425bf9f18
+        title: 预测单编辑与 Pick’Em 确认组件
+    overview:
+        id: ecf73abe-5ff4-4ff4-adcd-1c87a2cb558d
+        title: 预测单编辑与 Pick’Em 确认组件
+    tech_stack:
+        id: a3443d37-7fa7-424b-8f7e-80f074f0678a
+        title: 预测单编辑与 Pick’Em 确认组件
+    unique_setup_and_commands:
+        id: 51bf20d2-3e1f-42ba-9d7d-da1f2afae032
+        title: 预测单编辑与 Pick’Em 确认组件

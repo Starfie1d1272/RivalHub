@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: domain_libs/major/run_playoff_swiss
+title: Major 阶段运行期编排：瑞士轮与淘汰赛收尾
+scope:
+    - src/lib/major/swiss-runtime.ts
+    - src/lib/major/playoff-runtime.ts
+    - src/lib/major/stage-transition.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 83f520ad-a4f8-4742-83fc-23cff1a0fefd
+kk_cards:
+    architecture_design:
+        id: fed48fa3-f437-4fbc-b4a5-9d90e2918292
+        title: Major 阶段运行期编排：瑞士轮与淘汰赛收尾
+    coding_conventions:
+        id: f6e6c98d-9869-438b-89c5-f71b78b94836
+        title: Major 阶段运行期编排：瑞士轮与淘汰赛收尾
+    overview:
+        id: 0b49903a-acf7-4d3b-a829-bf7f6c925fc1
+        title: Major 阶段运行期编排：瑞士轮与淘汰赛收尾
+    tech_stack:
+        id: baa8f528-952d-4dd5-a4ed-ac9607feb7e7
+        title: Major 阶段运行期编排：瑞士轮与淘汰赛收尾

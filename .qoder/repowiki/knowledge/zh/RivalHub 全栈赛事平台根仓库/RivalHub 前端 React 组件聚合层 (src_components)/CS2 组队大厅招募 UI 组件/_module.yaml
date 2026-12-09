@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/recruitment
+title: CS2 组队大厅招募 UI 组件
+scope:
+    - src/components/recruitment/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/season_user_pages
+      reason: 赛事赛季用户端路由通过 recruitment 组件渲染 CS2 队伍招募大厅与找队交互 UI。
+kk_module_id: 27fc8fd9-7e01-4d2a-b040-5576fe903e91
+kk_ordinal: 12
+kk_cards:
+    architecture_design:
+        id: e463ea15-2f23-45c7-913d-62592f521165
+        title: CS2 组队大厅招募 UI 组件
+    coding_conventions:
+        id: 5ec7acc4-fd30-46bc-9cb1-7d8861477dd8
+        title: CS2 组队大厅招募 UI 组件
+    overview:
+        id: 08724ff7-5481-4f48-a620-f0e1c1e25148
+        title: CS2 组队大厅招募 UI 组件
+    tech_stack:
+        id: fb512ac7-7f72-46ef-8713-a1b45956c9b7
+        title: CS2 组队大厅招募 UI 组件

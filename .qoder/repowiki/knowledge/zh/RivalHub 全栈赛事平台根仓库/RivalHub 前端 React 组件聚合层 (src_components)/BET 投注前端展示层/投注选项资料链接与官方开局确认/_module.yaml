@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/betting/bet_options_and_support
+title: 投注选项资料链接与官方开局确认
+scope:
+    - src/components/bet/BetOptionProfile.tsx
+    - src/components/bet/BetRelief.test.tsx
+    - src/components/bet/OfficialMapStart.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8f2016b5-46e5-4659-8cbe-956a0d38482a
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 379157da-afc9-49cc-856c-19c7a4339e54
+        title: 投注选项资料链接与官方开局确认
+    coding_conventions:
+        id: 820c0e7c-ef47-4c34-b320-0b9105fb8320
+        title: 投注选项资料链接与官方开局确认
+    overview:
+        id: 26d22f63-f961-4787-924e-20b29b177052
+        title: 投注选项资料链接与官方开局确认
+    tech_stack:
+        id: 365780bc-0933-4ba7-98bb-b8295ad369b6
+        title: 投注选项资料链接与官方开局确认

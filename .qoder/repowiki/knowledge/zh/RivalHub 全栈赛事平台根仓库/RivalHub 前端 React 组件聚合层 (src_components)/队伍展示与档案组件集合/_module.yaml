@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/teams
+title: 队伍展示与档案组件集合
+scope:
+    - src/components/teams/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/teams
+      reason: teams 模块中 Event Rosters 的阵容投影被 shared_components/teams 的 TeamRoster/TeamPublicProfile 渲染队名与参赛名单。
+kk_module_id: 3be8894a-8e44-4039-b3e8-17d1d4710311
+kk_ordinal: 18
+kk_cards:
+    architecture_design:
+        id: 1c1f8ff8-2e4b-4507-957d-14ae282d759d
+        title: 队伍展示与档案组件集合
+    coding_conventions:
+        id: f7b033c8-7d7a-4fcf-ac93-f1f444f5147c
+        title: 队伍展示与档案组件集合
+    overview:
+        id: bbd622de-966c-4f22-9a34-d8197d2ca17f
+        title: 队伍展示与档案组件集合
+    tech_stack:
+        id: ec8e97f8-a55f-4916-b206-fc9452698ac7
+        title: 队伍展示与档案组件集合

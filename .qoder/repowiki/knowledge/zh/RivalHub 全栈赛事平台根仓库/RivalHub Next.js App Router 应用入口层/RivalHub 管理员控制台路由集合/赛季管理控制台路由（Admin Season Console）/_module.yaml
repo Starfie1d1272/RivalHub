@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/season_console
+title: 赛季管理控制台路由（Admin Season Console）
+scope:
+    - src/app/admin/[seasonSlug]/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e15d81fd-0a40-4832-88b7-d7443e444175
+kk_cards:
+    architecture_design:
+        id: eedef123-2320-4559-a19e-0830c3f5eb4e
+        title: 赛季管理控制台路由（Admin Season Console）
+    coding_conventions:
+        id: 6c77f514-1129-46be-a5f0-8254b7977b64
+        title: 赛季管理控制台路由（Admin Season Console）
+    overview:
+        id: 17f1f4cd-d557-4a87-9be1-04e583973370
+        title: 赛季管理控制台路由（Admin Season Console）
+    unique_setup_and_commands:
+        id: a4ab004a-213d-42c2-9211-db17c8149f65
+        title: 赛季管理控制台路由（Admin Season Console）

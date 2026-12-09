@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: shared_components/admin/user_session_management
+title: 管理员用户列表与会话管理
+scope:
+    - src/components/admin/AdminUserList.tsx
+    - src/components/admin/AdminUsersListWorkspace.tsx
+    - src/components/admin/UserSearchBar.tsx
+    - src/components/admin/UserSessionControl.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d8e87f23-32c7-4544-b524-5c18d7fb8fc7
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 47e374d9-1c9a-4030-b3fa-57319700d0fe
+        title: 管理员用户列表与会话管理
+    coding_conventions:
+        id: 09c9d1d0-7f0d-45d5-805f-e58ce07ed87e
+        title: 管理员用户列表与会话管理
+    overview:
+        id: aeb867e8-e876-4b5c-af4e-0dbb0998de67
+        title: 管理员用户列表与会话管理
+    tech_stack:
+        id: 01cee68c-15fa-41c9-bb5a-c445a6da749f
+        title: 管理员用户列表与会话管理

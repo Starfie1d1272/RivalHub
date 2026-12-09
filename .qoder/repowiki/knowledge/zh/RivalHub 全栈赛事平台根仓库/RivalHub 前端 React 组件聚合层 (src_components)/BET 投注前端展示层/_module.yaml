@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: shared_components/betting
+title: BET 投注前端展示层
+scope:
+    - src/components/bet/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/season_user_pages
+      reason: 赛事赛季用户端路由与 betting 组件集协作，在单赛季下渲染投注看板、免费预测与竞猜排行榜。
+    - path: domain_libs/betting
+      reason: betting 领域库为 frontend 组件提供投注市场发布、资金结算与准入校验的核心业务逻辑入口。
+kk_module_id: 46a56730-4c16-4e21-8a57-647216bc64ae
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 49c97e57-bbd3-4b32-8b30-2ed43cf42b11
+        title: BET 投注前端展示层
+    coding_conventions:
+        id: 52239c72-f77b-4850-a057-198a5e27b9f3
+        title: BET 投注前端展示层
+    overview:
+        id: e0c82dc3-ccfa-46e8-8791-106d77a8cc74
+        title: BET 投注前端展示层

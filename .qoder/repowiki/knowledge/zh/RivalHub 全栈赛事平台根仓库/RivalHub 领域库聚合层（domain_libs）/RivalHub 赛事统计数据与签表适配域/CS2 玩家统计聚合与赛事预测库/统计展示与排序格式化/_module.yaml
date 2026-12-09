@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: domain_libs/stats/projection_and_tournament_aggregates/presentation_sorting_format
+title: 统计展示与排序格式化
+scope:
+    - src/lib/stats/presentation.ts
+    - src/lib/stats/format.ts
+    - src/lib/stats/sorting.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7ef96b5c-c579-4821-9e3a-f9d1c8083e1c
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 47d832a8-f667-4d90-b71f-da6d700a1f07
+        title: 统计展示与排序格式化
+    coding_conventions:
+        id: 5ee06fda-c4b1-451c-a1c3-ee4a151fb140
+        title: 统计展示与排序格式化
+    overview:
+        id: 16c39a0f-86a6-44e2-8022-de2bbf0e7832
+        title: 统计展示与排序格式化
+    tech_stack:
+        id: 318dfb81-7277-4264-827a-72432312d7c1
+        title: 统计展示与排序格式化

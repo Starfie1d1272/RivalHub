@@ -1,0 +1,30 @@
+schema_version: 1
+module_path: domain_libs/players
+title: 玩家身份、对外展示与选秀规则库
+scope:
+    - src/lib/players/
+    - src/lib/identity/
+    - src/lib/draft/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/stats/projection_and_tournament_aggregates/player_attributes_and_records
+      reason: players 模块的玩家档案/比赛记录与 stats/player_attributes_and_records 属性合成和纪录归集形成选手数据的“身份+统计”两端视图。
+kk_module_id: aa482e3e-327b-4f0a-b9e8-e38a714a3b14
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: fe78a221-d7ce-4b05-ae39-55c708958a03
+        title: 玩家身份、对外展示与选秀规则库
+    coding_conventions:
+        id: 33123c2c-4348-4aba-a8fa-bc8f0ee91fdd
+        title: 玩家身份、对外展示与选秀规则库
+    overview:
+        id: 5d8db0cc-2e67-4b67-a9d7-5993b7757c60
+        title: 玩家身份、对外展示与选秀规则库
+    tech_stack:
+        id: e2b2abb3-b8eb-4ae3-9fb8-8f7fbba3a3fb
+        title: 玩家身份、对外展示与选秀规则库
+    unique_setup_and_commands:
+        id: 7126ca69-21f4-4ed1-a306-f8fa1d74a640
+        title: 玩家身份、对外展示与选秀规则库

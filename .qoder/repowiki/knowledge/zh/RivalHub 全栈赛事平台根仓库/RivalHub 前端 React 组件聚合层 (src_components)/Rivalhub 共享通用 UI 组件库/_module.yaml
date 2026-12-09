@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: shared_components/shared_widgets
+title: Rivalhub 共享通用 UI 组件库
+scope:
+    - src/components/rivalhub/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c0d24ca2-9213-4e0a-910a-8df5d3d8bc4e
+kk_ordinal: 14
+kk_cards:
+    architecture_design:
+        id: 14fb8f68-e2ad-49b6-95ca-94476f0672aa
+        title: Rivalhub 共享通用 UI 组件库
+    coding_conventions:
+        id: 294cc33a-b51f-400c-b770-f3e648b3811b
+        title: Rivalhub 共享通用 UI 组件库
+    overview:
+        id: 68e47962-3ec0-4d7d-bfd5-61e6aa258339
+        title: Rivalhub 共享通用 UI 组件库
+    tech_stack:
+        id: bf4a0105-c3a9-4579-a8e2-8902f1df2622
+        title: Rivalhub 共享通用 UI 组件库

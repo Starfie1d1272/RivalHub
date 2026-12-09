@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/players
+title: 选手信息展示组件集合
+scope:
+    - src/components/players/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/season_user_pages
+      reason: 赛事赛季用户端路由与 players 组件的选手头像、属性画像及档案导航共同渲染选手目录页。
+kk_module_id: 2aa9a628-a9ee-44c5-953f-58d9977eb81f
+kk_ordinal: 10
+kk_cards:
+    architecture_design:
+        id: 09862ef2-0c69-4a22-b98a-e79a4bda4c15
+        title: 选手信息展示组件集合
+    coding_conventions:
+        id: 81cdb60d-c470-4369-b0a9-63bd17f02ba7
+        title: 选手信息展示组件集合
+    overview:
+        id: 7c4f232d-e259-486b-944a-d023546a832a
+        title: 选手信息展示组件集合
+    tech_stack:
+        id: ec5bcfce-4c39-4876-84b2-4a8a387a9da5
+        title: 选手信息展示组件集合

@@ -1,0 +1,32 @@
+schema_version: 1
+module_path: shared_components/admin/admin_shell_and_theming
+title: 管理后台骨架与主题定制组件
+scope:
+    - src/components/admin/AdminSidebar.tsx
+    - src/components/admin/AdminExceptionSummary.tsx
+    - src/components/admin/PlatformOperationsOverview.tsx
+    - src/components/admin/ThemeColorPicker.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/admin/team_and_institution_forms
+      reason: admin_shell_and_theming 的 AdminSidebar 同时串联 team_and_institution_forms、announcements_and_invites、user_session_management、season_operations 等后台工作区。
+    - path: shared_components/admin/announcements_and_invites
+      reason: admin_shell_and_theming 的 AdminSidebar 为 annou ncements_and_invites、user_session_management、season_operations 等后台工作区提供统一导航外壳。
+    - path: shared_components/admin/user_session_management
+      reason: admin_shell_and_theming 的 AdminSidebar 串联 user_session_management、season_operations 与 team_and_institution_forms 等后台工作区入口。
+kk_module_id: 8a6773cd-3014-42a0-93cf-e79ea4b2af99
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: 58954ded-da50-45eb-902e-217007c56df4
+        title: 管理后台骨架与主题定制组件
+    coding_conventions:
+        id: e0b6ba2a-32f4-4c59-a756-c350dec28e5e
+        title: 管理后台骨架与主题定制组件
+    overview:
+        id: 1f7d71a3-121e-4a0a-8d4c-f92ebae3450f
+        title: 管理后台骨架与主题定制组件
+    tech_stack:
+        id: 38ab33a6-a692-47b3-861c-15642b607387
+        title: 管理后台骨架与主题定制组件

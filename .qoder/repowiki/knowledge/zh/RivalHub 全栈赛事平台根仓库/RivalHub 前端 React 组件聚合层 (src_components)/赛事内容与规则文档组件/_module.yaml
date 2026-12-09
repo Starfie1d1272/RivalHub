@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: shared_components/content_and_rules
+title: 赛事内容与规则文档组件
+scope:
+    - src/components/content/
+    - src/components/rules/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/community_content
+      reason: 社区内容页面通过 content_and_rules 的 Markdown 文档与公告列表能力渲染 NJU Major 规则长文与公告展示。
+    - path: domain_libs/seasons
+      reason: seasons 模块的公告子域数据由 shared_components/content_and_rules 的公告列表与 Markdown 文档渲染层呈现给用户。
+kk_module_id: 00d8ad7d-4fc7-4fca-be2b-98344d2ee073
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: b326ecc8-b9a5-4d40-9f84-ee5e2f18cac0
+        title: 赛事内容与规则文档组件
+    coding_conventions:
+        id: 10c7a369-3036-4d63-a40b-f137542e2ed9
+        title: 赛事内容与规则文档组件
+    overview:
+        id: a5b3bedc-3251-4c56-b155-abca2b9df28c
+        title: 赛事内容与规则文档组件
+    tech_stack:
+        id: a861024e-e22e-4ae0-9088-1d69961bc6af
+        title: 赛事内容与规则文档组件

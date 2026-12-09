@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: shared_components/predictions
+title: Pick'Em 预测面板聚合组件
+scope:
+    - src/components/predictions/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/season_user_pages
+      reason: 赛事赛季用户端路由与 predictions 组件的 PredictionBoard/PickEditor 共同驱动 Bracket/Swiss 预测面板的编辑与提交。
+kk_module_id: 0a5ff0e1-6136-49c8-b2a9-628fd81cd90a
+kk_ordinal: 11
+kk_cards:
+    architecture_design:
+        id: 8657889e-19da-44e1-8da7-775a605acca5
+        title: Pick'Em 预测面板聚合组件
+    coding_conventions:
+        id: 8bd16019-3962-4050-a290-59bac4bc5207
+        title: Pick'Em 预测面板聚合组件
+    overview:
+        id: e586837a-b7e7-4a43-83ba-856ddd1ac11a
+        title: Pick'Em 预测面板聚合组件

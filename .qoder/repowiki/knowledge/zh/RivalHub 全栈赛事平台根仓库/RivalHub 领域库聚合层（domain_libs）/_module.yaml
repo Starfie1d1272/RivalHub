@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: domain_libs
+title: RivalHub 领域库聚合层（domain_libs）
+scope:
+    - src/lib/
+source_files: []
+depends_on: []
+related_to:
+    - path: server_actions
+      reason: server_actions 通过 domain_libs 下各业务领域库（matches/betting/predictions/seasons 等）执行事务型写入，作为上层服务端业务入口。
+kk_module_id: 3853ea6d-d175-4a53-b079-3c463d3f97cb
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 9a313c54-099f-4a2a-9a72-07b7b847b3ee
+        title: RivalHub 领域库聚合层（domain_libs）
+    coding_conventions:
+        id: 855c8c68-e9a4-4a4e-824b-72667ef14a5b
+        title: RivalHub 领域库聚合层（domain_libs）
+    overview:
+        id: 6959c9c9-3fbc-4fdc-b1c4-b1e4757b33d2
+        title: RivalHub 领域库聚合层（domain_libs）
+    tech_stack:
+        id: 0a54f5f4-7979-44e8-98f3-5bdbed2ec115
+        title: RivalHub 领域库聚合层（domain_libs）
+    unique_setup_and_commands:
+        id: 0b83005f-7553-4898-809b-28608768981d
+        title: RivalHub 领域库聚合层（domain_libs）
