@@ -134,23 +134,52 @@ jobs:
           部署与升级步骤见 [自托管部署指南](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/docs/deployment.md)。
           EOF
 
-          # Immutable Releases lock assets at publication, so the manifest must be
-          # attached while the release is still a draft. Passing files to
-          # `gh release create` does exactly that: draft, upload, then publish.
+          # Immutable Releases lock assets at publication, so the manifest and
+          # slim deploy bundle must be attached while the release is still a draft.
           assets=()
           if [[ "$RELEASE_TAG" != *-* ]]; then
+            bundle_name="rivalhub-deploy-${RELEASE_TAG}.tar.gz"
+            bundle_file="$work_dir/$bundle_name"
+            bundle_sha256="$(bash scripts/ops/build-deploy-bundle.sh "$RELEASE_TAG" "$bundle_file")"
+            bundle_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${bundle_name}"
+            compat_file="scripts/ops/release-compatibility.json"
+            min_auto_upgrade_from="$(jq -r '.minAutoUpgradeFrom // empty' "$compat_file")"
+            backward_compatible_since="$(jq -r '.backwardCompatibleSince // empty' "$compat_file")"
+            upgrade_notice="$(jq -r '.upgradeNotice // empty' "$compat_file")"
+
             jq -n \
               --arg tag "$RELEASE_TAG" \
               --arg commit "$RELEASE_SHA" \
               --arg image "$DIGEST_REF" \
-              '{schemaVersion: 1, tag: $tag, commit: $commit, image: $image}' > "$manifest_file"
+              --arg deployBundleUrl "$bundle_url" \
+              --arg deployBundleSha256 "$bundle_sha256" \
+              --arg minAutoUpgradeFrom "$min_auto_upgrade_from" \
+              --arg backwardCompatibleSince "$backward_compatible_since" \
+              --arg upgradeNotice "$upgrade_notice" \
+              '{
+                schemaVersion: 2,
+                tag: $tag,
+                commit: $commit,
+                image: $image,
+                deployBundleUrl: $deployBundleUrl,
+                deployBundleSha256: $deployBundleSha256,
+                minAutoUpgradeFrom: (if $minAutoUpgradeFrom == "" then null else $minAutoUpgradeFrom end),
+                backwardCompatibleSince: (if $backwardCompatibleSince == "" then null else $backwardCompatibleSince end),
+                upgradeNotice: (if $upgradeNotice == "" then null else $upgradeNotice end)
+              }' > "$manifest_file"
+
             jq -e --arg prefix "ghcr.io/${GITHUB_REPOSITORY,,}@sha256:" '
-              keys == ["commit", "image", "schemaVersion", "tag"] and .schemaVersion == 1
+              .schemaVersion == 2
               and (.tag | test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z"))
               and (.commit | test("\\A[0-9a-f]{40}\\z"))
               and (.image | startswith($prefix) and (ltrimstr($prefix) | test("\\A[0-9a-f]{64}\\z")))
+              and (.deployBundleUrl | startswith("https://github.com/"))
+              and (.deployBundleSha256 | test("\\A[0-9a-f]{64}\\z"))
+              and (.minAutoUpgradeFrom == null or (.minAutoUpgradeFrom | test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z")))
+              and (.backwardCompatibleSince == null or (.backwardCompatibleSince | test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z")))
+              and (.upgradeNotice == null or (.upgradeNotice | type == "string"))
             ' "$manifest_file" >/dev/null
-            assets=("$manifest_file")
+            assets=("$manifest_file" "$bundle_file")
           fi
 
           prerelease_args=()

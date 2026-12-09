@@ -1,0 +1,13 @@
+[Unit]
+Description=RivalHub Host Maintenance Worker (oneshot)
+After=docker.service network-online.target
+Wants=docker.service network-online.target
+
+[Service]
+Type=oneshot
+Environment=RIVALHUB_ROOT_DIR=__RIVALHUB_ROOT_DIR__
+ExecStart=/usr/bin/env bash __RIVALHUB_ROOT_DIR__/scripts/ops/maintenance-worker.sh
+Nice=10
+IOSchedulingClass=best-effort
+NoNewPrivileges=true
+PrivateTmp=true

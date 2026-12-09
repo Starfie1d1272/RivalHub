@@ -1,17 +1,57 @@
 {$RIVALHUB_DOMAIN} {
-	respond /api/cron/* 404
-	encode zstd gzip
-	reverse_proxy rivalhub:3000 {
-		header_up X-RivalHub-Client-IP {http.vars.client_ip}
-	}
-	handle_errors 502 503 504 {
-		header /api/public/* {
-			Content-Type application/problem+json
-			Cache-Control no-store
-			Access-Control-Allow-Origin "*"
-			Access-Control-Expose-Headers "Retry-After"
-			Retry-After 60
+	route {
+		respond /api/cron/* 404
+
+		@maintenance_status {
+			path /maintenance-status.json
+			file {
+				root /srv/maintenance
+				try_files /maintenance.json
+			}
 		}
-		respond /api/public/* `{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"RivalHub is temporarily unavailable."}` 503
+		handle @maintenance_status {
+			header Content-Type application/json
+			header Cache-Control no-store
+			root * /srv/maintenance
+			rewrite * /maintenance.json
+			file_server
+		}
+
+		@maintenance_active {
+			file {
+				root /srv/maintenance
+				try_files /active
+			}
+		}
+		handle @maintenance_active {
+			error 503
+		}
+
+		handle {
+			encode zstd gzip
+			reverse_proxy rivalhub:3000 {
+				header_up X-RivalHub-Client-IP {http.vars.client_ip}
+			}
+		}
+	}
+
+	handle_errors 502 503 504 {
+		@public_api path /api/public/*
+		handle @public_api {
+			header Content-Type application/problem+json
+			header Cache-Control no-store
+			header Access-Control-Allow-Origin "*"
+			header Access-Control-Expose-Headers "Retry-After"
+			header Retry-After 60
+			respond `{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"RivalHub is temporarily unavailable."}` 503
+		}
+		handle {
+			header Content-Type "text/html; charset=utf-8"
+			header Cache-Control no-store
+			header Retry-After 30
+			root * /srv/maintenance-page
+			rewrite * /maintenance.html
+			file_server
+		}
 	}
 }

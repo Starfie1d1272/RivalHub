@@ -90,40 +90,23 @@ RivalHub 是一个面向高校与社区 CS2 赛事的开源运营平台，目前
 
 ## 快速自托管部署
 
-> 第一次自己买服务器、配域名？直接看 **[零基础高校办赛自托管教程](docs/getting-started-self-hosting.md)**，从买服务器、解析域名、配发信邮箱到上线建赛一步步带你跑通。
+> 第一次自己买服务器、配域名？直接看 **[安装与初始化指南](docs/guides/install.md)**，10 分钟内从裸机跑到上线建赛。
 
-RivalHub 通过 Docker Compose 在单台 Linux 主机（`linux/amd64`）上运行 Caddy、Next.js 应用与 PostgreSQL 17，2C2G 起即可部署。业务数据、本地账号和图片附件全部保存在 PostgreSQL 中，部署主机只需拉取预构建镜像。
+RivalHub 通过 Docker Compose 在单台 Ubuntu 24.04 主机（`linux/amd64`）上运行 Caddy、Next.js 应用与 PostgreSQL 17，2C2G 起即可部署。
 
-1. **获取部署文件**（宿主机需已安装 Docker 与支持 `up --wait` 的 Docker Compose，域名解析到本机并放行 80/443）：
-
-   ```sh
-   git clone https://github.com/Starfie1d1272/RivalHub.git
-   cd RivalHub
-   ```
-
-2. **创建配置文件 `.env`**：
+1. **运行安装脚本**（域名 `A` 记录解析到本机并放行 80/443）：从最新 [GitHub Release](https://github.com/Starfie1d1272/RivalHub/releases) 获取 `scripts/ops/install.sh` 后执行：
 
    ```sh
-   umask 077 && cp -n .env.example .env
+   sudo bash install.sh --domain match.example.edu.cn
    ```
 
-   编辑 `.env`，按注释填写站点域名（`RIVALHUB_DOMAIN`）、首个超级管理员邮箱（`RIVALHUB_OWNER_EMAIL`）、发信邮箱（`SMTP_*`），并用 `openssl rand -hex 32` 分别随机生成 3 项密码/密钥：
-   - `POSTGRES_PASSWORD`：PostgreSQL 超级管理员密码（仅用于容器首次初始化）
-   - `RIVALHUB_DB_PASSWORD`：RivalHub 应用专用的受限数据库密码
-   - `ADMIN_SESSION_SECRET`：浏览器登录态 Cookie 的加密密钥
+   脚本会自动安装 Docker 与 `age` 依赖、拉取已校验的正式发布镜像、生成随机密钥、启用宿主机维护定时任务，并在终端打印一次性初始化令牌。
 
-3. **拉取镜像、初始化数据库并启动**：
+2. **浏览器完成初始化（`/setup`）**：打开 `https://<你的域名>/setup`，输入初始化令牌，在网页中完成超级管理员认领（或直接从旧备份恢复迁移）、站点品牌设置与离线备份私钥下载。
 
-   ```sh
-   docker compose pull &&
-     docker compose up -d --pull never --wait postgres &&
-     docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
-     docker compose up -d --no-build --pull never --wait
-   ```
+3. **在后台日常运营（`/admin/settings`）**：发信邮箱（SMTP）、Steam 绑定、计分板 OCR、人机验证（Turnstile）、赛事避让一键升级与加密备份均可在浏览器后台直接配置与测试，无需手改 `.env`。
 
-4. **初始化首个超级管理员**：浏览器打开实例域名。在实例尚无超级管理员时，使用 `.env` 中填写的 `RIVALHUB_OWNER_EMAIL` 注册并完成邮箱验证，系统会自动授予该账号超级管理员权限。
-
-从 `v2.28.0` 起，每个正式 [GitHub Release](https://github.com/Starfie1d1272/RivalHub/releases) 都会附上 OCI 镜像地址与不可变 digest，生产环境建议在 `.env` 中固定 digest。复用宿主机已有 Caddy、日常升级以及 R2 加密备份恢复见 [自托管部署指南](docs/deployment.md)。
+已部署 `v2.29.x` 的老实例可直接运行 `install.sh --dir <部署目录>` 平滑接管；复用宿主机已有 Caddy 或手动 CLI 运维见 [自托管部署指南](docs/deployment.md)。
 
 <a name="rivals-与-major"></a>
 
@@ -149,14 +132,16 @@ pnpm dev:local
 
 ## 文档
 
-| 文档                                                                             | 内容                                                 |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| [`docs/getting-started-self-hosting.md`](./docs/getting-started-self-hosting.md) | 零基础高校办赛自托管教程（服务器、域名、发信与上线） |
-| [`docs/deployment.md`](./docs/deployment.md)                                     | 自托管安装、复用宿主机 Caddy、升级与迁移切换         |
-| [`docs/operations/disaster-recovery.md`](./docs/operations/disaster-recovery.md) | 加密备份与空卷恢复                                   |
-| [`docs/operations/release.md`](./docs/operations/release.md)                     | OCI 镜像发布与回退流程                               |
-| [`docs/README.md`](./docs/README.md)                                             | 完整文档导航（架构、领域模型、工作流与运维手册）     |
-| [`CONTRIBUTING.md`](./CONTRIBUTING.md)                                           | 开发约定与提交流程                                   |
+| 文档                                                                                   | 内容                                                |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| [`docs/guides/install.md`](./docs/guides/install.md)                                   | 办赛方安装与 `/setup` 浏览器初始化指南              |
+| [`docs/guides/first-tournament.md`](./docs/guides/first-tournament.md)                 | 创建你的第一届赛事（Rivals / Major 模板与开赛筹备） |
+| [`docs/guides/external-services.md`](./docs/guides/external-services.md)               | 按需配置发信邮箱、Steam、计分板 OCR 与人机验证      |
+| [`docs/guides/maintenance-and-handover.md`](./docs/guides/maintenance-and-handover.md) | 一键升级、加密备份、服务器迁移与社团换届交接清单    |
+| [`docs/deployment.md`](./docs/deployment.md)                                           | 高级部署、复用宿主机 Caddy 与 CLI 运维参考          |
+| [`docs/operations/disaster-recovery.md`](./docs/operations/disaster-recovery.md)       | 加密备份与离线私钥空卷恢复                          |
+| [`docs/README.md`](./docs/README.md)                                                   | 完整文档导航（架构、领域模型、工作流与运维手册）    |
+| [`CONTRIBUTING.md`](./CONTRIBUTING.md)                                                 | 开发约定与提交流程                                  |
 
 ## 共享基础设施
 
