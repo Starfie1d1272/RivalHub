@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useId, useMemo, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -96,10 +97,12 @@ export function FilePicker({
         </span>
       </div>
       {previewUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- 本地对象地址预览，不需要图片优化。
-        <img
+        <Image
           src={previewUrl}
           alt="已选图片预览"
+          width={64}
+          height={64}
+          unoptimized
           className="h-16 w-auto rounded-sm border border-[var(--color-border)] bg-[var(--color-panel-low)] p-2"
         />
       )}

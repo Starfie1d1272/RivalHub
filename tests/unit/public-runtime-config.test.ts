@@ -26,6 +26,7 @@ it("reads only the current instance's allowlisted public configuration", () => {
 
 it("projects the effective Turnstile site key instead of the build-time variable", () => {
   const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "test",
     NEXT_PUBLIC_APP_URL: "https://events.example",
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: "stale-build-value",
   };
@@ -34,12 +35,12 @@ it("projects the effective Turnstile site key instead of the build-time variable
 });
 
 it("resolves one canonical site origin and rejects anything that is not one", () => {
-  expect(requireApplicationOrigin({ NEXT_PUBLIC_APP_URL: "https://events.example/" })).toBe(
-    "https://events.example",
-  );
-  expect(requireApplicationOrigin({ NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000" })).toBe(
-    "http://127.0.0.1:3000",
-  );
+  expect(
+    requireApplicationOrigin({ NODE_ENV: "test", NEXT_PUBLIC_APP_URL: "https://events.example/" }),
+  ).toBe("https://events.example");
+  expect(
+    requireApplicationOrigin({ NODE_ENV: "test", NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000" }),
+  ).toBe("http://127.0.0.1:3000");
 
   const invalid: (string | undefined)[] = [
     undefined,
@@ -52,6 +53,8 @@ it("resolves one canonical site origin and rejects anything that is not one", ()
     "https://events.example/#hash",
   ];
   for (const value of invalid) {
-    expect(() => requireApplicationOrigin({ NEXT_PUBLIC_APP_URL: value })).toThrow();
+    expect(() =>
+      requireApplicationOrigin({ NODE_ENV: "test", NEXT_PUBLIC_APP_URL: value }),
+    ).toThrow();
   }
 });
