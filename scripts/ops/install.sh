@@ -218,7 +218,11 @@ chmod 644 "$work/bundle/scripts/ops/backup-common.sh"
 
 # Prepare 3-directory host maintenance protocol layout.
 info "初始化宿主机维护目录：$maint_root"
+maint_parent="$(dirname "$maint_root")"
 mkdir -p "$maint_root/public" "$maint_root/state/downloads" "$maint_root/requests/staging"
+if [[ "$maint_parent" != "/" && "$maint_parent" != "." ]]; then
+  chmod 755 "$maint_parent"
+fi
 chmod 755 "$maint_root" "$maint_root/public" "$maint_root/state" "$maint_root/state/downloads"
 chown -R 1000:1000 "$maint_root/requests"
 chmod 700 "$maint_root/requests" "$maint_root/requests/staging"
