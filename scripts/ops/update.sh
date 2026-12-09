@@ -86,7 +86,7 @@ probe() { curl -fsS --retry 3 --retry-delay 1 --max-time 15 "$local_origin/api/$
 
 work="$(mktemp -d)"
 stage="$work/stage"
-phase=preflight snap='' config_written=0 migration_started=0 migration_succeeded=0
+phase=preflight snap='' config_written=0 app_stopped=0 migration_started=0 migration_succeeded=0
 lock_started_at=''
 old_tag='' old_commit=''
 schema_version=1 bundle_url='' bundle_sha='' min_auto_upgrade_from='' backward_compatible_since=''
@@ -216,9 +216,13 @@ onexit() {
       if (( config_written )); then
         sync_managed "$snap" || echo 'CONFIG RESTORE FAILED; restore files from the snapshot.' >&2
       fi
-      dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null ||
-        echo 'FAILED to restart rivalhub; inspect Compose status and logs.' >&2
-      clear_maintenance_lock "$maint_root"
+      if (( app_stopped )); then
+        dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null ||
+          echo 'FAILED to restart rivalhub; inspect Compose status and logs.' >&2
+      fi
+      if [[ -n "$lock_started_at" ]]; then
+        clear_maintenance_lock "$maint_root"
+      fi
     fi
   fi
   rm -rf -- "$work"
@@ -398,6 +402,7 @@ fi
 phase=backing_up
 lock_phase backing_up "正在停止应用并生成升级前加密备份…"
 dc stop rivalhub </dev/null
+app_stopped=1
 
 backup_args=() local_copy="$snap/database.tar.age"
 if (( local_only )) || [[ -z "$bucket" ]]; then
@@ -421,6 +426,7 @@ migration_succeeded=1
 phase=starting
 lock_phase starting "正在启动新版本并验活站点…"
 dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null
+app_stopped=0
 if (( caddy_changed && ${#compose_files[@]} == 1 )); then
   dc up -d --no-deps --no-build --pull never --wait --force-recreate caddy </dev/null
 fi
