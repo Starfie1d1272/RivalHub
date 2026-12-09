@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const REPO_ROOT = resolve(process.cwd());
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const OPS_DIR = join(REPO_ROOT, "scripts/ops");
 
 describe("SPEC-003 host maintenance scripts", () => {
@@ -21,7 +22,7 @@ describe("SPEC-003 host maintenance scripts", () => {
     for (const script of scripts) {
       const fullPath = join(OPS_DIR, script);
       expect(existsSync(fullPath), `${script} should exist`).toBe(true);
-      execFileSync("bash", ["-n", fullPath], { stdio: "pipe" });
+      execFileSync("bash", ["-n", script], { cwd: OPS_DIR, stdio: "pipe" });
     }
   });
 
@@ -30,15 +31,8 @@ describe("SPEC-003 host maintenance scripts", () => {
       try {
         execFileSync(
           "bash",
-          [
-            "-c",
-            'source "$1" && semver_ge "$2" "$3"',
-            "_",
-            join(OPS_DIR, "backup-common.sh"),
-            left,
-            right,
-          ],
-          { stdio: "pipe" },
+          ["-c", 'source ./backup-common.sh && semver_ge "$1" "$2"', "_", left, right],
+          { cwd: OPS_DIR, stdio: "pipe" },
         );
         return true;
       } catch {
@@ -63,12 +57,11 @@ describe("SPEC-003 host maintenance scripts", () => {
         "bash",
         [
           "-c",
-          'source "$1"; upsert_env_scalar "$2" RIVALHUB_BACKUP_LOCAL_COPIES 7; read_env_scalar "$2" RIVALHUB_DOMAIN; read_env_scalar "$2" RIVALHUB_BACKUP_LOCAL_COPIES',
+          'source ./backup-common.sh; upsert_env_scalar "$1" RIVALHUB_BACKUP_LOCAL_COPIES 7; read_env_scalar "$1" RIVALHUB_DOMAIN; read_env_scalar "$1" RIVALHUB_BACKUP_LOCAL_COPIES',
           "_",
-          join(OPS_DIR, "backup-common.sh"),
           envPath,
         ],
-        { encoding: "utf8" },
+        { cwd: OPS_DIR, encoding: "utf8" },
       );
       expect(out.trim().split("\n")).toEqual(["match.example.org", "7"]);
     } finally {
@@ -83,12 +76,11 @@ describe("SPEC-003 host maintenance scripts", () => {
         "bash",
         [
           "-c",
-          'source "$1"; set_maintenance_lock "$2" upgrade draining "draining test"',
+          'source ./backup-common.sh; set_maintenance_lock "$1" upgrade draining "draining test"',
           "_",
-          join(OPS_DIR, "backup-common.sh"),
           dir,
         ],
-        { stdio: "pipe" },
+        { cwd: OPS_DIR, stdio: "pipe" },
       );
       expect(existsSync(join(dir, "public/active"))).toBe(true);
       const notice = JSON.parse(readFileSync(join(dir, "public/maintenance.json"), "utf8"));
@@ -101,14 +93,8 @@ describe("SPEC-003 host maintenance scripts", () => {
 
       execFileSync(
         "bash",
-        [
-          "-c",
-          'source "$1"; clear_maintenance_lock "$2"',
-          "_",
-          join(OPS_DIR, "backup-common.sh"),
-          dir,
-        ],
-        { stdio: "pipe" },
+        ["-c", 'source ./backup-common.sh; clear_maintenance_lock "$1"', "_", dir],
+        { cwd: OPS_DIR, stdio: "pipe" },
       );
       expect(existsSync(join(dir, "public/active"))).toBe(false);
       const cleared = JSON.parse(readFileSync(join(dir, "public/maintenance.json"), "utf8"));
