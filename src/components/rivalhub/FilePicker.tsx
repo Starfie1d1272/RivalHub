@@ -47,15 +47,16 @@ export function FilePicker({
   const inputRef = useRef<HTMLInputElement>(null);
 
   // The object URL is an external resource, so it is created and released in
-  // one effect instead of during render.
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  // one effect instead of during render, and it stays paired with the file it
+  // was created from so a newer selection never shows the previous image.
+  const [previewImage, setPreviewImage] = useState<{ file: File; url: string } | null>(null);
   const eligible = Boolean(preview && value && value.type.startsWith("image/"));
 
   useEffect(() => {
     if (!eligible || !value) return;
     const url = URL.createObjectURL(value);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 预览地址是外部资源，只能在副作用里创建后再同步给渲染。
-    setPreviewUrl(url);
+    setPreviewImage({ file: value, url });
     return () => URL.revokeObjectURL(url);
   }, [eligible, value]);
 
@@ -98,9 +99,9 @@ export function FilePicker({
           {value ? value.name : emptyLabel}
         </span>
       </div>
-      {eligible && previewUrl && (
+      {eligible && previewImage?.file === value && (
         <Image
-          src={previewUrl}
+          src={previewImage.url}
           alt="已选图片预览"
           width={64}
           height={64}

@@ -104,6 +104,7 @@ interface MaintenanceStatus {
   notice: MaintenanceNoticeView | null;
   downloads: string[];
   lastBackup: BackupUpdateTabProps["lastBackup"];
+  backupPolicy: BackupUpdateTabProps["backupPolicy"];
   request: { state: RequestState; detail: string | null } | null;
 }
 
@@ -202,8 +203,11 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
   const [notice, setNotice] = useState(props.notice);
   const [downloads, setDownloads] = useState(props.downloads);
   const [lastBackup, setLastBackup] = useState(props.lastBackup);
+  const [backupPolicy, setBackupPolicy] = useState(props.backupPolicy);
   const [tracked, setTracked] = useState<TrackedRequest | null>(null);
   const [confirmUpgrade, setConfirmUpgrade] = useState(false);
+  // One maintenance task at a time: nothing else may be submitted while it runs.
+  const inFlight = tracked !== null && (tracked.state === "queued" || tracked.state === "running");
 
   const backupForm = useForm<BackupFormValues>({
     defaultValues: {
@@ -226,9 +230,10 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
 
   const poll = useCallback(async () => {
     if (!tracked) return;
+    const requestId = tracked.requestId;
     try {
       const response = await fetch(
-        `/api/admin/settings/maintenance?requestId=${encodeURIComponent(tracked.requestId)}`,
+        `/api/admin/settings/maintenance?requestId=${encodeURIComponent(requestId)}`,
         { cache: "no-store" },
       );
       if (!response.ok) return;
@@ -236,10 +241,14 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
       setNotice(status.notice);
       setDownloads(status.downloads);
       setLastBackup(status.lastBackup);
+      setBackupPolicy(status.backupPolicy);
       if (status.request) {
         const next = status.request;
+        // A stale response must never move the currently tracked request.
         setTracked((current) =>
-          current ? { ...current, state: next.state, detail: next.detail } : null,
+          current && current.requestId === requestId
+            ? { ...current, state: next.state, detail: next.detail }
+            : current,
         );
       }
     } catch {
@@ -260,12 +269,15 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
     if (completedRef.current === tracked.requestId) return;
     completedRef.current = tracked.requestId;
     if (tracked.kind === "configure_backup") {
-      // The host now owns the credentials; never leave plaintext copies behind.
+      // The host now owns the credentials: mirror its reported policy into the
+      // form and drop the submitted secrets instead of waiting for a refresh.
+      backupForm.setValue("accountId", backupPolicy.r2AccountId ?? "");
+      backupForm.setValue("bucket", backupPolicy.r2Bucket ?? "");
       backupForm.setValue("accessKeyId", "");
       backupForm.setValue("secretAccessKey", "");
     }
     if (tracked.kind === "upgrade" || tracked.kind === "configure_backup") router.refresh();
-  }, [tracked, backupForm, router]);
+  }, [tracked, backupForm, backupPolicy, router]);
 
   function run(
     label: string,
@@ -306,8 +318,8 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
   function submitR2(kind: "configure_backup" | "test_r2", label: string) {
     return backupForm.handleSubmit((values) => {
       const { credentials, missing } = readR2Credentials(values, {
-        accountId: props.backupPolicy.r2AccountId,
-        bucket: props.backupPolicy.r2Bucket,
+        accountId: backupPolicy.r2AccountId,
+        bucket: backupPolicy.r2Bucket,
       });
       if (missing.length > 0) {
         toast.error(`请补齐 R2 凭据：${missing.join("、")}。`);
@@ -431,7 +443,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
-              disabled={readOnly || pending || upgradeBlocked}
+              disabled={readOnly || pending || inFlight || upgradeBlocked}
               onClick={() => {
                 if (!props.readiness.ready) {
                   setConfirmUpgrade(true);
@@ -464,7 +476,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
               <div className="flex flex-wrap gap-3">
                 <Button
                   variant="destructive"
-                  disabled={pending}
+                  disabled={pending || inFlight}
                   onClick={() => {
                     setConfirmUpgrade(false);
                     run("强制更新", "upgrade", () =>
@@ -521,7 +533,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
             自动更新只在没有进行中比赛时执行；检测到比赛时会跳过本次窗口。
           </p>
           <Button
-            disabled={readOnly || pending}
+            disabled={readOnly || pending || inFlight}
             onClick={upgradeForm.handleSubmit((values) =>
               run("自动更新设置", "configure_upgrade", () => saveAutoUpgradeWindow(values)),
             )}
@@ -560,7 +572,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
-              disabled={readOnly || pending}
+              disabled={readOnly || pending || inFlight}
               onClick={() => run("立即备份", "backup_now", () => requestBackupNow())}
             >
               立即备份并准备下载
@@ -713,14 +725,14 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
 
           <div className="flex flex-wrap gap-3">
             <Button
-              disabled={readOnly || pending}
+              disabled={readOnly || pending || inFlight}
               onClick={() => submitR2("configure_backup", "备份配置")}
             >
               保存备份配置
             </Button>
             <Button
               variant="outline"
-              disabled={readOnly || pending}
+              disabled={readOnly || pending || inFlight}
               onClick={() => submitR2("test_r2", "R2 连通测试")}
             >
               上传并删除测试对象
@@ -728,7 +740,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
             {props.backupPolicy.r2Configured && (
               <Button
                 variant="ghost"
-                disabled={readOnly || pending}
+                disabled={readOnly || pending || inFlight}
                 onClick={backupForm.handleSubmit((values) =>
                   run("解除 R2 配置", "configure_backup", () =>
                     saveBackupPolicy({

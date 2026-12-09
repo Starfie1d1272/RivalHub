@@ -105,6 +105,8 @@ const SILICONFLOW_PRICING_URL = "https://www.siliconflow.cn/pricing";
 const TURNSTILE_DASHBOARD_URL = "https://dash.cloudflare.com/";
 const TURNSTILE_DOC_URL = "https://developers.cloudflare.com/turnstile/";
 const OCR_MODEL_PRESETS = ["Qwen/Qwen3.5-27B", "Qwen/Qwen3.5-9B"] as const;
+/** An unconfigured instance starts here; it needs no mailbox credentials. */
+const UNCONFIGURED_SMTP_PRESET_ID: SmtpPresetId = "resend";
 
 const TEST_STATUS_LABELS = {
   unknown: "尚未实测",
@@ -277,7 +279,7 @@ export function ExternalServicesTab({
   // A saved configuration is echoed as-is; an unconfigured instance starts on
   // Resend because it needs no mailbox credentials from the organizer.
   const savedPreset = smtp.configured ? detectSmtpPresetId(smtp.host) : null;
-  const initialPreset = resolveSmtpPreset(savedPreset ?? "resend");
+  const initialPreset = resolveSmtpPreset(savedPreset ?? UNCONFIGURED_SMTP_PRESET_ID);
   const [presetId, setPresetId] = useState<SmtpPresetId>(initialPreset.id);
   const [recipient, setRecipient] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -450,15 +452,20 @@ export function ExternalServicesTab({
                   save(
                     () => saveAdminSmtp({ host: "", from: "", clear: true }),
                     "发信配置已清除。",
-                    () =>
+                    () => {
+                      // Clearing leaves the instance unconfigured, so the form
+                      // returns to the same defaults a fresh install starts on.
+                      const preset = resolveSmtpPreset(UNCONFIGURED_SMTP_PRESET_ID);
+                      setPresetId(preset.id);
                       smtpForm.reset({
-                        host: "",
-                        port: "",
-                        secure: true,
-                        user: "",
+                        host: preset.host ?? "",
+                        port: preset.port ? String(preset.port) : "",
+                        secure: preset.secure,
+                        user: preset.defaultUser ?? "",
                         pass: "",
                         from: "",
-                      }),
+                      });
+                    },
                   )
                 }
               >
