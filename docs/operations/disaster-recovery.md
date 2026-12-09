@@ -1,21 +1,23 @@
-# 加密备份与空卷恢复
+# 加密备份与空卷恢复（CLI 手册）
 
-RivalHub 通过 `age` 非对称加密把数据库快照与实例元信息打包归档，支持每天自动上传到私有 Cloudflare R2，也支持随时导出到本地做恢复演练。
+> 日常备份配置、立即备份下载以及 100 MB 以内的跨机恢复，推荐直接在浏览器后台 `/admin/settings` →「备份与更新」或新机 `/setup` 向导完成（参见 [日常维护与换届交接](../guides/maintenance-and-handover.md)）。当备份超过 100 MB、经过 Cloudflare 代理，或需要在命令行执行隔离容灾演练时，请按本手册操作。
+
+RivalHub 通过 `age` 非对称加密把数据库快照、实例元信息与加密配置主密钥（`config-master.key`，`v2.30.0+`）打包归档，支持本地滚动留存与自动同步到私有 Cloudflare R2。
 
 ## 生成备份
 
 1. **准备依赖与密钥**
-   在宿主机安装 Docker Compose、`age`、OpenSSL 和 AWS CLI。按 [`.env.example`](../../.env.example) 配置私有 R2 Bucket、AWS 凭据以及 `age` 公钥（`RIVALHUB_BACKUP_RECIPIENT`）。对应的 `age` 私钥和 `.env` 密钥请务必离线妥善保管。
+   在宿主机安装 Docker Compose、`age`、OpenSSL；如需上传 R2，另需安装 `awscli`。`install.sh` 会自动生成 `age` 公钥（`RIVALHUB_BACKUP_RECIPIENT`）与 `RIVALHUB_BACKUP_INSTANCE_ID`；对应的离线 `age` 私钥请务必妥善保管。
 
 2. **执行备份脚本**
-   在实例目录运行。第一条适合配置到宿主机的定时任务（每天跑一次自动上传 R2）；第二条会在当前目录生成一份本地密文，方便随时演练恢复：
+   在实例目录运行。`--local-rolling` 会在 `.backups/daily/` 保留最近 `RIVALHUB_BACKUP_LOCAL_COPIES`（默认 7）份本地滚动副本，并在配置了 R2 时同步上传；传入路径则仅生成单份本地密文：
 
    ```sh
-   bash scripts/ops/backup.sh
+   bash scripts/ops/backup.sh --local-rolling
    bash scripts/ops/backup.sh "./rivalhub-$(date -u +%Y%m%dT%H%M%SZ).tar.age"
    ```
 
-   归档内包含 `pg_dump -Fc` 全库快照、迁移账本、非敏感实例配置以及当前运行的镜像身份（因此生产环境建议在 `RIVALHUB_IMAGE` 中固定 digest，恢复时可以直接拉回完全一致的版本）。脚本会自动清理超过保留期的旧 R2 备份，保留天数由 `RIVALHUB_BACKUP_RETENTION_DAYS` 控制，默认 21 天。
+   归档内包含 `pg_dump -Fc` 全库快照、迁移账本、非敏感实例配置、当前运行的镜像身份以及 `config-master.key`（用于恢复后台加密保存的外部服务凭据）。脚本会自动清理超过保留期的旧 R2 备份，保留天数由 `RIVALHUB_BACKUP_RETENTION_DAYS` 控制，默认 21 天。
 
 3. **定期验证可恢复性**
    备份本身不等于可用，建议定期抽查 R2 文件上传与清理记录，并按下方流程做一次隔离空卷恢复演练。
@@ -41,8 +43,8 @@ RivalHub 通过 `age` 非对称加密把数据库快照与实例元信息打包�
 
    脚本会先校验密文完整性并确认目标库为空，随后在单个事务内恢复完整数据库和原迁移账本。导入完成后，脚本会自动清理历史邮件验证 Token、待验证注册记录与待确认的身份绑定，避免旧链接在恢复后被误触发。
 
-3. **对齐镜像并轮换会话密钥**
-   根据 `restored-metadata/version.txt` 固定目标镜像版本，核对 `instance.json` 并从离线记录补全 `.env` 密钥。务必换用一个新的 `ADMIN_SESSION_SECRET`，让旧登录态全部失效；如果备份时间点之后发生过账号封禁、管理员撤权或设备撤销，恢复后记得同步补处理。
+3. **对齐镜像、恢复主密钥并轮换会话密钥**
+   根据 `restored-metadata/version.txt` 固定目标镜像版本（或更晚的兼容版本并运行 `/app/migrate.cjs`）；如果 `restored-metadata/config-master.key` 存在，将其写回 `.env` 的 `RIVALHUB_CONFIG_MASTER_KEY` 以解密既有外部服务配置（`v2.29.x` 旧备份无此文件，生成新密钥即可）。同时从恢复私钥导出公钥写回 `.env` 的 `RIVALHUB_BACKUP_RECIPIENT`（`age-keygen -y "$RIVALHUB_BACKUP_KEY_FILE"`），保持后续备份密钥一致。务必换用一个新的 `ADMIN_SESSION_SECRET`，让旧登录态全部失效；如果备份时间点之后发生过账号封禁、管理员撤权或设备撤销，恢复后记得同步补处理。
 
 4. **启动、验收并切流**
    拉取并启动对应版本的应用容器：

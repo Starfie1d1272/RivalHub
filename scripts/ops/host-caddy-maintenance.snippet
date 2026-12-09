@@ -1,0 +1,61 @@
+# Host Caddy maintenance snippet for RivalHub (compose.host-caddy.yaml).
+# Include this inside your existing site block BEFORE `reverse_proxy 127.0.0.1:3000`.
+# Never let install.sh overwrite your host Caddyfile; paste or `import` this snippet once.
+#
+# Replace `/opt/rivalhub` and `/var/lib/rivalhub/maintenance` if you used custom paths.
+
+route {
+	respond /api/cron/* 404
+
+	@rivalhub_maintenance_status {
+		path /maintenance-status.json
+		file {
+			root /var/lib/rivalhub/maintenance/public
+			try_files /maintenance.json
+		}
+	}
+	handle @rivalhub_maintenance_status {
+		header Content-Type application/json
+		header Cache-Control no-store
+		root * /var/lib/rivalhub/maintenance/public
+		rewrite * /maintenance.json
+		file_server
+	}
+
+	@rivalhub_maintenance_active {
+		file {
+			root /var/lib/rivalhub/maintenance/public
+			try_files /active
+		}
+	}
+	handle @rivalhub_maintenance_active {
+		error 503
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy 127.0.0.1:3000 {
+			header_up X-RivalHub-Client-IP {http.vars.client_ip}
+		}
+	}
+}
+
+handle_errors 502 503 504 {
+	@rivalhub_public_api path /api/public/*
+	handle @rivalhub_public_api {
+		header Content-Type application/problem+json
+		header Cache-Control no-store
+		header Access-Control-Allow-Origin "*"
+		header Access-Control-Expose-Headers "Retry-After"
+		header Retry-After 60
+		respond `{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"RivalHub is temporarily unavailable."}` 503
+	}
+	handle {
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control no-store
+		header Retry-After 30
+		root * /opt/rivalhub/scripts/ops
+		rewrite * /maintenance.html
+		file_server
+	}
+}

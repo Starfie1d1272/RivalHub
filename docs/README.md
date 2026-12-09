@@ -2,17 +2,27 @@
 
 这里汇总 RivalHub 的自托管指南、运维手册以及核心架构文档。日常任务进度看 GitHub Issues / PRs，具体实现细节以代码、数据库 Schema 和测试为准。
 
-## 部署与运维
+## 办赛者指南（推荐）
 
-| 文档                                                                       | 适用场景                                                           |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [`getting-started-self-hosting.md`](./getting-started-self-hosting.md)     | 零基础高校办赛者：从买服务器、域名、发信邮箱到上线建赛的保姆级教程 |
-| [`deployment.md`](./deployment.md)                                         | 单机 Docker Compose 首次安装、复用宿主机 Caddy、日常升级与旧库切换 |
-| [`operations/disaster-recovery.md`](./operations/disaster-recovery.md)     | 每日加密备份（R2 / 本地）与空卷恢复演练                            |
-| [`operations/release.md`](./operations/release.md)                         | 打 Tag 发版、OCI 镜像与 GitHub Release 自动构建、版本回退          |
-| [`operations/local-development.md`](./operations/local-development.md)     | 本地开发环境初始化、PG 17 集成测试与 E2E 测试                      |
-| [`operations/database-migrations.md`](./operations/database-migrations.md) | Drizzle 迁移编写、风险检查与迁移世代说明                           |
-| [`operations/major-referee-guide.md`](./operations/major-referee-guide.md) | 裁判与赛事管理员赛务操作手册                                       |
+面向高校电竞社负责人与赛事管理员，按真实任务拆分，与底层运维手册分离：
+
+| 文档                                                                         | 内容                                                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [`guides/install.md`](./guides/install.md)                                   | 从零安装（选服务器、配域名、一条命令部署、`/setup` 首次初始化与已有 `v2.29.x` 接管） |
+| [`guides/first-tournament.md`](./guides/first-tournament.md)                 | 创建第一届赛事（Rivals / Major 模板、5 项开赛筹备检查与协管邀请）                    |
+| [`guides/external-services.md`](./guides/external-services.md)               | 外部服务配置（QQ/163/Resend SMTP、Turnstile、Steam、OCR、Mizar/DAK 生态集成）        |
+| [`guides/maintenance-and-handover.md`](./guides/maintenance-and-handover.md) | 日常维护与换届交接（网页避赛更新、本地/R2 加密备份、跨服务器搬家与换届清单）         |
+
+## 高级运维与部署手册
+
+| 文档                                                                       | 适用场景                                                   |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [`deployment.md`](./deployment.md)                                         | 高级运维：自定义反代、复用宿主机 Caddy、手工升级与源码构建 |
+| [`operations/disaster-recovery.md`](./operations/disaster-recovery.md)     | CLI 加密备份（本地滚动 / R2）与空库应急恢复演练            |
+| [`operations/release.md`](./operations/release.md)                         | 打 Tag 发版、OCI 镜像与 Manifest v2 自动构建、版本回退     |
+| [`operations/local-development.md`](./operations/local-development.md)     | 本地开发环境初始化、PG 17 集成测试与 E2E 测试              |
+| [`operations/database-migrations.md`](./operations/database-migrations.md) | Drizzle 迁移编写、风险检查与迁移世代说明                   |
+| [`operations/major-referee-guide.md`](./operations/major-referee-guide.md) | 裁判与赛事管理员赛务操作手册                               |
 
 ## 产品与工程架构
 

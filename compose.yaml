@@ -17,6 +17,8 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./scripts/ops/maintenance.html:/srv/maintenance-page/maintenance.html:ro
+      - ${RIVALHUB_MAINTENANCE_HOST_DIR:-./.maintenance}/public:/srv/maintenance:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
@@ -41,6 +43,13 @@ services:
       DATABASE_URL: postgres://rivalhub:${RIVALHUB_DB_PASSWORD:?Set RIVALHUB_DB_PASSWORD in .env}@postgres:5432/rivalhub?sslmode=disable
       NEXT_PUBLIC_APP_URL: https://${RIVALHUB_DOMAIN:?Set RIVALHUB_DOMAIN in .env}
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:?Set ADMIN_SESSION_SECRET in .env}
+      RIVALHUB_CONFIG_MASTER_KEY: ${RIVALHUB_CONFIG_MASTER_KEY:-}
+      RIVALHUB_SETUP_TOKEN: ${RIVALHUB_SETUP_TOKEN:-}
+      RIVALHUB_SETUP_TOKEN_EXPIRES_AT: ${RIVALHUB_SETUP_TOKEN_EXPIRES_AT:-}
+      RIVALHUB_MAINTENANCE_TOKEN: ${RIVALHUB_MAINTENANCE_TOKEN:-}
+      RIVALHUB_MAINTENANCE_ROOT: /run/rivalhub-maintenance
+      RIVALHUB_RELEASE_REPO: ${RIVALHUB_RELEASE_REPO:-}
+      RIVALHUB_RELEASE_MANIFEST_URL: ${RIVALHUB_RELEASE_MANIFEST_URL:-}
       RIVALHUB_OWNER_EMAIL: ${RIVALHUB_OWNER_EMAIL:-}
       RIVALHUB_TRUST_CADDY_CLIENT_IP: "1"
       RIVALHUB_PUBLIC_API_ENABLED: "${RIVALHUB_PUBLIC_API_ENABLED:-1}"
@@ -50,7 +59,7 @@ services:
       RIVALHUB_SCHEDULER_ENABLED: "${RIVALHUB_SCHEDULER_ENABLED:-1}"
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
-      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_SECURE: ${SMTP_SECURE:-}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
@@ -58,10 +67,10 @@ services:
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       STEAM_API_KEY: ${STEAM_API_KEY:-}
-      OCR_PROVIDER: ${OCR_PROVIDER:-siliconflow}
+      OCR_PROVIDER: ${OCR_PROVIDER:-}
       SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY:-}
       SILICONFLOW_API_URL: ${SILICONFLOW_API_URL:-}
-      SILICONFLOW_MODEL: ${SILICONFLOW_MODEL:-Qwen/Qwen3.5-27B}
+      SILICONFLOW_MODEL: ${SILICONFLOW_MODEL:-}
       PRODUCT_TELEMETRY_ENVIRONMENT: ${PRODUCT_TELEMETRY_ENVIRONMENT:-production}
       PRODUCT_TELEMETRY_ENABLED: "${PRODUCT_TELEMETRY_ENABLED:-0}"
       PRODUCT_TELEMETRY_ORIGIN: ${PRODUCT_TELEMETRY_ORIGIN:-}
@@ -70,6 +79,10 @@ services:
       PRODUCT_TELEMETRY_ACCOUNT_KEY: ${PRODUCT_TELEMETRY_ACCOUNT_KEY:-}
       DB_TRAFFIC_KEY: ${DB_TRAFFIC_KEY:-}
       DB_TRAFFIC_SPOOL_DIRECTORY: ${DB_TRAFFIC_SPOOL_DIRECTORY:-}
+    volumes:
+      - ${RIVALHUB_MAINTENANCE_HOST_DIR:-./.maintenance}/public:/run/rivalhub-maintenance/public:ro
+      - ${RIVALHUB_MAINTENANCE_HOST_DIR:-./.maintenance}/state:/run/rivalhub-maintenance/state:ro
+      - ${RIVALHUB_MAINTENANCE_HOST_DIR:-./.maintenance}/requests:/run/rivalhub-maintenance/requests:rw
     depends_on:
       postgres:
         condition: service_healthy

@@ -157,3 +157,6 @@ test-results/
 # Local private operator scripts (may contain personal host IPs or local paths)
 /tools/refresh-evidence-from-archives.ts
 /tools/*.local.*
+
+# Local host maintenance fallback directory
+.maintenance/

@@ -1,8 +1,8 @@
-# RivalHub 自托管部署指南
+# RivalHub 自托管部署指南（高级运维）
 
-> 第一次部署网站、还不熟悉服务器、域名或 Docker？建议先看 [零基础高校办赛自托管教程](getting-started-self-hosting.md)。
+> 推荐大多数办赛方直接使用一条命令安装脚本与网页 `/setup` 向导，参见 **[安装与初始化指南](guides/install.md)**。本手册面向需要复用宿主机 Caddy、手工 Compose 运维或从源码构建镜像的场景。
 
-RivalHub 采用单机三容器架构（Caddy + Next.js 应用 + PostgreSQL 17）。Caddy 负责 80/443 HTTPS 反代，RivalHub 运行单个独立进程，PostgreSQL 仅在 Docker 内网中运行，统一存放业务数据、本地账号凭据和图片附件。数据卷包含 1 个数据库卷和 2 个 Caddy 证书/配置卷。
+RivalHub 采用单机三容器架构（Caddy + Next.js 应用 + PostgreSQL 17）。Caddy 负责 80/443 HTTPS 反代与静态维护页接管，RivalHub 运行单个独立进程，PostgreSQL 仅在 Docker 内网中运行，统一存放业务数据、本地账号凭据和图片附件。宿主机维护器通过 systemd 定时任务读写 `/var/lib/rivalhub/maintenance`（三目录协议），不向应用容器暴露 Docker socket。
 
 ## 首次安装
 
@@ -57,19 +57,15 @@ COMPOSE_FILE=compose.yaml:compose.host-caddy.yaml
 
 该覆盖配置会关闭内置 Caddy 容器，并将应用绑定到 `127.0.0.1:3000`（需要 Docker Engine 28+ 以确保回环端口隔离，且宿主机 3000 端口未被占用）。如果之前已经启过内置 Caddy，切换前先执行 `docker compose stop caddy`。
 
-在宿主机的 Caddyfile 中添加站点配置并重载 Caddy。务必保留 `header_up X-RivalHub-Client-IP {http.vars.client_ip}`，RivalHub 依靠该请求头执行按客户端 IP 的认证限流：
+在宿主机的 Caddyfile 中添加站点配置并重载 Caddy。推荐直接引入仓库附带的 [`scripts/ops/host-caddy-maintenance.snippet`](../scripts/ops/host-caddy-maintenance.snippet)，即可一次性接入 `X-RivalHub-Client-IP` 透传、维护期静态页接管以及 `/api/public/*` 503 JSON 错误响应：
 
 ```caddyfile
 match.example.org {
-	respond /api/cron/* 404
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3000 {
-		header_up X-RivalHub-Client-IP {http.vars.client_ip}
-	}
+	import /opt/rivalhub/scripts/ops/host-caddy-maintenance.snippet
 }
 ```
 
-宿主机 Caddy 同时复用仓库 [`Caddyfile`](../Caddyfile) 的 `handle_errors` 配置，使应用升级期间无法连接上游时，`/api/public/*` 返回带 `Retry-After` 的 `503 application/problem+json`。如果站点使用静态维护页，在维护路由中对该路径先执行 `error /api/public/* 503`，由同一错误处理块响应。
+如需手写站点块，务必保留 `header_up X-RivalHub-Client-IP {http.vars.client_ip}`（用于按客户端 IP 限流），并对照仓库 [`Caddyfile`](../Caddyfile) 同步维护路由与 `handle_errors` 块。
 
 配置好 `.env` 中的 `COMPOSE_FILE` 后，后续在实例目录直接执行常规的安装、升级、备份和恢复命令即可，Compose 会自动沿用宿主机反代模式。
 
@@ -105,7 +101,7 @@ bash scripts/ops/update.sh
 bash scripts/ops/update.sh vX.Y.Z
 ```
 
-升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标 commit 的部署文件检查 Compose 拓扑。正式升级会在停应用前生成一份加密备份，可通过 `--local-only` 仅保留本地副本。升级通过健康、版本、应用镜像 digest 和 PostgreSQL 容器 ID 验收后，备份目录保留最近两份升级快照。
+升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑。正式升级会拉起维护锁、在停止应用后生成一份静默加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），并在迁移与验活通过后自动清理旧快照（保留最近两份）。
 
 目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败时，按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
 
