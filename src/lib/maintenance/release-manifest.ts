@@ -176,6 +176,17 @@ function evaluateBound(
 export const DEFAULT_RELEASE_REPO = "Starfie1d1272/RivalHub";
 export const RELEASE_REPO_ENV = "RIVALHUB_RELEASE_REPO";
 
+/**
+ * Public GitHub release transport mirrors shared with Mizar. Mirrors only
+ * transport public bytes; manifest schema, immutable image digest and deploy
+ * bundle SHA-256 verification remain enforced locally.
+ */
+export const DEFAULT_RELEASE_MANIFEST_PROXIES = [
+  "https://gh-proxy.org/",
+  "https://gh-proxy.com/",
+  "https://ghproxy.net/",
+] as const;
+
 export function resolveReleaseManifestUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   const explicit = env[RELEASE_MANIFEST_URL_ENV]?.trim();
   if (explicit) return explicit;
@@ -184,20 +195,40 @@ export function resolveReleaseManifestUrl(env: NodeJS.ProcessEnv = process.env):
   return `https://github.com/${repo}/releases/latest/download/release-manifest.json`;
 }
 
+export function resolveReleaseManifestUrls(env: NodeJS.ProcessEnv = process.env): string[] {
+  const explicit = env[RELEASE_MANIFEST_URL_ENV]?.trim();
+  if (explicit) return [explicit];
+  const canonical = resolveReleaseManifestUrl(env);
+  if (!canonical) return [];
+  return [canonical, ...DEFAULT_RELEASE_MANIFEST_PROXIES.map((proxy) => `${proxy}${canonical}`)];
+}
+
 export async function fetchLatestReleaseManifest(
   env: NodeJS.ProcessEnv = process.env,
-  timeoutMs = 10_000,
+  timeoutMs = 5_000,
 ): Promise<ReleaseManifestV2 | null> {
-  const url = resolveReleaseManifestUrl(env);
-  if (!url) return null;
+  const urls = resolveReleaseManifestUrls(env);
+  if (urls.length === 0) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    return parseReleaseManifest(await response.json());
+    return await Promise.any(
+      urls.map(async (url) => {
+        const response = await fetch(url, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error(`manifest HTTP ${response.status}`);
+        const manifest = parseReleaseManifest(await response.json());
+        if (!manifest) throw new Error("invalid release manifest payload");
+        return manifest;
+      }),
+    );
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
   }
 }

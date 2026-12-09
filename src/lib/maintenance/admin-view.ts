@@ -172,6 +172,12 @@ async function readReleaseView(
   };
 }
 
+export async function readLatestReleaseView(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<ReleaseView> {
+  return readReleaseView(env, true);
+}
+
 export interface MaintenanceAdminViewOptions {
   /**
    * The remote manifest call is slow and uncached; only the tab that renders

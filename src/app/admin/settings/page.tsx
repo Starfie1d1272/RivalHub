@@ -6,7 +6,7 @@ import { steamProfiles, users, type InstanceServiceTestResult } from "@/db/schem
 import { resolveAdminPageAccess } from "@/lib/auth/admin-access";
 import { requireSuperAdmin } from "@/lib/auth/session";
 import { getDisplayName } from "@/lib/identity/display-name";
-import { readMaintenanceAdminView } from "@/lib/maintenance/admin-view";
+import { readLatestReleaseView, readMaintenanceAdminView, type ReleaseView } from "@/lib/maintenance/admin-view";
 import { publicApiEnabled } from "@/lib/public-api/instance";
 import { getSchedulerHealthView } from "@/lib/scheduler/admin";
 import { serviceHealth } from "@/lib/service-health/contract";
@@ -15,7 +15,7 @@ import { readInstanceLogoPath, readInstanceSettingsStatus } from "@/lib/settings
 import { getTelemetryAnalysis } from "@/lib/telemetry/dashboard";
 import { AdminAccessDenied } from "@/components/admin/AdminAccessDenied";
 import { AdvancedDiagnostics } from "@/components/admin/settings/AdvancedDiagnostics";
-import { BackupUpdateTab } from "@/components/admin/settings/BackupUpdateTab";
+import { BackupUpdateTab, type BackupReleaseView } from "@/components/admin/settings/BackupUpdateTab";
 import {
   ExternalServicesTab,
   type EcosystemCardView,
@@ -105,6 +105,20 @@ function ecosystemCards(): EcosystemCardView[] {
   ];
 }
 
+function toBackupReleaseView(release: ReleaseView): BackupReleaseView {
+  return {
+    currentTag: release.currentTag,
+    manifestConfigured: release.manifestConfigured,
+    manifestChecked: release.manifestChecked,
+    latestTag: release.latestTag,
+    latestImage: release.latestImage,
+    upgradeAvailable: release.upgradeAvailable,
+    autoUpgradeAllowed: release.eligibility?.autoUpgradeAllowed ?? false,
+    autoUpgradeBlockReason: release.eligibility?.autoUpgradeBlockReason ?? null,
+    upgradeNotice: release.eligibility?.upgradeNotice ?? null,
+  };
+}
+
 // The page waits on request-scoped cookies and the selected tab.
 export const instant = false;
 
@@ -133,9 +147,9 @@ export default async function AdminSettingsPage({
         .where(eq(users.id, admin.userId))
         .limit(1),
       readInstanceSettingsStatus(),
-      // Only the backup tab renders release information, so no other tab pays
-      // for the uncached remote manifest request.
-      readMaintenanceAdminView(process.env, { includeLatestRelease: tab === "backup" }),
+      // Remote release checks stream independently inside the backup tab so
+      // switching tabs never blocks on GitHub or mirror network latency.
+      readMaintenanceAdminView(process.env, { includeLatestRelease: false }),
       readInstanceLogoPath(),
       getSchedulerHealthView().catch(() => null),
       getTelemetryAnalysis({ hours: "24" }).catch(() => ({ status: "unavailable" as const })),
@@ -144,6 +158,8 @@ export default async function AdminSettingsPage({
 
   const adminDisplayName = adminUser ? getDisplayName(adminUser) : admin.email;
   const health = await readSettingsHealthLights(status, maintenance);
+  const releasePromise =
+    tab === "backup" ? readLatestReleaseView(process.env).then(toBackupReleaseView) : undefined;
 
   return (
     <PageLayout variant="standard" className="space-y-8">
@@ -225,18 +241,8 @@ export default async function AdminSettingsPage({
                 upgradePolicy={maintenance.upgradePolicy}
                 downloads={maintenance.downloads}
                 readiness={maintenance.readiness}
-                release={{
-                  currentTag: maintenance.release.currentTag,
-                  manifestConfigured: maintenance.release.manifestConfigured,
-                  manifestChecked: maintenance.release.manifestChecked,
-                  latestTag: maintenance.release.latestTag,
-                  latestImage: maintenance.release.latestImage,
-                  upgradeAvailable: maintenance.release.upgradeAvailable,
-                  autoUpgradeAllowed: maintenance.release.eligibility?.autoUpgradeAllowed ?? false,
-                  autoUpgradeBlockReason:
-                    maintenance.release.eligibility?.autoUpgradeBlockReason ?? null,
-                  upgradeNotice: maintenance.release.eligibility?.upgradeNotice ?? null,
-                }}
+                release={toBackupReleaseView(maintenance.release)}
+                releasePromise={releasePromise}
                 estimatedR2Bytes={maintenance.estimatedR2Bytes}
               />
             ),

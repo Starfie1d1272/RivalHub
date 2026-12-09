@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Suspense, use, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -38,6 +38,19 @@ interface TrackedRequest {
   detail: string | null;
 }
 
+export interface BackupReleaseView {
+  currentTag: string | null;
+  manifestConfigured: boolean;
+  /** False when the remote manifest was not reached; no upgrade path may be claimed. */
+  manifestChecked: boolean;
+  latestTag: string | null;
+  latestImage: string | null;
+  upgradeAvailable: boolean | null;
+  autoUpgradeAllowed: boolean;
+  autoUpgradeBlockReason: string | null;
+  upgradeNotice: string | null;
+}
+
 export interface BackupUpdateTabProps {
   available: boolean;
   unavailableReason: string | null;
@@ -68,18 +81,9 @@ export interface BackupUpdateTabProps {
     upcomingMatches: number;
     activeLiveSessions: number;
   };
-  release: {
-    currentTag: string | null;
-    manifestConfigured: boolean;
-    /** False when the remote manifest was not reached; no upgrade path may be claimed. */
-    manifestChecked: boolean;
-    latestTag: string | null;
-    latestImage: string | null;
-    upgradeAvailable: boolean | null;
-    autoUpgradeAllowed: boolean;
-    autoUpgradeBlockReason: string | null;
-    upgradeNotice: string | null;
-  };
+  release: BackupReleaseView;
+  /** Streamed remote release check so switching to this tab never blocks on network. */
+  releasePromise?: Promise<BackupReleaseView>;
   estimatedR2Bytes: number | null;
 }
 
@@ -310,10 +314,6 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
   }
 
   const readOnly = !props.available;
-  const upgradeBlocked =
-    !props.release.autoUpgradeAllowed ||
-    props.release.upgradeAvailable !== true ||
-    !props.release.latestTag;
 
   function submitR2(kind: "configure_backup" | "test_r2", label: string) {
     return backupForm.handleSubmit((values) => {
@@ -395,105 +395,30 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-[var(--color-fg)]">版本与更新</h2>
         <Panel contentClassName="space-y-4 p-4">
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <dt className="text-xs text-[var(--color-fg-mid)]">当前版本</dt>
-              <dd className="text-sm font-mono text-[var(--color-fg)]">
-                {props.release.currentTag ?? "未知"}
-              </dd>
-            </div>
-            <div className="space-y-1">
-              <dt className="text-xs text-[var(--color-fg-mid)]">最新稳定发行版</dt>
-              <dd className="text-sm font-mono text-[var(--color-fg)]">
-                {props.release.latestTag ?? "未知"}
-              </dd>
-            </div>
-          </dl>
-          {props.release.latestImage && (
-            <p className="break-all text-xs text-[var(--color-fg-mid)]">
-              镜像：<code className="font-mono">{props.release.latestImage}</code>
-            </p>
-          )}
-
-          {!props.release.manifestConfigured && (
-            <p className="text-sm text-[var(--color-fg-mid)]">
-              没有配置版本检查来源，无法自动获知新版本。请在服务器环境变量中设置版本清单地址，或使用维护脚本更新。
-            </p>
-          )}
-          {props.release.manifestConfigured && !props.release.manifestChecked && (
-            <p className="text-sm text-[var(--color-fg-mid)]">暂时无法检查最新版本，请稍后重试。</p>
-          )}
-          {props.release.manifestChecked && props.release.upgradeAvailable === false && (
-            <p className="text-sm text-[var(--color-fg-mid)]">当前已经是最新稳定发行版。</p>
-          )}
-          {props.release.manifestChecked && !props.release.autoUpgradeAllowed && (
-            <div className="space-y-2 rounded-sm border border-[var(--color-warn)] p-3">
-              <p className="text-sm text-[var(--color-warn)]">
-                {UPGRADE_BLOCK_REASONS[props.release.autoUpgradeBlockReason ?? ""] ??
-                  "当前版本不满足一键更新的条件。"}
-              </p>
-              {props.release.upgradeNotice && (
-                <p className="text-sm text-[var(--color-fg-mid)]">{props.release.upgradeNotice}</p>
-              )}
-              <p className="text-sm text-[var(--color-fg-mid)]">
-                请在服务器上使用维护脚本手工升级，并按发行说明完成数据库迁移。
-              </p>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              disabled={readOnly || pending || inFlight || upgradeBlocked}
-              onClick={() => {
-                if (!props.readiness.ready) {
-                  setConfirmUpgrade(true);
-                  return;
-                }
-                run("更新到最新稳定版", "upgrade", () =>
-                  requestUpgrade({
-                    targetTag: props.release.latestTag ?? "",
-                    acknowledgeInProgress: false,
-                  }),
-                );
-              }}
-            >
-              立即更新
-            </Button>
-            <span className="text-xs text-[var(--color-fg-mid)]">
-              更新会在服务器上执行，期间网站可能短暂不可用。
-            </span>
-          </div>
-
-          {confirmUpgrade && (
-            <div className="space-y-3 rounded-sm border border-[var(--color-danger)] p-3">
-              <p className="text-sm text-[var(--color-danger)]">
-                现在还有比赛正在进行或即将开始：进行中比赛 {props.readiness.inProgressMatches} 场、
-                进行中 BP {props.readiness.activeVetoSessions} 场、 一小时内开赛{" "}
-                {props.readiness.upcomingMatches} 场、 进行中直播{" "}
-                {props.readiness.activeLiveSessions} 场。
-              </p>
-              <p className="text-sm text-[var(--color-fg-mid)]">更新会中断这些比赛。确认继续吗？</p>
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  variant="destructive"
-                  disabled={pending || inFlight}
-                  onClick={() => {
-                    setConfirmUpgrade(false);
-                    run("强制更新", "upgrade", () =>
-                      requestUpgrade({
-                        targetTag: props.release.latestTag ?? "",
-                        acknowledgeInProgress: true,
-                      }),
-                    );
-                  }}
-                >
-                  我已知晓，仍然更新
-                </Button>
-                <Button variant="ghost" onClick={() => setConfirmUpgrade(false)}>
-                  取消
-                </Button>
-              </div>
-            </div>
+          {props.releasePromise ? (
+            <Suspense fallback={<ReleaseLoadingBody currentTag={props.release.currentTag} />}>
+              <AsyncReleaseCardBody
+                releasePromise={props.releasePromise}
+                readOnly={readOnly}
+                pending={pending}
+                inFlight={inFlight}
+                readiness={props.readiness}
+                confirmUpgrade={confirmUpgrade}
+                setConfirmUpgrade={setConfirmUpgrade}
+                onRun={run}
+              />
+            </Suspense>
+          ) : (
+            <ReleaseCardBody
+              release={props.release}
+              readOnly={readOnly}
+              pending={pending}
+              inFlight={inFlight}
+              readiness={props.readiness}
+              confirmUpgrade={confirmUpgrade}
+              setConfirmUpgrade={setConfirmUpgrade}
+              onRun={run}
+            />
           )}
         </Panel>
       </section>
@@ -780,5 +705,171 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
         </Panel>
       </section>
     </div>
+  );
+}
+
+interface ReleaseCardCommonProps {
+  readOnly: boolean;
+  pending: boolean;
+  inFlight: boolean;
+  readiness: BackupUpdateTabProps["readiness"];
+  confirmUpgrade: boolean;
+  setConfirmUpgrade: (value: boolean) => void;
+  onRun: (
+    label: string,
+    kind: TrackedKind,
+    action: () => Promise<
+      | { success: true; data: { requestId: string } }
+      | { success: false; error: { message: string } }
+    >,
+  ) => void;
+}
+
+function ReleaseLoadingBody({ currentTag }: { currentTag: string | null }) {
+  return (
+    <>
+      <dl className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1">
+          <dt className="text-xs text-[var(--color-fg-mid)]">当前版本</dt>
+          <dd className="text-sm font-mono text-[var(--color-fg)]">{currentTag ?? "未知"}</dd>
+        </div>
+        <div className="space-y-1">
+          <dt className="text-xs text-[var(--color-fg-mid)]">最新稳定发行版</dt>
+          <dd className="text-sm text-[var(--color-fg-mid)]">正在检查…</dd>
+        </div>
+      </dl>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled>立即更新</Button>
+        <span className="text-xs text-[var(--color-fg-mid)]">
+          正在检查最新版本，本地备份与配置操作不受影响。
+        </span>
+      </div>
+    </>
+  );
+}
+
+function AsyncReleaseCardBody({
+  releasePromise,
+  ...rest
+}: ReleaseCardCommonProps & { releasePromise: Promise<BackupReleaseView> }) {
+  const release = use(releasePromise);
+  return <ReleaseCardBody release={release} {...rest} />;
+}
+
+function ReleaseCardBody({
+  release,
+  readOnly,
+  pending,
+  inFlight,
+  readiness,
+  confirmUpgrade,
+  setConfirmUpgrade,
+  onRun,
+}: ReleaseCardCommonProps & { release: BackupReleaseView }) {
+  const upgradeBlocked =
+    !release.autoUpgradeAllowed || release.upgradeAvailable !== true || !release.latestTag;
+
+  return (
+    <>
+      <dl className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1">
+          <dt className="text-xs text-[var(--color-fg-mid)]">当前版本</dt>
+          <dd className="text-sm font-mono text-[var(--color-fg)]">
+            {release.currentTag ?? "未知"}
+          </dd>
+        </div>
+        <div className="space-y-1">
+          <dt className="text-xs text-[var(--color-fg-mid)]">最新稳定发行版</dt>
+          <dd className="text-sm font-mono text-[var(--color-fg)]">
+            {release.latestTag ?? "未知"}
+          </dd>
+        </div>
+      </dl>
+      {release.latestImage && (
+        <p className="break-all text-xs text-[var(--color-fg-mid)]">
+          镜像：<code className="font-mono">{release.latestImage}</code>
+        </p>
+      )}
+
+      {!release.manifestConfigured && (
+        <p className="text-sm text-[var(--color-fg-mid)]">
+          没有配置版本检查来源，无法自动获知新版本。请在服务器环境变量中设置版本清单地址，或使用维护脚本更新。
+        </p>
+      )}
+      {release.manifestConfigured && !release.manifestChecked && (
+        <p className="text-sm text-[var(--color-fg-mid)]">暂时无法检查最新版本，请稍后重试。</p>
+      )}
+      {release.manifestChecked && release.upgradeAvailable === false && (
+        <p className="text-sm text-[var(--color-fg-mid)]">当前已经是最新稳定发行版。</p>
+      )}
+      {release.manifestChecked && !release.autoUpgradeAllowed && (
+        <div className="space-y-2 rounded-sm border border-[var(--color-warn)] p-3">
+          <p className="text-sm text-[var(--color-warn)]">
+            {UPGRADE_BLOCK_REASONS[release.autoUpgradeBlockReason ?? ""] ??
+              "当前版本不满足一键更新的条件。"}
+          </p>
+          {release.upgradeNotice && (
+            <p className="text-sm text-[var(--color-fg-mid)]">{release.upgradeNotice}</p>
+          )}
+          <p className="text-sm text-[var(--color-fg-mid)]">
+            请在服务器上使用维护脚本手工升级，并按发行说明完成数据库迁移。
+          </p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          disabled={readOnly || pending || inFlight || upgradeBlocked}
+          onClick={() => {
+            if (!readiness.ready) {
+              setConfirmUpgrade(true);
+              return;
+            }
+            onRun("更新到最新稳定版", "upgrade", () =>
+              requestUpgrade({
+                targetTag: release.latestTag ?? "",
+                acknowledgeInProgress: false,
+              }),
+            );
+          }}
+        >
+          立即更新
+        </Button>
+        <span className="text-xs text-[var(--color-fg-mid)]">
+          更新会在服务器上执行，期间网站可能短暂不可用。
+        </span>
+      </div>
+
+      {confirmUpgrade && (
+        <div className="space-y-3 rounded-sm border border-[var(--color-danger)] p-3">
+          <p className="text-sm text-[var(--color-danger)]">
+            现在还有比赛正在进行或即将开始：进行中比赛 {readiness.inProgressMatches} 场、 进行中 BP{" "}
+            {readiness.activeVetoSessions} 场、 一小时内开赛 {readiness.upcomingMatches} 场、
+            进行中直播 {readiness.activeLiveSessions} 场。
+          </p>
+          <p className="text-sm text-[var(--color-fg-mid)]">更新会中断这些比赛。确认继续吗？</p>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="destructive"
+              disabled={pending || inFlight}
+              onClick={() => {
+                setConfirmUpgrade(false);
+                onRun("强制更新", "upgrade", () =>
+                  requestUpgrade({
+                    targetTag: release.latestTag ?? "",
+                    acknowledgeInProgress: true,
+                  }),
+                );
+              }}
+            >
+              我已知晓，仍然更新
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirmUpgrade(false)}>
+              取消
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
