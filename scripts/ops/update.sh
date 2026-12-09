@@ -63,7 +63,6 @@ domain="$(read_env_scalar .env RIVALHUB_DOMAIN)"
 old_image="$(read_env_scalar .env RIVALHUB_IMAGE)"
 bucket="$(read_env_scalar .env RIVALHUB_R2_BUCKET)"
 maint_root="$(read_env_scalar .env RIVALHUB_MAINTENANCE_HOST_DIR)"
-maint_root="${maint_root:-/var/lib/rivalhub/maintenance}"
 maintenance_token="$(read_env_scalar .env RIVALHUB_MAINTENANCE_TOKEN)"
 [[ -n "$domain" && -n "$old_image" ]] || fail 'set RIVALHUB_DOMAIN and RIVALHUB_IMAGE in .env'
 compose_files=(compose.yaml)
@@ -109,21 +108,21 @@ atomic_install() {
 # the systemd units, and drop anything the target release no longer ships.
 sync_managed() {
   local from="$1" file path mode
-  local wanted=() current=()
+  local wanted_files=() present_files=()
   for file in "${managed[@]}"; do
     [[ -f "$from/$file" ]] || rm -f -- "$file" || return
-    wanted+=("$file")
+    wanted_files+=("$file")
   done
   while IFS= read -r path; do
-    wanted+=("${path#"$from"/}")
+    wanted_files+=("${path#"$from"/}")
   done < <(find "$from/scripts/ops" -type f 2>/dev/null | sort)
   while IFS= read -r path; do
-    current+=("${path#./}")
+    present_files+=("${path#./}")
   done < <(find scripts/ops -type f 2>/dev/null | sort)
-  for file in "${current[@]}"; do
+  for file in "${present_files[@]}"; do
     [[ -f "$from/$file" ]] || rm -f -- "$file" || return
   done
-  for file in "${wanted[@]}"; do
+  for file in "${wanted_files[@]}"; do
     [[ -f "$from/$file" ]] || continue
     mode=644
     if [[ "$file" == scripts/ops/*.sh && "$file" != scripts/ops/backup-common.sh ]]; then mode=755; fi
@@ -137,7 +136,7 @@ readiness_json() {
   dc exec -T rivalhub node -e '
     const token = process.env.RIVALHUB_MAINTENANCE_TOKEN || "";
     fetch("http://127.0.0.1:3000/api/internal/maintenance/readiness", {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: "Bearer " + token },
     })
       .then((response) => response.text())
       .then((text) => { process.stdout.write(text); })

@@ -153,8 +153,7 @@ case "$1" in
         echo guard >> "$TMPDIR/trace"
         [[ "${*: -1}" == *"status = 'in_progress'"* && "${*: -1}" == *'closed_at IS NULL AND lease_expires_at > now()'* ]]
         if [[ "$scenario" == live-match ]]; then echo 'match-1|in_progress|'; fi
-        if [[ "$scenario" == live-session ]]; then echo 'match-2|active_mizar_session|2099-01-01 00:00:00+00'; fi
-        if [[ "$scenario" == config-restore && "$(rendered_image)" == "$target_image" ]]; then exit 1; fi ;;
+        if [[ "$scenario" == live-session ]]; then echo 'match-2|active_mizar_session|2099-01-01 00:00:00+00'; fi ;;
       'postgres pg_dump')
         echo pg_dump >> "$TMPDIR/trace"
         [[ "$(rendered_image)" == "$old_image" && "$scenario" != backup-failure ]]
@@ -166,6 +165,7 @@ case "$1" in
   run|up)
     echo "$*" >> "$TMPDIR/trace"
     [[ "$(rendered_image)" == "$target_image" ]]
+    [[ "$scenario" != startup-failure ]]
     if [[ "$1" == run ]]; then
       [[ "${*: -1}" == /app/migrate.cjs && "$scenario" != migration-failure ]]
     else
@@ -234,21 +234,25 @@ assert_fails 'match-2|active_mizar_session|2099-01-01 00:00:00+00' --check
 no_cutover
 
 reset backup-failure
-assert_fails 'FAILED phase=preflight' --ack-caddy-change
+assert_fails 'FAILED phase=backing_up' --ack-caddy-change
 test "$(grep -cx pg_dump "$work/trace")" = 1
+grep -Fx 'stop rivalhub' "$work/trace"
 diff -r "$work/baseline" "$root"
-no_cutover
 
-reset config-restore
-assert_fails 'FAILED phase=preflight' --ack-caddy-change --local-only
-diff -r "$work/baseline" "$root"
-no_cutover
+reset startup-failure
+assert_fails 'FAILED phase=starting' --ack-caddy-change --local-only
+grep -Fx 'stop rivalhub' "$work/trace"
+grep -F "FAILED phase=starting snapshot=$RIVALHUB_BACKUP_DIR/preupgrade-" "$work/update.log"
+test -s "$RIVALHUB_BACKUP_DIR"/preupgrade-*/database.tar.age
+grep -F 'RIVALHUB_BACKUP_KEY_FILE' "$work/update.log"
+grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
 
 reset migration-failure
-assert_fails 'docs/operations/release.md' --ack-caddy-change --local-only
+assert_fails 'FAILED phase=migrating' --ack-caddy-change --local-only
 grep -Fx 'stop rivalhub' "$work/trace"
-grep -F "FAILED phase=cutover snapshot=$RIVALHUB_BACKUP_DIR/preupgrade-" "$work/update.log"
+grep -F "FAILED phase=migrating snapshot=$RIVALHUB_BACKUP_DIR/preupgrade-" "$work/update.log"
 test -s "$RIVALHUB_BACKUP_DIR"/preupgrade-*/database.tar.age
+grep -F 'RIVALHUB_BACKUP_KEY_FILE' "$work/update.log"
 if grep -E '^up ' "$work/trace"; then exit 1; fi
 grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
 
