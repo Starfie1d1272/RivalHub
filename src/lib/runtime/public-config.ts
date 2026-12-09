@@ -4,11 +4,18 @@ export type PublicRuntimeConfig = {
   authEmailResendCooldownSeconds: number;
 };
 
-/** Read only explicitly public values; never serialize the environment itself. */
-export function readPublicRuntimeConfig(env: NodeJS.ProcessEnv): PublicRuntimeConfig {
+/**
+ * Read only explicitly public values; never serialize the environment itself.
+ * `turnstileSiteKey` defaults to the build-time variable and is overridden by
+ * the caller with the effective (database + host override) site key.
+ */
+export function readPublicRuntimeConfig(
+  env: NodeJS.ProcessEnv,
+  turnstileSiteKey: string = env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "",
+): PublicRuntimeConfig {
   return {
     appOrigin: requireApplicationOrigin(env),
-    turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "",
+    turnstileSiteKey,
     authEmailResendCooldownSeconds: readAuthEmailResendCooldown(env),
   };
 }
@@ -16,11 +23,6 @@ export function readPublicRuntimeConfig(env: NodeJS.ProcessEnv): PublicRuntimeCo
 export function readAuthEmailResendCooldown(env: NodeJS.ProcessEnv = process.env): number {
   const seconds = Number(env.NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS);
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60;
-}
-
-/** Dynamic lookup prevents Next from freezing public values into the build. */
-export function runtimePublicValue(name: `NEXT_PUBLIC_${string}`): string | undefined {
-  return process.env[name];
 }
 
 export function requireApplicationOrigin(env: NodeJS.ProcessEnv = process.env): string {

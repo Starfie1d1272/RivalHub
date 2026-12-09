@@ -212,6 +212,20 @@ export async function readEffectiveTurnstileConfig(
   };
 }
 
+/**
+ * Public projection of the same effective source: the browser only ever needs
+ * the non-secret site key, and a transient read failure must not take the
+ * whole site down — an absent widget still fails verification closed.
+ */
+export async function readEffectiveTurnstileSiteKey(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | null> {
+  if (isServiceGroupManagedByEnv("turnstile", env)) {
+    return envValue("NEXT_PUBLIC_TURNSTILE_SITE_KEY", env);
+  }
+  return (await readRow(db))?.turnstileConfig?.siteKey ?? null;
+}
+
 export interface EffectiveBrand {
   name: string | null;
   shortName: string | null;

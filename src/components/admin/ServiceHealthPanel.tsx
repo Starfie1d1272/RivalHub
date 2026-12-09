@@ -7,10 +7,9 @@ export function ServiceHealthPanel({ items }: { items: HealthItem[] }) {
     <section className="space-y-4" aria-labelledby="service-health-title">
       <div className="space-y-1">
         <h2 id="service-health-title" className="text-base font-semibold">
-          服务健康与证据覆盖
+          服务运行状态
         </h2>
         <p className="text-xs text-[var(--color-fg-mid)]">
-          仅展示已有证据；未核验不表示故障。
           <Link className="underline" href="/admin/telemetry">
             查看产品遥测
           </Link>

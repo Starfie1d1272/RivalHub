@@ -207,6 +207,10 @@ jobs:
         with:
           require-lockfile: true
           node-version-file: .nvmrc
+      - name: Install age for the recovery key round-trip test
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y age
       - run: pnpm exec vitest run --exclude "tests/unit/telemetry/**" --shard=${{ matrix.shard }}
 
   telemetry:

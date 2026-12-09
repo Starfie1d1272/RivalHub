@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { requireSuperAdmin } from "@/lib/auth/session";
 import { resolveAdminPageAccess } from "@/lib/auth/admin-access";
 import { createCompetitionTemplate, type CompetitionTemplate } from "@/lib/competition/templates";
@@ -41,7 +43,13 @@ export default async function NewSeasonPage({
           />
           <Panel contentClassName="space-y-2 text-sm text-[var(--color-fg-mid)]">
             <p>下面已按通用模板预填赛制与报名规则，不需要从零开始配置。</p>
-            <p>保存后可以在赛事设置页顶部的「开赛筹备检查」里逐项补齐剩余工作。</p>
+            <p>带 * 的为必填项；保存后可以在赛事总览页顶部的「开赛筹备检查」里逐项补齐剩余工作。</p>
+            <p>
+              现在还不想创建？
+              <Link href="/admin" className="ml-1 text-[var(--color-accent)] hover:underline">
+                稍后创建，先去后台看看
+              </Link>
+            </p>
           </Panel>
         </>
       )}

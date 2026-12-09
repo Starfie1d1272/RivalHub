@@ -12,7 +12,7 @@ import {
   type EducationSubmissionOutcome,
 } from "@/actions/education-verifications";
 import { resendCurrentEmailVerification as telemetry_resendCurrentEmailVerification } from "@/actions/auth";
-import { Checklist, Panel, StatusBanner } from "@/components/rivalhub";
+import { Checklist, FilePicker, Panel, StatusBanner } from "@/components/rivalhub";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -420,22 +420,16 @@ export function EducationVerificationPanel({
                     材料仅供超级管理员审核；审核完成 7 天后自动删除，不会公开展示。
                   </p>
                   <div className="space-y-1.5">
-                    <Label htmlFor="admission-notice-file">录取通知书图片</Label>
-                    <Input
+                    <FilePicker
                       id="admission-notice-file"
-                      type="file"
+                      label="录取通知书图片"
                       accept={acceptedMimeTypes}
-                      onChange={(event) => handleManualFileChange(event.target.files?.[0] ?? null)}
+                      buttonLabel="选择录取通知书图片"
+                      hint="仅支持 1 张 JPG、PNG 或 WebP 图片，文件大小不超过 5 MiB。"
                       disabled={pending}
+                      value={manualFile}
+                      onChange={handleManualFileChange}
                     />
-                    <p className="text-xs leading-5 text-[var(--color-fg-mid)]">
-                      仅支持 1 张 JPG、PNG 或 WebP 图片，文件大小不超过 5 MiB。
-                    </p>
-                    {manualFile && !manualFileError && (
-                      <p className="text-xs text-[var(--color-fg-mid)]">
-                        已选择材料：{manualFile.name}
-                      </p>
-                    )}
                     {manualFileError && (
                       <p role="alert" className="text-xs text-[var(--color-danger)]">
                         {manualFileError}

@@ -18,6 +18,9 @@ export interface SetupWizardState {
     configured: boolean;
     managedByEnv: boolean;
     host: string | null;
+    port: number | null;
+    secure: boolean | null;
+    user: string | null;
     from: string | null;
   };
 }

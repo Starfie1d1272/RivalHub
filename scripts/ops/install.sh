@@ -134,9 +134,11 @@ if (( reissue_token )); then
 
 ============================================================
 已重新签发 RivalHub 初始化令牌（24 小时内有效）
-访问地址：https://${inst_domain}/setup
-初始化令牌：${new_token}
-过期时间：${expires_at}
+
+请直接打开下面这条链接完成初始化：
+https://${inst_domain}/setup?token=${new_token}
+
+有效期至（北京时间）：$(TZ=Asia/Shanghai date -d "$expires_at" +'%Y-%m-%d %H:%M:%S')
 ============================================================
 EOF
   exit 0
@@ -313,6 +315,16 @@ tar -xzf "$work/deploy-bundle.tar.gz" -C "$install_dir" --strip-components=1
 chmod 755 "$install_dir"/scripts/ops/*.sh
 chmod 644 "$install_dir/scripts/ops/backup-common.sh"
 
+# umask 077 would leave the tree unreadable for a non-root host Caddy that has
+# to serve the static maintenance page; only these public assets are relaxed.
+chmod 755 "$install_dir" "$install_dir/scripts" "$install_dir/scripts/ops"
+for asset in maintenance.html host-caddy-maintenance.snippet; do
+  if [[ -f "$install_dir/scripts/ops/$asset" ]]; then
+    chmod 644 "$install_dir/scripts/ops/$asset"
+  fi
+done
+chmod 600 "$env_file"
+
 upsert_scalar "$env_file" RIVALHUB_IMAGE "$image"
 upsert_scalar "$env_file" RIVALHUB_RELEASE_TAG "$tag"
 upsert_scalar "$env_file" RIVALHUB_RELEASE_COMMIT "$commit"
@@ -387,11 +399,11 @@ else
 
 ============================================================
 RivalHub ${tag} 安装完成！
-请打开浏览器完成初始化向导（24 小时内有效）：
 
-  访问地址：https://${domain}/setup
-  初始化令牌：${setup_token}
-  过期时间：${setup_expires}
+请直接打开下面这条链接完成初始化（24 小时内有效）：
+https://${domain}/setup?token=${setup_token}
+
+有效期至（北京时间）：$(TZ=Asia/Shanghai date -d "$setup_expires" +'%Y-%m-%d %H:%M:%S')
 
 提示：
 1. 若从旧服务器迁移，请在向导首步选择「从备份恢复」并上传加密备份与离线私钥。

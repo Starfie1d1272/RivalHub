@@ -141,6 +141,10 @@ jq -n \
 # archive so v2.30.0+ restores decrypt stored external service credentials out of the box.
 archive_members=(db.dump instance.json version.txt)
 config_master_key="$(env_or_file RIVALHUB_CONFIG_MASTER_KEY)"
+if [[ -z "$config_master_key" ]] && semver_ge "v${app_version}" "v2.30.0"; then
+  echo "RIVALHUB_CONFIG_MASTER_KEY is required to back up v${app_version}: without it a restore cannot decrypt stored external service credentials." >&2
+  exit 1
+fi
 if [[ -n "$config_master_key" ]]; then
   printf '%s\n' "$config_master_key" > "$workdir/config-master.key"
   chmod 600 "$workdir/config-master.key"

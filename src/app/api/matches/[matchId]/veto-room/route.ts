@@ -1,4 +1,4 @@
-import { runtimePublicValue } from "@/lib/runtime/public-config";
+import { requireApplicationOrigin } from "@/lib/runtime/public-config";
 import { z } from "zod";
 import { ok } from "@/types/action";
 import { AppError, ErrorCode } from "@/lib/errors";
@@ -98,18 +98,14 @@ export async function POST(request: Request, context: Context) {
     async () => {
       try {
         // Configured public origin is authoritative behind the Linux reverse proxy.
-        const appUrl =
-          runtimePublicValue("NEXT_PUBLIC_APP_URL") ??
-          (process.env.NODE_ENV !== "production" ? request.url : "");
-        let origin: string | null = null;
+        let origin: string;
         try {
-          const url = new URL(appUrl);
-          if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password)
-            origin = url.origin;
+          origin = requireApplicationOrigin();
         } catch {
           /* Fail closed. */
+          throw new AppError(ErrorCode.FORBIDDEN, "请求来源无效。");
         }
-        if (!origin || request.headers.get("origin") !== origin)
+        if (request.headers.get("origin") !== origin)
           throw new AppError(ErrorCode.FORBIDDEN, "请求来源无效。");
         const parsed = vetoInteractionInput.safeParse({
           ...((await readInput(request)) as object),

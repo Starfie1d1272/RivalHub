@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState, useTransition } from "react";
+import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -9,8 +9,7 @@ import {
 } from "@/actions/season-public-info";
 import { EventLogo } from "@/components/season/EventLogo";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FilePicker } from "@/components/rivalhub";
 import { useClientReady } from "@/components/rivalhub/useClientReady";
 import { SUPPORTED_IMAGE_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
 import { observeAction } from "@/lib/telemetry/client";
@@ -32,9 +31,9 @@ export function SeasonLogoEditor({
   logoUrl: string | null;
 }) {
   const ready = useClientReady();
-  const inputId = useId();
   const router = useRouter();
   const [currentUrl, setCurrentUrl] = useState(logoUrl);
+  const [selected, setSelected] = useState<File | null>(null);
   const [pending, startTransition] = useTransition();
   return (
     <div className="space-y-3">
@@ -43,15 +42,15 @@ export function SeasonLogoEditor({
       </p>
       <EventLogo logoUrl={currentUrl} />
       {!currentUrl && <p className="text-sm text-[var(--color-fg-dim)]">尚未上传赛事 Logo</p>}
-      <Label htmlFor={inputId}>{currentUrl ? "更换赛事 Logo" : "上传赛事 Logo"}</Label>
-      <Input
-        id={inputId}
-        type="file"
+      <FilePicker
+        label={currentUrl ? "更换赛事 Logo" : "上传赛事 Logo"}
         accept={SUPPORTED_IMAGE_TYPES.join(",")}
+        buttonLabel={currentUrl ? "选择新的 Logo" : "选择 Logo 图片"}
+        hint="支持 JPG、PNG 或 WebP，大小不超过 1 MB；选择后立即上传。"
         disabled={!ready || pending}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
+        value={selected}
+        onChange={(file) => {
+          setSelected(file);
           if (!file) return;
           if (
             !file.size ||
@@ -70,6 +69,7 @@ export function SeasonLogoEditor({
               return;
             }
             setCurrentUrl(result.data.logoUrl);
+            setSelected(null);
             toast.success("赛事 Logo 已更新");
             router.refresh();
           });

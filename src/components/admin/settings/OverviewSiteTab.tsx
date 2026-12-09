@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { saveAdminBrand, setPublicRegistration, uploadAdminLogo } from "@/actions/admin-settings";
-import { Panel, StatusPill } from "@/components/rivalhub";
+import { FilePicker, Panel, StatusPill } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,11 +49,11 @@ const TONE_LABELS = {
 } as const;
 
 /**
- * The preview only ever renders a local object URL or a stored public asset
- * path; anything else is dropped instead of being handed to the DOM.
+ * Only a stored public asset path is rendered; anything else is dropped
+ * instead of being handed to the DOM.
  */
 const PREVIEW_URL_PATTERN =
-  /^(?:blob:|\/api\/assets\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/[0-9a-f]{64})$/;
+  /^\/api\/assets\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/[0-9a-f]{64}$/;
 
 function safePreviewUrl(value: string | null): string | null {
   return value !== null && PREVIEW_URL_PATTERN.test(value) ? value : null;
@@ -69,8 +69,6 @@ export function OverviewSiteTab({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
-  const previewRef = useRef<string | null>(null);
   const [registrationEnabled, setRegistrationEnabled] = useState(publicRegistrationEnabled);
 
   const form = useForm<BrandFormValues>({
@@ -80,21 +78,6 @@ export function OverviewSiteTab({
       siteDescription: brand.description,
     },
   });
-
-  useEffect(
-    () => () => {
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    },
-    [],
-  );
-
-  function handleLogoChange(file: File | null) {
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    const url = file ? URL.createObjectURL(file) : null;
-    previewRef.current = url;
-    setLogoFile(file);
-    setLogoPreview(url);
-  }
 
   function saveBrand(values: BrandFormValues) {
     startTransition(async () => {
@@ -141,7 +124,7 @@ export function OverviewSiteTab({
     });
   }
 
-  const shownLogo = safePreviewUrl(logoPreview ?? brand.logoUrl);
+  const storedLogo = safePreviewUrl(brand.logoUrl);
 
   return (
     <div className="space-y-8">
@@ -220,24 +203,22 @@ export function OverviewSiteTab({
               />
             </div>
             <div className="space-y-2">
-              <Label
-                htmlFor="site-logo"
-                className="block text-xs font-medium text-[var(--color-fg-secondary)]"
-              >
-                站点 Logo（可选，JPG / PNG / WebP）
-              </Label>
-              <Input
+              <FilePicker
                 id="site-logo"
-                type="file"
+                label="站点 Logo（可选）"
                 accept="image/jpeg,image/png,image/webp"
+                buttonLabel="选择 Logo 图片"
+                hint="支持 JPG、PNG 或 WebP。"
                 disabled={brand.managedByEnv}
-                onChange={(event) => handleLogoChange(event.target.files?.[0] ?? null)}
+                value={logoFile}
+                onChange={setLogoFile}
+                preview
               />
-              {shownLogo && (
-                // eslint-disable-next-line @next/next/no-img-element -- 预览使用本地对象地址或站内资源地址，不需要图片优化。
+              {!logoFile && storedLogo && (
+                // eslint-disable-next-line @next/next/no-img-element -- 站内资源地址，尺寸已由上传校验限制。
                 <img
-                  src={shownLogo}
-                  alt="站点 Logo 预览"
+                  src={storedLogo}
+                  alt="当前站点 Logo"
                   className="h-16 w-auto rounded-sm border border-[var(--color-border)] bg-[var(--color-panel-low)] p-2"
                 />
               )}
@@ -295,8 +276,11 @@ export function OverviewSiteTab({
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-[var(--color-fg)]">密码管理</h2>
-        <Panel contentClassName="p-4 text-sm text-[var(--color-fg-mid)]">
-          管理员账号使用本站的邮箱和密码。请前往个人设置修改密码，权限变更会在下一次请求中从当前数据库事实读取。
+        <Panel contentClassName="space-y-3 p-4 text-sm text-[var(--color-fg-mid)]">
+          <p>管理员账号使用本站的邮箱和密码。</p>
+          <Button size="sm" variant="outline" asChild>
+            <Link href="/settings/security">前往修改密码</Link>
+          </Button>
         </Panel>
       </section>
     </div>

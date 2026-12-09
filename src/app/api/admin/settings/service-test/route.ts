@@ -1,6 +1,6 @@
 import { requireSuperAdmin } from "@/lib/auth/session";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { runtimePublicValue } from "@/lib/runtime/public-config";
+import { requireApplicationOrigin } from "@/lib/runtime/public-config";
 import { runExternalServiceTest, serviceTestInput } from "@/lib/settings/service-test";
 import { fail, ok } from "@/types/action";
 
@@ -25,19 +25,13 @@ function failure(error: unknown): Response {
 }
 
 function assertSameOrigin(request: Request): void {
-  const appUrl =
-    runtimePublicValue("NEXT_PUBLIC_APP_URL") ??
-    (process.env.NODE_ENV !== "production" ? request.url : "");
-  let origin: string | null = null;
+  let origin: string;
   try {
-    const url = new URL(appUrl);
-    if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) {
-      origin = url.origin;
-    }
+    origin = requireApplicationOrigin();
   } catch {
-    /* Fail closed. */
+    throw new AppError(ErrorCode.FORBIDDEN, "请求来源无效。");
   }
-  if (!origin || request.headers.get("origin") !== origin) {
+  if (request.headers.get("origin") !== origin) {
     throw new AppError(ErrorCode.FORBIDDEN, "请求来源无效。");
   }
 }

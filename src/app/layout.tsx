@@ -17,6 +17,7 @@ import { publicApiDiscoveryLinks } from "@/lib/public-api/discovery";
 import { publicApiEnabled } from "@/lib/public-api/instance";
 import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
 import { readSiteBrand } from "@/lib/settings/branding";
+import { readEffectiveTurnstileSiteKey } from "@/lib/settings/service";
 
 const siteTheme = "dark";
 
@@ -103,8 +104,12 @@ async function PublicApiDiscoveryLinks() {
 
 async function RuntimeProviders({ children }: { children: React.ReactNode }) {
   await connection();
+  // The widget and the server-side verification must share one effective source.
+  const turnstileSiteKey = await readEffectiveTurnstileSiteKey();
   return (
-    <PublicRuntimeConfigProvider config={readPublicRuntimeConfig(process.env)}>
+    <PublicRuntimeConfigProvider
+      config={readPublicRuntimeConfig(process.env, turnstileSiteKey ?? "")}
+    >
       {children}
     </PublicRuntimeConfigProvider>
   );

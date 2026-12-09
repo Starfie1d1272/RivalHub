@@ -30,6 +30,7 @@ export const metadata: Metadata = {
 };
 
 const DOCS_BASE = "https://github.com/Starfie1d1272/RivalHub/blob/main/docs";
+const ECOSYSTEM_GUIDE = `${DOCS_BASE}/guides/external-services.md#mizar-与-dak-生态集成`;
 
 const TABS = ["overview", "services", "backup", "diagnostics"] as const;
 type TabValue = (typeof TABS)[number];
@@ -60,22 +61,32 @@ function ecosystemCards(): EcosystemCardView[] {
       key: "mizar",
       title: "Mizar 实时雷达与制播",
       description:
-        "Mizar 客户端发起配对后，在浏览器完成授权；授权在比赛执行页的「Mizar 连接授权」中管理。",
+        "配套的制播客户端。下载安装后由它发起配对，授权在比赛执行页的「Mizar 连接授权」中管理。",
       statusLabel: "配对接口在线",
       tone: "success",
-      entries: [{ label: "打开配对授权页", href: "/integrations/mizar/connect" }],
-      docHref: `${DOCS_BASE}/architecture.md#mizar-live-radar-and-broadcast`,
-      docLabel: "查看文档",
+      entries: [
+        { label: "Mizar 仓库", href: "https://github.com/Starfie1d1272/Mizar" },
+        { label: "下载最新版", href: "https://github.com/Starfie1d1272/Mizar/releases/latest" },
+      ],
+      docHref: ECOSYSTEM_GUIDE,
+      docLabel: "查看使用文档",
     },
     {
       key: "dak",
       title: "DAK Demo 导入",
-      description: "DAK Updater 发起配对后上传对局证据，原始 Research ZIP 会保留用于复核。",
+      description:
+        "配套的 Demo 分析工具。下载安装后由它发起配对并上传对局证据，原始 Research ZIP 会保留用于复核。",
       statusLabel: "配对接口在线",
       tone: "success",
-      entries: [{ label: "打开配对授权页", href: "/integrations/dak/connect" }],
-      docHref: `${DOCS_BASE}/architecture.md#dak-demo-import`,
-      docLabel: "查看文档",
+      entries: [
+        { label: "DAK 仓库", href: "https://github.com/Starfie1d1272/cs2-demo-analysis-kit" },
+        {
+          label: "下载最新版",
+          href: "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest",
+        },
+      ],
+      docHref: ECOSYSTEM_GUIDE,
+      docLabel: "查看使用文档",
     },
     {
       key: "public-api",
@@ -115,13 +126,16 @@ export default async function AdminSettingsPage({
           personaName: steamProfiles.personaName,
           displayName: users.displayName,
           perfectName: users.perfectName,
+          email: users.email,
         })
         .from(users)
         .leftJoin(steamProfiles, eq(steamProfiles.steam64, users.steam64))
         .where(eq(users.id, admin.userId))
         .limit(1),
       readInstanceSettingsStatus(),
-      readMaintenanceAdminView(),
+      // Only the backup tab renders release information, so no other tab pays
+      // for the uncached remote manifest request.
+      readMaintenanceAdminView(process.env, { includeLatestRelease: tab === "backup" }),
       readInstanceLogoPath(),
       getSchedulerHealthView().catch(() => null),
       getTelemetryAnalysis({ hours: "24" }).catch(() => ({ status: "unavailable" as const })),
@@ -214,6 +228,7 @@ export default async function AdminSettingsPage({
                 release={{
                   currentTag: maintenance.release.currentTag,
                   manifestConfigured: maintenance.release.manifestConfigured,
+                  manifestChecked: maintenance.release.manifestChecked,
                   latestTag: maintenance.release.latestTag,
                   latestImage: maintenance.release.latestImage,
                   upgradeAvailable: maintenance.release.upgradeAvailable,

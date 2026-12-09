@@ -28,6 +28,8 @@ services:
   rivalhub:
     image: ${RIVALHUB_IMAGE:-ghcr.io/starfie1d1272/rivalhub:latest}
     pull_policy: ${RIVALHUB_PULL_POLICY:-always}
+    # Protects a 2C2G host from an application OOM without locking larger machines in.
+    mem_limit: ${RIVALHUB_MEMORY_LIMIT:-1024m}
     build:
       context: .
       args:

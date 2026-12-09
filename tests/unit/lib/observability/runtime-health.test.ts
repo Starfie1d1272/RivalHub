@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { getObservabilityContext, withObservabilityContext } from "@/lib/observability/context";
 import {
   getRuntimeHealthSnapshot,
+  normalizeConstrainedMemory,
   registerRuntimeHealthFlush,
   startRuntimeHealthSampling,
   stopRuntimeHealthSampling,
@@ -91,6 +92,20 @@ it("reads a process health snapshot", () => {
   const snapshot = getRuntimeHealthSnapshot()!;
   expect(snapshot.rssBytes).toBeGreaterThan(0);
   expect(snapshot.heapLimitBytes).toBeGreaterThan(0);
+});
+
+it("keeps a real cgroup limit and drops only zero, non-finite and unlimited sentinels", () => {
+  const host = 8 * 1024 ** 3;
+
+  expect(normalizeConstrainedMemory(1024 ** 3, host)).toBe(1024 ** 3);
+  expect(normalizeConstrainedMemory(host, host)).toBe(host);
+  expect(normalizeConstrainedMemory(host * 2, host)).toBe(host * 2);
+
+  expect(normalizeConstrainedMemory(0, host)).toBeNull();
+  expect(normalizeConstrainedMemory(-1, host)).toBeNull();
+  expect(normalizeConstrainedMemory(Number.NaN, host)).toBeNull();
+  expect(normalizeConstrainedMemory(Number.POSITIVE_INFINITY, host)).toBeNull();
+  expect(normalizeConstrainedMemory(host * 2 + 1, host)).toBeNull();
 });
 
 it("shares a fixed flush hook across graphs, replaces without leaking, and isolates failures", async () => {

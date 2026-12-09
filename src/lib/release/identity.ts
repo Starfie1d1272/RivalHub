@@ -5,6 +5,18 @@ export interface ReleaseIdentity {
   releaseCommit: string;
 }
 
+/**
+ * `next.config.ts` freezes both values into the build, so reading them here
+ * keeps the running artefact the only version source of truth. A mutable
+ * runtime environment must never be able to disagree with the deployed image.
+ */
+export function readFrozenReleaseIdentity(): { releaseTag: string; releaseCommit: string } {
+  return {
+    releaseTag: process.env.RIVALHUB_RELEASE_TAG ?? "",
+    releaseCommit: process.env.RIVALHUB_RELEASE_COMMIT ?? "",
+  };
+}
+
 export function assertReleaseIdentity(value: unknown, label = "release identity"): ReleaseIdentity {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${label} 必须是 object。`);

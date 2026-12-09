@@ -1,25 +1,10 @@
 import { getDatabasePoolSnapshot } from "@/db/client";
-import { Panel, StatusPill } from "@/components/rivalhub";
+import { Panel } from "@/components/rivalhub";
 import { SchedulerHealthPanel } from "@/components/admin/SchedulerHealthPanel";
 import { ServiceHealthPanel } from "@/components/admin/ServiceHealthPanel";
 import { getRuntimeHealthSnapshot } from "@/lib/observability/server";
 import type { HealthItem } from "@/lib/service-health/contract";
 import type { SchedulerHealthView } from "@/lib/scheduler/admin";
-
-const ENV_VARS = [
-  {
-    key: "STEAM_API_KEY",
-    label: "Steam Web API Key",
-    description: "用于抓取选手 Steam 官方资料。申请地址：steamcommunity.com/dev/apikey",
-    required: false,
-  },
-  {
-    key: "SILICONFLOW_API_KEY",
-    label: "SiliconFlow OCR API Key",
-    description: "用于玩家数据截图 OCR 识别。已配置只表示存在，凭据有效性与账号权限尚未核验。",
-    required: false,
-  },
-] as const;
 
 function RuntimeHealthPanel() {
   const runtime = getRuntimeHealthSnapshot();
@@ -38,7 +23,7 @@ function RuntimeHealthPanel() {
         [
           "环境内存约束",
           runtime.constrainedMemoryBytes === null
-            ? "未提供"
+            ? "未限制"
             : memoryLabel(runtime.constrainedMemoryBytes),
         ],
         ["事件循环忙碌比例（自启动）", `${(runtime.eventLoopUtilization * 100).toFixed(1)}%`],
@@ -107,7 +92,7 @@ export function AdvancedDiagnostics({
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-[var(--color-fg)]">定时任务健康</h2>
           <p className="text-xs text-[var(--color-fg-mid)]">
-            展示当前健康投影；“立即运行一次”仅用于故障恢复，会检查并可能推进对应业务状态。
+            查看定时任务运行状态；“立即运行一次”仅用于故障恢复，会检查并可能推进对应业务状态。
           </p>
         </div>
         {schedulerHealth ? (
@@ -117,54 +102,14 @@ export function AdvancedDiagnostics({
         )}
       </section>
 
-      <section className="space-y-4">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold text-[var(--color-fg)]">环境变量状态</h2>
-          <p className="text-xs text-[var(--color-fg-mid)]">
-            这些变量由部署环境的负责人维护，本页只展示是否配置。
-          </p>
-        </div>
-        <Panel
-          contentClassName="p-0 divide-y divide-[var(--color-border)]"
-          className="overflow-hidden"
-        >
-          {ENV_VARS.map(({ key, label, description, required }) => {
-            const isSet = !!process.env[key];
-            return (
-              <div key={key} className="flex items-start justify-between gap-4 px-5 py-4">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <code className="text-xs font-mono text-[var(--color-fg)]">{key}</code>
-                    {required && <StatusPill label="必填" tone="warn" />}
-                  </div>
-                  <p className="text-xs text-[var(--color-fg-mid)]">{label}</p>
-                  <p className="text-xs text-[var(--color-fg-mid)] opacity-70">{description}</p>
-                </div>
-                <StatusPill
-                  label={isSet ? "已配置" : "未配置"}
-                  tone={isSet ? "success" : "neutral"}
-                />
-              </div>
-            );
-          })}
-        </Panel>
-      </section>
-
       <section id="ocr-configuration" className="space-y-4">
-        <h2 className="text-base font-semibold text-[var(--color-fg)]">OCR 排查说明</h2>
+        <h2 className="text-base font-semibold text-[var(--color-fg)]">识别服务排查</h2>
         <Panel contentClassName="space-y-3 p-4 text-sm text-[var(--color-fg-mid)]">
           <p>
-            遇到鉴权失败，请由配置负责人在当前部署的受保护环境配置中检查 SILICONFLOW_API_KEY
-            是否对应发生错误的环境与版本；本页不验证密钥有效性。
+            识别失败时，请回到「外部服务 → 计分板
+            OCR」重新点击「实测连通」，并按提示中的排查编号查询 Runtime Logs。
           </p>
-          <p>
-            同时检查 SILICONFLOW_API_URL 的服务地址与 SILICONFLOW_MODEL 的模型配置，并在 SiliconFlow
-            控制台核对凭据是否有效、账号权限、模型访问权限及余额。不要在截图、日志或工单中提交密钥。
-          </p>
-          <p>
-            使用 OCR 提示中的排查编号查询 Runtime Logs，结合 HTTP
-            状态、失败阶段和脱敏原因定位问题。配置存在不能证明上游鉴权成功。
-          </p>
+          <p>不要在截图、日志或工单中提交密钥。</p>
         </Panel>
       </section>
     </div>

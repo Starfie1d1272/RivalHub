@@ -30,6 +30,9 @@ export async function readSetupWizardState(): Promise<SetupWizardState> {
       configured: status.smtp.configured,
       managedByEnv: status.smtp.managedByEnv,
       host: status.smtp.host,
+      port: status.smtp.port,
+      secure: status.smtp.secure,
+      user: status.smtp.user,
       from: status.smtp.from,
     },
   };

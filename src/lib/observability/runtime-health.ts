@@ -1,5 +1,6 @@
 import "server-only";
 
+import { totalmem } from "node:os";
 import { performance, monitorEventLoopDelay } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
 import { withoutObservabilityContext } from "./context";
@@ -28,11 +29,24 @@ interface RuntimeHealthSnapshot {
   eventLoopUtilization: number;
 }
 
+/**
+ * `process.constrainedMemory()` reports 0 when no cgroup limit applies, and some
+ * runtimes answer with a sentinel far above the machine. Only non-finite, zero
+ * and explicit unlimited sentinels are dropped, so a real limit at or below the
+ * host's total memory stays visible.
+ */
+export function normalizeConstrainedMemory(
+  bytes: number,
+  hostTotalBytes: number = totalmem(),
+): number | null {
+  if (!Number.isFinite(bytes) || bytes <= 0) return null;
+  return bytes > hostTotalBytes * 2 ? null : bytes;
+}
+
 /** Current application process only; memory components overlap and are not additive. */
 export function getRuntimeHealthSnapshot(): RuntimeHealthSnapshot | null {
   try {
     const memory = process.memoryUsage();
-    const constrained = process.constrainedMemory();
     return {
       sampledAt: Date.now(),
       nodeVersion: process.version,
@@ -43,7 +57,7 @@ export function getRuntimeHealthSnapshot(): RuntimeHealthSnapshot | null {
       externalBytes: memory.external,
       arrayBuffersBytes: memory.arrayBuffers,
       heapLimitBytes: getHeapStatistics().heap_size_limit,
-      constrainedMemoryBytes: constrained > 0 ? constrained : null,
+      constrainedMemoryBytes: normalizeConstrainedMemory(process.constrainedMemory()),
       eventLoopUtilization: performance.eventLoopUtilization().utilization,
     };
   } catch {

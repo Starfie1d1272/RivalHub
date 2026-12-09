@@ -1,4 +1,5 @@
 export { Panel } from "./Panel";
+export { FilePicker, type FilePickerProps } from "./FilePicker";
 export {
   PageHeader,
   SectionHeader,

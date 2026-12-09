@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readFrozenReleaseIdentity } from "@/lib/release/identity";
+
 import {
   readMaintenanceProtocol,
   type MaintenanceNotice,
@@ -42,6 +44,8 @@ export interface UpgradePolicyView {
 export interface ReleaseView {
   currentTag: string | null;
   manifestConfigured: boolean;
+  /** False when the remote manifest was not reached or not requested. */
+  manifestChecked: boolean;
   latestTag: string | null;
   latestImage: string | null;
   upgradeAvailable: boolean | null;
@@ -124,13 +128,31 @@ export function readUpgradePolicyView(policy: unknown): UpgradePolicyView {
   };
 }
 
-async function readReleaseView(env: NodeJS.ProcessEnv): Promise<ReleaseView> {
-  const currentTag = optionalString(env.RIVALHUB_RELEASE_TAG);
+async function readReleaseView(
+  env: NodeJS.ProcessEnv,
+  includeLatestRelease: boolean,
+): Promise<ReleaseView> {
+  // The build artefact owns the running version; a mutable host environment
+  // must never make the admin view disagree with the deployed image.
+  const currentTag = optionalString(readFrozenReleaseIdentity().releaseTag);
+  const manifestConfigured = Boolean(resolveReleaseManifestUrl(env));
+  if (!includeLatestRelease || !manifestConfigured) {
+    return {
+      currentTag,
+      manifestConfigured,
+      manifestChecked: false,
+      latestTag: null,
+      latestImage: null,
+      upgradeAvailable: null,
+      eligibility: null,
+    };
+  }
   const manifest = await fetchLatestReleaseManifest(env);
   if (!manifest) {
     return {
       currentTag,
-      manifestConfigured: Boolean(resolveReleaseManifestUrl(env)),
+      manifestConfigured,
+      manifestChecked: false,
       latestTag: null,
       latestImage: null,
       upgradeAvailable: null,
@@ -142,6 +164,7 @@ async function readReleaseView(env: NodeJS.ProcessEnv): Promise<ReleaseView> {
   return {
     currentTag,
     manifestConfigured: true,
+    manifestChecked: true,
     latestTag: manifest.tag,
     latestImage: manifest.image,
     upgradeAvailable: comparison === null ? null : comparison < 0,
@@ -149,13 +172,22 @@ async function readReleaseView(env: NodeJS.ProcessEnv): Promise<ReleaseView> {
   };
 }
 
+export interface MaintenanceAdminViewOptions {
+  /**
+   * The remote manifest call is slow and uncached; only the tab that renders
+   * release information pays for it.
+   */
+  includeLatestRelease?: boolean;
+}
+
 export async function readMaintenanceAdminView(
   env: NodeJS.ProcessEnv = process.env,
+  options: MaintenanceAdminViewOptions = {},
 ): Promise<MaintenanceAdminView> {
   const protocol: MaintenanceProtocolState = readMaintenanceProtocol(env);
   const [readiness, release] = await Promise.all([
     readMaintenanceReadiness().catch(() => null),
-    readReleaseView(env),
+    readReleaseView(env, options.includeLatestRelease ?? true),
   ]);
   const backupPolicy = readBackupPolicyView(protocol.status?.backupPolicy);
   const lastBackup = readLastBackupView(protocol.status?.lastBackup);

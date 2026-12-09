@@ -204,6 +204,7 @@ export function SeasonForm({ mode, initial, competitivePlatforms }: SeasonFormPr
   const templateTrigger = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState<LifecyclePreview | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [dangerAction, setDangerAction] = useState<
     "delete" | "revert-draft" | "revert-registration" | "finish" | "archive" | null
   >(null);
@@ -383,15 +384,26 @@ export function SeasonForm({ mode, initial, competitivePlatforms }: SeasonFormPr
 
   function handleSubmit() {
     const payload = buildPayload();
+    const missing: string[] = [];
+    if (!name.trim()) missing.push("名称");
+    if (!slug.trim()) missing.push("URL 标识");
+    if (missing.length > 0) {
+      setValidationErrors(missing);
+      toast.error(`请先填写：${missing.join("、")}`);
+      return;
+    }
     if (slugNeedsManualInput) {
+      setValidationErrors(["URL 标识"]);
       toast.error("URL 标识无法从当前名称自动生成，请填写小写字母、数字或连字符。");
       return;
     }
+    setValidationErrors([]);
     startTransition(async () => {
       const result = mode === "create" ? await createSeason(payload) : await updateSeason(payload);
       if (result.success) {
         toast.success(mode === "create" ? "赛季已创建" : "赛季已更新");
-        router.push(`/admin/${result.data.slug}/settings` as never);
+        // A new draft continues in the season overview; editing stays in place.
+        if (mode === "create") router.push(`/admin/${result.data.slug}` as never);
         router.refresh();
       } else {
         toast.error(result.error.message);
@@ -577,7 +589,7 @@ export function SeasonForm({ mode, initial, competitivePlatforms }: SeasonFormPr
         <div>
           <h1 className="text-2xl font-bold">{title}</h1>
           <p className="mt-1 text-sm text-[var(--color-fg-dim)]">
-            创建后仅保存为内部草稿；时间字段均可稍后填写。
+            创建后仅保存为内部草稿；带 * 的为必填项，其余时间字段均可稍后填写。
           </p>
           <div className="mt-4">
             <LifecycleExplanation phase={editCapabilities.phase} />
@@ -658,19 +670,20 @@ export function SeasonForm({ mode, initial, competitivePlatforms }: SeasonFormPr
           <h2 className="font-semibold">基础信息</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="season-name">名称</Label>
+              <Label htmlFor="season-name">名称 *</Label>
               <Input
                 id="season-name"
                 value={name}
+                aria-invalid={validationErrors.includes("名称")}
                 onChange={(e) => handleNameChange(e.target.value)}
               />
             </div>
             <div>
-              <Label htmlFor="season-slug">Slug</Label>
+              <Label htmlFor="season-slug">URL 标识 *</Label>
               <Input
                 id="season-slug"
                 value={slug}
-                aria-invalid={slugNeedsManualInput}
+                aria-invalid={slugNeedsManualInput || validationErrors.includes("URL 标识")}
                 onChange={(e) => {
                   setSlugManuallyEdited(true);
                   setSlug(e.target.value);
@@ -1003,7 +1016,12 @@ export function SeasonForm({ mode, initial, competitivePlatforms }: SeasonFormPr
           </section>
         )}
 
-        <div className="flex justify-end">
+        <div className="flex flex-col items-end gap-2">
+          {validationErrors.length > 0 && (
+            <p role="alert" className="text-sm text-[var(--color-danger)]">
+              还缺少必填项：{validationErrors.join("、")}
+            </p>
+          )}
           <Button type="button" disabled={isPending || slugNeedsManualInput} onClick={handleSubmit}>
             {isPending ? "保存中…" : "保存为草稿"}
           </Button>
