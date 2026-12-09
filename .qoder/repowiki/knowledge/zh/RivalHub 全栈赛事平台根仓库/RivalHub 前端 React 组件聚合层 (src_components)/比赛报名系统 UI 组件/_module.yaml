@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: shared_components/registration
+title: 比赛报名系统 UI 组件
+scope:
+    - src/components/register/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7137460b-76d6-4c90-b5aa-2180d7676d76
+kk_ordinal: 13
+kk_cards:
+    architecture_design:
+        id: b5bbf576-753b-4f1b-a01a-56583c7282bf
+        title: 比赛报名系统 UI 组件
+    coding_conventions:
+        id: 35de3df1-497c-45dd-a278-e1b5af9317bc
+        title: 比赛报名系统 UI 组件
+    overview:
+        id: c71f7f48-1c06-4b65-935c-ab50366b831c
+        title: 比赛报名系统 UI 组件
+    tech_stack:
+        id: 8905cd5f-6189-4fc5-b4c3-2a27524fa536
+        title: 比赛报名系统 UI 组件

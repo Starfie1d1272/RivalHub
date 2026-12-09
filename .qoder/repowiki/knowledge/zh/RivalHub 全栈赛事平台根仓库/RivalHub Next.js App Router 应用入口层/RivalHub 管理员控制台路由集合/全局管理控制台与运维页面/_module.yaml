@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/global_admin_pages
+title: 全局管理控制台与运维页面
+scope:
+    - src/app/admin/settings/
+    - src/app/admin/telemetry/
+    - src/app/admin/page.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/api_routes
+      reason: global_admin_pages 通过 /settings、/telemetry 等路由直接驱动 observability 监控数据，构成遥测面板的服务端渲染入口。
+kk_module_id: cc5fd9dc-a755-4077-b46c-90b13e1da8f5
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: b9527ef9-94b8-4b68-90db-0756915c33f4
+        title: 全局管理控制台与运维页面
+    coding_conventions:
+        id: 0fd72445-84c0-47d3-bda8-d730303ed696
+        title: 全局管理控制台与运维页面
+    overview:
+        id: c41a426b-98cb-44ff-ac38-241842dafd75
+        title: 全局管理控制台与运维页面
+    tech_stack:
+        id: 2c91019d-1eeb-416a-833a-a9caafdf7682
+        title: 全局管理控制台与运维页面

@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/predictions/board_and_tournament
+title: 预测比赛与赛事推演展示面板
+scope:
+    - src/components/predictions/PredictionBoard.tsx
+    - src/components/predictions/TournamentBoard.tsx
+    - src/components/predictions/SimulationMatchCard.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: fba9ac13-91cc-4bb1-b00d-a3a87cd99492
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 4b3f4fc3-409e-4e5f-905f-e27b1f527751
+        title: 预测比赛与赛事推演展示面板
+    coding_conventions:
+        id: c7ccaceb-afa3-4e71-a094-13d74200dedc
+        title: 预测比赛与赛事推演展示面板
+    overview:
+        id: bc2fb7ff-774a-440b-8671-54caf62e3ca6
+        title: 预测比赛与赛事推演展示面板
+    tech_stack:
+        id: 171c15db-1d69-47ac-855f-365b67a431e8
+        title: 预测比赛与赛事推演展示面板

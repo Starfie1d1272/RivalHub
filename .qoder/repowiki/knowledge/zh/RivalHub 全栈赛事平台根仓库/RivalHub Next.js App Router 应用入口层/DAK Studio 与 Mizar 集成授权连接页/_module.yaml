@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: app_routes_and_pages/integrations_connect
+title: DAK Studio 与 Mizar 集成授权连接页
+scope:
+    - src/app/integrations/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e502fb6f-b0a4-481d-b322-a9a87b04c0d4
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 11335957-2d12-4ecf-ae51-cd1d544a6c76
+        title: DAK Studio 与 Mizar 集成授权连接页
+    coding_conventions:
+        id: 06702b86-0275-4132-9f29-514f9f1aac13
+        title: DAK Studio 与 Mizar 集成授权连接页
+    overview:
+        id: 58fdf1d4-485c-400d-ba0d-5c481127a1dc
+        title: DAK Studio 与 Mizar 集成授权连接页
+    tech_stack:
+        id: 405dd9cf-af39-4e2d-91ac-e1e1e04cd1f7
+        title: DAK Studio 与 Mizar 集成授权连接页

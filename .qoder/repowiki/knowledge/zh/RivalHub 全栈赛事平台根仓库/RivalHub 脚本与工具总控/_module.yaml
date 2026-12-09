@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: scripts_and_tooling
+title: RivalHub 脚本与工具总控
+scope:
+    - scripts/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 92cc9d56-6c31-4d17-ae27-8fae8d33468a
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 9acf6612-70af-48a0-af7d-150161dc29ca
+        title: RivalHub 脚本与工具总控
+    coding_conventions:
+        id: 6eb3e2bd-5a46-47bd-8a76-3bb18e1da6c5
+        title: RivalHub 脚本与工具总控
+    overview:
+        id: a94ccb93-385b-4b85-b202-45eb7a57cb18
+        title: RivalHub 脚本与工具总控
+    tech_stack:
+        id: 11161927-229a-447b-aef0-cd8767470829
+        title: RivalHub 脚本与工具总控

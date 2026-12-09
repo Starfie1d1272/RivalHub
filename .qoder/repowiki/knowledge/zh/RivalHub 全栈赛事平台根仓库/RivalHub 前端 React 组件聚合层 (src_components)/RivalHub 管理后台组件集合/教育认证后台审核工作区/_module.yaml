@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: shared_components/admin/education_review
+title: 教育认证后台审核工作区
+scope:
+    - src/components/admin/EducationReviewOverview.tsx
+    - src/components/admin/EducationReviewControls.tsx
+    - src/components/admin/EducationVerificationReviewQueue.tsx
+    - src/components/admin/EducationReviewWorkspace.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e5b7e324-e3ed-4262-afd3-98e778044d78
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 3b15b485-2db5-4c15-a563-7139c8dbe4bb
+        title: 教育认证后台审核工作区
+    coding_conventions:
+        id: 506695ad-395c-4558-b3af-c2e059140e7b
+        title: 教育认证后台审核工作区
+    overview:
+        id: 9822a9f4-3e68-4786-b22a-f8c296d6a76a
+        title: 教育认证后台审核工作区
+    tech_stack:
+        id: 8f3dcb3f-3fec-4a66-889a-c8003215defa
+        title: 教育认证后台审核工作区

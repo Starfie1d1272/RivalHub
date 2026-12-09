@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: app_routes_and_pages/auth_flows
+title: 认证流程页面 (登录/忘记密码/重置密码)
+scope:
+    - src/app/login/
+    - src/app/forgot-password/
+    - src/app/reset-password/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e184b59d-4282-4c0c-b1af-f6d7f573cbcf
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: defef48b-61b9-4650-9779-0539a1c43282
+        title: 认证流程页面 (登录/忘记密码/重置密码)
+    coding_conventions:
+        id: dd14fcf9-4954-46a6-984a-32a19bb9d7eb
+        title: 认证流程页面 (登录/忘记密码/重置密码)
+    overview:
+        id: 43ab6022-517e-4e60-8486-ecaa273a1fd7
+        title: 认证流程页面 (登录/忘记密码/重置密码)

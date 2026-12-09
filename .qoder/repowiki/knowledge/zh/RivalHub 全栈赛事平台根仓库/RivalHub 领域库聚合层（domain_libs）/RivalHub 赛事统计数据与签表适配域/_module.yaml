@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: domain_libs/stats
+title: RivalHub 赛事统计数据与签表适配域
+scope:
+    - src/lib/stats/
+    - src/lib/bracket/
+    - src/lib/participants/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c73524bb-5345-4336-b703-ba2abaf2cbc2
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: ef5412ab-2590-4282-82dc-edf3973e4e27
+        title: RivalHub 赛事统计数据与签表适配域
+    coding_conventions:
+        id: 55e2813a-971b-4b94-b2be-6926ff73248d
+        title: RivalHub 赛事统计数据与签表适配域
+    overview:
+        id: 29002c03-b438-4f30-b270-dd51d92f0869
+        title: RivalHub 赛事统计数据与签表适配域
+    tech_stack:
+        id: 73c6a6b8-d2e4-41fd-9aa3-1cf91ff48f5b
+        title: RivalHub 赛事统计数据与签表适配域

@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: domain_libs/matches/postmatch
+title: 赛后解说与录像管理（Post-Match Commentary & Recording）
+scope:
+    - src/lib/postmatch/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/ocr_mizar/mizar_live_protocol
+      reason: mizar_live_protocol 解析的实时帧事件在赛后时段由 postmatch 解说/录像管理消费，形成实时数据接入到赛后归档的数据链。
+    - path: domain_libs/ocr_mizar/ocr_pipeline
+      reason: ocr_pipeline 解析出的记分板事实写入后由 postmatch 赛后解说/录像管理环节消费，形成从上游接入到赛后归档的数据链。
+    - path: app_routes_and_pages/api_routes
+      reason: API 路由中赛事后资源托管与回放文件存取逻辑委托给 postmatch 模块的录像条目增删改移能力。
+kk_module_id: ab8398b5-14f6-4161-9bb6-51f9f0a6f0a9
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: a02c88c8-034d-4597-9ab9-3abd615da197
+        title: 赛后解说与录像管理（Post-Match Commentary & Recording）
+    coding_conventions:
+        id: b4be2be4-a795-4c7d-a06f-f1d227f7c6db
+        title: 赛后解说与录像管理（Post-Match Commentary & Recording）
+    overview:
+        id: 07283131-66b2-46bd-9607-d2f91dff9ba6
+        title: 赛后解说与录像管理（Post-Match Commentary & Recording）
+    tech_stack:
+        id: 8dcf6631-d792-4300-8b49-6d82342d65d8
+        title: 赛后解说与录像管理（Post-Match Commentary & Recording）

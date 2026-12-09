@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: domain_libs/major/rules_ranking_public
+title: Major 赛事公开参与者与排名换算
+scope:
+    - src/lib/major/composite-rank.ts
+    - src/lib/major/frozen-affiliation-rules.ts
+    - src/lib/major/public-participants.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7ffcfc95-8acb-43e9-8543-e4d10776d1cb
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 5e7690d2-d8fb-4376-9570-450d5e288c42
+        title: Major 赛事公开参与者与排名换算
+    coding_conventions:
+        id: ca066f57-f65b-4fb1-8f33-8f62409725c9
+        title: Major 赛事公开参与者与排名换算
+    overview:
+        id: 5bdaa345-a05a-436f-af22-a353e3e802ef
+        title: Major 赛事公开参与者与排名换算
+    tech_stack:
+        id: 6dbb621d-5e3c-41ca-8914-e09bd48dfd7d
+        title: Major 赛事公开参与者与排名换算

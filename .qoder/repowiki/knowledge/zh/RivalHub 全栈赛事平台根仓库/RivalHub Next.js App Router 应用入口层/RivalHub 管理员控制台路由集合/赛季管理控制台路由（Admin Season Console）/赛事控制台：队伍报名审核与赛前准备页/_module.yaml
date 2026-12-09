@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/season_console/team_registrations
+title: 赛事控制台：队伍报名审核与赛前准备页
+scope:
+    - src/app/admin/[seasonSlug]/registrations/
+    - src/app/admin/[seasonSlug]/prestart/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/competitions_workflow
+      reason: competitions_workflow 的选手报名、队伍阵容变更与管理员审核能力，由 season_console/team_registrations 路由驱动。
+kk_module_id: 5e630515-9cbd-4372-aeaf-2ea99554b903
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: d0a1b758-040b-4352-b7ec-e0be21d38068
+        title: 赛事控制台：队伍报名审核与赛前准备页
+    coding_conventions:
+        id: bc63e1e2-7fd7-4572-a635-d438495a1240
+        title: 赛事控制台：队伍报名审核与赛前准备页
+    overview:
+        id: bc1381fa-f52e-4355-9c59-1991eb28e380
+        title: 赛事控制台：队伍报名审核与赛前准备页
+    tech_stack:
+        id: 66594cfa-b739-4f13-b034-b87fec7f83bb
+        title: 赛事控制台：队伍报名审核与赛前准备页

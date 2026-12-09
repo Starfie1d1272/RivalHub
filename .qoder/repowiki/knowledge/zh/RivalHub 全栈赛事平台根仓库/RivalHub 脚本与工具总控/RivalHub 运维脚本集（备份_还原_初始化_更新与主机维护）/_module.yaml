@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: scripts_and_tooling/ops_scripts
+title: RivalHub 运维脚本集（备份/还原/初始化/更新与主机维护）
+scope:
+    - scripts/ops/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a3965734-dc26-4217-b726-3d76c99554e3
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 7141fbfa-0467-4431-b89c-e7bfd4dfd497
+        title: RivalHub 运维脚本集（备份/还原/初始化/更新与主机维护）
+    coding_conventions:
+        id: 1fe807a8-97c7-4140-9084-b9325f1e77f7
+        title: RivalHub 运维脚本集（备份/还原/初始化/更新与主机维护）
+    overview:
+        id: 9d18c7c3-36ce-4e39-9c54-07832ae89caf
+        title: RivalHub 运维脚本集（备份/还原/初始化/更新与主机维护）
+    tech_stack:
+        id: 5d3fd9df-e92b-4d9b-990d-d615694356b3
+        title: RivalHub 运维脚本集（备份/还原/初始化/更新与主机维护）
+    unique_setup_and_commands:
+        id: 4eb26611-fabf-49c5-ab65-0bcf1fb01088
+        title: RivalHub 运维脚本集（备份/还原/初始化/更新与主机维护）

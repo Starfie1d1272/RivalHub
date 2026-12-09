@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: shared_components/ui_primitives
+title: UI 基础组件库（Radix + CVA 原子样式）
+scope:
+    - src/components/ui/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 26607e9b-2f29-498c-8ea4-5d00f080b617
+kk_ordinal: 21
+kk_cards:
+    architecture_design:
+        id: ced3ed6b-c3f5-4144-883b-85fcfdd528bd
+        title: UI 基础组件库（Radix + CVA 原子样式）
+    coding_conventions:
+        id: 6ac2fc7e-f224-4720-a721-6219ba0396bb
+        title: UI 基础组件库（Radix + CVA 原子样式）
+    overview:
+        id: 7bfb5d56-7f1d-406b-8a03-4af28e1b1c62
+        title: UI 基础组件库（Radix + CVA 原子样式）
+    tech_stack:
+        id: eb22bd8e-5cd5-4713-96f0-5bbea31d40b9
+        title: UI 基础组件库（Radix + CVA 原子样式）

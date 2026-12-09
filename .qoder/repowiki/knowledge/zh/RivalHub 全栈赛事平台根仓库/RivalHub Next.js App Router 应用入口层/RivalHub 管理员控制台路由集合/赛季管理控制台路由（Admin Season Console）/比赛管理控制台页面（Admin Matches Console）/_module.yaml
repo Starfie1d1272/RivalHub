@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/season_console/matches
+title: 比赛管理控制台页面（Admin Matches Console）
+scope:
+    - src/app/admin/[seasonSlug]/matches/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/matches/match_rosters
+      reason: matches/match_rosters 的冻结名单/提交阵容校验服务于 admin_console/season_console/matches 的比赛管理工作台，二者构成赛事执行名单的数据面与管控面。
+kk_module_id: a90c63db-9636-406b-bf41-eb91e3d058a4
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 40966dd2-0efb-45f5-89af-b9d1a68a476c
+        title: 比赛管理控制台页面（Admin Matches Console）
+    coding_conventions:
+        id: 1a3b0072-9b58-4938-b429-a0892d1a5208
+        title: 比赛管理控制台页面（Admin Matches Console）
+    overview:
+        id: 2c4b815e-a2c8-4efd-be9e-ef4193f56b3b
+        title: 比赛管理控制台页面（Admin Matches Console）
+    tech_stack:
+        id: aa7c1f65-5f0b-48a0-9cfe-709fc150876d
+        title: 比赛管理控制台页面（Admin Matches Console）

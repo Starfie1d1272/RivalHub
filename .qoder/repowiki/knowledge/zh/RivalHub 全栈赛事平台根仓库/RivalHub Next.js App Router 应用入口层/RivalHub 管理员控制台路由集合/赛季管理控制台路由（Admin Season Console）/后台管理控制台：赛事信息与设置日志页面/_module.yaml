@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/season_console/site_info_settings_logs
+title: 后台管理控制台：赛事信息与设置日志页面
+scope:
+    - src/app/admin/[seasonSlug]/information/
+    - src/app/admin/[seasonSlug]/logs/
+    - src/app/admin/[seasonSlug]/settings/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8c5ab852-b20b-4ada-9cd2-31508712cfed
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 6595c44b-bc2d-4b33-b76d-61da888162c5
+        title: 后台管理控制台：赛事信息与设置日志页面
+    coding_conventions:
+        id: dfe4b4b2-c6eb-4db2-80b4-b53d2af4c69b
+        title: 后台管理控制台：赛事信息与设置日志页面
+    overview:
+        id: c43cba57-f5c2-4f10-915e-29b56fb8fe07
+        title: 后台管理控制台：赛事信息与设置日志页面
+    tech_stack:
+        id: 8b9cb16d-69ae-4480-82f2-9d2ada8a00ea
+        title: 后台管理控制台：赛事信息与设置日志页面

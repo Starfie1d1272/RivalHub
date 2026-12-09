@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: app_routes_and_pages/community_content
+title: 社区内容与赛事数据展示页面
+scope:
+    - src/app/announcements/
+    - src/app/rules/
+    - src/app/stats/
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/community_awards
+      reason: community_content 的社区奖项页面渲染 community-awards 子域的公开展示模型，并由 community_awards 组件提供用户提交证据与管理端核验 UI。
+kk_module_id: 341ec063-352d-4c26-ad58-6b9eca92c0cf
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 47e8adad-248a-43e1-b298-2f816cd8b3cb
+        title: 社区内容与赛事数据展示页面
+    coding_conventions:
+        id: f225a0f2-7289-4fdb-9b6d-b2f012fc2bcd
+        title: 社区内容与赛事数据展示页面
+    overview:
+        id: 00f491d2-9ffd-45b7-8b12-dec3a2592d63
+        title: 社区内容与赛事数据展示页面
+    tech_stack:
+        id: b48e0e4e-f62c-4e23-881c-ff3c938fe479
+        title: 社区内容与赛事数据展示页面

@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: scripts_and_tooling/build_and_dev_utilities
+title: 架构规则与领域依赖检查工具
+scope:
+    - scripts/architecture/
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components
+      reason: build_and_dev_utilities 的 AST 扫描检测领域分层依赖违规与客户端/服务端边界，校验 domain_libs 与各组件层之间的依赖契约。
+kk_module_id: 1a857d53-3c6d-435a-b2c4-d688129395bd
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: a57a238b-3f3b-482b-97b8-efe71428b6ec
+        title: 架构规则与领域依赖检查工具
+    coding_conventions:
+        id: 75e38f97-fa8e-47d7-be30-6617715ce1e8
+        title: 架构规则与领域依赖检查工具
+    overview:
+        id: 0488afba-99bd-4141-ae2d-923cd25e9caf
+        title: 架构规则与领域依赖检查工具
+    tech_stack:
+        id: 0403d49d-ba62-45ef-9420-f68a43fed9c5
+        title: 架构规则与领域依赖检查工具
+    unique_setup_and_commands:
+        id: 5ab93fe5-afb0-4b92-bac1-f44059c2c062
+        title: 架构规则与领域依赖检查工具

@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: domain_libs/major
+title: Major 赛事生命周期编排与跨阶段快照总线
+scope:
+    - src/lib/major/
+    - src/lib/admin/season-workspace/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 5ae023d7-6a40-4425-b983-308edb9ea8c7
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 3e4524c2-4866-4166-aefd-c650d1a2b65b
+        title: Major 赛事生命周期编排与跨阶段快照总线
+    coding_conventions:
+        id: 029428b2-be7e-4cea-be63-21388cbbb24c
+        title: Major 赛事生命周期编排与跨阶段快照总线
+    overview:
+        id: 3a3bea0e-2fd0-46a2-bdd0-10ed4365aeb1
+        title: Major 赛事生命周期编排与跨阶段快照总线
+    tech_stack:
+        id: bcce5105-e931-4752-b36f-5870218397a1
+        title: Major 赛事生命周期编排与跨阶段快照总线

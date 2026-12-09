@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: app_routes_and_pages/my_dashboard
+title: 我的主页与设置页
+scope:
+    - src/app/my/
+    - src/app/settings/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: b8e4ae8e-3c1b-4f28-8c55-91fca0d820e2
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 5453b066-df85-4076-b160-f5b333f23914
+        title: 我的主页与设置页
+    coding_conventions:
+        id: 0b5a476b-0257-48a7-83aa-091f4484efba
+        title: 我的主页与设置页
+    overview:
+        id: 538b8275-af84-4f5e-bcbe-e01b165a0d76
+        title: 我的主页与设置页
+    tech_stack:
+        id: 7d30fb8a-a0c7-4b04-bdbd-e98a27652269
+        title: 我的主页与设置页

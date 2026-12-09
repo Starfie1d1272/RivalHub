@@ -1,0 +1,30 @@
+schema_version: 1
+module_path: telemetry_worker
+title: Telemetry 数据采集与聚合 Worker
+scope:
+    - workers/telemetry/
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/telemetry/dashboards_and_ui
+      reason: telemetry_worker 聚合的 D1 遥测数据被 shared_components/telemetry/dashboards_and_ui 中的数据库流量查看器消费以渲染监控面板。
+    - path: scripts_and_tooling/telemetry_observability
+      reason: telemetry_observability 脚本生成基线测量与端到端验证报告，直接驱动 telemetry_worker 采集与聚合遥测指标。
+kk_module_id: 1ba88705-f934-4686-9b7e-6db68d8b560d
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 70f9f6fb-dc70-4de4-a34b-750e0e8fed34
+        title: Telemetry 数据采集与聚合 Worker
+    coding_conventions:
+        id: fdcc7a1a-1163-48ef-a1a5-aaeda7bfa4e3
+        title: Telemetry 数据采集与聚合 Worker
+    overview:
+        id: 7c941b9e-ee61-423f-b509-c1c98209fa72
+        title: Telemetry 数据采集与聚合 Worker
+    tech_stack:
+        id: 5ce4e0c8-b32f-4355-bab7-a32df9faa7b6
+        title: Telemetry 数据采集与聚合 Worker
+    unique_setup_and_commands:
+        id: 88e99b0a-1004-4759-b133-b9f716c7f744
+        title: Telemetry 数据采集与聚合 Worker

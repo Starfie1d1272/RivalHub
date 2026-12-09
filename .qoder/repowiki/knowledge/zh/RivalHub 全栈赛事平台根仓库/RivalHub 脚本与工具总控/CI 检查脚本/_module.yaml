@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: scripts_and_tooling/ci_checks
+title: CI 检查脚本
+scope:
+    - scripts/ci/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c9a6d7ff-4f1e-42da-9a90-5ef368f90ba1
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 4ee5ae64-2b71-4361-a187-fed93e26f3e2
+        title: CI 检查脚本
+    overview:
+        id: 33b9e57c-2a32-4e58-ba5c-6c02941cc5c7
+        title: CI 检查脚本
+    tech_stack:
+        id: 337ad1ad-252e-4898-b847-58a8f9083368
+        title: CI 检查脚本
+    unique_setup_and_commands:
+        id: 23408cec-0093-4c9e-bbcd-57955e36d703
+        title: CI 检查脚本

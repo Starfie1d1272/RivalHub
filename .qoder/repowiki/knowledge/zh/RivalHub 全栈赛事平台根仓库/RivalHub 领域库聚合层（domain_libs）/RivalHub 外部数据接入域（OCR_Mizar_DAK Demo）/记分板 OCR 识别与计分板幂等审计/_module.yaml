@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: domain_libs/ocr_mizar/ocr_pipeline
+title: 记分板 OCR 识别与计分板幂等审计
+scope:
+    - src/lib/ocr/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/api_routes
+      reason: API 路由的健康检查与计分板上报处理调用 OCR 管线的大模型解析结果写入能力。
+kk_module_id: e722b0cc-1be4-4ffb-ba3d-6d4af1a1f96a
+kk_cards:
+    architecture_design:
+        id: ebb1d7d1-422b-4f6b-95b5-751deeb23c75
+        title: 记分板 OCR 识别与计分板幂等审计
+    coding_conventions:
+        id: 8dc8b841-3baa-44a3-8b43-af92ed0866df
+        title: 记分板 OCR 识别与计分板幂等审计
+    overview:
+        id: 7547976f-3ea6-42c1-b4b3-a29314e247eb
+        title: 记分板 OCR 识别与计分板幂等审计
+    tech_stack:
+        id: 991b5b9c-b86a-4adf-a891-f9dc500eecc6
+        title: 记分板 OCR 识别与计分板幂等审计
+    unique_setup_and_commands:
+        id: 04fcbbce-83d2-4511-b789-5d54237989e4
+        title: 记分板 OCR 识别与计分板幂等审计

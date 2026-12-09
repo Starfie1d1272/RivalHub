@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: shared_components/matches
+title: 赛程与比赛详情 UI 组件
+scope:
+    - src/components/matches/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a2a9e4a7-6973-4251-9ee7-a26c48a79652
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: a07e4bdf-aabd-43d5-8136-d64802444141
+        title: 赛程与比赛详情 UI 组件
+    coding_conventions:
+        id: 4010532f-9b4a-4e62-ae75-2dce104828f6
+        title: 赛程与比赛详情 UI 组件
+    overview:
+        id: 6d1d95ec-da05-40a9-a90a-7c965cc80b62
+        title: 赛程与比赛详情 UI 组件
+    tech_stack:
+        id: 2188a85a-c954-4e7e-8679-a835d22cebc4
+        title: 赛程与比赛详情 UI 组件
+    unique_setup_and_commands:
+        id: 06d7b893-eb65-463d-a768-dac0638def43
+        title: 赛程与比赛详情 UI 组件

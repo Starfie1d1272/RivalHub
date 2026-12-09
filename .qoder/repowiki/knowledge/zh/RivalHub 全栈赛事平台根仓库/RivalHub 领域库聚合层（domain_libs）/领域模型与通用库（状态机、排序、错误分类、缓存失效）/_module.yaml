@@ -1,0 +1,47 @@
+schema_version: 1
+module_path: domain_libs/domain_models
+title: 领域模型与通用库（状态机、排序、错误分类、缓存失效）
+scope:
+    - src/lib/standings.ts
+    - src/lib/list-query.ts
+    - src/lib/player-declared-profile.ts
+    - src/lib/external-url.ts
+    - src/lib/map-thumbnail.ts
+    - src/lib/match-transitions.ts
+    - src/lib/registration-transitions.ts
+    - src/lib/presentation.ts
+    - src/lib/errors.ts
+    - src/lib/assets-reference.ts
+    - src/lib/branding.ts
+    - src/lib/cron-auth.ts
+    - src/lib/deployment-update.ts
+    - src/lib/revalidation.ts
+    - src/lib/action-utils.ts
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/stats/projection_and_tournament_aggregates/presentation_sorting_format
+      reason: domain_models 的 standings 排名计算与 presentation_sorting_format 的本地化展示格式化共同服务于 stats_explorer 统计表的排序与等级着色。
+    - path: domain_libs/stats/projection_and_tournament_aggregates
+      reason: domain_models 提供 standings 排名计算、列表查询与全局错误分类，被 stats/projection_and_tournament_aggregates 的 AggregatedPlayerStats 归集逻辑引用。
+    - path: domain_libs/players
+      reason: domain_models 提供 players 公共展示类型（如 player-declared-profile），被 players 模块用于公开信息暴露与多账号归并。
+    - path: domain_libs/matches/match_core
+      reason: domain_models 提供的状态机转换校验与错误分类被 matches/match_core 的比赛生命周期与比分读写所依赖。
+    - path: domain_libs/stats/bracket_display
+      reason: standings 排名计算（domain_models）为 bracket_display 的签表投影与参与者汇总提供队伍排序基准，二者共同用于赛事结果展示。
+kk_module_id: 1d7d4ba6-afc8-456e-b662-9f05cd979564
+kk_ordinal: 13
+kk_cards:
+    architecture_design:
+        id: 3d8a5637-c4c4-40aa-bd11-edd87483b9cb
+        title: 领域模型与通用库（状态机、排序、错误分类、缓存失效）
+    coding_conventions:
+        id: 98817990-3426-40c0-b85e-f30d2455674a
+        title: 领域模型与通用库（状态机、排序、错误分类、缓存失效）
+    overview:
+        id: 0327854b-be2a-49d0-87cf-390fdcc8054e
+        title: 领域模型与通用库（状态机、排序、错误分类、缓存失效）
+    tech_stack:
+        id: 753fcb77-8d06-4ce6-b7c6-363f133366a8
+        title: 领域模型与通用库（状态机、排序、错误分类、缓存失效）

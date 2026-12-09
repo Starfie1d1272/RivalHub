@@ -22,3 +22,6 @@ docs/rules/published/
 
 # Frozen upstream protocol must remain byte-identical to Mizar.
 src/lib/mizar/protocol.ts
+
+# Generated Repo Wiki output.
+.qoder/

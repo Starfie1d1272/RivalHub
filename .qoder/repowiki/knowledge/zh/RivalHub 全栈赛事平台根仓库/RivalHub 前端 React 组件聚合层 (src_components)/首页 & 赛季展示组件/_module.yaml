@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: shared_components/home_page
+title: 首页 & 赛季展示组件
+scope:
+    - src/components/home/
+    - src/components/seasons/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/season_user_pages
+      reason: 赛事赛季用户端路由与 home_page 组件中的赛季卡片网格、报名面板、倒计时能力协同渲染单赛季主视觉与导航区块。
+    - path: app_routes_and_pages/root_and_static
+      reason: 站点根布局的首页内容与 home_page 组件中的赛事主视觉、导航区块与赛季卡片网格协同渲染站点主页。
+kk_module_id: 393014e2-1143-448f-81b9-efabe70afaa7
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: c8130a13-fa25-498a-86f3-8872c6443f7f
+        title: 首页 & 赛季展示组件
+    coding_conventions:
+        id: 65648870-656a-4880-960e-433e9ee8339a
+        title: 首页 & 赛季展示组件
+    overview:
+        id: 2ba035b5-b81d-429c-b418-d780fc011a73
+        title: 首页 & 赛季展示组件
+    tech_stack:
+        id: b4b22225-821e-487e-ba2f-eec4347b2440
+        title: 首页 & 赛季展示组件

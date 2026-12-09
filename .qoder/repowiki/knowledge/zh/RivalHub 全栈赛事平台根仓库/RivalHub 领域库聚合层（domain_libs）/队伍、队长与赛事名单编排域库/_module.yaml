@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: domain_libs/teams
+title: 队伍、队长与赛事名单编排域库
+scope:
+    - src/lib/teams/
+    - src/lib/captains/
+    - src/lib/event-rosters/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/admin_console/season_console/team_registrations
+      reason: teams 模块中的 Event Rosters 提供赛事执行名单投影，被 season_console/team_registrations 管理后台用于报名审核与赛前准备。
+kk_module_id: 4c3e550b-5d68-48f1-af16-bc8c3bcddc0a
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: dab66b73-0850-428f-9316-3a154ee86654
+        title: 队伍、队长与赛事名单编排域库
+    coding_conventions:
+        id: bb7df4f2-2631-4603-a13c-772c4600fd60
+        title: 队伍、队长与赛事名单编排域库
+    overview:
+        id: 946d8d19-565c-446c-b86b-0f7b86804e4d
+        title: 队伍、队长与赛事名单编排域库
+    tech_stack:
+        id: 6d86445e-d1d1-4b22-9d18-d9e7e719033c
+        title: 队伍、队长与赛事名单编排域库

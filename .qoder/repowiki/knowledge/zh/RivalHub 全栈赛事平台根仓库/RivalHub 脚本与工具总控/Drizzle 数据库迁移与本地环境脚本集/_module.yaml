@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: scripts_and_tooling/db_migrations
+title: Drizzle 数据库迁移与本地环境脚本集
+scope:
+    - scripts/db/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 45e19a09-16b8-46f9-8c8e-f95f9c5e8595
+kk_cards:
+    architecture_design:
+        id: c681949a-f5cc-4edf-944b-7ec5b0bd464e
+        title: Drizzle 数据库迁移与本地环境脚本集
+    coding_conventions:
+        id: 561c0dd5-27c2-436d-9906-dacdf8037bfc
+        title: Drizzle 数据库迁移与本地环境脚本集
+    overview:
+        id: a775890b-2e13-4a41-8e38-15b40cb05be7
+        title: Drizzle 数据库迁移与本地环境脚本集
+    tech_stack:
+        id: 16bcd193-a444-491c-81d9-34bf3e5ee7d6
+        title: Drizzle 数据库迁移与本地环境脚本集
+    unique_setup_and_commands:
+        id: 3eb60895-7a65-4c5a-bd34-20838d19cb1a
+        title: Drizzle 数据库迁移与本地环境脚本集

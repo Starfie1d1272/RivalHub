@@ -1,0 +1,33 @@
+schema_version: 1
+module_path: domain_libs/infra_helpers
+title: 基础设施辅助库（配置/校验/缓存标签/工具）
+scope:
+    - src/lib/utils/
+    - src/lib/config/
+    - src/lib/validators/
+    - src/lib/http/
+    - src/lib/cache/
+    - src/lib/data/
+    - src/lib/db/
+source_files: []
+depends_on: []
+related_to:
+    - path: server_actions
+      reason: server_actions 使用 infra_helpers 提供的 zod schema、缓存标签与校验工具进行请求参数校验。
+    - path: domain_libs/betting
+      reason: infra_helpers 提供的 zod schema、缓存标签与配置常量被 betting、predictions、competitions_workflow 等业务域共同消费作为基础设施能力。
+kk_module_id: 2fb578b6-174d-430f-b231-9e0546658e90
+kk_ordinal: 14
+kk_cards:
+    architecture_design:
+        id: b3cf09e5-6a4d-4536-a84f-5acf82911a50
+        title: 基础设施辅助库（配置/校验/缓存标签/工具）
+    coding_conventions:
+        id: 5cd2d61f-7b06-471d-8a1b-7584dcf1bd8e
+        title: 基础设施辅助库（配置/校验/缓存标签/工具）
+    overview:
+        id: 7fcae929-bc17-4eea-94a1-db48018b2bab
+        title: 基础设施辅助库（配置/校验/缓存标签/工具）
+    tech_stack:
+        id: 0d14c3ce-da67-46d3-a717-18e743dc02c1
+        title: 基础设施辅助库（配置/校验/缓存标签/工具）

@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: scripts_and_tooling/telemetry_observability
+title: 遥测与可观测性集成脚本
+scope:
+    - scripts/telemetry/
+    - scripts/observability/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f13a2ca8-6e1b-48de-b649-d05de780bb2f
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 3ce06868-aff2-4a0e-8d3c-a60d3ba38b14
+        title: 遥测与可观测性集成脚本
+    coding_conventions:
+        id: baa9f1d9-4ed7-4247-808c-f595fbe4b3df
+        title: 遥测与可观测性集成脚本
+    overview:
+        id: e0d536d5-b3e6-4db6-9c80-ad0c3c1bb6ff
+        title: 遥测与可观测性集成脚本
+    tech_stack:
+        id: e3b51a31-fa3d-422e-8661-89374b787285
+        title: 遥测与可观测性集成脚本
+    unique_setup_and_commands:
+        id: c27121e3-5139-4830-8345-c5308aa41e87
+        title: 遥测与可观测性集成脚本

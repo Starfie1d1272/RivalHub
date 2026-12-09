@@ -1,0 +1,30 @@
+schema_version: 1
+module_path: domain_libs/ocr_mizar/demo_integration
+title: DAK Demo Integration（RivalHub DAK Studio）服务端适配层
+scope:
+    - src/lib/demo-integration/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/ocr_mizar/mizar_live_protocol
+      reason: ocr_mizar 的 mizar_live_protocol 与 demo_integration 同属外部数据接入层，分别处理实时制播协议与 DAK Studio HTTP 集成两条数据通道。
+    - path: app_routes_and_pages/integrations_connect
+      reason: 集成授权页的服务端 action 调用 demo-integration 的凭据配对与 DAK Studio 同步链路，构成 Pairing 协议的前端入口与服务端适配。
+kk_module_id: 9d899aab-d7ce-4518-a3fc-8c53447dce33
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: ec0204e3-2810-444e-af3d-bbd6b817b404
+        title: DAK Demo Integration（RivalHub DAK Studio）服务端适配层
+    coding_conventions:
+        id: b8aeda10-e9c0-4ab6-b7aa-49c868e0d7e6
+        title: DAK Demo Integration（RivalHub DAK Studio）服务端适配层
+    overview:
+        id: 2cb1534f-bd0a-4e0c-9c84-5150583c20d3
+        title: DAK Demo Integration（RivalHub DAK Studio）服务端适配层
+    tech_stack:
+        id: ffd31b11-7676-40ae-9eb5-2992beb57f38
+        title: DAK Demo Integration（RivalHub DAK Studio）服务端适配层
+    unique_setup_and_commands:
+        id: 9d526b61-04c5-45aa-ba4e-114bfd211d08
+        title: DAK Demo Integration（RivalHub DAK Studio）服务端适配层

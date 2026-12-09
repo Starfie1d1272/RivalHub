@@ -1,0 +1,31 @@
+schema_version: 1
+module_path: domain_libs/admin_tooling
+title: 管理员运营工具与领域子域服务
+scope:
+    - src/lib/admin/
+    - src/lib/education/
+    - src/lib/discipline/
+    - src/lib/postevent/
+    - src/lib/recruitment/
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/admin/education_review
+      reason: admin_tooling 的赛事服务函数与 education_review 审核工作台共同支撑教育身份认证与赛事/选手审核的操作后端。
+    - path: domain_libs/audit_identity_releases
+      reason: audit_identity_releases 的审计日志写入与会话能力为 admin_tooling 的赛事/选手审核等运营操作提供身份校验与审计记录。
+kk_module_id: 7368466a-2c43-4ca0-940b-d43f78f49391
+kk_ordinal: 11
+kk_cards:
+    architecture_design:
+        id: e59617fc-89c1-43ef-bd3a-b08214efdcd6
+        title: 管理员运营工具与领域子域服务
+    coding_conventions:
+        id: 0a1402b7-53ec-4c75-86d8-5348623082d9
+        title: 管理员运营工具与领域子域服务
+    overview:
+        id: e9f5c2bc-1534-48da-a0d6-0b741fac1117
+        title: 管理员运营工具与领域子域服务
+    tech_stack:
+        id: c4f42c94-ea47-4b2a-aa06-ee9807f9bb06
+        title: 管理员运营工具与领域子域服务

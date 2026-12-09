@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: docs
+title: RivalHub 项目文档与赛事规则归档
+scope:
+    - docs/
+source_files: []
+depends_on: []
+related_to:
+    - path: scripts_and_tooling/ci_checks
+      reason: ci_checks 对已发布规则不可变性的约束校验 docs/rules 归档中的历史规则条目，确保文档发布的原子性。
+kk_module_id: 5e5834c5-0de1-45e5-a088-5f067989fcd9
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: 56132128-80f6-4a1b-9321-db360a91547b
+        title: RivalHub 项目文档与赛事规则归档
+    coding_conventions:
+        id: ed161b19-f5c3-4974-9d30-c940bdf97643
+        title: RivalHub 项目文档与赛事规则归档
+    overview:
+        id: f3028c77-6c17-4297-ae80-c0861b605f1a
+        title: RivalHub 项目文档与赛事规则归档
+    tech_stack:
+        id: 56e32f01-b8bb-4a18-a20f-ea21e454fed0
+        title: RivalHub 项目文档与赛事规则归档
+    unique_setup_and_commands:
+        id: 865b5411-7687-4a0f-9d31-20faf44407f8
+        title: RivalHub 项目文档与赛事规则归档

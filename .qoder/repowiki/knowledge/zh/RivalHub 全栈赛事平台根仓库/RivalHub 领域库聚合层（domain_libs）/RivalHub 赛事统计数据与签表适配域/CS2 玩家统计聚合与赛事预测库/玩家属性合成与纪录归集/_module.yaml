@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: domain_libs/stats/projection_and_tournament_aggregates/player_attributes_and_records
+title: 玩家属性合成与纪录归集
+scope:
+    - src/lib/stats/player-attributes.ts
+    - src/lib/stats/records.ts
+    - src/lib/stats/metrics.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f81b7275-a427-4900-bdd7-83b7f2557891
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: fafb6b4c-4409-466c-8da1-8b10480f2f08
+        title: 玩家属性合成与纪录归集
+    coding_conventions:
+        id: 240b20ff-ba02-40da-b0eb-688fcf7812c8
+        title: 玩家属性合成与纪录归集
+    overview:
+        id: 8526b46f-9544-482b-bec6-62182065b660
+        title: 玩家属性合成与纪录归集
+    tech_stack:
+        id: f9d02792-7565-490b-bf7e-27c2493424dc
+        title: 玩家属性合成与纪录归集

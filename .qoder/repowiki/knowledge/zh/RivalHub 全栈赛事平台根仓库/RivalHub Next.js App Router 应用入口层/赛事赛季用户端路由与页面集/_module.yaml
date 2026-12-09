@@ -1,0 +1,30 @@
+schema_version: 1
+module_path: app_routes_and_pages/season_user_pages
+title: 赛事赛季用户端路由与页面集
+scope:
+    - src/app/[seasonSlug]/
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/registration
+      reason: 赛季用户端路由与 registration 组件的分节报名表单一同覆盖按赛季角色的完整报名 UI 流程。
+    - path: shared_components/matches
+      reason: season_user_pages 中的比赛页面与 matches 组件（对阵树、瑞士轮/双败淘汰视图）共同提供赛程与比赛详情展示。
+kk_module_id: 5d8d200b-d002-4cd0-b8a2-be56030921e4
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: 07f2530b-3901-45e5-a879-2ae8f99826b9
+        title: 赛事赛季用户端路由与页面集
+    coding_conventions:
+        id: 8e5844b4-1775-4a45-83a7-cba5cc7c3ecc
+        title: 赛事赛季用户端路由与页面集
+    overview:
+        id: 018b9edb-1ccd-4050-a85c-d45d8d0b5659
+        title: 赛事赛季用户端路由与页面集
+    tech_stack:
+        id: 13b8bee4-2d08-4fd8-a69a-28528dd9f564
+        title: 赛事赛季用户端路由与页面集
+    unique_setup_and_commands:
+        id: cfda5893-e51e-49c8-845a-4a6e2d78294e
+        title: 赛事赛季用户端路由与页面集

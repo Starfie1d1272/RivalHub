@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: shared_components
+title: RivalHub 前端 React 组件聚合层 (src/components)
+scope:
+    - src/components/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 48214eae-45be-405c-be5d-4a36a5344443
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 958b8a02-3754-4e2f-b68c-a88c03f375e7
+        title: RivalHub 前端 React 组件聚合层 (src/components)
+    coding_conventions:
+        id: ab9ff621-aa1c-47ae-9448-0b7f0e98e80d
+        title: RivalHub 前端 React 组件聚合层 (src/components)
+    overview:
+        id: d82f7d6c-14b1-437b-8708-299ed3c1754e
+        title: RivalHub 前端 React 组件聚合层 (src/components)
+    tech_stack:
+        id: 0a029fca-48fc-4d83-b983-94a252e2c37c
+        title: RivalHub 前端 React 组件聚合层 (src/components)

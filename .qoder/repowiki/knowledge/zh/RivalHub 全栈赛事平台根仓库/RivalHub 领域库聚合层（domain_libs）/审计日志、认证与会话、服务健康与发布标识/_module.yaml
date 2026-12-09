@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: domain_libs/audit_identity_releases
+title: 审计日志、认证与会话、服务健康与发布标识
+scope:
+    - src/lib/audit/
+    - src/lib/auth/
+    - src/lib/service-health/
+    - src/lib/release/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f719b30d-4fab-4409-b88e-fa9998bd4ee7
+kk_ordinal: 15
+kk_cards:
+    architecture_design:
+        id: 0b756d32-1c3f-4001-8d4e-27439aa4dcea
+        title: 审计日志、认证与会话、服务健康与发布标识
+    coding_conventions:
+        id: 811b0b61-e493-41fc-b9d2-d36b5c61d50a
+        title: 审计日志、认证与会话、服务健康与发布标识
+    overview:
+        id: c371b69a-5ce6-492d-a11a-06f65ef4461f
+        title: 审计日志、认证与会话、服务健康与发布标识
+    tech_stack:
+        id: bfd1a816-60f2-46f3-91ec-889fcb10ff0e
+        title: 审计日志、认证与会话、服务健康与发布标识
+    unique_setup_and_commands:
+        id: b4033524-ce73-4394-9e4b-d44ea4b73780
+        title: 审计日志、认证与会话、服务健康与发布标识

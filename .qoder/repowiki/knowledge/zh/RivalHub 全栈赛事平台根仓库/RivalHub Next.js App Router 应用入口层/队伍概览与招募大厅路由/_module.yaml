@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: app_routes_and_pages/teams_overview
+title: 队伍概览与招募大厅路由
+scope:
+    - src/app/teams/
+source_files: []
+depends_on: []
+related_to:
+    - path: shared_components/teams
+      reason: 队伍概览与招募大厅路由与 teams 组件集合（TeamCard、TeamDirectoryCard 等）协作展示队伍目录与公开档案。
+kk_module_id: 31df626e-287c-4c6d-ae87-db3d0df1d484
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: e98ab9db-964b-459e-9770-a5da01457c0e
+        title: 队伍概览与招募大厅路由
+    coding_conventions:
+        id: 99e8692d-b857-435e-82d7-23267318c619
+        title: 队伍概览与招募大厅路由
+    overview:
+        id: ec7aed63-6b31-4c0f-8612-95548f3084c7
+        title: 队伍概览与招募大厅路由
+    tech_stack:
+        id: 2e13a8d5-e6b1-41b5-90af-286d3082e171
+        title: 队伍概览与招募大厅路由

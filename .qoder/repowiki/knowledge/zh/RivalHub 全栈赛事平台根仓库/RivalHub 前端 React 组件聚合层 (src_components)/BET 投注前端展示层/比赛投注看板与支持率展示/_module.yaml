@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: shared_components/betting/match_betting_helpers
+title: 比赛投注看板与支持率展示
+scope:
+    - src/components/bet/BetBoard.tsx
+    - src/components/bet/MatchBetLink.tsx
+    - src/components/bet/MatchSupport.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a4f64721-1eae-446c-8169-8fbe79e0a718
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 50d9d84c-254f-4d7f-a4cc-a8e1389ada57
+        title: 比赛投注看板与支持率展示
+    coding_conventions:
+        id: 34ec7c0b-0c96-46db-bbbf-78311a3a5a1b
+        title: 比赛投注看板与支持率展示
+    overview:
+        id: f8f086c0-5e62-452a-8380-6478b71c2b76
+        title: 比赛投注看板与支持率展示
+    tech_stack:
+        id: ed7cb88d-90f7-401a-b6e1-4fb93dc8e774
+        title: 比赛投注看板与支持率展示

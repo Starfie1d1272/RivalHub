@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: shared_components/admin/platform_operations
+title: 后台管理平台操作面板
+scope:
+    - src/components/admin/MapPoolEditor.tsx
+    - src/components/admin/CompetitivePlatformCatalog.tsx
+    - src/components/admin/CompetitionEntryReviewList.tsx
+    - src/components/admin/SchedulerHealthPanel.tsx
+    - src/components/admin/ServiceHealthPanel.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 587d532a-04d3-4f77-99b1-0f12fbe65025
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 255226f7-4529-44e5-9656-d205fddac79c
+        title: 后台管理平台操作面板
+    coding_conventions:
+        id: 82e6891d-613f-4eb1-b46c-2bad0e3939ca
+        title: 后台管理平台操作面板
+    overview:
+        id: eb554744-e0a6-46ff-9ee3-540e57be4a14
+        title: 后台管理平台操作面板
+    tech_stack:
+        id: 328add31-a0e1-41d6-8102-2a0d16d79540
+        title: 后台管理平台操作面板

@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/season_console/community_awards_and_discipline
+title: 社区奖励与个人纪律处罚管理面板
+scope:
+    - src/app/admin/[seasonSlug]/community-awards/
+    - src/app/admin/[seasonSlug]/discipline/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 888df015-6192-4964-8cf9-2922ad13680b
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 98034781-014e-420b-93ca-5946dd175b35
+        title: 社区奖励与个人纪律处罚管理面板
+    coding_conventions:
+        id: 2e5dd1f1-db8a-4a07-a7b1-3c9ac7f9ebef
+        title: 社区奖励与个人纪律处罚管理面板
+    overview:
+        id: 200af956-3252-49f6-a2fe-8c16f0600019
+        title: 社区奖励与个人纪律处罚管理面板
+    tech_stack:
+        id: 80e5f6c2-0c88-407d-8a63-2d166f7353b2
+        title: 社区奖励与个人纪律处罚管理面板

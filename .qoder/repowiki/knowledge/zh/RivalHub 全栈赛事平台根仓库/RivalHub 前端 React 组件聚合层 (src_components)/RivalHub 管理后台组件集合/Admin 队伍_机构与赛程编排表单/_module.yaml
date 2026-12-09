@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: shared_components/admin/team_and_institution_forms
+title: Admin 队伍/机构与赛程编排表单
+scope:
+    - src/components/admin/TeamConfigForm.tsx
+    - src/components/admin/TeamRegistrationProgress.tsx
+    - src/components/admin/ManualInstitutionCreateForm.tsx
+    - src/components/admin/DraftRegistrationTable.tsx
+    - src/components/admin/StagePlanEditor.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/competitions_workflow
+      reason: team_and_institution_forms 中的报名进度查看与赛程编排表单调用 competitions_workflow 的报名状态与资格计算逻辑。
+kk_module_id: af64d4c8-a40e-4e80-a185-853782425e51
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 7570e55b-a7a7-4b63-a468-03cdc9430803
+        title: Admin 队伍/机构与赛程编排表单
+    coding_conventions:
+        id: 6bf1df33-bec7-4ce8-92c0-5c30926dd33c
+        title: Admin 队伍/机构与赛程编排表单
+    overview:
+        id: d4bb42da-06da-4124-ac84-d89868b4290f
+        title: Admin 队伍/机构与赛程编排表单
+    tech_stack:
+        id: 2e633848-768a-48e8-a4d7-caf2b5556b21
+        title: Admin 队伍/机构与赛程编排表单

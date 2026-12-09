@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/operations
+title: 运营管理后台页面集合
+scope:
+    - src/app/admin/operations/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 86c9e35f-efb2-4983-bd1a-891bd5c2fc89
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 1b8c76c4-6285-4313-81ce-f54005bfdd06
+        title: 运营管理后台页面集合
+    coding_conventions:
+        id: 22f50127-76f6-401f-8306-e91af333a780
+        title: 运营管理后台页面集合
+    overview:
+        id: 549c1b02-dffa-4bff-afde-a06d25cc4161
+        title: 运营管理后台页面集合
+    tech_stack:
+        id: 0af46602-37aa-4e57-863a-ae7f1541a913
+        title: 运营管理后台页面集合

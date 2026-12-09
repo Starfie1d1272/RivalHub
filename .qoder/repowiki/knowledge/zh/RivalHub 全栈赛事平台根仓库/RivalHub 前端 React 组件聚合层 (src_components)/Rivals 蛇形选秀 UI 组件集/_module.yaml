@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: shared_components/draft
+title: Rivals 蛇形选秀 UI 组件集
+scope:
+    - src/components/draft/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/players
+      reason: draft 模块中的蛇形选秀 picks 顺序计算被 shared_components/draft 选秀直播间与队长选人面板消费，形成业务逻辑与 UI 的双向协作。
+kk_module_id: 7644abef-a2e0-4bc0-9e20-30bc2d00ad3d
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: df10d4a7-0140-4af2-9516-0efb91a4973b
+        title: Rivals 蛇形选秀 UI 组件集
+    coding_conventions:
+        id: 87928120-457b-43dd-aedb-40e8ea33f047
+        title: Rivals 蛇形选秀 UI 组件集
+    overview:
+        id: 2463bcc3-e849-4812-993a-6bff1834740e
+        title: Rivals 蛇形选秀 UI 组件集
+    tech_stack:
+        id: 942238aa-18c2-49ec-9d14-3e4b047e10ec
+        title: Rivals 蛇形选秀 UI 组件集
+    unique_setup_and_commands:
+        id: fbef3c1b-dbb2-485a-b271-e0cd4b107451
+        title: Rivals 蛇形选秀 UI 组件集

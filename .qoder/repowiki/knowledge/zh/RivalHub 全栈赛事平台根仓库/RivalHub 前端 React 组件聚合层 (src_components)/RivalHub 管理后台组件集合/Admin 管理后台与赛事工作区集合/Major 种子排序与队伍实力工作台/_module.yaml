@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: shared_components/admin/major_season_management/ranking_and_seeds
+title: Major 种子排序与队伍实力工作台
+scope:
+    - src/components/admin/MajorTournamentSeedsManagement.tsx
+    - src/components/admin/MajorRankingWorkspace.tsx
+    - src/components/admin/MajorStrengthStarterSummary.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 3515c56a-8727-472d-80c2-d83c02fb0bc9
+kk_cards:
+    architecture_design:
+        id: 152903f2-c157-4bd5-907b-27b0b34e3d3c
+        title: Major 种子排序与队伍实力工作台
+    coding_conventions:
+        id: 68f28d77-198e-4b68-8308-21ea6f58727b
+        title: Major 种子排序与队伍实力工作台
+    overview:
+        id: a96ac83e-b894-4bbb-b934-e2df84bce551
+        title: Major 种子排序与队伍实力工作台
+    tech_stack:
+        id: 41daea5e-1f17-4a5f-863e-a96c150d5001
+        title: Major 种子排序与队伍实力工作台

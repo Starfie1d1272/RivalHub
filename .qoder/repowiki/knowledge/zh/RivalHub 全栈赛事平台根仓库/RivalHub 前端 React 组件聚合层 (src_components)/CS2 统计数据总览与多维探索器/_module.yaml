@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: shared_components/stats_explorer
+title: CS2 统计数据总览与多维探索器
+scope:
+    - src/components/stats/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/community_content
+      reason: 社区内容页面的数据中心统计路由与 stats_explorer 组件共同渲染 CS2 统计数据交互式浏览器，并调用 public-api 数据层。
+    - path: domain_libs/stats/projection_and_tournament_aggregates/presentation_sorting_format
+      reason: stats/presentation_sorting_format 的本地化展示格式化被 stats_explorer 探索器的表格列、排序器与度量卡片消费以渲染统计指标。
+kk_module_id: 29e905c1-32fd-4660-b05d-47c0312954f9
+kk_ordinal: 17
+kk_cards:
+    architecture_design:
+        id: 4b4305d7-f539-4800-83c3-0fdd660c6d04
+        title: CS2 统计数据总览与多维探索器
+    coding_conventions:
+        id: 086ac701-e1b5-47ef-96fe-eefca5def39f
+        title: CS2 统计数据总览与多维探索器
+    overview:
+        id: 2edbf75c-e47f-4661-9ddf-6ee5a48ef46f
+        title: CS2 统计数据总览与多维探索器
+    tech_stack:
+        id: ea52ad3d-ff17-4565-b2ac-d4c7459649c1
+        title: CS2 统计数据总览与多维探索器

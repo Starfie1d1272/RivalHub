@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: mcp_server
+title: RivalHub Ops MCP Server
+scope:
+    - tools/rivalhub-mcp/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f98eac0d-1107-4a4b-8fdb-339dd08328eb
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: bc8b6f2a-3131-4f92-b50e-782391697844
+        title: RivalHub Ops MCP Server
+    coding_conventions:
+        id: fb8d37c6-f433-4a91-9970-61c5399f99d4
+        title: RivalHub Ops MCP Server
+    overview:
+        id: 7309d7c8-c50f-4b53-88bf-618718d930c4
+        title: RivalHub Ops MCP Server
+    tech_stack:
+        id: a32b8ed4-c04f-4c1a-8ea3-022aee45d445
+        title: RivalHub Ops MCP Server
+    unique_setup_and_commands:
+        id: e9720d68-d261-441c-918f-cc147a436c15
+        title: RivalHub Ops MCP Server

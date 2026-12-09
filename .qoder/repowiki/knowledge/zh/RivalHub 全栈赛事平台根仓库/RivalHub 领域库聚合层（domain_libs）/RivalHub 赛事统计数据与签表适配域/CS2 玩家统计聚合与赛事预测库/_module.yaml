@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: domain_libs/stats/projection_and_tournament_aggregates
+title: CS2 玩家统计聚合与赛事预测库
+scope:
+    - src/lib/stats/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a4f600ff-e478-42d9-b44b-7b6795614c69
+kk_cards:
+    architecture_design:
+        id: 4e8d52d2-b98f-471e-8383-9297c0bbe224
+        title: CS2 玩家统计聚合与赛事预测库
+    coding_conventions:
+        id: 3a59daef-77ee-42b6-babd-042fe1c20f25
+        title: CS2 玩家统计聚合与赛事预测库
+    overview:
+        id: c6a8e519-960a-42b5-8031-48f12e4fcaba
+        title: CS2 玩家统计聚合与赛事预测库
+    tech_stack:
+        id: 40cbf2bc-47a2-40e7-b9bb-c91f15aeef4d
+        title: CS2 玩家统计聚合与赛事预测库
+    unique_setup_and_commands:
+        id: 28045faf-1574-4cb1-b7b1-d6e6d295d261
+        title: CS2 玩家统计聚合与赛事预测库

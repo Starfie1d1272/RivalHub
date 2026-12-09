@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: app_routes_and_pages/invite_and_privacy
+title: 邀请码与隐私页面
+scope:
+    - src/app/privacy/
+    - src/app/invite/
+    - src/app/team-invites/
+source_files: []
+depends_on: []
+related_to:
+    - path: app_routes_and_pages/auth_flows
+      reason: 邀请码与隐私页面通过邀请码申请管理员权限，与 auth_flows 的登录流程共同构成身份认证入口链路。
+kk_module_id: 716ff03e-2c19-4418-8b35-6805effff4cb
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: fbe7232a-355b-4e5e-871d-1bb19f597ba9
+        title: 邀请码与隐私页面
+    coding_conventions:
+        id: 06cd3674-4690-40da-8855-7bf60f93b13c
+        title: 邀请码与隐私页面
+    overview:
+        id: f1e5e4b1-47ce-4cc4-88d7-6462c9056740
+        title: 邀请码与隐私页面
+    tech_stack:
+        id: df7a2f46-b040-4e43-9b7d-3e3a258e2ce3
+        title: 邀请码与隐私页面

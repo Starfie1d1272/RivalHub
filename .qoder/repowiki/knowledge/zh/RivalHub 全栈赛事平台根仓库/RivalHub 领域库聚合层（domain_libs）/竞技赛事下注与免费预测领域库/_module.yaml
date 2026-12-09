@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: domain_libs/betting
+title: 竞技赛事下注与免费预测领域库
+scope:
+    - src/lib/bet/
+    - src/lib/free-predictions/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f3879279-0b9f-4945-8d87-92fe02574a5e
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 59faf453-aa50-4537-9b4a-dcad4477a8df
+        title: 竞技赛事下注与免费预测领域库
+    coding_conventions:
+        id: 3eab4320-10ea-4b0f-8c60-46d4b72c761b
+        title: 竞技赛事下注与免费预测领域库
+    overview:
+        id: 8fe605f4-0ec0-4018-8c34-4ecc1fc69041
+        title: 竞技赛事下注与免费预测领域库
+    tech_stack:
+        id: adfd0b1d-cb16-4a99-af90-2e0c158ba787
+        title: 竞技赛事下注与免费预测领域库
+    unique_setup_and_commands:
+        id: 55fe1c01-a6fa-4c13-b027-5f8ca6263c86
+        title: 竞技赛事下注与免费预测领域库

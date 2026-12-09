@@ -1,0 +1,16 @@
+schema_version: 1
+module_path: shared_components/admin
+title: RivalHub 管理后台组件集合
+scope:
+    - src/components/admin/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f10683e1-cc6c-48fb-aadb-b8ec7e99666f
+kk_cards:
+    architecture_design:
+        id: 2e3fcb22-9819-4f47-a1aa-8c492e27eb84
+        title: RivalHub 管理后台组件集合
+    overview:
+        id: e90f14f6-e568-4598-afdf-4a4b86624cfe
+        title: RivalHub 管理后台组件集合

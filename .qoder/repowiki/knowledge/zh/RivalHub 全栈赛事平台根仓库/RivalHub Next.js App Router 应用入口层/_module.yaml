@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: app_routes_and_pages
+title: RivalHub Next.js App Router 应用入口层
+scope:
+    - src/app/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f6e9e435-30bc-4f32-8178-1bf352673328
+kk_cards:
+    architecture_design:
+        id: b35daf5c-708d-4dec-9da9-f9e2a32f7465
+        title: RivalHub Next.js App Router 应用入口层
+    coding_conventions:
+        id: 0cd54fb1-3731-4218-96ad-037a62de4cd8
+        title: RivalHub Next.js App Router 应用入口层
+    overview:
+        id: 072e4bd2-c107-4a28-bf25-86f00d8f51b2
+        title: RivalHub Next.js App Router 应用入口层
+    tech_stack:
+        id: a9c2c161-771f-4f24-aa6c-a2d145c21f5b
+        title: RivalHub Next.js App Router 应用入口层

@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: shared_components/community_awards
+title: 社区奖项申报与审核组件
+scope:
+    - src/components/community-awards/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: b6365158-44e2-474d-a1e5-9313e7d043ca
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 11634d1f-f654-4c34-9532-9c8f07e437e1
+        title: 社区奖项申报与审核组件
+    coding_conventions:
+        id: 9c6ac25c-cee5-4307-bcb5-2deea0f095d1
+        title: 社区奖项申报与审核组件
+    overview:
+        id: 2b89245f-a085-402f-9009-6296c2e929ac
+        title: 社区奖项申报与审核组件
+    tech_stack:
+        id: b1397640-a883-443f-ae21-515bdd2449c0
+        title: 社区奖项申报与审核组件

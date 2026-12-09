@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: app_routes_and_pages/admin_console/season_console/league_ops_pages
+title: 赛事管理控制台下的联赛运营页面
+scope:
+    - src/app/admin/[seasonSlug]/bet/
+    - src/app/admin/[seasonSlug]/post-event/
+    - src/app/admin/[seasonSlug]/test-matches/
+source_files: []
+depends_on: []
+related_to:
+    - path: domain_libs/betting
+      reason: betting 领域库的盘口结算与规则裁决能力通过 league_ops_pages（/bet）提供 BET 投注运营管理入口与数据加载。
+    - path: shared_components/admin/major_season_management
+      reason: shared_components/admin/major_season_management 的每赛季工作区由 admin_console/season_console/league_ops_pages（BET/赛后处理/测试赛）路由装配到 Season Console 下。
+kk_module_id: 926eb530-db41-4533-8587-68aced79ddad
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: ea7933f6-30c6-49a6-9af6-df7b96bf8960
+        title: 赛事管理控制台下的联赛运营页面
+    coding_conventions:
+        id: 503e9671-456d-4f8d-9f6a-819fd68b4e96
+        title: 赛事管理控制台下的联赛运营页面
+    overview:
+        id: 62cd460a-6d66-40ff-b280-0986fe331ff6
+        title: 赛事管理控制台下的联赛运营页面
+    tech_stack:
+        id: 5b68c6d6-bc92-463e-abf5-bbcc293fd0ab
+        title: 赛事管理控制台下的联赛运营页面
