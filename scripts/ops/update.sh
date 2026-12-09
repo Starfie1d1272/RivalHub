@@ -82,7 +82,28 @@ compose_at() {
   docker compose "${args[@]}" "$@"
 }
 dc() { compose_at "$root_dir" "$root_dir/.env" "$@"; }
-probe() { curl -fsS --retry 3 --retry-delay 1 --max-time 15 "$local_origin/api/$1"; }
+probe_internal() {
+  dc exec -T rivalhub node -e '
+    fetch("http://127.0.0.1:3000/api/" + process.argv[1])
+      .then(async (r) => {
+        const text = await r.text();
+        if (!r.ok) process.exit(1);
+        process.stdout.write(text);
+      })
+      .catch((err) => { process.stderr.write(String(err)); process.exit(1); });
+  ' "$1" </dev/null
+}
+probe() {
+  if (( ${#compose_files[@]} == 1 )); then
+    local attempt
+    for attempt in 1 2 3; do
+      if probe_internal "$1"; then return 0; fi
+      (( attempt < 3 )) && sleep 1
+    done
+    return 1
+  fi
+  curl -fsS --retry 3 --retry-delay 1 --max-time 15 "$local_origin/api/$1"
+}
 
 work="$(mktemp -d)"
 stage="$work/stage"
@@ -158,7 +179,6 @@ wait_for_drain() {
     fi
     sleep 2
   done
-  (( force_during_match )) && return 0
   return 1
 }
 
@@ -197,6 +217,7 @@ onexit() {
     printf '\nFAILED phase=%s snapshot=%s\n' "$phase" "${snap:-none}" >&2
     if (( migration_started && ! migration_succeeded )); then
       # A migration that stopped midway may leave the schema in an unknown state.
+      dc stop rivalhub </dev/null 2>/dev/null || true
       lock_phase failed "数据库迁移中途失败，站点已停机，请按提示使用离线私钥恢复。"
       print_manual_recovery
     elif (( migration_succeeded )); then
@@ -205,10 +226,12 @@ onexit() {
           echo "Rolled back to $old_tag; the instance is healthy again." >&2
           clear_maintenance_lock "$maint_root"
         else
+          dc stop rivalhub </dev/null 2>/dev/null || true
           lock_phase failed "自动回退到 $old_tag 失败，站点已停机，请按提示使用离线私钥恢复。"
           print_manual_recovery
         fi
       else
+        dc stop rivalhub </dev/null 2>/dev/null || true
         lock_phase failed "本次升级不兼容自动回退，站点已停机，请按提示使用离线私钥恢复。"
         print_manual_recovery
       fi
@@ -288,6 +311,9 @@ fi
 [[ "$tag" != "$old_tag" && "$(printf '%s\n' "$old_tag" "$tag" | sort -V | head -n 1)" == "$old_tag" ]] ||
   fail "downgrade or same-tag mismatch ($old_tag -> $tag)"
 
+if [[ "$schema_version" == 2 && -z "$min_auto_upgrade_from" ]]; then
+  fail "$tag does not allow automatic upgrades (minAutoUpgradeFrom is null); follow docs/operations/release.md"
+fi
 if [[ -n "$min_auto_upgrade_from" ]] && ! semver_ge "$old_tag" "$min_auto_upgrade_from"; then
   fail "$tag requires a manual upgrade from $min_auto_upgrade_from or newer (current $old_tag); follow docs/operations/release.md"
 fi
@@ -389,13 +415,24 @@ done
 cp -a scripts/ops "$snap/scripts/"
 printf '%s\n' "$old_image" > "$snap/previous-image.txt"
 
+# Pre-check live match/BP/Mizar activity before raising the public maintenance lock
+# so active matches defer cleanly without flashing the maintenance page.
+if [[ -n "$maintenance_token" ]] && (( ! force_during_match )); then
+  pre_json="$(readiness_json 2>/dev/null || true)"
+  if [[ -n "$pre_json" ]] && jq -e . >/dev/null 2>&1 <<< "$pre_json"; then
+    if [[ "$(jq -r '((.inProgressMatches // 0) > 0) or ((.activeVetoSessions // 0) > 0) or ((.activeLiveSessions // 0) > 0)' <<< "$pre_json")" == "true" ]]; then
+      fail 'upgrade deferred: matches, BP or live sessions are currently active (rerun with --force-during-match to override)'
+    fi
+  fi
+fi
+
 lock_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 phase=draining
 lock_phase draining "正在等待进行中的比赛、BP 与直播会话排空…"
 if [[ -n "$maintenance_token" ]]; then
   if ! wait_for_drain; then
     clear_maintenance_lock "$maint_root"
-    fail 'upgrade aborted: matches, BP or live sessions are still active (rerun with --force-during-match to override)'
+    fail 'upgrade aborted: instance did not drain cleanly or matches are active'
   fi
 fi
 

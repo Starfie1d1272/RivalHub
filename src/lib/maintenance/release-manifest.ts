@@ -173,11 +173,22 @@ function evaluateBound(
   return comparison >= 0 ? { allowed: true, reason: null } : { allowed: false, reason: below };
 }
 
+export const DEFAULT_RELEASE_REPO = "Starfie1d1272/RivalHub";
+export const RELEASE_REPO_ENV = "RIVALHUB_RELEASE_REPO";
+
+export function resolveReleaseManifestUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const explicit = env[RELEASE_MANIFEST_URL_ENV]?.trim();
+  if (explicit) return explicit;
+  const repo = env[RELEASE_REPO_ENV]?.trim() || DEFAULT_RELEASE_REPO;
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return null;
+  return `https://github.com/${repo}/releases/latest/download/release-manifest.json`;
+}
+
 export async function fetchLatestReleaseManifest(
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs = 10_000,
 ): Promise<ReleaseManifestV2 | null> {
-  const url = env[RELEASE_MANIFEST_URL_ENV]?.trim();
+  const url = resolveReleaseManifestUrl(env);
   if (!url) return null;
   try {
     const response = await fetch(url, {

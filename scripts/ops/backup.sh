@@ -170,7 +170,10 @@ if [[ "$local_rolling" -eq 1 ]]; then
   rolling_dir="${RIVALHUB_BACKUP_LOCAL_DIR:-$(dirname "$resolved_env_file")/.backups/daily}"
   mkdir -p "$rolling_dir"
   rolling_file="${rolling_dir}/rivalhub-${created}-$(openssl rand -hex 4).tar.age"
-  (set -o noclobber; cat "$workdir/backup.tar.age" > "$rolling_file")
+  rolling_tmp="$(mktemp -- "${rolling_dir}/.rivalhub-tmp.XXXXXXXX")"
+  chmod 600 "$rolling_tmp"
+  cp -- "$workdir/backup.tar.age" "$rolling_tmp"
+  mv -f -- "$rolling_tmp" "$rolling_file"
   printf 'Saved %s\n' "$rolling_file"
 
   # Prune old local rolling copies ONLY after the new backup succeeded, and never

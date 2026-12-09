@@ -33,8 +33,9 @@ trap 'exit 1' HUP INT TERM
 
 artifact="$1"
 downloaded_artifact=0
+any_instance_backup_key_pattern='^rivalhub-self-hosted/([A-Za-z0-9_-]+/)?([0-9]{10})-[a-f0-9]{16}\.tar\.age$'
 if [[ ! -f "$artifact" ]]; then
-  if [[ ! "$artifact" =~ $backup_key_pattern ]]; then
+  if [[ ! "$artifact" =~ $backup_key_pattern && ! "$artifact" =~ $any_instance_backup_key_pattern ]]; then
     echo "Specify an existing encrypted file or a RivalHub backup object key." >&2
     exit 1
   fi

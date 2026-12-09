@@ -179,7 +179,7 @@ jobs:
               and (.backwardCompatibleSince == null or (.backwardCompatibleSince | test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z")))
               and (.upgradeNotice == null or (.upgradeNotice | type == "string"))
             ' "$manifest_file" >/dev/null
-            assets=("$manifest_file" "$bundle_file")
+            assets=("$manifest_file" "$bundle_file" "scripts/ops/install.sh")
           fi
 
           prerelease_args=()

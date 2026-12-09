@@ -6,24 +6,23 @@
 
 面向高校电竞社负责人与赛事管理员，按真实任务拆分，与底层运维手册分离：
 
-| 文档                                                                         | 内容                                                                          |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [`guides/install.md`](./guides/install.md)                                   | 从零安装（一条命令部署、`/setup` 首次初始化、国内代理、已有 `v2.29.x` 接管）  |
-| [`guides/first-tournament.md`](./guides/first-tournament.md)                 | 创建第一届赛事（Rivals / Major 模板、5 项开赛筹备检查与协管邀请）             |
-| [`guides/external-services.md`](./guides/external-services.md)               | 外部服务配置（QQ/163/Resend SMTP、Turnstile、Steam、OCR、Mizar/DAK 生态集成） |
-| [`guides/maintenance-and-handover.md`](./guides/maintenance-and-handover.md) | 日常维护与换届交接（网页避赛更新、本地/R2 加密备份、跨服务器搬家与换届清单）  |
+| 文档                                                                         | 内容                                                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [`guides/install.md`](./guides/install.md)                                   | 从零安装（选服务器、配域名、一条命令部署、`/setup` 首次初始化与已有 `v2.29.x` 接管） |
+| [`guides/first-tournament.md`](./guides/first-tournament.md)                 | 创建第一届赛事（Rivals / Major 模板、5 项开赛筹备检查与协管邀请）                    |
+| [`guides/external-services.md`](./guides/external-services.md)               | 外部服务配置（QQ/163/Resend SMTP、Turnstile、Steam、OCR、Mizar/DAK 生态集成）        |
+| [`guides/maintenance-and-handover.md`](./guides/maintenance-and-handover.md) | 日常维护与换届交接（网页避赛更新、本地/R2 加密备份、跨服务器搬家与换届清单）         |
 
 ## 高级运维与部署手册
 
-| 文档                                                                       | 适用场景                                                       |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| [`getting-started-self-hosting.md`](./getting-started-self-hosting.md)     | 零基础服务器采购与域名解析背景教程                             |
-| [`deployment.md`](./deployment.md)                                         | 高级运维：自定义反代、复用宿主机 Caddy、NAS Compose 与手工升级 |
-| [`operations/disaster-recovery.md`](./operations/disaster-recovery.md)     | CLI 加密备份（R2 / 本地）与空库应急恢复演练                    |
-| [`operations/release.md`](./operations/release.md)                         | 打 Tag 发版、OCI 镜像与 Manifest v2 自动构建、版本回退         |
-| [`operations/local-development.md`](./operations/local-development.md)     | 本地开发环境初始化、PG 17 集成测试与 E2E 测试                  |
-| [`operations/database-migrations.md`](./operations/database-migrations.md) | Drizzle 迁移编写、风险检查与迁移世代说明                       |
-| [`operations/major-referee-guide.md`](./operations/major-referee-guide.md) | 裁判与赛事管理员赛务操作手册                                   |
+| 文档                                                                       | 适用场景                                                   |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [`deployment.md`](./deployment.md)                                         | 高级运维：自定义反代、复用宿主机 Caddy、手工升级与源码构建 |
+| [`operations/disaster-recovery.md`](./operations/disaster-recovery.md)     | CLI 加密备份（本地滚动 / R2）与空库应急恢复演练            |
+| [`operations/release.md`](./operations/release.md)                         | 打 Tag 发版、OCI 镜像与 Manifest v2 自动构建、版本回退     |
+| [`operations/local-development.md`](./operations/local-development.md)     | 本地开发环境初始化、PG 17 集成测试与 E2E 测试              |
+| [`operations/database-migrations.md`](./operations/database-migrations.md) | Drizzle 迁移编写、风险检查与迁移世代说明                   |
+| [`operations/major-referee-guide.md`](./operations/major-referee-guide.md) | 裁判与赛事管理员赛务操作手册                               |
 
 ## 产品与工程架构
 

@@ -119,6 +119,8 @@ if (( reissue_token )); then
   eligible="$(dc_in "$install_dir" exec -T postgres psql -X -U rivalhub -d rivalhub -At -v ON_ERROR_STOP=1 -c \
     "SELECT (setup_claimed_at IS NULL AND setup_completed_at IS NULL) FROM public.instance_settings WHERE id = 1;" </dev/null 2>/dev/null || echo f)"
   [[ "$eligible" == "t" ]] || fail 'instance has already been claimed or completed setup; cannot reissue setup token'
+  dc_in "$install_dir" exec -T postgres psql -X -U rivalhub -d rivalhub -v ON_ERROR_STOP=1 -c \
+    "UPDATE public.instance_settings SET setup_token_consumed_at = NULL WHERE id = 1 AND setup_claimed_at IS NULL AND setup_completed_at IS NULL;" </dev/null >/dev/null
   new_token="$(openssl rand -hex 16)"
   expires_at="$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%SZ)"
   upsert_scalar "$install_dir/.env" RIVALHUB_SETUP_TOKEN "$new_token"
@@ -148,6 +150,10 @@ ensure_packages() {
     info "安装基础依赖：${missing[*]}"
     DEBIAN_FRONTEND=noninteractive apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates curl jq tar openssl age
+  fi
+  if ! command -v aws >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    info '安装可选 R2 备份依赖：awscli'
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq awscli >/dev/null 2>&1 || true
   fi
   if ! command -v docker >/dev/null 2>&1; then
     command -v apt-get >/dev/null 2>&1 || fail 'Docker is not installed and apt-get is unavailable'
@@ -197,10 +203,13 @@ curl -fsSL --max-time 120 -o "$work/deploy-bundle.tar.gz" "$bundle_url"
 actual_sha="$(sha256sum "$work/deploy-bundle.tar.gz" | awk '{print $1}')"
 [[ "$actual_sha" == "$bundle_sha" ]] || fail 'deploy bundle sha256 verification failed'
 
-mkdir -p "$install_dir"
-tar -xzf "$work/deploy-bundle.tar.gz" -C "$install_dir"
-chmod 755 "$install_dir"/scripts/ops/*.sh
-chmod 644 "$install_dir/scripts/ops/backup-common.sh"
+tar -tzf "$work/deploy-bundle.tar.gz" > "$work/bundle-files"
+IFS=/ read -r bundle_root _ < "$work/bundle-files"
+[[ "$bundle_root" =~ ^[A-Za-z0-9_.-]+$ && "$bundle_root" != . && "$bundle_root" != .. ]] || fail 'invalid deploy bundle root'
+mkdir -p "$work/bundle"
+tar -xzf "$work/deploy-bundle.tar.gz" -C "$work/bundle" --strip-components=1
+chmod 755 "$work/bundle"/scripts/ops/*.sh
+chmod 644 "$work/bundle/scripts/ops/backup-common.sh"
 
 # Prepare 3-directory host maintenance protocol layout.
 info "初始化宿主机维护目录：$maint_root"
@@ -213,14 +222,14 @@ if [[ ! -f "$maint_root/public/maintenance.json" ]]; then
   chmod 644 "$maint_root/public/maintenance.json"
 fi
 
-# Create or update .env while preserving existing installation credentials.
+mkdir -p "$install_dir"
 env_file="$install_dir/.env"
 is_takeover=0
 if [[ -f "$env_file" ]]; then
   is_takeover=1
   info "检测到已有 .env，进入接管/升级模式"
 else
-  install -m 600 "$install_dir/.env.example" "$env_file"
+  install -m 600 "$work/bundle/.env.example" "$env_file"
 fi
 
 existing_domain="$(read_scalar "$env_file" RIVALHUB_DOMAIN)"
@@ -241,27 +250,46 @@ if (( host_caddy )); then
   upsert_scalar "$env_file" COMPOSE_FILE "compose.yaml:compose.host-caddy.yaml"
 fi
 
-upsert_scalar "$env_file" RIVALHUB_IMAGE "$image"
-upsert_scalar "$env_file" RIVALHUB_RELEASE_TAG "$tag"
-upsert_scalar "$env_file" RIVALHUB_RELEASE_COMMIT "$commit"
 upsert_scalar "$env_file" RIVALHUB_MAINTENANCE_HOST_DIR "$maint_root"
-
 for secret_key in POSTGRES_PASSWORD RIVALHUB_DB_PASSWORD ADMIN_SESSION_SECRET RIVALHUB_CONFIG_MASTER_KEY RIVALHUB_MAINTENANCE_TOKEN; do
   if [[ -z "$(read_scalar "$env_file" "$secret_key")" ]]; then
     upsert_scalar "$env_file" "$secret_key" "$(openssl rand -hex 32)"
   fi
 done
-
-# Generate backup age keypair if not already configured.
-if [[ -z "$(read_scalar "$env_file" RIVALHUB_BACKUP_RECIPIENT)" ]]; then
-  info '生成默认加密备份 age 密钥对（私钥仅暂存一次供向导下载）'
-  age_tmp="$work/age.key"
-  age-keygen -o "$age_tmp" >/dev/null 2>&1
-  age_pub="$(age-keygen -y "$age_tmp" | tr -d '\r\n')"
-  upsert_scalar "$env_file" RIVALHUB_BACKUP_RECIPIENT "$age_pub"
-  install -m 400 -o 1000 -g 1000 "$age_tmp" "$maint_root/state/pending-setup-age.key"
-  rm -f -- "$age_tmp"
+if [[ -z "$(read_scalar "$env_file" RIVALHUB_BACKUP_INSTANCE_ID)" ]]; then
+  upsert_scalar "$env_file" RIVALHUB_BACKUP_INSTANCE_ID "$(openssl rand -hex 4)"
 fi
+
+# Generate backup age keypair if not already configured; placement depends on whether /setup is still open.
+generated_age_key=''
+if [[ -z "$(read_scalar "$env_file" RIVALHUB_BACKUP_RECIPIENT)" ]]; then
+  info '生成默认加密备份 age 密钥对'
+  generated_age_key="$work/age.key"
+  age-keygen -o "$generated_age_key" >/dev/null 2>&1
+  age_pub="$(age-keygen -y "$generated_age_key" | tr -d '\r\n')"
+  upsert_scalar "$env_file" RIVALHUB_BACKUP_RECIPIENT "$age_pub"
+fi
+
+takeover_backup=''
+if (( is_takeover )) && [[ -f "$install_dir/compose.yaml" ]]; then
+  # Takeover an existing installation safely: stop old app and take a quiescent backup before overwriting files or migrating.
+  pg_running="$(dc_in "$install_dir" ps --status running -q postgres 2>/dev/null || true)"
+  if [[ -n "$pg_running" ]]; then
+    info '停止旧版应用并生成接管前加密快照'
+    dc_in "$install_dir" stop rivalhub </dev/null || true
+    mkdir -p "$install_dir/.backups"
+    takeover_backup="$install_dir/.backups/takeover-$(date -u +%Y%m%dT%H%M%SZ).tar.age"
+    RIVALHUB_BACKUP_ENV_FILE="$env_file" bash "$work/bundle/scripts/ops/backup.sh" "$takeover_backup" </dev/null
+  fi
+fi
+
+tar -xzf "$work/deploy-bundle.tar.gz" -C "$install_dir" --strip-components=1
+chmod 755 "$install_dir"/scripts/ops/*.sh
+chmod 644 "$install_dir/scripts/ops/backup-common.sh"
+
+upsert_scalar "$env_file" RIVALHUB_IMAGE "$image"
+upsert_scalar "$env_file" RIVALHUB_RELEASE_TAG "$tag"
+upsert_scalar "$env_file" RIVALHUB_RELEASE_COMMIT "$commit"
 
 info "拉取镜像并启动 PostgreSQL ($image)"
 dc_in "$install_dir" pull rivalhub postgres
@@ -277,6 +305,17 @@ dc_in "$install_dir" run --rm --no-deps --pull never rivalhub node /app/migrate.
 already_initialized="$(dc_in "$install_dir" exec -T postgres psql -X -U rivalhub -d rivalhub -At -v ON_ERROR_STOP=1 -c \
   "SELECT (setup_claimed_at IS NOT NULL OR setup_completed_at IS NOT NULL OR EXISTS (SELECT 1 FROM public.users WHERE role = 'super_admin')) FROM public.instance_settings WHERE id = 1;" </dev/null 2>/dev/null || echo f)"
 
+takeover_key_path=''
+if [[ -n "$generated_age_key" ]]; then
+  if [[ "$already_initialized" == "t" ]]; then
+    takeover_key_path="/root/rivalhub-backup-age-$(date -u +%Y%m%dT%H%M%SZ).key"
+    install -m 600 "$generated_age_key" "$takeover_key_path"
+  else
+    install -m 400 -o 1000 -g 1000 "$generated_age_key" "$maint_root/state/pending-setup-age.key"
+  fi
+  rm -f -- "$generated_age_key"
+fi
+
 setup_token=''
 setup_expires=''
 if [[ "$already_initialized" != "t" ]]; then
@@ -291,8 +330,10 @@ dc_in "$install_dir" up -d --no-build --pull never --wait --wait-timeout 120 </d
 
 if (( ! skip_systemd )) && command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   info '安装并启用宿主机维护定时任务 (systemd)'
-  sed "s|/opt/rivalhub|$install_dir|g" "$install_dir/scripts/ops/systemd/rivalhub-maintenance.service" \
+  sed -e "s|__RIVALHUB_ROOT_DIR__|$install_dir|g" -e "s|/opt/rivalhub|$install_dir|g" \
+    "$install_dir/scripts/ops/systemd/rivalhub-maintenance.service" \
     > /etc/systemd/system/rivalhub-maintenance.service
+  chmod 644 /etc/systemd/system/rivalhub-maintenance.service
   install -m 644 "$install_dir/scripts/ops/systemd/rivalhub-maintenance.timer" \
     /etc/systemd/system/rivalhub-maintenance.timer
   systemctl daemon-reload
@@ -307,8 +348,20 @@ if [[ "$already_initialized" == "t" ]]; then
 RivalHub ${tag} 接管与维护器安装完成！
 站点地址：https://${domain}
 后台系统管理：https://${domain}/admin/settings
-============================================================
 EOF
+  if [[ -n "$takeover_backup" ]]; then
+    printf '接管前快照：%s\n' "$takeover_backup"
+  fi
+  printf '============================================================\n'
+  if [[ -n "$takeover_key_path" ]]; then
+    cat <<EOF
+
+【重要】本次接管为你新生成了加密备份私钥，由于站点已初始化（/setup 已关闭），
+私钥已暂存到：${takeover_key_path}
+请立即离线下载妥善保管，保存完成后在服务器执行清除：
+  shred -u ${takeover_key_path}
+EOF
+  fi
 else
   cat <<EOF
 

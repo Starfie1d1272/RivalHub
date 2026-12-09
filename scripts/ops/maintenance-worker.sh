@@ -28,6 +28,8 @@ upgrade_policy_file="$maint_root/policy-upgrade.json"
 last_backup_file="$maint_root/last-backup.json"
 last_result_file="$maint_root/last-result.json"
 daily_stamp_file="$maint_root/last-daily-backup.date"
+daily_retry_file="$maint_root/last-daily-backup-fail.epoch"
+auto_upgrade_stamp_file="$maint_root/last-auto-upgrade-check.epoch"
 
 mkdir -p "$public_dir" "$state_dir" "$downloads_dir" "$requests_dir" "$staging_dir"
 exec 8>"$maint_root/worker.lock"
@@ -162,7 +164,7 @@ record_last_backup() {
 
 validate_staging_name() {
   local name="$1" pattern="$2"
-  [[ "$name" =~ $pattern ]]
+  [[ "$name" =~ $pattern && ! -L "$staging_dir/$name" && -f "$staging_dir/$name" ]]
 }
 
 handle_upgrade() {
@@ -236,7 +238,9 @@ handle_configure_backup() {
   r2_file="$(jq -r '.r2CredentialsFile // empty' <<< "$payload")"
 
   if [[ ! "$local_copies" =~ ^([1-9]|[12][0-9]|30)$ || ! "$retention_days" =~ ^([1-9]|[12][0-9]|30)$ ]]; then
-    [[ -n "$r2_file" ]] && shred_file "$staging_dir/$r2_file"
+    if [[ -n "$r2_file" ]] && validate_staging_name "$r2_file" '^backup-[0-9a-f-]{36}\.r2\.json$'; then
+      shred_file "$staging_dir/$r2_file"
+    fi
     record_result "$req_id" "configure_backup" false "备份保留天数或份数超出范围（1-30）"
     return 0
   fi
@@ -250,7 +254,7 @@ handle_configure_backup() {
     upsert_env_scalar "$env_file" AWS_ACCESS_KEY_ID ""
     upsert_env_scalar "$env_file" AWS_SECRET_ACCESS_KEY ""
   elif [[ -n "$r2_file" ]]; then
-    if ! validate_staging_name "$r2_file" '^backup-[0-9a-f-]{36}\.r2\.json$' || [[ ! -f "$staging_dir/$r2_file" ]]; then
+    if ! validate_staging_name "$r2_file" '^backup-[0-9a-f-]{36}\.r2\.json$'; then
       record_result "$req_id" "configure_backup" false "R2 临时凭据文件无效"
       return 0
     fi
@@ -277,7 +281,7 @@ handle_test_r2() {
   local r2_file acc bucket ak sk inst test_key
   r2_file="$(jq -r '.r2CredentialsFile // empty' <<< "$payload")"
   if [[ -n "$r2_file" ]]; then
-    if ! validate_staging_name "$r2_file" '^backup-[0-9a-f-]{36}\.r2\.json$' || [[ ! -f "$staging_dir/$r2_file" ]]; then
+    if ! validate_staging_name "$r2_file" '^backup-[0-9a-f-]{36}\.r2\.json$'; then
       record_result "$req_id" "test_r2" false "R2 临时凭据文件无效"
       return 0
     fi
@@ -333,9 +337,15 @@ handle_restore() {
   started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
   cleanup_restore_secrets() {
-    [[ -n "$age_key_file" ]] && shred_file "$staging_dir/$age_key_file"
-    [[ -n "$r2_file" ]] && shred_file "$staging_dir/$r2_file"
-    [[ -n "$archive_file" ]] && rm -f -- "$staging_dir/$archive_file"
+    if [[ -n "$age_key_file" ]] && validate_staging_name "$age_key_file" '^restore-[0-9a-f-]{36}\.agekey$'; then
+      shred_file "$staging_dir/$age_key_file"
+    fi
+    if [[ -n "$r2_file" ]] && validate_staging_name "$r2_file" '^restore-[0-9a-f-]{36}\.r2\.json$'; then
+      shred_file "$staging_dir/$r2_file"
+    fi
+    if [[ -n "$archive_file" ]] && validate_staging_name "$archive_file" '^restore-[0-9a-f-]{36}\.tar\.age$'; then
+      rm -f -- "$staging_dir/$archive_file"
+    fi
   }
 
   if [[ "$source" != "upload" && "$source" != "r2" ]]; then
@@ -343,19 +353,19 @@ handle_restore() {
     record_result "$req_id" "restore" false "不支持的恢复来源"
     return 0
   fi
-  if ! validate_staging_name "$age_key_file" '^restore-[0-9a-f-]{36}\.agekey$' || [[ ! -f "$staging_dir/$age_key_file" ]]; then
+  if ! validate_staging_name "$age_key_file" '^restore-[0-9a-f-]{36}\.agekey$'; then
     cleanup_restore_secrets
     record_result "$req_id" "restore" false "缺少有效的离线恢复私钥暂存文件"
     return 0
   fi
   if [[ "$source" == "upload" ]]; then
-    if ! validate_staging_name "$archive_file" '^restore-[0-9a-f-]{36}\.tar\.age$' || [[ ! -f "$staging_dir/$archive_file" ]]; then
+    if ! validate_staging_name "$archive_file" '^restore-[0-9a-f-]{36}\.tar\.age$'; then
       cleanup_restore_secrets
       record_result "$req_id" "restore" false "缺少有效的备份上传文件"
       return 0
     fi
   else
-    if ! validate_staging_name "$r2_file" '^restore-[0-9a-f-]{36}\.r2\.json$' || [[ ! -f "$staging_dir/$r2_file" ]]; then
+    if ! validate_staging_name "$r2_file" '^restore-[0-9a-f-]{36}\.r2\.json$'; then
       cleanup_restore_secrets
       record_result "$req_id" "restore" false "缺少有效的 R2 凭据暂存文件"
       return 0
@@ -364,8 +374,10 @@ handle_restore() {
 
   # Verify the target instance is still unclaimed and bound to this exact requestId.
   local eligible
-  eligible="$(dc exec -T postgres psql -X -U rivalhub -d rivalhub -At -v ON_ERROR_STOP=1 -c \
-    "SELECT (setup_claimed_at IS NULL AND setup_completed_at IS NULL AND setup_restore_request_id = '${req_id}') FROM public.instance_settings WHERE id = 1;" </dev/null 2>/dev/null || echo f)"
+  eligible="$(dc exec -T postgres psql -X -U rivalhub -d rivalhub -At -v ON_ERROR_STOP=1 -v req_id="$req_id" <<'SQL' 2>/dev/null || echo f
+SELECT (setup_claimed_at IS NULL AND setup_completed_at IS NULL AND setup_restore_request_id = :'req_id') FROM public.instance_settings WHERE id = 1;
+SQL
+)"
   if [[ "$eligible" != "t" ]]; then
     cleanup_restore_secrets
     record_result "$req_id" "restore" false "目标实例已认领或恢复请求已失效，拒绝覆盖"
@@ -380,7 +392,7 @@ handle_restore() {
   rm -rf -- "$meta_dir"
 
   # Create a fresh empty database so restore.sh's strict empty-DB contract is honored.
-  dc exec -T postgres psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL' </dev/null
+  dc exec -T postgres psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
 DROP DATABASE IF EXISTS rivalhub_restore_staging;
 CREATE DATABASE rivalhub_restore_staging OWNER rivalhub;
 SQL
@@ -422,10 +434,11 @@ SQL
     return 0
   fi
 
-  # Swap restored database into place atomically.
-  dc exec -T postgres psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL' </dev/null
+  # Rename original unclaimed database to rivalhub_pre_restore and swap restored DB in.
+  dc exec -T postgres psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'rivalhub' AND pid <> pg_backend_pid();
-DROP DATABASE rivalhub;
+DROP DATABASE IF EXISTS rivalhub_pre_restore;
+ALTER DATABASE rivalhub RENAME TO rivalhub_pre_restore;
 ALTER DATABASE rivalhub_restore_staging RENAME TO rivalhub;
 SQL
 
@@ -466,6 +479,7 @@ SQL
     return 0
   fi
 
+  dc exec -T postgres psql -X -U postgres -d postgres -c "DROP DATABASE IF EXISTS rivalhub_pre_restore;" </dev/null 2>/dev/null || true
   clear_maintenance_lock "$maint_root"
   record_result "$req_id" "restore" true "备份恢复完成，请使用原账号登录"
 }
@@ -474,7 +488,7 @@ process_requests() {
   local req_file req_id action payload job_json
   shopt -s nullglob
   for req_file in "$requests_dir"/req-*.json; do
-    [[ -f "$req_file" ]] || continue
+    [[ ! -L "$req_file" && -f "$req_file" ]] || continue
     if ! jq -e '.protocolVersion == 1 and (.requestId | type == "string") and (.action | type == "string") and (.payload | type == "object")' "$req_file" >/dev/null 2>&1; then
       rm -f -- "$req_file"
       continue
@@ -483,6 +497,9 @@ process_requests() {
     action="$(jq -r .action "$req_file")"
     payload="$(jq -c .payload "$req_file")"
     rm -f -- "$req_file"
+    if [[ ! "$req_id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+      continue
+    fi
 
     job_json="$(jq -n --arg requestId "$req_id" --arg action "$action" --arg startedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
       '{requestId: $requestId, action: $action, phase: "running", startedAt: $startedAt}')"
@@ -507,25 +524,34 @@ run_scheduled_tasks() {
   find "$staging_dir" -mindepth 1 -maxdepth 1 -type f -mmin +1440 -delete 2>/dev/null || true
 
   # 2. Daily local rolling backup (+ R2 if configured), once per calendar day (Asia/Shanghai).
-  local today_cn now_hm recipient
+  local today_cn now_hm now_epoch recipient last_fail_epoch=0
   today_cn="$(TZ=Asia/Shanghai date +%Y-%m-%d)"
   now_hm="$(TZ=Asia/Shanghai date +%H:%M)"
+  now_epoch="$(date +%s)"
   recipient="$(read_env_scalar "$env_file" RIVALHUB_BACKUP_RECIPIENT)"
+  if [[ -f "$daily_retry_file" ]]; then
+    last_fail_epoch="$(cat "$daily_retry_file" 2>/dev/null || echo 0)"
+    [[ "$last_fail_epoch" =~ ^[0-9]+$ ]] || last_fail_epoch=0
+  fi
   if [[ -n "$recipient" && ( ! -f "$daily_stamp_file" || "$(cat "$daily_stamp_file" 2>/dev/null)" != "$today_cn" ) ]]; then
-    if [[ "$now_hm" > "02:30" || "$now_hm" == "02:30" ]]; then
+    if [[ "$now_hm" > "02:30" || "$now_hm" == "02:30" ]] && (( now_epoch - last_fail_epoch >= 3600 )); then
       if RIVALHUB_BACKUP_ENV_FILE="$env_file" bash "$root_dir/scripts/ops/backup.sh" --local-rolling >/dev/null 2>&1; then
         printf '%s\n' "$today_cn" > "$daily_stamp_file"
+        rm -f -- "$daily_retry_file"
         local latest_file size_bytes=0
         latest_file="$(find "$root_dir/.backups/daily" -maxdepth 1 -type f -name 'rivalhub-*.tar.age' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n 1 | awk '{print $2}')"
         [[ -n "$latest_file" && -f "$latest_file" ]] && size_bytes="$(stat -c %s "$latest_file" 2>/dev/null || stat -f %z "$latest_file")"
         record_last_backup true "$size_bytes" "每日自动备份完成"
+      else
+        printf '%s\n' "$now_epoch" > "$daily_retry_file"
+        record_last_backup false 0 "每日自动备份失败，将在 1 小时后重试"
       fi
     fi
   fi
 
-  # 3. Off-peak automatic upgrade if enabled and inside configured window (Asia/Shanghai).
+  # 3. Off-peak automatic upgrade if enabled and inside configured window (Asia/Shanghai), throttled to every 15m.
   if [[ -f "$upgrade_policy_file" ]] && jq -e '.enabled == true' "$upgrade_policy_file" >/dev/null 2>&1; then
-    local w_start w_end in_window=0
+    local w_start w_end in_window=0 last_check_epoch=0
     w_start="$(jq -r '.windowStart' "$upgrade_policy_file")"
     w_end="$(jq -r '.windowEnd' "$upgrade_policy_file")"
     if [[ "$w_start" < "$w_end" ]]; then
@@ -533,7 +559,12 @@ run_scheduled_tasks() {
     else
       [[ ! "$now_hm" < "$w_start" || "$now_hm" < "$w_end" ]] && in_window=1
     fi
-    if (( in_window )); then
+    if [[ -f "$auto_upgrade_stamp_file" ]]; then
+      last_check_epoch="$(cat "$auto_upgrade_stamp_file" 2>/dev/null || echo 0)"
+      [[ "$last_check_epoch" =~ ^[0-9]+$ ]] || last_check_epoch=0
+    fi
+    if (( in_window && now_epoch - last_check_epoch >= 900 )); then
+      printf '%s\n' "$now_epoch" > "$auto_upgrade_stamp_file"
       bash "$root_dir/scripts/ops/update.sh" >/dev/null 2>&1 || true
     fi
   fi

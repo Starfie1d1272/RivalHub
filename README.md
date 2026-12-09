@@ -90,23 +90,23 @@ RivalHub 是一个面向高校与社区 CS2 赛事的开源运营平台，目前
 
 ## 快速自托管部署
 
-> 第一次自己买服务器、配域名？直接看 **[安装与初始化指南](docs/guides/install.md)**，10 分钟内从裸机跑到上线建赛。
+> 第一次买服务器、配域名？直接跟着 **[安装与初始化指南](docs/guides/install.md)** 走，10 分钟内从空白服务器跑到上线建赛。
 
-RivalHub 通过 Docker Compose 在单台 Ubuntu 24.04 主机（`linux/amd64`）上运行 Caddy、Next.js 应用与 PostgreSQL 17，2C2G 起即可部署。
+RivalHub 运行在单台 Ubuntu 24.04 云服务器上（2 核 2 GB 起即可部署），自动配置 HTTPS 证书、数据库与每日加密备份。
 
-1. **运行安装脚本**（域名 `A` 记录解析到本机并放行 80/443）：从最新 [GitHub Release](https://github.com/Starfie1d1272/RivalHub/releases) 获取 `scripts/ops/install.sh` 后执行：
+1. **一条命令完成安装**：把域名 `A` 记录指向服务器公网 IP 并放行 `80` / `443` 端口，从最新 [GitHub Release](https://github.com/Starfie1d1272/RivalHub/releases) 下载 `install.sh` 并执行：
 
    ```sh
    sudo bash install.sh --domain match.example.edu.cn
    ```
 
-   脚本会自动安装 Docker 与 `age` 依赖、拉取已校验的正式发布镜像、生成随机密钥、启用宿主机维护定时任务，并在终端打印一次性初始化令牌。
+   脚本会自动装齐依赖、拉取正式版本、生成全部随机密钥并启用后台维护任务，最后在终端打印一次性初始化入口。
 
-2. **浏览器完成初始化（`/setup`）**：打开 `https://<你的域名>/setup`，输入初始化令牌，在网页中完成超级管理员认领（或直接从旧备份恢复迁移）、站点品牌设置与离线备份私钥下载。
+2. **浏览器完成初始化（`/setup`）**：打开终端输出的地址，粘贴初始化令牌，在网页里创建超级管理员（或直接从旧站备份一键还原）、下载离线恢复私钥并填写组织品牌。
 
-3. **在后台日常运营（`/admin/settings`）**：发信邮箱（SMTP）、Steam 绑定、计分板 OCR、人机验证（Turnstile）、赛事避让一键升级与加密备份均可在浏览器后台直接配置与测试，无需手改 `.env`。
+3. **在后台日常运营（`/admin/settings`）**：发信邮箱、Steam 绑定、计分板 OCR、人机验证、避赛一键更新与云端备份全部在浏览器后台配置和测试，不需要手改配置文件。
 
-已部署 `v2.29.x` 的老实例可直接运行 `install.sh --dir <部署目录>` 平滑接管；复用宿主机已有 Caddy 或手动 CLI 运维见 [自托管部署指南](docs/deployment.md)。
+已有 `v2.29.x` 老实例可直接对原目录运行 `install.sh --dir <部署目录>` 平滑接管；如需复用宿主机已有 Caddy 或使用命令行运维，见 [自托管部署指南](docs/deployment.md)。
 
 <a name="rivals-与-major"></a>
 

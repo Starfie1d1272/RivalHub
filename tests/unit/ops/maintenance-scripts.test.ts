@@ -121,4 +121,17 @@ describe("SPEC-003 host maintenance scripts", () => {
     expect(proxyIdx).toBeGreaterThan(lockIdx);
     expect(caddy).toContain("application/problem+json");
   });
+
+  it("install.sh strips bundle root and substitutes __RIVALHUB_ROOT_DIR__ in systemd unit", () => {
+    const installScript = readFileSync(join(OPS_DIR, "install.sh"), "utf8");
+    expect(installScript).toContain("--strip-components=1");
+    expect(installScript).toContain("__RIVALHUB_ROOT_DIR__");
+    expect(installScript).toContain("setup_token_consumed_at = NULL");
+  });
+
+  it("maintenance-worker.sh never overrides SQL heredocs with </dev/null", () => {
+    const workerScript = readFileSync(join(OPS_DIR, "maintenance-worker.sh"), "utf8");
+    expect(workerScript).not.toMatch(/<<'SQL'\s*<\/dev\/null/);
+    expect(workerScript).toContain("rivalhub_pre_restore");
+  });
 });

@@ -8,6 +8,7 @@ import {
 import {
   evaluateUpgradeEligibility,
   fetchLatestReleaseManifest,
+  resolveReleaseManifestUrl,
   compareSemver,
   type UpgradeEligibility,
 } from "./release-manifest";
@@ -129,7 +130,7 @@ async function readReleaseView(env: NodeJS.ProcessEnv): Promise<ReleaseView> {
   if (!manifest) {
     return {
       currentTag,
-      manifestConfigured: Boolean(env.RIVALHUB_RELEASE_MANIFEST_URL?.trim()),
+      manifestConfigured: Boolean(resolveReleaseManifestUrl(env)),
       latestTag: null,
       latestImage: null,
       upgradeAvailable: null,

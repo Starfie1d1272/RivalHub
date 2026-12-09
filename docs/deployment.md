@@ -1,8 +1,8 @@
-# RivalHub 自托管部署指南
+# RivalHub 自托管部署指南（高级运维）
 
-> 第一次部署网站、还不熟悉服务器、域名或 Docker？建议先看 [零基础高校办赛自托管教程](getting-started-self-hosting.md)。
+> 推荐大多数办赛方直接使用一条命令安装脚本与网页 `/setup` 向导，参见 **[安装与初始化指南](guides/install.md)**。本手册面向需要复用宿主机 Caddy、手工 Compose 运维或从源码构建镜像的场景。
 
-RivalHub 采用单机三容器架构（Caddy + Next.js 应用 + PostgreSQL 17）。Caddy 负责 80/443 HTTPS 反代，RivalHub 运行单个独立进程，PostgreSQL 仅在 Docker 内网中运行，统一存放业务数据、本地账号凭据和图片附件。数据卷包含 1 个数据库卷和 2 个 Caddy 证书/配置卷。
+RivalHub 采用单机三容器架构（Caddy + Next.js 应用 + PostgreSQL 17）。Caddy 负责 80/443 HTTPS 反代与静态维护页接管，RivalHub 运行单个独立进程，PostgreSQL 仅在 Docker 内网中运行，统一存放业务数据、本地账号凭据和图片附件。宿主机维护器通过 systemd 定时任务读写 `/var/lib/rivalhub/maintenance`（三目录协议），不向应用容器暴露 Docker socket。
 
 ## 首次安装
 
@@ -105,7 +105,7 @@ bash scripts/ops/update.sh
 bash scripts/ops/update.sh vX.Y.Z
 ```
 
-升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标 commit 的部署文件检查 Compose 拓扑。正式升级会在停应用前生成一份加密备份，可通过 `--local-only` 仅保留本地副本。升级通过健康、版本、应用镜像 digest 和 PostgreSQL 容器 ID 验收后，备份目录保留最近两份升级快照。
+升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑。正式升级会拉起维护锁、在停应用前生成一份加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），并在迁移与验活通过后自动清理旧快照（保留最近两份）。
 
 目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败时，按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
 
