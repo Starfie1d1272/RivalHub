@@ -159,8 +159,11 @@ readiness_json() {
     fetch("http://127.0.0.1:3000/api/internal/maintenance/readiness", {
       headers: { authorization: "Bearer " + token },
     })
-      .then((response) => response.text())
-      .then((text) => { process.stdout.write(text); })
+      .then(async (response) => {
+        const text = await response.text();
+        if (!response.ok) process.exit(1);
+        process.stdout.write(text);
+      })
       .catch((error) => { process.stderr.write(String(error)); process.exit(1); });
   ' </dev/null
 }
@@ -169,12 +172,12 @@ wait_for_drain() {
   local deadline=$(( SECONDS + 30 )) json ready in_flight
   while (( SECONDS < deadline )); do
     json="$(readiness_json 2>/dev/null || true)"
-    if [[ -n "$json" ]] && jq -e . >/dev/null 2>&1 <<< "$json"; then
-      ready="$(jq -r '.ready // false' <<< "$json")"
+    if [[ -n "$json" ]] && jq -e '(.ready | type == "boolean") and (.inFlightSchedulerJobs | type == "number") and (.inFlightMatchAdmissions | type == "number")' >/dev/null 2>&1 <<< "$json"; then
+      ready="$(jq -r '.ready' <<< "$json")"
       if [[ "$ready" != "true" ]] && (( ! force_during_match )); then
         return 1
       fi
-      in_flight="$(jq -r '((.inFlightSchedulerJobs // 0) > 0) or ((.inFlightMatchAdmissions // 0) > 0)' <<< "$json")"
+      in_flight="$(jq -r '(.inFlightSchedulerJobs > 0) or (.inFlightMatchAdmissions > 0)' <<< "$json")"
       if [[ "$in_flight" == "false" ]]; then
         return 0
       fi

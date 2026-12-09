@@ -280,14 +280,14 @@ fi
 
 pg_running=''
 if (( is_takeover )) && [[ -f "$install_dir/compose.yaml" ]]; then
-  pg_running="$(dc_in "$install_dir" ps --status running -q postgres 2>/dev/null || true)"
+  pg_running="$(dc_in "$install_dir" ps --status running -q postgres)"
   if [[ -n "$pg_running" ]] && (( ! force_during_match )); then
     active_rows="$(dc_in "$install_dir" exec -T postgres psql -X -U rivalhub -d rivalhub -At -v ON_ERROR_STOP=1 -c "
       SELECT id::text || '|in_progress' FROM public.matches WHERE status = 'in_progress'
       UNION ALL
       SELECT match_id::text || '|active_veto' FROM public.match_veto_sessions WHERE started_at IS NOT NULL AND completed_at IS NULL
       UNION ALL
-      SELECT match_id::text || '|active_mizar' FROM public.match_live_sessions WHERE closed_at IS NULL AND lease_expires_at > now();" </dev/null 2>/dev/null || true)"
+      SELECT match_id::text || '|active_mizar' FROM public.match_live_sessions WHERE closed_at IS NULL AND lease_expires_at > now();" </dev/null)"
     [[ -z "$active_rows" ]] || fail "takeover blocked by active match, BP or live session (rerun with --force-during-match to override): $active_rows"
   fi
 fi
@@ -328,7 +328,7 @@ already_initialized="$(dc_in "$install_dir" exec -T postgres psql -X -U rivalhub
   "SELECT (setup_claimed_at IS NOT NULL OR setup_completed_at IS NOT NULL OR EXISTS (SELECT 1 FROM public.users WHERE role = 'super_admin')) FROM public.instance_settings WHERE id = 1;" </dev/null 2>/dev/null || echo f)"
 
 takeover_key_path=''
-if (( new_age_key_generated )); then
+if [[ -f "$pending_age_key_path" ]]; then
   if [[ "$already_initialized" == "t" ]]; then
     takeover_key_path="/root/rivalhub-backup-age-$(date -u +%Y%m%dT%H%M%SZ).key"
     install -m 600 "$pending_age_key_path" "$takeover_key_path"

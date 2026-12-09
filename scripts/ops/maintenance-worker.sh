@@ -164,7 +164,7 @@ record_last_backup() {
 
 validate_staging_name() {
   local name="$1" pattern="$2"
-  [[ ! -L "$maint_root" && ! -L "$requests_dir" && ! -L "$staging_dir" ]]
+  [[ ! -L "$maint_root" && ! -L "$requests_dir" && ! -L "$staging_dir" ]] || return 1
   [[ "$name" =~ $pattern && ! -L "$staging_dir/$name" && -f "$staging_dir/$name" ]]
 }
 

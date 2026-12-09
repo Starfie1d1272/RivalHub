@@ -57,19 +57,15 @@ COMPOSE_FILE=compose.yaml:compose.host-caddy.yaml
 
 该覆盖配置会关闭内置 Caddy 容器，并将应用绑定到 `127.0.0.1:3000`（需要 Docker Engine 28+ 以确保回环端口隔离，且宿主机 3000 端口未被占用）。如果之前已经启过内置 Caddy，切换前先执行 `docker compose stop caddy`。
 
-在宿主机的 Caddyfile 中添加站点配置并重载 Caddy。务必保留 `header_up X-RivalHub-Client-IP {http.vars.client_ip}`，RivalHub 依靠该请求头执行按客户端 IP 的认证限流：
+在宿主机的 Caddyfile 中添加站点配置并重载 Caddy。推荐直接引入仓库附带的 [`scripts/ops/host-caddy-maintenance.snippet`](../scripts/ops/host-caddy-maintenance.snippet)，即可一次性接入 `X-RivalHub-Client-IP` 透传、维护期静态页接管以及 `/api/public/*` 503 JSON 错误响应：
 
 ```caddyfile
 match.example.org {
-	respond /api/cron/* 404
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3000 {
-		header_up X-RivalHub-Client-IP {http.vars.client_ip}
-	}
+	import /opt/rivalhub/scripts/ops/host-caddy-maintenance.snippet
 }
 ```
 
-宿主机 Caddy 同时复用仓库 [`Caddyfile`](../Caddyfile) 的 `handle_errors` 配置，使应用升级期间无法连接上游时，`/api/public/*` 返回带 `Retry-After` 的 `503 application/problem+json`。如果站点使用静态维护页，在维护路由中对该路径先执行 `error /api/public/* 503`，由同一错误处理块响应。
+如需手写站点块，务必保留 `header_up X-RivalHub-Client-IP {http.vars.client_ip}`（用于按客户端 IP 限流），并对照仓库 [`Caddyfile`](../Caddyfile) 同步维护路由与 `handle_errors` 块。
 
 配置好 `.env` 中的 `COMPOSE_FILE` 后，后续在实例目录直接执行常规的安装、升级、备份和恢复命令即可，Compose 会自动沿用宿主机反代模式。
 
