@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { HeaderSession } from "./Header.types";
 import { useHeaderAvatarFailure } from "./HeaderAvatarFailureContext";
-import { getPublicDisplayName } from "@/lib/identity/display-name";
+import { getDisplayName } from "@/lib/identity/display-name";
 
 export function getAccountNavigationLinks(userId: string, needsProfile: boolean) {
   return [
@@ -33,6 +33,7 @@ interface HeaderViewerClientProps {
   personaName?: string | null;
   displayName?: string | null;
   perfectName?: string | null;
+  email?: string | null;
 }
 
 export function HeaderViewerClient({
@@ -42,10 +43,13 @@ export function HeaderViewerClient({
   personaName,
   displayName,
   perfectName,
+  email,
 }: HeaderViewerClientProps) {
   const router = useRouter();
   const { avatarFailed, markAvatarFailed } = useHeaderAvatarFailure(avatarUrl);
-  const userLabel = getPublicDisplayName({ displayName, perfectName, personaName });
+  // The viewer is looking at their own account, so the email fallback is safe
+  // here; public pages keep using getPublicDisplayName.
+  const userLabel = getDisplayName({ displayName, perfectName, personaName, email });
 
   async function handleLogout() {
     const result = await logoutAndClearPreviousViews();

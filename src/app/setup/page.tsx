@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { io } from "next/cache";
 
 import { PageHeader, PageLayout, Panel, StatusBanner } from "@/components/rivalhub";
+import { SetupTokenForm } from "@/components/setup/SetupTokenForm";
 import { SetupWizard } from "@/components/setup/SetupWizard";
 import { resolveSetupAccess } from "@/lib/setup/access";
 import { isSetupTokenConfigured } from "@/lib/setup/session";
@@ -16,6 +17,9 @@ export const metadata: Metadata = {
 
 // The wizard waits on request-scoped cookies and query parameters.
 export const instant = false;
+
+const CHOICE_CARD_CLASS =
+  "block rounded-sm border border-[var(--color-border)] p-3 hover:border-[var(--color-accent)]";
 
 export default async function SetupPage({
   searchParams,
@@ -35,7 +39,7 @@ export default async function SetupPage({
   if (access.status === "locked") {
     return (
       <PageLayout variant="narrow" className="space-y-6">
-        <PageHeader title="初始化已完成" description="本实例已经完成初始化，向导已永久锁定。" />
+        <PageHeader title="初始化已完成" description="本站已经完成初始化，向导已永久锁定。" />
         <Panel>
           <p className="text-sm text-[var(--color-fg-mid)]">
             如果需要新增管理员，请登录后使用管理员邀请码。
@@ -57,7 +61,7 @@ export default async function SetupPage({
         <PageHeader title="初始化暂时不可用" />
         <Panel>
           <p className="text-sm text-[var(--color-fg-mid)]">
-            实例配置读取失败，请稍后刷新重试；若持续失败，请检查数据库迁移是否已完成。
+            站点配置读取失败，请稍后刷新重试；若持续失败，请检查数据库迁移是否已完成。
           </p>
         </Panel>
       </PageLayout>
@@ -69,7 +73,7 @@ export default async function SetupPage({
       <PageLayout variant="narrow" className="space-y-6">
         <PageHeader
           title="需要一次性初始化链接"
-          description="本实例尚未认领，请使用安装器输出的一次性初始化入口打开本页。"
+          description="本站尚未认领，请使用安装脚本输出的一次性初始化入口打开本页。"
         />
         {params.error === "invalid_token" && (
           <StatusBanner tone="error" title="初始化链接无效或已失效" />
@@ -78,39 +82,39 @@ export default async function SetupPage({
           <StatusBanner
             tone="error"
             title="初始化链接已过期"
-            sub="请在服务器上重新签发一次性初始化 Token 后重新打开本页。"
+            sub="请在服务器上重新签发一次性初始化令牌后重新打开本页。"
           />
         )}
         {params.error === "token_used" && (
           <StatusBanner
             tone="error"
             title="一次性初始化链接已被使用"
-            sub="每个 Token 只能兑换一次。请在服务器上重新签发，或登录已创建的管理员账号继续。"
+            sub="每个令牌只能兑换一次。请在服务器上重新签发，或登录已创建的管理员账号继续。"
           />
         )}
         {params.error === "unavailable" && (
           <StatusBanner
             tone="error"
             title="初始化暂时不可用"
-            sub="实例配置读取失败，请稍后刷新重试。"
+            sub="站点配置读取失败，请稍后刷新重试。"
           />
         )}
-        <Panel className="space-y-2">
+        <Panel contentClassName="space-y-3">
           {isSetupTokenConfigured() ? (
             <>
               <p className="text-sm text-[var(--color-fg-mid)]">
                 链接形如 <code className="font-mono">/setup?token=…</code>
-                ，由安装脚本在部署结束时打印。
+                ，由安装脚本在部署结束时打印。也可以直接把令牌粘贴到下面：
               </p>
+              <SetupTokenForm />
               <p className="text-sm text-[var(--color-fg-mid)]">
-                丢失链接时，可在服务器上重新签发一次性初始化 Token 后重新打开本页。
+                丢失链接时，可在服务器上重新签发一次性初始化令牌后重新打开本页。
               </p>
             </>
           ) : (
             <>
               <p className="text-sm text-[var(--color-fg-mid)]">
-                本部署没有签发一次性初始化 Token，因此 Web
-                向导未启用。请按自托管教程注册首个账号：配置
+                本次部署没有签发一次性初始化令牌，因此网页向导未启用。请按自托管教程注册首个账号：配置
                 <code className="mx-1 font-mono">RIVALHUB_OWNER_EMAIL</code>
                 后，该邮箱完成邮箱验证即自动成为超级管理员。
               </p>
@@ -132,7 +136,7 @@ export default async function SetupPage({
       <PageLayout variant="narrow" className="space-y-6">
         <PageHeader
           title="继续完成初始化"
-          description="本实例已创建管理员账号，请登录后继续剩余步骤。"
+          description="本站已创建管理员账号，请登录后继续剩余步骤。"
         />
         <Panel>
           <Link
@@ -151,7 +155,7 @@ export default async function SetupPage({
   return (
     <PageLayout variant="narrow" className="space-y-6">
       <PageHeader
-        title={access.status === "unclaimed" ? "初始化本实例" : "继续完成初始化"}
+        title={access.status === "unclaimed" ? "初始化本站" : "继续完成初始化"}
         description={
           access.status === "unclaimed"
             ? "选择创建全新赛事网站，或从加密备份恢复已有网站。"
@@ -160,18 +164,15 @@ export default async function SetupPage({
       />
 
       {access.status === "unclaimed" && (
-        <Panel label="选择初始化方式" className="space-y-3">
+        <Panel label="选择初始化方式" contentClassName="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-sm border border-[var(--color-border)] p-3">
+            <a href="#setup-wizard" className={CHOICE_CARD_CLASS}>
               <p className="text-sm font-medium text-[var(--color-fg)]">创建全新赛事网站</p>
               <p className="mt-1 text-xs text-[var(--color-fg-mid)]">
                 填写下方向导，创建首个管理员后「从备份恢复」入口会立即永久关闭。
               </p>
-            </div>
-            <Link
-              href="/setup/restore"
-              className="rounded-sm border border-[var(--color-border)] p-3 hover:border-[var(--color-accent)]"
-            >
+            </a>
+            <Link href="/setup/restore" className={CHOICE_CARD_CLASS}>
               <p className="text-sm font-medium text-[var(--color-fg)]">从备份恢复已有网站</p>
               <p className="mt-1 text-xs text-[var(--color-fg-mid)]">
                 上传 .tar.age 或从 R2 拉取，仅在尚未创建管理员时可用。
@@ -181,7 +182,9 @@ export default async function SetupPage({
         </Panel>
       )}
 
-      <SetupWizard state={state} />
+      <div id="setup-wizard">
+        <SetupWizard state={state} />
+      </div>
     </PageLayout>
   );
 }

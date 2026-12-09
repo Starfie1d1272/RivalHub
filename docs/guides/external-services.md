@@ -59,6 +59,6 @@
 
 后台 **外部服务** 底部集中展示了 RivalHub 生态工具的接入状态与入口：
 
-- **Mizar 实时雷达与制播**：配合 CS2 观赛与直播制作，将实时比分、击杀与战术雷达同步到比赛页（接入入口 `/integrations/mizar/connect`）。
-- **DAK / Demo 自动统计导入**：赛后上传 CS2 Demo 归档，自动生成多维度选手与队伍统计并写入 `/stats` 数据中心（接入入口 `/integrations/dak/connect`）。
+- **Mizar 实时雷达与制播**：配合 CS2 观赛与直播制作，将实时比分、击杀与战术雷达同步到比赛页。从 [Mizar 仓库](https://github.com/Starfie1d1272/Mizar) 下载安装客户端，由客户端发起配对后在浏览器完成授权。
+- **DAK / Demo 自动统计导入**：赛后上传 CS2 Demo 归档，自动生成多维度选手与队伍统计并写入 `/stats` 数据中心。从 [DAK 仓库](https://github.com/Starfie1d1272/cs2-demo-analysis-kit) 下载安装客户端，由客户端发起配对并上传对局证据。
 - **Public Data API v1**：默认开启只读公开数据接口（`/api/public/v1`、`/llms.txt` 与 OpenAPI 文档），方便社区开发者与数据分析工具消费赛事数据。

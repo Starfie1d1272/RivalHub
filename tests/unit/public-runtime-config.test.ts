@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readPublicRuntimeConfig } from "@/lib/runtime/public-config";
+import { readPublicRuntimeConfig, requireApplicationOrigin } from "@/lib/runtime/public-config";
 
 it("reads only the current instance's allowlisted public configuration", () => {
   const env: NodeJS.ProcessEnv = {
@@ -22,4 +22,36 @@ it("reads only the current instance's allowlisted public configuration", () => {
       NEXT_PUBLIC_AUTH_EMAIL_RESEND_COOLDOWN_SECONDS: "-1",
     }),
   ).toMatchObject({ appOrigin: "https://other.example", authEmailResendCooldownSeconds: 60 });
+});
+
+it("projects the effective Turnstile site key instead of the build-time variable", () => {
+  const env: NodeJS.ProcessEnv = {
+    NEXT_PUBLIC_APP_URL: "https://events.example",
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: "stale-build-value",
+  };
+  expect(readPublicRuntimeConfig(env, "stored-site-key").turnstileSiteKey).toBe("stored-site-key");
+  expect(readPublicRuntimeConfig(env, "").turnstileSiteKey).toBe("");
+});
+
+it("resolves one canonical site origin and rejects anything that is not one", () => {
+  expect(requireApplicationOrigin({ NEXT_PUBLIC_APP_URL: "https://events.example/" })).toBe(
+    "https://events.example",
+  );
+  expect(requireApplicationOrigin({ NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000" })).toBe(
+    "http://127.0.0.1:3000",
+  );
+
+  const invalid: (string | undefined)[] = [
+    undefined,
+    "",
+    "events.example",
+    "http://events.example",
+    "https://user:secret@events.example",
+    "https://events.example/setup",
+    "https://events.example/?token=abc",
+    "https://events.example/#hash",
+  ];
+  for (const value of invalid) {
+    expect(() => requireApplicationOrigin({ NEXT_PUBLIC_APP_URL: value })).toThrow();
+  }
 });

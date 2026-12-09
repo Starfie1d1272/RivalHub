@@ -109,7 +109,7 @@ describe("restore and claim are mutually exclusive", () => {
     const request = await submitRestoreRequestGuarded({
       source: "upload",
       archiveFileName: "restore-00000000-0000-4000-8000-000000000000.tar.age",
-      agePrivateKey: "AGE-SECRET-KEY-TEST",
+      agePrivateKey: "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
     });
     expect(request.action).toBe("restore");
     expect(requestFiles()).toHaveLength(1);
@@ -129,7 +129,7 @@ describe("restore and claim are mutually exclusive", () => {
       submitRestoreRequestGuarded({
         source: "upload",
         archiveFileName: "restore-00000000-0000-4000-8000-000000000000.tar.age",
-        agePrivateKey: "AGE-SECRET-KEY-TEST",
+        agePrivateKey: "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(requestFiles()).toHaveLength(0);
@@ -145,7 +145,7 @@ describe("restore and claim are mutually exclusive", () => {
     await expect(
       submitRestoreRequestGuarded({
         source: "r2",
-        agePrivateKey: "AGE-SECRET-KEY-TEST",
+        agePrivateKey: "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
         r2: {
           accountId: "acct",
           accessKeyId: "key",
@@ -169,7 +169,7 @@ describe("restore and claim are mutually exclusive", () => {
       submitRestoreRequestGuarded({
         source: "upload",
         archiveFileName: "restore-00000000-0000-4000-8000-000000000000.tar.age",
-        agePrivateKey: "AGE-SECRET-KEY-TEST",
+        agePrivateKey: "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(requestFiles()).toHaveLength(0);
@@ -190,7 +190,7 @@ describe("restore and claim are mutually exclusive", () => {
     const request = await submitRestoreRequestGuarded({
       source: "upload",
       archiveFileName: "restore-00000000-0000-4000-8000-000000000000.tar.age",
-      agePrivateKey: "AGE-SECRET-KEY-TEST",
+      agePrivateKey: "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
     });
 
     expect(request.requestId).not.toBe("req-failed");
@@ -210,7 +210,7 @@ describe("restore and claim are mutually exclusive", () => {
     const request = await submitRestoreRequestGuarded({
       source: "upload",
       archiveFileName: "restore-00000000-0000-4000-8000-000000000000.tar.age",
-      agePrivateKey: "AGE-SECRET-KEY-TEST",
+      agePrivateKey: "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
       retry: true,
     });
 
@@ -235,7 +235,7 @@ describe("restore and claim are mutually exclusive", () => {
       submitRestoreRequestGuarded({
         source: "upload",
         archiveFileName: "restore-00000000-0000-4000-8000-000000000000.tar.age",
-        agePrivateKey: "AGE-SECRET-KEY-TEST",
+        agePrivateKey: "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
         retry: true,
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });

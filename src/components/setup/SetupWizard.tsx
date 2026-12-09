@@ -13,13 +13,24 @@ import {
   sendSetupTestEmail,
   uploadSetupLogo,
 } from "@/actions/setup";
-import { Field, Panel, PhaseStep, StatusBanner, StatusPill } from "@/components/rivalhub";
+import {
+  Field,
+  FilePicker,
+  Panel,
+  PhaseStep,
+  StatusBanner,
+  StatusPill,
+} from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PASSWORD_POLICY_MESSAGE } from "@/lib/config/auth-config";
-import { SMTP_PRESETS, resolveSmtpPreset, type SmtpPresetId } from "@/lib/settings/smtp-presets";
+import {
+  detectSmtpPresetId,
+  SMTP_PRESETS,
+  resolveSmtpPreset,
+  type SmtpPresetId,
+} from "@/lib/settings/smtp-presets";
 import type { SetupWizardState } from "@/lib/setup/wizard-state";
 
 const STEPS = ["管理员账号", "恢复密钥", "组织品牌", "发信配置"] as const;
@@ -41,22 +52,49 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
   const [siteDescription, setSiteDescription] = useState(state.brand.description);
   const [logoFile, setLogoFile] = useState<File | null>(null);
 
-  const [presetId, setPresetId] = useState<SmtpPresetId>("qq");
-  const [host, setHost] = useState(state.smtp.host ?? "");
-  const [port, setPort] = useState("465");
-  const [secure, setSecure] = useState(true);
-  const [user, setUser] = useState("");
+  // A saved configuration is echoed as-is; an unconfigured instance starts on
+  // Resend because it needs no mailbox credentials from the organizer.
+  const savedPreset = state.smtp.configured ? detectSmtpPresetId(state.smtp.host) : null;
+  const initialPreset = resolveSmtpPreset(savedPreset ?? "resend");
+  const [presetId, setPresetId] = useState<SmtpPresetId>(initialPreset.id);
+  const [host, setHost] = useState(
+    state.smtp.configured ? (state.smtp.host ?? "") : (initialPreset.host ?? ""),
+  );
+  const [port, setPort] = useState(
+    state.smtp.configured && state.smtp.port
+      ? String(state.smtp.port)
+      : initialPreset.port
+        ? String(initialPreset.port)
+        : "",
+  );
+  const [secure, setSecure] = useState(
+    state.smtp.configured ? (state.smtp.secure ?? true) : initialPreset.secure,
+  );
+  const [user, setUser] = useState(
+    state.smtp.configured ? (state.smtp.user ?? "") : (initialPreset.defaultUser ?? ""),
+  );
   const [pass, setPass] = useState("");
+  const [credentialHint, setCredentialHint] = useState<string | null>(null);
   const [from, setFrom] = useState(state.smtp.from ?? "");
   const [recipient, setRecipient] = useState("");
   const preset = resolveSmtpPreset(presetId);
 
   function applyPreset(id: SmtpPresetId) {
     const next = resolveSmtpPreset(id);
+    const nextHost = next.host ?? "";
+    const nextUser = next.defaultUser ?? "";
+    // A different provider means a different credential; never carry the old one over.
+    if (nextHost !== host || nextUser !== user) {
+      setPass("");
+      setCredentialHint("已切换发信服务商，请填写新的发信凭据。");
+    } else {
+      setCredentialHint(null);
+    }
     setPresetId(id);
-    setHost(next.host ?? "");
+    setHost(nextHost);
     setPort(next.port ? String(next.port) : "");
     setSecure(next.secure);
+    setUser(nextUser);
   }
 
   function run(action: () => Promise<void>) {
@@ -139,6 +177,8 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
         return;
       }
       toast.success("发信配置已保存。");
+      setPass("");
+      setCredentialHint(null);
       router.refresh();
     });
   }
@@ -182,17 +222,30 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
       </div>
 
       {step === 1 && (
-        <Panel label="第 1 步 · 创建管理员账号" className="space-y-4">
+        <Panel label="第 1 步 · 创建管理员账号" contentClassName="space-y-4">
           <p className="text-sm text-[var(--color-fg-mid)]">
             创建首个超级管理员后即可登录管理后台，同时「从备份恢复」入口会立即永久关闭。邮箱验证状态会如实保持未验证，配通发信后可再补验。
           </p>
-          <Field label="管理员邮箱" value={email} onChange={setEmail} type="email" />
-          <Field label="登录密码" value={password} onChange={setPassword} type="password" />
+          <Field
+            label="管理员邮箱"
+            value={email}
+            onChange={setEmail}
+            type="email"
+            autoComplete="email"
+          />
+          <Field
+            label="登录密码"
+            value={password}
+            onChange={setPassword}
+            type="password"
+            autoComplete="new-password"
+          />
           <Field
             label="确认密码"
             value={confirmPassword}
             onChange={setConfirmPassword}
             type="password"
+            autoComplete="new-password"
           />
           <p className="text-xs text-[var(--color-fg-mid)]">{PASSWORD_POLICY_MESSAGE}</p>
           <Button onClick={submitAdmin} disabled={pending} data-pending={pending}>
@@ -202,11 +255,11 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
       )}
 
       {step === 2 && (
-        <Panel label="第 2 步 · 下载离线恢复密钥" className="space-y-4">
+        <Panel label="第 2 步 · 下载离线恢复密钥" contentClassName="space-y-4">
           {state.recoveryKey.downloadable ? (
             <>
               <p className="text-sm text-[var(--color-fg-mid)]">
-                这把私钥是解密本实例加密备份的唯一凭据。下载后请离线妥善保管，并确认服务器不再保留副本。
+                这把私钥是解密本站加密备份的唯一凭据。下载后请离线妥善保管，并确认服务器不再保留副本。
               </p>
               {state.recoveryKey.fingerprint && (
                 <p className="text-xs text-[var(--color-fg-mid)]">
@@ -241,7 +294,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
               </div>
               {state.recoveryKey.handoverRequired && (
                 <p className="text-xs text-[var(--color-warn)]">
-                  这把私钥是恢复任何历史备份的唯一凭据，必须先完成交接，并等宿主机清除副本后才能结束初始化。
+                  这把私钥是恢复任何历史备份的唯一凭据，必须先完成交接，并等服务器清除副本后才能结束初始化。
                 </p>
               )}
             </>
@@ -250,11 +303,11 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
               <StatusBanner
                 tone="info"
                 title="服务器上没有待下载的恢复私钥"
-                sub="可能已经下载并清除，或宿主机尚未安装维护器。备份与恢复可稍后在后台的「备份与更新」中处理。"
+                sub="可能已经下载并清除，或服务器还没有安装维护组件。备份与恢复可稍后在后台的「备份与更新」中处理。"
               />
               {state.recoveryKey.handoverRequired ? (
                 <p className="text-sm text-[var(--color-danger)]">
-                  维护组件报告仍有一把待交接的恢复私钥，但本页读取失败。请在服务器上检查维护暂存目录后刷新本页；在完成交接前不能结束初始化。
+                  服务器报告仍有一把待交接的恢复私钥，但本页读取失败。请稍后刷新本页；在完成交接前不能结束初始化。
                 </p>
               ) : (
                 <Button onClick={() => setStep(3)} disabled={pending}>
@@ -267,7 +320,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
       )}
 
       {step === 3 && (
-        <Panel label="第 3 步 · 设置组织品牌" className="space-y-4">
+        <Panel label="第 3 步 · 设置组织品牌" contentClassName="space-y-4">
           {state.brand.managedByEnv && (
             <StatusBanner
               tone="warn"
@@ -282,25 +335,28 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
             onChange={setOrganizationShortName}
           />
           <div>
-            <Label className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]">
+            <Label
+              htmlFor="setup-site-description"
+              className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+            >
               网站简介（可选）
             </Label>
             <Textarea
+              id="setup-site-description"
               value={siteDescription}
               onChange={(event) => setSiteDescription(event.target.value)}
               rows={3}
             />
           </div>
-          <div>
-            <Label className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]">
-              站点 Logo（可选，JPG / PNG / WebP，≤ 1 MB）
-            </Label>
-            <Input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(event) => setLogoFile(event.target.files?.[0] ?? null)}
-            />
-          </div>
+          <FilePicker
+            label="站点 Logo（可选）"
+            accept="image/jpeg,image/png,image/webp"
+            buttonLabel="选择 Logo 图片"
+            hint="支持 JPG、PNG 或 WebP，大小不超过 1 MB。"
+            value={logoFile}
+            onChange={setLogoFile}
+            preview
+          />
           <div className="flex flex-wrap gap-3">
             <Button onClick={submitBrand} disabled={pending || state.brand.managedByEnv}>
               保存并继续
@@ -313,7 +369,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
       )}
 
       {step === 4 && (
-        <Panel label="第 4 步 · 配置发信或稍后配置" className="space-y-4">
+        <Panel label="第 4 步 · 配置发信或稍后配置" contentClassName="space-y-4">
           {state.smtp.managedByEnv ? (
             <StatusBanner
               tone="warn"
@@ -340,9 +396,10 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
                 value={host}
                 onChange={setHost}
                 placeholder="smtp.example.com"
+                autoComplete="off"
               />
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="端口" value={port} onChange={setPort} mono />
+                <Field label="端口" value={port} onChange={setPort} autoComplete="off" mono />
                 <label className="flex items-center gap-2 pt-6 text-sm text-[var(--color-fg-mid)]">
                   <input
                     type="checkbox"
@@ -352,13 +409,32 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
                   <span>使用 TLS 直连（465）</span>
                 </label>
               </div>
-              <Field label={preset.userHint} value={user} onChange={setUser} />
-              <Field label={preset.passHint} value={pass} onChange={setPass} type="password" />
+              <Field
+                label={preset.userHint}
+                value={user}
+                onChange={setUser}
+                autoComplete="username"
+              />
+              <Field
+                label={
+                  state.smtp.configured && !credentialHint
+                    ? `${preset.passHint}（留空表示不修改）`
+                    : preset.passHint
+                }
+                value={pass}
+                onChange={setPass}
+                type="password"
+                autoComplete="new-password"
+              />
+              {credentialHint && (
+                <p className="text-xs text-[var(--color-warn)]">{credentialHint}</p>
+              )}
               <Field
                 label="发件人地址"
                 value={from}
                 onChange={setFrom}
                 placeholder="noreply@example.com"
+                autoComplete="off"
               />
               <div className="flex flex-wrap gap-3">
                 <Button onClick={submitSmtp} disabled={pending}>
@@ -375,6 +451,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
                   value={recipient}
                   onChange={setRecipient}
                   type="email"
+                  autoComplete="email"
                 />
                 <Button
                   variant="outline"
@@ -393,7 +470,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
             {handoverPending && (
               <div className="mb-3 space-y-2">
                 <p className="text-sm text-[var(--color-warn)]">
-                  宿主机还没有完成恢复私钥清理，暂时不能结束初始化；清理完成后刷新本页即可继续。
+                  服务器还没有完成恢复私钥清理，暂时不能结束初始化；清理完成后刷新本页即可继续。
                 </p>
                 <Button variant="outline" onClick={() => setStep(2)} disabled={pending}>
                   回到恢复密钥步骤

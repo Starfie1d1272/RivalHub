@@ -1,4 +1,4 @@
-import { runtimePublicValue } from "@/lib/runtime/public-config";
+import { requireApplicationOrigin } from "@/lib/runtime/public-config";
 import { pairingStartRetryAfter } from "@/lib/integrations/pairing-security";
 import { startDakPairing } from "@/lib/demo-integration/pairing";
 import {
@@ -17,7 +17,7 @@ export async function POST(request: Request): Promise<Response> {
     "/api/integrations/dak/pairing/start",
     "pairing.start",
     async (diagnostics) => {
-      const origin = runtimePublicValue("NEXT_PUBLIC_APP_URL") ?? new URL(request.url).origin;
+      const origin = requireApplicationOrigin();
       const retryAfter = pairingStartRetryAfter();
       if (retryAfter !== null)
         return integrationJson(

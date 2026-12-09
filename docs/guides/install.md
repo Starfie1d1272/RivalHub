@@ -23,7 +23,15 @@
 - **记录类型**：`A`
 - **记录值**：服务器的公网 IP
 
-保存后通常 1–5 分钟生效。
+保存后通常 1–5 分钟生效。各家控制台的图文步骤可以直接看官方文档：
+
+- 阿里云万网：[添加解析记录](https://help.aliyun.com/zh/dns/pubz-add-parsing-record)
+- 腾讯云 DNSPod：[A 记录](https://docs.dnspod.com/dns/a-record-zh/)
+- Cloudflare：[Manage DNS records](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/)
+
+> **国内注册商先做实名认证**：在阿里云、腾讯云等国内注册商购买的域名，必须先完成**域名实名认证**。未完成实名的域名会被注册局置于 `clientHold` 状态，此时解析不会生效，HTTPS 证书也签发不出来。认证通过后一般几分钟内解除。
+
+> **Cloudflare 首次先关掉橙色代理**：在 Cloudflare 添加 `A` 记录时，请先把「代理状态」切到 **仅 DNS（灰色云朵 / DNS Only）**，等网站能正常访问、自动 HTTPS 证书签发完成后再按需开启橙色代理。首次就开启代理，浏览器很容易看到证书错误或 5xx。
 
 ## 二、连接服务器并一条命令安装
 
@@ -55,18 +63,18 @@ curl -fsSL https://github.com/Starfie1d1272/RivalHub/releases/latest/download/in
 | `--host-caddy`          | 复用服务器上已有的 Caddy 反向代理          |
 | `--reissue-setup-token` | 为尚未初始化的站点重新签发 24 小时初始化码 |
 
-安装脚本会自动装齐所需运行环境、拉取正式版本、生成全部随机密钥、启动网站并开启后台自动维护。完成后终端会打印一次性初始化入口：
+安装脚本会自动装齐所需运行环境、拉取正式版本、生成全部随机密钥、启动网站并开启后台自动维护。完成后终端会打印一条可以直接点击的初始化链接：
 
 ```text
-访问地址：https://match.example.edu.cn/setup
-初始化令牌：3f9c...（24 小时内有效）
+https://match.example.edu.cn/setup?token=3f9c...
+有效期至（北京时间）：2026-01-01 12:00:00
 ```
 
 > **服务器上已经在跑其他网站？** 如果本机已有 Caddy 占用 80/443 端口，加上 `--host-caddy` 参数安装，再按 [自托管部署指南](../deployment.md#复用宿主机已有-caddy) 补充站点转发规则即可。
 
 ## 三、浏览器完成 `/setup` 初始化
 
-在浏览器打开上面的地址，粘贴初始化令牌进入向导。令牌只能使用一次，使用后自动失效。
+在浏览器打开终端打印的完整链接即可进入向导；如果链接不方便点击，也可以打开 `https://你的域名/setup` 并把初始化令牌粘贴到页面上的输入框。令牌只能使用一次，使用后自动失效。
 
 ### 路径 A：全新建站
 

@@ -25,6 +25,7 @@ export RIVALHUB_PULL_POLICY=never RIVALHUB_SCHEDULER_ENABLED=0 PRODUCT_TELEMETRY
 export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 export RIVALHUB_DB_PASSWORD="$(openssl rand -hex 32)"
 export ADMIN_SESSION_SECRET="$(openssl rand -hex 32)"
+export RIVALHUB_CONFIG_MASTER_KEY="$(openssl rand -hex 32)"
 
 sql() {
   docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rivalhub -d rivalhub -Atc "$1"
@@ -162,6 +163,18 @@ sql "
 age-keygen -o "$directory/age-key.txt"
 export RIVALHUB_BACKUP_RECIPIENT="$(age-keygen -y "$directory/age-key.txt")"
 bash scripts/ops/backup.sh "$directory/backup.tar.age"
+
+# The archive must carry the application config master key verbatim, otherwise a
+# restore cannot decrypt the stored external service credentials.
+age -d -i "$directory/age-key.txt" -o "$directory/backup.tar" -- "$directory/backup.tar.age"
+tar -tf "$directory/backup.tar" | grep -Fxq 'config-master.key'
+tar -xOf "$directory/backup.tar" config-master.key > "$directory/backup-config-master.key"
+rm -f -- "$directory/backup.tar"
+if ! grep -Fxq "$RIVALHUB_CONFIG_MASTER_KEY" "$directory/backup-config-master.key"; then
+  echo "Backup archive does not carry the application config master key" >&2
+  exit 1
+fi
+
 docker compose stop postgres
 test "$(curl --insecure --silent --show-error --max-time 6 -o "$directory/unready.json" \
   -w '%{http_code}' https://localhost/api/health)" = 503
@@ -180,6 +193,10 @@ docker compose up -d --wait --wait-timeout 60 postgres
 bash scripts/ops/restore.sh "$directory/backup.tar.age" "$directory/restored"
 test "$(sql 'SELECT last_transaction_id FROM public.lineup_population_state')" = 23
 test "$(sql 'SELECT hash FROM drizzle.__drizzle_migrations ORDER BY created_at')" = "$expected_ledger"
+if ! cmp -s "$directory/restored/config-master.key" "$directory/backup-config-master.key"; then
+  echo "Restored config master key differs from the backed-up one" >&2
+  exit 1
+fi
 test "$(sql "SELECT count(*) FROM auth_email_tokens")" = 0
 test "$(sql "SELECT count(*) FROM auth_pending_signups")" = 0
 test "$(sql "SELECT status FROM identity_link_requests WHERE normalized_email = 'secondary@example.invalid' AND completed_at IS NOT NULL")" = cancelled

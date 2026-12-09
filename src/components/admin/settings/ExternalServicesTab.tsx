@@ -92,6 +92,15 @@ interface TurnstileFormValues {
   secretKey: string;
 }
 
+const DOCS_BASE = "https://github.com/Starfie1d1272/RivalHub/blob/main/docs";
+const GUIDE_DOC = `${DOCS_BASE}/guides/external-services.md`;
+const STEAM_API_KEY_URL = "https://steamcommunity.com/dev/apikey";
+const SILICONFLOW_CONSOLE_URL = "https://cloud.siliconflow.cn/";
+const SILICONFLOW_PRICING_URL = "https://www.siliconflow.cn/pricing";
+const TURNSTILE_DASHBOARD_URL = "https://dash.cloudflare.com/";
+const TURNSTILE_DOC_URL = "https://developers.cloudflare.com/turnstile/";
+const OCR_MODEL_PRESETS = ["Qwen/Qwen3.5-27B", "Qwen/Qwen3.5-9B"] as const;
+
 const TEST_STATUS_LABELS = {
   unknown: "尚未实测",
   success: "实测通过",
@@ -104,6 +113,19 @@ function formatTestedAt(value: string | null): string {
   return Number.isNaN(date.getTime())
     ? "还没有实测过"
     : `最近实测：${date.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`;
+}
+
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="text-[var(--color-accent)] hover:underline"
+    >
+      {children}
+    </a>
+  );
 }
 
 async function runServiceTest(
@@ -124,6 +146,7 @@ async function runServiceTest(
 function ServiceCard({
   title,
   description,
+  links,
   managedByEnv,
   configured,
   test,
@@ -133,6 +156,7 @@ function ServiceCard({
 }: {
   title: string;
   description: string;
+  links?: { label: string; href: string }[];
   managedByEnv: boolean;
   configured: boolean;
   test: ServiceTestView;
@@ -146,6 +170,15 @@ function ServiceCard({
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
           <p className="text-xs text-[var(--color-fg-mid)]">{description}</p>
+          {links && links.length > 0 && (
+            <p className="flex flex-wrap gap-3 text-xs">
+              {links.map((link) => (
+                <ExternalLink key={link.href} href={link.href}>
+                  {link.label}
+                </ExternalLink>
+              ))}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <StatusPill
@@ -193,12 +226,14 @@ function TextField({
   label,
   type = "text",
   disabled,
+  autoComplete = "off",
   ...register
 }: {
   id: string;
   label: string;
   type?: string;
   disabled?: boolean;
+  autoComplete?: string;
 } & UseFormRegisterReturn) {
   return (
     <div>
@@ -208,7 +243,7 @@ function TextField({
       >
         {label}
       </Label>
-      <Input id={id} type={type} disabled={disabled} {...register} />
+      <Input id={id} type={type} disabled={disabled} autoComplete={autoComplete} {...register} />
     </div>
   );
 }
@@ -248,10 +283,16 @@ export function ExternalServicesTab({
 
   function applyPreset(id: SmtpPresetId) {
     const preset = resolveSmtpPreset(id);
+    const current = smtpForm.getValues();
+    // A different provider means a different credential; never carry the old one over.
+    if ((preset.host ?? "") !== current.host || (preset.defaultUser ?? "") !== current.user) {
+      smtpForm.setValue("pass", "");
+    }
     setPresetId(id);
     smtpForm.setValue("host", preset.host ?? "");
     smtpForm.setValue("port", preset.port ? String(preset.port) : "");
     smtpForm.setValue("secure", preset.secure);
+    smtpForm.setValue("user", preset.defaultUser ?? "");
   }
 
   function test(service: string, body: Record<string, unknown>) {
@@ -272,7 +313,7 @@ export function ExternalServicesTab({
     })();
   }
 
-  function save(action: () => Promise<ActionResult<unknown>>, ok: string) {
+  function save(action: () => Promise<ActionResult<unknown>>, ok: string, onSuccess?: () => void) {
     startTransition(async () => {
       try {
         const result = await action();
@@ -280,6 +321,7 @@ export function ExternalServicesTab({
           toast.error(result.error.message);
           return;
         }
+        onSuccess?.();
         toast.success(ok);
         router.refresh();
       } catch {
@@ -295,6 +337,7 @@ export function ExternalServicesTab({
       <ServiceCard
         title="发信邮件"
         description="用于报名确认、找回密码与管理员通知。没有它，新注册账号无法完成邮箱验证。"
+        links={[{ label: "查看配置说明", href: `${GUIDE_DOC}#smtp` }]}
         managedByEnv={smtp.managedByEnv}
         configured={smtp.configured}
         test={smtp.test}
@@ -327,11 +370,17 @@ export function ExternalServicesTab({
               <span>使用 TLS 直连（465）</span>
             </label>
           </div>
-          <TextField id="smtp-user" label={preset.userHint} {...smtpForm.register("user")} />
+          <TextField
+            id="smtp-user"
+            label={preset.userHint}
+            autoComplete="username"
+            {...smtpForm.register("user")}
+          />
           <TextField
             id="smtp-pass"
             label={smtp.hasSecret ? `${preset.passHint}（留空表示不修改）` : preset.passHint}
             type="password"
+            autoComplete="new-password"
             {...smtpForm.register("pass")}
           />
           <TextField id="smtp-from" label="发件人地址" {...smtpForm.register("from")} />
@@ -350,6 +399,7 @@ export function ExternalServicesTab({
                       from: values.from,
                     }),
                   "发信配置已保存。",
+                  () => smtpForm.reset({ ...values, pass: "" }),
                 ),
               )}
             >
@@ -360,7 +410,19 @@ export function ExternalServicesTab({
                 variant="ghost"
                 disabled={pending}
                 onClick={() =>
-                  save(() => saveAdminSmtp({ host: "", from: "", clear: true }), "发信配置已清除。")
+                  save(
+                    () => saveAdminSmtp({ host: "", from: "", clear: true }),
+                    "发信配置已清除。",
+                    () =>
+                      smtpForm.reset({
+                        host: "",
+                        port: "",
+                        secure: true,
+                        user: "",
+                        pass: "",
+                        from: "",
+                      }),
+                  )
                 }
               >
                 清除配置
@@ -377,6 +439,7 @@ export function ExternalServicesTab({
             <Input
               id="smtp-recipient"
               type="email"
+              autoComplete="email"
               value={recipient}
               onChange={(event) => setRecipient(event.target.value)}
             />
@@ -386,7 +449,11 @@ export function ExternalServicesTab({
 
       <ServiceCard
         title="Steam 选手资料"
-        description="用于抓取选手的 Steam 官方资料与头像。申请地址：steamcommunity.com/dev/apikey"
+        description="用于抓取选手的 Steam 官方资料与头像。"
+        links={[
+          { label: "申请 Steam Web API Key", href: STEAM_API_KEY_URL },
+          { label: "查看配置说明", href: `${GUIDE_DOC}#steam` },
+        ]}
         managedByEnv={steam.managedByEnv}
         configured={steam.hasSecret}
         test={steam.test}
@@ -404,7 +471,11 @@ export function ExternalServicesTab({
             <Button
               disabled={pending}
               onClick={steamForm.handleSubmit((values) =>
-                save(() => saveAdminSteam({ apiKey: values.apiKey }), "Steam 配置已保存。"),
+                save(
+                  () => saveAdminSteam({ apiKey: values.apiKey }),
+                  "Steam 配置已保存。",
+                  () => steamForm.reset({ apiKey: "" }),
+                ),
               )}
             >
               保存 Steam 配置
@@ -414,7 +485,11 @@ export function ExternalServicesTab({
                 variant="ghost"
                 disabled={pending}
                 onClick={() =>
-                  save(() => saveAdminSteam({ apiKey: "", clear: true }), "Steam 配置已清除。")
+                  save(
+                    () => saveAdminSteam({ apiKey: "", clear: true }),
+                    "Steam 配置已清除。",
+                    () => steamForm.reset({ apiKey: "" }),
+                  )
                 }
               >
                 清除配置
@@ -427,6 +502,11 @@ export function ExternalServicesTab({
       <ServiceCard
         title="计分板 OCR"
         description="用于识别玩家数据截图中的计分板信息。"
+        links={[
+          { label: "注册 SiliconFlow 并创建 API Key", href: SILICONFLOW_CONSOLE_URL },
+          { label: "查看价格", href: SILICONFLOW_PRICING_URL },
+          { label: "查看配置说明", href: `${GUIDE_DOC}#ocr` },
+        ]}
         managedByEnv={ocr.managedByEnv}
         configured={ocr.hasSecret}
         test={ocr.test}
@@ -445,7 +525,30 @@ export function ExternalServicesTab({
               高级项：模型与服务地址
             </summary>
             <div className="mt-3 space-y-4">
-              <TextField id="ocr-model" label="模型" {...ocrForm.register("model")} />
+              <div>
+                <Label
+                  htmlFor="ocr-model-preset"
+                  className="mb-1.5 block text-xs font-medium text-[var(--color-fg-secondary)]"
+                >
+                  常用模型
+                </Label>
+                <select
+                  id="ocr-model-preset"
+                  defaultValue=""
+                  className="w-full rounded-sm border border-[var(--color-border)] bg-[var(--color-panel-low)] px-3 py-2 text-sm"
+                  onChange={(event) => {
+                    if (event.target.value) ocrForm.setValue("model", event.target.value);
+                  }}
+                >
+                  <option value="">从常用模型中选择…</option>
+                  {OCR_MODEL_PRESETS.map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <TextField id="ocr-model" label="模型（可自定义）" {...ocrForm.register("model")} />
               <TextField id="ocr-api-url" label="服务地址" {...ocrForm.register("apiUrl")} />
               <p className="text-xs text-[var(--color-fg-mid)]">
                 留空时使用默认模型与默认服务地址。修改后请用「实测连通」确认可用。
@@ -465,6 +568,7 @@ export function ExternalServicesTab({
                       provider: ocr.provider ?? undefined,
                     }),
                   "识别服务配置已保存。",
+                  () => ocrForm.reset({ ...values, apiKey: "" }),
                 ),
               )}
             >
@@ -475,7 +579,11 @@ export function ExternalServicesTab({
                 variant="ghost"
                 disabled={pending}
                 onClick={() =>
-                  save(() => saveAdminOcr({ apiKey: "", clear: true }), "识别服务配置已清除。")
+                  save(
+                    () => saveAdminOcr({ apiKey: "", clear: true }),
+                    "识别服务配置已清除。",
+                    () => ocrForm.reset({ apiKey: "", apiUrl: "", model: "" }),
+                  )
                 }
               >
                 清除配置
@@ -491,6 +599,11 @@ export function ExternalServicesTab({
       <ServiceCard
         title="Cloudflare Turnstile 验证码"
         description="用于注册与敏感操作的人机验证，防止脚本批量注册。"
+        links={[
+          { label: "打开 Cloudflare 控制台", href: TURNSTILE_DASHBOARD_URL },
+          { label: "查看 Turnstile 官方文档", href: TURNSTILE_DOC_URL },
+          { label: "查看配置说明", href: `${GUIDE_DOC}#turnstile` },
+        ]}
         managedByEnv={turnstile.managedByEnv}
         configured={turnstile.hasSecret && Boolean(turnstile.siteKey)}
         test={turnstile.test}
@@ -519,7 +632,11 @@ export function ExternalServicesTab({
             <Button
               disabled={pending}
               onClick={turnstileForm.handleSubmit((values) =>
-                save(() => saveAdminTurnstile(values), "验证码配置已保存。"),
+                save(
+                  () => saveAdminTurnstile(values),
+                  "验证码配置已保存。",
+                  () => turnstileForm.reset({ ...values, secretKey: "" }),
+                ),
               )}
             >
               保存验证码配置
@@ -532,6 +649,7 @@ export function ExternalServicesTab({
                   save(
                     () => saveAdminTurnstile({ siteKey: "", secretKey: "", clear: true }),
                     "验证码配置已清除。",
+                    () => turnstileForm.reset({ siteKey: "", secretKey: "" }),
                   )
                 }
               >
@@ -573,21 +691,31 @@ export function ExternalServicesTab({
                 <StatusPill label={card.statusLabel} tone={card.tone} />
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                {card.entries.map((entry) => (
+                {card.entries.map((entry) =>
+                  entry.href.startsWith("http") ? (
+                    <ExternalLink key={entry.href} href={entry.href}>
+                      {entry.label}
+                    </ExternalLink>
+                  ) : (
+                    <Link
+                      key={entry.href}
+                      href={entry.href as never}
+                      className="text-sm text-[var(--color-accent)] hover:underline"
+                    >
+                      {entry.label}
+                    </Link>
+                  ),
+                )}
+                {card.docHref.startsWith("http") ? (
+                  <ExternalLink href={card.docHref}>{card.docLabel}</ExternalLink>
+                ) : (
                   <Link
-                    key={entry.href}
-                    href={entry.href as never}
-                    className="text-sm text-[var(--color-accent)] hover:underline"
+                    href={card.docHref as never}
+                    className="text-sm text-[var(--color-fg-mid)] hover:underline"
                   >
-                    {entry.label}
+                    {card.docLabel}
                   </Link>
-                ))}
-                <Link
-                  href={card.docHref as never}
-                  className="text-sm text-[var(--color-fg-mid)] hover:underline"
-                >
-                  {card.docLabel}
-                </Link>
+                )}
               </div>
             </Panel>
           ))}

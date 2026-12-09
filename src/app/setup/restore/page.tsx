@@ -24,7 +24,7 @@ export default async function SetupRestorePage() {
     <PageLayout variant="narrow" className="space-y-6">
       <PageHeader
         title="从备份恢复已有网站"
-        description="恢复会在独立空库中执行，完成后本实例直接进入已初始化状态。"
+        description="恢复会在一个全新的空数据库中执行，完成后本站直接进入已初始化状态。"
       />
       <RestoreWizard />
       <p className="text-sm text-[var(--color-fg-mid)]">

@@ -21,6 +21,7 @@ const getHeaderViewer = cache(
     personaName: string | null;
     displayName: string | null;
     perfectName: string | null;
+    email: string | null;
   } | null> => {
     const authorization = await getCurrentUserAuthorization();
     if (!authorization) return null;
@@ -31,6 +32,7 @@ const getHeaderViewer = cache(
         personaName: steamProfiles.personaName,
         displayName: users.displayName,
         perfectName: users.perfectName,
+        email: users.email,
       })
       .from(users)
       .leftJoin(steamProfiles, eq(users.steam64, steamProfiles.steam64))
@@ -47,6 +49,7 @@ const getHeaderViewer = cache(
       personaName: user?.personaName ?? null,
       displayName: user?.displayName ?? null,
       perfectName: user?.perfectName ?? null,
+      email: user?.email ?? null,
     };
   },
 );
@@ -69,6 +72,7 @@ async function HeaderViewer({ variant }: { variant: "desktop" | "mobile" }) {
         personaName={viewer?.personaName}
         displayName={viewer?.displayName}
         perfectName={viewer?.perfectName}
+        email={viewer?.email}
       />
     </>
   );

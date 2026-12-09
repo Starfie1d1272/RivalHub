@@ -47,12 +47,24 @@ export function readPendingRecoveryKey(env: NodeJS.ProcessEnv = process.env): Re
   }
 }
 
-function buildHandoverDocument(key: string, fingerprint: string | null): string {
-  return [
+const AGE_SECRET_KEY_LINE = /^AGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]+$/;
+
+/** age skips `#` lines and blank lines, so every explanation stays a comment. */
+function comment(line: string): string {
+  if (line.startsWith("#")) return line;
+  return line.length === 0 ? "#" : `# ${line}`;
+}
+
+/**
+ * The downloaded file doubles as an `age -d -i` identity file, so the secret
+ * key line must stay the only uncommented line.
+ */
+export function buildHandoverDocument(key: string, fingerprint: string | null): string {
+  const lines = [
     "RivalHub 离线恢复密钥",
     "====================",
     "",
-    key,
+    ...key.split(/\r?\n/),
     "",
     ...(fingerprint ? [`公钥指纹：${fingerprint}`, ""] : []),
     "交接说明：",
@@ -61,5 +73,11 @@ function buildHandoverDocument(key: string, fingerprint: string | null): string 
     "3. 换届交接时请连同云服务器账号、域名账号与外部服务账号一并移交。",
     "4. 丢失这把私钥将无法恢复任何历史备份；RivalHub 无法为你重新生成它。",
     "",
-  ].join("\n");
+  ];
+  return lines
+    .map((line) => {
+      const trimmed = line.trim();
+      return AGE_SECRET_KEY_LINE.test(trimmed) ? trimmed : comment(line);
+    })
+    .join("\n");
 }

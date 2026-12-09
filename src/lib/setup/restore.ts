@@ -29,6 +29,19 @@ export const RESTORE_FREE_SPACE_RESERVE_BYTES = 512 * 1024 * 1024;
 /** Free space is re-checked while streaming; the host may fill up mid-upload. */
 export const RESTORE_FREE_SPACE_RECHECK_BYTES = 16 * 1024 * 1024;
 const RESTORE_STAGING_FILE = /^restore-[0-9a-f-]{36}\.(?:tar\.age|agekey|r2\.json)$/;
+const AGE_SECRET_KEY_LINE = /^AGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]+$/;
+
+/**
+ * Administrators paste either the bare private key or the whole downloaded
+ * handover document, so only the key line may reach the host identity file.
+ */
+export function extractAgeSecretKey(input: string): string | null {
+  for (const raw of input.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (AGE_SECRET_KEY_LINE.test(line)) return line;
+  }
+  return null;
+}
 
 export class RestoreUploadError extends Error {
   constructor(
@@ -181,9 +194,12 @@ export async function submitRestoreRequest(
   if (input.source === "r2" && !input.r2) {
     throw new AppError(ErrorCode.VALIDATION_FAILED, "请填写完整的 R2 凭据。");
   }
-  const agePrivateKey = input.agePrivateKey.trim();
+  const agePrivateKey = extractAgeSecretKey(input.agePrivateKey);
   if (!agePrivateKey) {
-    throw new AppError(ErrorCode.VALIDATION_FAILED, "请填写离线恢复私钥。");
+    throw new AppError(
+      ErrorCode.VALIDATION_FAILED,
+      "没有找到有效的离线恢复私钥（以 AGE-SECRET-KEY-1 开头的一行）。",
+    );
   }
 
   let directory: string;

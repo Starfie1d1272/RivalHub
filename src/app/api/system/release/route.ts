@@ -1,4 +1,4 @@
-import { assertReleaseIdentity } from "@/lib/release/identity";
+import { assertReleaseIdentity, readFrozenReleaseIdentity } from "@/lib/release/identity";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-cache, no-store, max-age=0, must-revalidate",
@@ -7,10 +7,7 @@ const NO_STORE_HEADERS = {
 export function GET(): Response {
   try {
     const identity = assertReleaseIdentity(
-      {
-        releaseTag: process.env.RIVALHUB_RELEASE_TAG,
-        releaseCommit: process.env.RIVALHUB_RELEASE_COMMIT,
-      },
+      readFrozenReleaseIdentity(),
       "production release identity",
     );
     return Response.json(identity, { headers: NO_STORE_HEADERS });

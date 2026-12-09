@@ -37,9 +37,8 @@ export function AdminMatchRow({
   return (
     <div id={`match-${match.id}`} className="scroll-mt-4">
       <Panel
-        contentClassName="p-4"
+        contentClassName="space-y-3 p-4"
         className={cn(
-          "space-y-3",
           match.status === "in_progress" && "border-l-[3px] border-[var(--color-accent)]",
         )}
       >

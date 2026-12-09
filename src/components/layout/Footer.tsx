@@ -49,7 +49,6 @@ export function Footer() {
           <Suspense fallback={<div>{APP_BRAND.name.toUpperCase()}</div>}>
             <OrganizationIdentity />
           </Suspense>
-          <div>{APP_BRAND.name.toUpperCase()} · OPEN SOURCE ESPORTS TOURNAMENT PLATFORM</div>
         </div>
         <div className="flex gap-3.5 flex-wrap justify-center">
           <a

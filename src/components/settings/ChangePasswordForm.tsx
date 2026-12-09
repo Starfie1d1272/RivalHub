@@ -87,6 +87,7 @@ export function ChangePasswordForm() {
         placeholder="输入当前密码"
         value={oldPassword}
         onChange={setOldPassword}
+        autoComplete="current-password"
         required
       />
       <Field
@@ -96,6 +97,7 @@ export function ChangePasswordForm() {
         placeholder={`至少 ${MIN_PASSWORD_LENGTH} 位`}
         value={newPassword}
         onChange={setNewPassword}
+        autoComplete="new-password"
         required
         minLength={MIN_PASSWORD_LENGTH}
       />
@@ -106,6 +108,7 @@ export function ChangePasswordForm() {
         placeholder="再次输入新密码"
         value={confirmPassword}
         onChange={setConfirmPassword}
+        autoComplete="new-password"
         required
         minLength={MIN_PASSWORD_LENGTH}
       />

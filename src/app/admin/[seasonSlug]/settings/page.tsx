@@ -11,9 +11,7 @@ import {
   normalizeTeamRegistrationConfig,
 } from "@/lib/seasons/compatibility";
 import { SeasonForm } from "@/components/admin/SeasonForm";
-import { SeasonReadinessPanel } from "@/components/admin/SeasonReadinessPanel";
 import { getSeasonConfirmationVersion } from "@/lib/seasons/confirmation";
-import { readSeasonReadiness } from "@/lib/seasons/readiness";
 import { toCSTDateTimeInput } from "@/lib/utils/date";
 import { loadCompetitivePlatformCatalog } from "@/lib/competitive/catalog";
 import { loadConversionPolicyProvenance } from "@/lib/competitive/conversion-policy-admin";
@@ -37,11 +35,8 @@ export default async function SeasonSettingsPage({ params }: SeasonSettingsPageP
   ]);
   if (!season) notFound();
 
-  const readiness = season.status === "draft" ? await readSeasonReadiness(season) : null;
-
   return (
     <div className="max-w-3xl space-y-6">
-      {readiness && <SeasonReadinessPanel readiness={readiness} />}
       <SeasonForm
         mode="edit"
         competitivePlatforms={catalog.map((platform) => ({

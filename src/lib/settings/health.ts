@@ -135,13 +135,15 @@ function releaseLight(maintenance: MaintenanceAdminView): HealthLight {
       action: { label: "查看更新说明", href: "/admin/settings?tab=backup" },
     };
   }
-  if (!release.latestTag) {
+  // The manifest call only runs on the backup tab, so this card never claims a
+  // result it did not read.
+  if (!release.manifestChecked) {
     return {
       key: "release",
       label: "版本更新",
       tone: "neutral",
-      summary: "暂时读不到最新版本信息。",
-      action: { label: "查看更新说明", href: "/admin/settings?tab=backup" },
+      summary: "最新版本信息在「备份与更新」中检查。",
+      action: { label: "查看更新", href: "/admin/settings?tab=backup" },
     };
   }
   if (release.upgradeAvailable === false) {

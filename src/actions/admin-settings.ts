@@ -159,8 +159,15 @@ export async function saveAdminSmtp(input: {
     const existing = (await readInstanceSettings())?.smtpConfig ?? null;
     const user = parsed.data.user?.trim() || null;
     const pass = parsed.data.pass ?? "";
-    if (Boolean(user) !== Boolean(pass || existing?.pass)) {
-      return failValidation("发信账号与密码需要同时填写或同时留空。");
+    // A stored secret only stays valid while the connection identity is the same.
+    const reusable = existing?.host === parsed.data.host && (existing?.user ?? null) === user;
+    const keptSecret = reusable ? (existing?.pass ?? null) : null;
+    if (Boolean(user) !== Boolean(pass || keptSecret)) {
+      return failValidation(
+        reusable
+          ? "发信账号与密码需要同时填写或同时留空。"
+          : "已切换发信服务商，请填写新的发信账号与密码。",
+      );
     }
     await updateInstanceSettings(
       {
@@ -169,7 +176,7 @@ export async function saveAdminSmtp(input: {
           port: parsed.data.port ?? null,
           secure: parsed.data.secure ?? true,
           user,
-          pass: pass ? encryptSecret(pass) : (existing?.pass ?? null),
+          pass: pass ? encryptSecret(pass) : keptSecret,
           from: parsed.data.from,
         },
       },
