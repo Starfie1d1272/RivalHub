@@ -33,12 +33,18 @@ printf '%s\n' "$DIGEST_REF" > "$work/target-image"
 sed -n '/^          assets=()$/,$p' .github/workflows/oci-release.yml > "$work/publish.sh"
 test -s "$work/publish.sh"
 publish_manifest() (
-  export notes_file="$work/notes" has_changelog=1 manifest_file="$work/manifest.generated"
+  export work_dir="$work" notes_file="$work/notes" has_changelog=1 manifest_file="$work/manifest.generated"
   : > "$notes_file"
   gh() {
     case "$1 $2" in
       "release view") return 1 ;;
-      "release create") cp "${!#}" "$TMPDIR/manifest.json" ;;
+      "release create")
+        for arg in "$@"; do
+          case "$arg" in
+            *.generated|*release-manifest.json) cp "$arg" "$TMPDIR/manifest.json" ;;
+            *.tar.gz) cp "$arg" "$TMPDIR/deploy-bundle.tar.gz" ;;
+          esac
+        done ;;
       *) return 1 ;;
     esac
   }
@@ -47,7 +53,9 @@ publish_manifest() (
 )
 publish_manifest
 jq -e --arg tag "$RELEASE_TAG" --arg commit "$RELEASE_SHA" --arg image "$DIGEST_REF" \
-  '. == {schemaVersion: 1, $tag, $commit, $image}' "$work/manifest.json" >/dev/null
+  --arg bundleUrl "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/rivalhub-deploy-$RELEASE_TAG.tar.gz" \
+  '.schemaVersion == 2 and .tag == $tag and .commit == $commit and .image == $image and .deployBundleUrl == $bundleUrl and (.deployBundleSha256 | test("\\A[0-9a-f]{64}\\z")) and .minAutoUpgradeFrom == "v2.29.0" and .backwardCompatibleSince == "v2.30.0" and .upgradeNotice == null' \
+  "$work/manifest.json" >/dev/null
 cp "$work/manifest.json" "$work/manifest.expected"
 for invalid in 'RELEASE_TAG=v2.30' 'RELEASE_SHA=bad' 'DIGEST_REF=ghcr.io/other/image@sha256:bad'; do
   if (export "$invalid"; publish_manifest) >"$work/invalid.log" 2>&1; then
@@ -100,6 +108,8 @@ case "$1" in
   http://fixture/archive|https://github.com/Starfie1d1272/RivalHub/archive/*.tar.gz)
     [[ "$1" == http://fixture/archive || "${1##*/}" == "$(jq -r .releaseCommit "$TMPDIR/target.json").tar.gz" ]]
     cp "$TMPDIR/release.tar.gz" "$out" ;;
+  https://github.com/Starfie1d1272/RivalHub/releases/download/*/rivalhub-deploy-*.tar.gz)
+    cp "$TMPDIR/deploy-bundle.tar.gz" "$out" ;;
   https://api.github.com/repos/Starfie1d1272/RivalHub/releases/latest)
     if [[ "$(cat "$TMPDIR/scenario")" == missing-manifest ]]; then
       jq -n '{tag_name:"v2.30.0", draft:false, prerelease:false, assets:[]}'
@@ -164,6 +174,10 @@ case "$1" in
   stop) echo "stop $2" >> "$TMPDIR/trace" ;;
   run|up)
     echo "$*" >> "$TMPDIR/trace"
+    if [[ "$1" == up && "$scenario" == backup-failure ]]; then
+      [[ "$(rendered_image)" == "$old_image" ]]
+      exit 0
+    fi
     [[ "$(rendered_image)" == "$target_image" ]]
     [[ "$scenario" != startup-failure ]]
     if [[ "$1" == run ]]; then
@@ -220,7 +234,7 @@ cp "$work/manifest.expected" "$work/manifest.json"
 grep -F 'Preflight passed' "$work/update.log"
 grep -Fx guard "$work/trace"
 grep -E '^config .*/stage/\.env$' "$work/trace"
-grep -F "archive/$RELEASE_SHA.tar.gz" "$work/trace"
+grep -F "releases/download/$RELEASE_TAG/rivalhub-deploy-$RELEASE_TAG.tar.gz" "$work/trace"
 diff -r "$work/baseline" "$root"
 test ! -e "$RIVALHUB_BACKUP_DIR"
 no_cutover

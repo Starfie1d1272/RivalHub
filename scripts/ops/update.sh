@@ -253,6 +253,7 @@ manifest="$(jq -ces --arg tag "$target_tag" --arg prefix "ghcr.io/${repo,,}@sha2
     .schemaVersion == 1 and (keys | sort) == (["commit", "image", "schemaVersion", "tag"] | sort);
   def v2:
     .schemaVersion == 2
+    and (keys | sort) == (["backwardCompatibleSince", "commit", "deployBundleSha256", "deployBundleUrl", "image", "minAutoUpgradeFrom", "schemaVersion", "tag", "upgradeNotice"] | sort)
     and (.deployBundleUrl | type == "string" and test("^https://"))
     and (.deployBundleSha256 | test("\\A[0-9a-f]{64}\\z"))
     and (.minAutoUpgradeFrom == null or (.minAutoUpgradeFrom | stable))
