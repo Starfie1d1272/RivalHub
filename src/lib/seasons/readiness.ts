@@ -28,6 +28,7 @@ export interface SeasonReadiness {
 
 export interface SeasonReadinessSource {
   id: string;
+  slug: string;
   name: string;
   stagePlan: StagePlan | null;
   registrationOpensAt: Date | null;
@@ -94,7 +95,7 @@ function identityItem(season: SeasonReadinessSource): SeasonReadinessItem {
     label: "设置赛事名称与赛制",
     detail: hasName ? "还没有配置赛制阶段，发布前至少需要一个阶段。" : "还没有填写赛事名称。",
     state: "pending",
-    href: hasName ? "#format" : "#basic",
+    href: `/admin/${season.slug}/settings#${hasName ? "format" : "basic"}`,
     actionLabel: hasName ? "去配置赛制" : "去填写名称",
   };
 }
@@ -119,7 +120,7 @@ function registrationItem(season: SeasonReadinessSource): SeasonReadinessItem {
       ? "报名规则还是空的，请确认地图池与资格要求。"
       : "还没有同时填写报名开始与截止时间。",
     state: "pending",
-    href: "#registration",
+    href: `/admin/${season.slug}/settings#${hasWindow ? "registration" : "lifecycle"}`,
     actionLabel: hasWindow ? "去确认规则" : "去填写时间",
   };
 }

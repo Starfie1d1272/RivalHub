@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -27,8 +27,12 @@ export interface MaintenanceNoticeView {
 
 type RequestState = "queued" | "running" | "succeeded" | "failed";
 
+/** The host request kinds this tab tracks; only some of them change server facts. */
+type TrackedKind = "upgrade" | "configure_upgrade" | "backup_now" | "configure_backup" | "test_r2";
+
 interface TrackedRequest {
   label: string;
+  kind: TrackedKind;
   requestId: string;
   state: RequestState;
   detail: string | null;
@@ -146,6 +150,52 @@ const R2_DOC_URL = "https://developers.cloudflare.com/r2/";
 const BACKUP_GUIDE_URL =
   "https://github.com/Starfie1d1272/RivalHub/blob/main/docs/guides/maintenance-and-handover.md#二每天自动加密备份与云端异地容灾";
 
+const R2_FIELD_LABELS = {
+  accountId: "R2 账户 ID",
+  bucket: "存储桶名称",
+  accessKeyId: "Access Key ID",
+  secretAccessKey: "Secret Access Key",
+} as const;
+
+interface R2Credentials {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  objectKeyPrefix?: string;
+}
+
+/**
+ * An untouched form keeps the stored configuration. Once any R2 field changes
+ * the operator must supply the complete set, so a half-filled form is never
+ * silently saved or tested against the old credentials.
+ */
+function readR2Credentials(
+  values: BackupFormValues,
+  stored: { accountId: string | null; bucket: string | null },
+): { credentials: R2Credentials | null; missing: string[] } {
+  const filled = {
+    accountId: values.accountId.trim(),
+    bucket: values.bucket.trim(),
+    accessKeyId: values.accessKeyId.trim(),
+    secretAccessKey: values.secretAccessKey.trim(),
+  };
+  const changed =
+    filled.accountId !== (stored.accountId ?? "").trim() ||
+    filled.bucket !== (stored.bucket ?? "").trim() ||
+    Boolean(filled.accessKeyId) ||
+    Boolean(filled.secretAccessKey);
+  if (!changed) return { credentials: null, missing: [] };
+  const missing = (Object.keys(R2_FIELD_LABELS) as (keyof typeof R2_FIELD_LABELS)[])
+    .filter((key) => !filled[key])
+    .map((key) => R2_FIELD_LABELS[key]);
+  if (missing.length > 0) return { credentials: null, missing };
+  return {
+    credentials: { ...filled, objectKeyPrefix: values.objectKeyPrefix || undefined },
+    missing: [],
+  };
+}
+
 export function BackupUpdateTab(props: BackupUpdateTabProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -203,8 +253,23 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
     return () => window.clearInterval(timer);
   }, [tracked, poll]);
 
+  const completedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!tracked || tracked.state !== "succeeded") return;
+    if (completedRef.current === tracked.requestId) return;
+    completedRef.current = tracked.requestId;
+    if (tracked.kind === "configure_backup") {
+      // The host now owns the credentials; never leave plaintext copies behind.
+      backupForm.setValue("accessKeyId", "");
+      backupForm.setValue("secretAccessKey", "");
+    }
+    if (tracked.kind === "upgrade" || tracked.kind === "configure_backup") router.refresh();
+  }, [tracked, backupForm, router]);
+
   function run(
     label: string,
+    kind: TrackedKind,
     action: () => Promise<
       | { success: true; data: { requestId: string } }
       | { success: false; error: { message: string } }
@@ -217,7 +282,13 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
           toast.error(result.error.message);
           return;
         }
-        setTracked({ label, requestId: result.data.requestId, state: "queued", detail: null });
+        setTracked({
+          label,
+          kind,
+          requestId: result.data.requestId,
+          state: "queued",
+          detail: null,
+        });
         toast.success(`${label}已提交。`);
         router.refresh();
       } catch {
@@ -232,18 +303,26 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
     props.release.upgradeAvailable !== true ||
     !props.release.latestTag;
 
-  function r2Payload(values: BackupFormValues) {
-    const complete =
-      values.accountId && values.bucket && values.accessKeyId && values.secretAccessKey;
-    return complete
-      ? {
-          accountId: values.accountId,
-          accessKeyId: values.accessKeyId,
-          secretAccessKey: values.secretAccessKey,
-          bucket: values.bucket,
-          objectKeyPrefix: values.objectKeyPrefix || undefined,
-        }
-      : null;
+  function submitR2(kind: "configure_backup" | "test_r2", label: string) {
+    return backupForm.handleSubmit((values) => {
+      const { credentials, missing } = readR2Credentials(values, {
+        accountId: props.backupPolicy.r2AccountId,
+        bucket: props.backupPolicy.r2Bucket,
+      });
+      if (missing.length > 0) {
+        toast.error(`请补齐 R2 凭据：${missing.join("、")}。`);
+        return;
+      }
+      run(label, kind, () =>
+        kind === "test_r2"
+          ? requestR2Test({ r2: credentials })
+          : saveBackupPolicy({
+              localCopies: Number(values.localCopies),
+              retentionDays: Number(values.retentionDays),
+              r2: credentials,
+            }),
+      );
+    })();
   }
 
   return (
@@ -358,7 +437,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
                   setConfirmUpgrade(true);
                   return;
                 }
-                run("更新到最新稳定版", () =>
+                run("更新到最新稳定版", "upgrade", () =>
                   requestUpgrade({
                     targetTag: props.release.latestTag ?? "",
                     acknowledgeInProgress: false,
@@ -388,7 +467,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
                   disabled={pending}
                   onClick={() => {
                     setConfirmUpgrade(false);
-                    run("强制更新", () =>
+                    run("强制更新", "upgrade", () =>
                       requestUpgrade({
                         targetTag: props.release.latestTag ?? "",
                         acknowledgeInProgress: true,
@@ -444,7 +523,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
           <Button
             disabled={readOnly || pending}
             onClick={upgradeForm.handleSubmit((values) =>
-              run("自动更新设置", () => saveAutoUpgradeWindow(values)),
+              run("自动更新设置", "configure_upgrade", () => saveAutoUpgradeWindow(values)),
             )}
           >
             保存自动更新设置
@@ -482,7 +561,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
           <div className="flex flex-wrap items-center gap-3">
             <Button
               disabled={readOnly || pending}
-              onClick={() => run("立即备份", () => requestBackupNow())}
+              onClick={() => run("立即备份", "backup_now", () => requestBackupNow())}
             >
               立即备份并准备下载
             </Button>
@@ -629,30 +708,20 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
           </div>
 
           <p className="text-xs text-[var(--color-fg-mid)]">
-            四个凭据同时填写才会更新 R2 配置；只填账户与存储桶、留空密钥时保留服务器上已有的密钥。
+            不改动任何 R2 字段时保留服务器上已有的配置；一旦修改或新增，四个字段必须同时填写。
           </p>
 
           <div className="flex flex-wrap gap-3">
             <Button
               disabled={readOnly || pending}
-              onClick={backupForm.handleSubmit((values) =>
-                run("备份配置", () =>
-                  saveBackupPolicy({
-                    localCopies: Number(values.localCopies),
-                    retentionDays: Number(values.retentionDays),
-                    r2: r2Payload(values),
-                  }),
-                ),
-              )}
+              onClick={() => submitR2("configure_backup", "备份配置")}
             >
               保存备份配置
             </Button>
             <Button
               variant="outline"
               disabled={readOnly || pending}
-              onClick={backupForm.handleSubmit((values) =>
-                run("R2 连通测试", () => requestR2Test({ r2: r2Payload(values) })),
-              )}
+              onClick={() => submitR2("test_r2", "R2 连通测试")}
             >
               上传并删除测试对象
             </Button>
@@ -661,7 +730,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
                 variant="ghost"
                 disabled={readOnly || pending}
                 onClick={backupForm.handleSubmit((values) =>
-                  run("解除 R2 配置", () =>
+                  run("解除 R2 配置", "configure_backup", () =>
                     saveBackupPolicy({
                       localCopies: Number(values.localCopies),
                       retentionDays: Number(values.retentionDays),

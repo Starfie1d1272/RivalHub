@@ -276,8 +276,11 @@ export function OverviewSiteTab({
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-[var(--color-fg)]">密码管理</h2>
-        <Panel contentClassName="p-4 text-sm text-[var(--color-fg-mid)]">
-          管理员账号使用本站的邮箱和密码。请前往个人设置修改密码，权限变更会在下一次请求中从当前数据库事实读取。
+        <Panel contentClassName="space-y-3 p-4 text-sm text-[var(--color-fg-mid)]">
+          <p>管理员账号使用本站的邮箱和密码。</p>
+          <Button size="sm" variant="outline" asChild>
+            <Link href="/settings/security">前往修改密码</Link>
+          </Button>
         </Panel>
       </section>
     </div>

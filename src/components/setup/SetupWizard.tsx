@@ -24,7 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { PASSWORD_POLICY_MESSAGE } from "@/lib/config/auth-config";
+import { PASSWORD_COMPOSITION_MESSAGE } from "@/lib/config/auth-config";
 import {
   detectSmtpPresetId,
   SMTP_PRESETS,
@@ -247,7 +247,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
             type="password"
             autoComplete="new-password"
           />
-          <p className="text-xs text-[var(--color-fg-mid)]">{PASSWORD_POLICY_MESSAGE}</p>
+          <p className="text-xs text-[var(--color-fg-mid)]">{PASSWORD_COMPOSITION_MESSAGE}。</p>
           <Button onClick={submitAdmin} disabled={pending} data-pending={pending}>
             创建管理员并继续
           </Button>
@@ -409,12 +409,7 @@ export function SetupWizard({ state }: { state: SetupWizardState }) {
                   <span>使用 TLS 直连（465）</span>
                 </label>
               </div>
-              <Field
-                label={preset.userHint}
-                value={user}
-                onChange={setUser}
-                autoComplete="username"
-              />
+              <Field label={preset.userHint} value={user} onChange={setUser} autoComplete="off" />
               <Field
                 label={
                   state.smtp.configured && !credentialHint

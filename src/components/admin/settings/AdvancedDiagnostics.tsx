@@ -92,7 +92,7 @@ export function AdvancedDiagnostics({
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-[var(--color-fg)]">定时任务健康</h2>
           <p className="text-xs text-[var(--color-fg-mid)]">
-            展示当前健康投影；“立即运行一次”仅用于故障恢复，会检查并可能推进对应业务状态。
+            查看定时任务运行状态；“立即运行一次”仅用于故障恢复，会检查并可能推进对应业务状态。
           </p>
         </div>
         {schedulerHealth ? (

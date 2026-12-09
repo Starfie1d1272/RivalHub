@@ -215,7 +215,7 @@ export function RestoreWizard() {
     <div className="space-y-6">
       <StatusBanner
         tone="warn"
-        title="备份超过 100 MB，或域名开启了 Cloudflare 代理时，请优先使用 R2 拉取或命令行恢复"
+        title="仅当域名开启了 Cloudflare 代理且备份超过套餐上传限制（通常为 100 MB）时，建议优先使用 R2 拉取或命令行恢复"
         sub="Cloudflare Free / Pro 的单次上传上限为 100 MB，网页上传会在此之前被拦截。"
       />
 

@@ -24,10 +24,11 @@ const CHOICE_CARD_CLASS =
 export default async function SetupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string | string[]; error?: string }>;
+  searchParams: Promise<{ token?: string | string[]; error?: string; mode?: string | string[] }>;
 }) {
   const params = await searchParams;
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
+  const mode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
   // The token is exchanged by a route handler because cookies cannot be set
   // while rendering; the handler redirects back to a clean URL.
   if (token) redirect(`/api/setup/session?token=${encodeURIComponent(token)}` as never);
@@ -152,26 +153,23 @@ export default async function SetupPage({
 
   const state = await readSetupWizardState();
 
-  return (
-    <PageLayout variant="narrow" className="space-y-6">
-      <PageHeader
-        title={access.status === "unclaimed" ? "初始化本站" : "继续完成初始化"}
-        description={
-          access.status === "unclaimed"
-            ? "选择创建全新赛事网站，或从加密备份恢复已有网站。"
-            : `当前管理员：${access.email}`
-        }
-      />
-
-      {access.status === "unclaimed" && (
+  // An unclaimed instance first chooses a branch; the wizard itself only
+  // renders once that choice is in the URL.
+  if (access.status === "unclaimed" && mode !== "create") {
+    return (
+      <PageLayout variant="narrow" className="space-y-6">
+        <PageHeader
+          title="初始化本站"
+          description="选择创建全新赛事网站，或从加密备份恢复已有网站。"
+        />
         <Panel label="选择初始化方式" contentClassName="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <a href="#setup-wizard" className={CHOICE_CARD_CLASS}>
+            <Link href="/setup?mode=create" className={CHOICE_CARD_CLASS}>
               <p className="text-sm font-medium text-[var(--color-fg)]">创建全新赛事网站</p>
               <p className="mt-1 text-xs text-[var(--color-fg-mid)]">
-                填写下方向导，创建首个管理员后「从备份恢复」入口会立即永久关闭。
+                创建首个管理员并完成基础配置；创建后「从备份恢复」入口会立即永久关闭。
               </p>
-            </a>
+            </Link>
             <Link href="/setup/restore" className={CHOICE_CARD_CLASS}>
               <p className="text-sm font-medium text-[var(--color-fg)]">从备份恢复已有网站</p>
               <p className="mt-1 text-xs text-[var(--color-fg-mid)]">
@@ -180,11 +178,28 @@ export default async function SetupPage({
             </Link>
           </div>
         </Panel>
+      </PageLayout>
+    );
+  }
+
+  return (
+    <PageLayout variant="narrow" className="space-y-6">
+      <PageHeader
+        title={access.status === "unclaimed" ? "初始化本站" : "继续完成初始化"}
+        description={
+          access.status === "unclaimed"
+            ? "创建首个管理员后即可登录管理后台。"
+            : `当前管理员：${access.email}`
+        }
+      />
+
+      {access.status === "unclaimed" && !state.claimed && (
+        <Link href="/setup" className="text-sm text-[var(--color-accent)] hover:underline">
+          返回方式选择
+        </Link>
       )}
 
-      <div id="setup-wizard">
-        <SetupWizard state={state} />
-      </div>
+      <SetupWizard state={state} />
     </PageLayout>
   );
 }

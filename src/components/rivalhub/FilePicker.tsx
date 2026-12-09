@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -46,17 +46,18 @@ export function FilePicker({
   const inputId = id ?? generatedId;
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const previewUrl = useMemo(() => {
-    if (!preview || !value || !value.type.startsWith("image/")) return null;
-    return URL.createObjectURL(value);
-  }, [preview, value]);
+  // The object URL is an external resource, so it is created and released in
+  // one effect instead of during render.
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const eligible = Boolean(preview && value && value.type.startsWith("image/"));
 
-  useEffect(
-    () => () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    },
-    [previewUrl],
-  );
+  useEffect(() => {
+    if (!eligible || !value) return;
+    const url = URL.createObjectURL(value);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 预览地址是外部资源，只能在副作用里创建后再同步给渲染。
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [eligible, value]);
 
   return (
     <div className={cn("space-y-1.5", className)}>
@@ -74,6 +75,7 @@ export function FilePicker({
         type="file"
         accept={accept}
         disabled={disabled}
+        tabIndex={-1}
         className="sr-only"
         onChange={(event) => {
           const file = event.target.files?.[0] ?? null;
@@ -96,7 +98,7 @@ export function FilePicker({
           {value ? value.name : emptyLabel}
         </span>
       </div>
-      {previewUrl && (
+      {eligible && previewUrl && (
         <Image
           src={previewUrl}
           alt="已选图片预览"

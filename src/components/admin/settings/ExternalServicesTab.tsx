@@ -19,7 +19,12 @@ import { Panel, StatusPill } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SMTP_PRESETS, resolveSmtpPreset, type SmtpPresetId } from "@/lib/settings/smtp-presets";
+import {
+  detectSmtpPresetId,
+  SMTP_PRESETS,
+  resolveSmtpPreset,
+  type SmtpPresetId,
+} from "@/lib/settings/smtp-presets";
 
 export interface ServiceTestView {
   lastTestedAt: string | null;
@@ -152,6 +157,8 @@ function ServiceCard({
   test,
   onTest,
   testing,
+  testControls,
+  testDisabled = false,
   children,
 }: {
   title: string;
@@ -162,6 +169,9 @@ function ServiceCard({
   test: ServiceTestView;
   onTest: () => void;
   testing: boolean;
+  /** Inputs the live test needs; rendered even when the configuration is env-managed. */
+  testControls?: ReactNode;
+  testDisabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -207,8 +217,14 @@ function ServiceCard({
       )}
 
       <div className="space-y-2 border-t border-[var(--color-border)] pt-4">
+        {testControls}
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" onClick={onTest} disabled={testing || !configured}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onTest}
+            disabled={testing || !configured || testDisabled}
+          >
             {testing ? "实测中…" : "实测连通"}
           </Button>
           <span className="text-xs text-[var(--color-fg-mid)]">
@@ -258,17 +274,26 @@ export function ExternalServicesTab({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [testing, setTesting] = useState<string | null>(null);
-  const [presetId, setPresetId] = useState<SmtpPresetId>("qq");
+  // A saved configuration is echoed as-is; an unconfigured instance starts on
+  // Resend because it needs no mailbox credentials from the organizer.
+  const savedPreset = smtp.configured ? detectSmtpPresetId(smtp.host) : null;
+  const initialPreset = resolveSmtpPreset(savedPreset ?? "resend");
+  const [presetId, setPresetId] = useState<SmtpPresetId>(initialPreset.id);
   const [recipient, setRecipient] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const smtpForm = useForm<SmtpFormValues>({
     defaultValues: {
-      host: smtp.host ?? "",
-      port: String(smtp.port ?? 465),
-      secure: smtp.secure ?? true,
-      user: smtp.user ?? "",
+      host: smtp.configured ? (smtp.host ?? "") : (initialPreset.host ?? ""),
+      port:
+        smtp.configured && smtp.port
+          ? String(smtp.port)
+          : initialPreset.port
+            ? String(initialPreset.port)
+            : "",
+      secure: smtp.configured ? (smtp.secure ?? true) : initialPreset.secure,
+      user: smtp.configured ? (smtp.user ?? "") : (initialPreset.defaultUser ?? ""),
       pass: "",
       from: smtp.from ?? "",
     },
@@ -343,6 +368,23 @@ export function ExternalServicesTab({
         test={smtp.test}
         testing={testing === "smtp"}
         onTest={() => test("smtp", { recipient })}
+        testControls={
+          <div className="space-y-2">
+            <Label
+              htmlFor="smtp-recipient"
+              className="block text-xs font-medium text-[var(--color-fg-secondary)]"
+            >
+              测试收件邮箱
+            </Label>
+            <Input
+              id="smtp-recipient"
+              type="email"
+              autoComplete="email"
+              value={recipient}
+              onChange={(event) => setRecipient(event.target.value)}
+            />
+          </div>
+        }
       >
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
@@ -370,12 +412,7 @@ export function ExternalServicesTab({
               <span>使用 TLS 直连（465）</span>
             </label>
           </div>
-          <TextField
-            id="smtp-user"
-            label={preset.userHint}
-            autoComplete="username"
-            {...smtpForm.register("user")}
-          />
+          <TextField id="smtp-user" label={preset.userHint} {...smtpForm.register("user")} />
           <TextField
             id="smtp-pass"
             label={smtp.hasSecret ? `${preset.passHint}（留空表示不修改）` : preset.passHint}
@@ -428,21 +465,6 @@ export function ExternalServicesTab({
                 清除配置
               </Button>
             )}
-          </div>
-          <div className="space-y-2 border-t border-[var(--color-border)] pt-4">
-            <Label
-              htmlFor="smtp-recipient"
-              className="block text-xs font-medium text-[var(--color-fg-secondary)]"
-            >
-              测试收件邮箱
-            </Label>
-            <Input
-              id="smtp-recipient"
-              type="email"
-              autoComplete="email"
-              value={recipient}
-              onChange={(event) => setRecipient(event.target.value)}
-            />
           </div>
         </div>
       </ServiceCard>
@@ -609,6 +631,22 @@ export function ExternalServicesTab({
         test={turnstile.test}
         testing={testing === "turnstile"}
         onTest={() => test("turnstile", { turnstileToken })}
+        testDisabled={!turnstileToken}
+        testControls={
+          turnstile.siteKey ? (
+            <div className="space-y-2">
+              <p className="text-xs text-[var(--color-fg-mid)]">
+                在当前浏览器完成一次验证后，再点击「实测连通」。
+              </p>
+              <TurnstileWidget
+                siteKey={turnstile.siteKey}
+                resetSignal={turnstileResetKey}
+                onVerify={(token) => setTurnstileToken(token)}
+                onError={() => toast.error("验证码加载失败，请刷新后重试。")}
+              />
+            </div>
+          ) : null
+        }
       >
         <div className="space-y-4">
           <ol className="list-decimal space-y-1 pl-5 text-xs text-[var(--color-fg-mid)]">
@@ -657,19 +695,6 @@ export function ExternalServicesTab({
               </Button>
             )}
           </div>
-          {turnstile.siteKey && (
-            <div className="space-y-2 border-t border-[var(--color-border)] pt-4">
-              <p className="text-xs text-[var(--color-fg-mid)]">
-                在当前浏览器完成一次验证后，再点击「实测连通」。
-              </p>
-              <TurnstileWidget
-                siteKey={turnstile.siteKey}
-                resetSignal={turnstileResetKey}
-                onVerify={(token) => setTurnstileToken(token)}
-                onError={() => toast.error("验证码加载失败，请刷新后重试。")}
-              />
-            </div>
-          )}
         </div>
       </ServiceCard>
 
