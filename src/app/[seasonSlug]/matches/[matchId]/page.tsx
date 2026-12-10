@@ -92,8 +92,13 @@ interface MatchDetailPageProps {
   searchParams: Promise<MatchStatsQuery>;
 }
 
+// Postgres raises 22P02 before any row lookup when a malformed id reaches a uuid column,
+// so malformed ids must resolve as a miss instead of reaching the database.
+const MATCH_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const loadMatch = cache((matchId: string) =>
   withDbTrafficSource("match.page", async () => {
+    if (!MATCH_ID_PATTERN.test(matchId)) return undefined;
     const [row] = await db
       .select({ match: getTableColumns(matches), lineupRevision: lineupPopulationRevision })
       .from(matches)
