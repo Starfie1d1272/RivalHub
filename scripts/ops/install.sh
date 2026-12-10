@@ -219,8 +219,10 @@ chmod 644 "$work/bundle/scripts/ops/backup-common.sh"
 # Prepare 3-directory host maintenance protocol layout.
 info "初始化宿主机维护目录：$maint_root"
 maint_parent="$(dirname "$maint_root")"
+maint_parent_existed=0
+[[ -d "$maint_parent" ]] && maint_parent_existed=1
 mkdir -p "$maint_root/public" "$maint_root/state/downloads" "$maint_root/requests/staging"
-if [[ "$maint_parent" != "/" && "$maint_parent" != "." ]]; then
+if [[ "$maint_root" == "/var/lib/rivalhub/maintenance" || ( "$maint_parent_existed" -eq 0 && "$maint_parent" != "/" && "$maint_parent" != "." ) ]]; then
   chmod 755 "$maint_parent"
 fi
 chmod 755 "$maint_root" "$maint_root/public" "$maint_root/state" "$maint_root/state/downloads"

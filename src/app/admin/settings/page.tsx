@@ -6,7 +6,11 @@ import { steamProfiles, users, type InstanceServiceTestResult } from "@/db/schem
 import { resolveAdminPageAccess } from "@/lib/auth/admin-access";
 import { requireSuperAdmin } from "@/lib/auth/session";
 import { getDisplayName } from "@/lib/identity/display-name";
-import { readLatestReleaseView, readMaintenanceAdminView, type ReleaseView } from "@/lib/maintenance/admin-view";
+import {
+  readLatestReleaseView,
+  readMaintenanceAdminView,
+  type ReleaseView,
+} from "@/lib/maintenance/admin-view";
 import { publicApiEnabled } from "@/lib/public-api/instance";
 import { getSchedulerHealthView } from "@/lib/scheduler/admin";
 import { serviceHealth } from "@/lib/service-health/contract";
@@ -15,7 +19,10 @@ import { readInstanceLogoPath, readInstanceSettingsStatus } from "@/lib/settings
 import { getTelemetryAnalysis } from "@/lib/telemetry/dashboard";
 import { AdminAccessDenied } from "@/components/admin/AdminAccessDenied";
 import { AdvancedDiagnostics } from "@/components/admin/settings/AdvancedDiagnostics";
-import { BackupUpdateTab, type BackupReleaseView } from "@/components/admin/settings/BackupUpdateTab";
+import {
+  BackupUpdateTab,
+  type BackupReleaseView,
+} from "@/components/admin/settings/BackupUpdateTab";
 import {
   ExternalServicesTab,
   type EcosystemCardView,

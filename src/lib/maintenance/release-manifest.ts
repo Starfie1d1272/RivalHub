@@ -85,22 +85,39 @@ function comparePrerelease(left: readonly string[], right: readonly string[]): n
   return 0;
 }
 
-function optionalTag(value: unknown): string | null {
-  return typeof value === "string" && parseSemver(value) ? value.trim() : null;
+const STABLE_TAG_RE = /^v\d+\.\d+\.\d+$/;
+const GIT_SHA_RE = /^[0-9a-f]{40}$/;
+const SHA256_RE = /^[0-9a-f]{64}$/;
+const IMAGE_DIGEST_RE = /^ghcr\.io\/[a-z0-9_.-]+\/[a-z0-9_.-]+@sha256:[0-9a-f]{64}$/;
+
+function optionalStableTag(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return STABLE_TAG_RE.test(trimmed) ? trimmed : null;
 }
 
-export function parseReleaseManifest(raw: unknown): ReleaseManifestV2 | null {
+export function parseReleaseManifest(
+  raw: unknown,
+  expectedRepo?: string,
+): ReleaseManifestV2 | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const value = raw as Record<string, unknown>;
   if (value.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) return null;
-  const tag = optionalTag(value.tag);
+  const tag = optionalStableTag(value.tag);
   if (
     !tag ||
     typeof value.commit !== "string" ||
+    !GIT_SHA_RE.test(value.commit) ||
     typeof value.image !== "string" ||
+    !IMAGE_DIGEST_RE.test(value.image) ||
     typeof value.deployBundleUrl !== "string" ||
-    typeof value.deployBundleSha256 !== "string"
+    !value.deployBundleUrl.startsWith("https://") ||
+    typeof value.deployBundleSha256 !== "string" ||
+    !SHA256_RE.test(value.deployBundleSha256)
   ) {
+    return null;
+  }
+  if (expectedRepo && !value.image.startsWith(`ghcr.io/${expectedRepo.toLowerCase()}@sha256:`)) {
     return null;
   }
   return {
@@ -110,8 +127,8 @@ export function parseReleaseManifest(raw: unknown): ReleaseManifestV2 | null {
     image: value.image,
     deployBundleUrl: value.deployBundleUrl,
     deployBundleSha256: value.deployBundleSha256,
-    minAutoUpgradeFrom: optionalTag(value.minAutoUpgradeFrom),
-    backwardCompatibleSince: optionalTag(value.backwardCompatibleSince),
+    minAutoUpgradeFrom: optionalStableTag(value.minAutoUpgradeFrom),
+    backwardCompatibleSince: optionalStableTag(value.backwardCompatibleSince),
     upgradeNotice: typeof value.upgradeNotice === "string" ? value.upgradeNotice : null,
   };
 }
@@ -177,9 +194,9 @@ export const DEFAULT_RELEASE_REPO = "Starfie1d1272/RivalHub";
 export const RELEASE_REPO_ENV = "RIVALHUB_RELEASE_REPO";
 
 /**
- * Public GitHub release transport mirrors shared with Mizar. Mirrors only
- * transport public bytes; manifest schema, immutable image digest and deploy
- * bundle SHA-256 verification remain enforced locally.
+ * Public GitHub release transport mirrors shared with Mizar. Mirrors are used
+ * strictly for non-privileged version discovery in the admin UI; actual root
+ * upgrades are executed by the host updater against the trusted release source.
  */
 export const DEFAULT_RELEASE_MANIFEST_PROXIES = [
   "https://gh-proxy.org/",
@@ -209,6 +226,7 @@ export async function fetchLatestReleaseManifest(
 ): Promise<ReleaseManifestV2 | null> {
   const urls = resolveReleaseManifestUrls(env);
   if (urls.length === 0) return null;
+  const expectedRepo = env[RELEASE_REPO_ENV]?.trim() || DEFAULT_RELEASE_REPO;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -220,7 +238,7 @@ export async function fetchLatestReleaseManifest(
           cache: "no-store",
         });
         if (!response.ok) throw new Error(`manifest HTTP ${response.status}`);
-        const manifest = parseReleaseManifest(await response.json());
+        const manifest = parseReleaseManifest(await response.json(), expectedRepo);
         if (!manifest) throw new Error("invalid release manifest payload");
         return manifest;
       }),

@@ -9,7 +9,8 @@ source "$script_dir/backup-common.sh"
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 root_dir="${RIVALHUB_ROOT_DIR:-}"
-repo="${RIVALHUB_GITHUB_REPO:-Starfie1d1272/RivalHub}"
+caller_repo="${RIVALHUB_GITHUB_REPO:-}"
+repo="${caller_repo:-Starfie1d1272/RivalHub}"
 backup_dir="${RIVALHUB_BACKUP_DIR:-}"
 local_origin="${RIVALHUB_LOCAL_ORIGIN:-http://127.0.0.1:3000}"
 manifest_url="${RIVALHUB_RELEASE_MANIFEST_URL:-}"
@@ -41,7 +42,6 @@ while (( $# )); do
   esac
   shift
 done
-[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail 'invalid GitHub repository'
 if [[ -z "$root_dir" ]]; then
   root_dir="$PWD"
   if [[ ! -f .env || ! -f compose.yaml ]]; then
@@ -64,6 +64,14 @@ old_image="$(read_env_scalar .env RIVALHUB_IMAGE)"
 bucket="$(read_env_scalar .env RIVALHUB_R2_BUCKET)"
 maint_root="$(read_env_scalar .env RIVALHUB_MAINTENANCE_HOST_DIR)"
 maintenance_token="$(read_env_scalar .env RIVALHUB_MAINTENANCE_TOKEN)"
+if [[ -z "$caller_repo" ]]; then
+  env_repo="$(read_env_scalar .env RIVALHUB_RELEASE_REPO)"
+  [[ -n "$env_repo" ]] && repo="$env_repo"
+fi
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail 'invalid GitHub repository'
+if [[ -z "$manifest_url" ]]; then
+  manifest_url="$(read_env_scalar .env RIVALHUB_RELEASE_MANIFEST_URL)"
+fi
 [[ -n "$domain" && -n "$old_image" ]] || fail 'set RIVALHUB_DOMAIN and RIVALHUB_IMAGE in .env'
 compose_files=(compose.yaml)
 case "$(read_env_scalar .env COMPOSE_FILE)" in
