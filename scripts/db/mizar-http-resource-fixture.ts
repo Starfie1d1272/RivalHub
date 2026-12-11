@@ -195,9 +195,6 @@ async function cleanup(database: DB, manifest: CleanupManifest) {
         .where(eq(schema.matchVetoTimeoutIncidents.matchId, f.matchId));
       await tx.delete(schema.matchVetoSteps).where(eq(schema.matchVetoSteps.matchId, f.matchId));
       await tx
-        .delete(schema.matchVetoInvalidations)
-        .where(eq(schema.matchVetoInvalidations.matchId, f.matchId));
-      await tx
         .delete(schema.matchVetoSessions)
         .where(eq(schema.matchVetoSessions.matchId, f.matchId));
       await tx.delete(schema.matchMaps).where(eq(schema.matchMaps.matchId, f.matchId));
