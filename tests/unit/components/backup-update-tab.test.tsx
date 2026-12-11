@@ -142,7 +142,7 @@ it("shows the latest automatic upgrade result with site state and collapsed tech
   // One pill on the result card plus the auto-upgrade settings heading.
   expect(screen.getAllByText("低峰自动更新")).toHaveLength(2);
   expect(screen.getByText(failedUpgradeResult.summary)).toBeTruthy();
-  expect(screen.getByText("网站当前状态：网站正常运行，未受本次维护影响。")).toBeTruthy();
+  expect(screen.getByText("本次操作结束时网站状态：网站正常运行，未受本次维护影响。")).toBeTruthy();
 
   const details = document.querySelector("details");
   expect(details).not.toBeNull();
@@ -171,7 +171,9 @@ it("reports a failed tracked upgrade with the host summary and real site state",
   expect(screen.getByText("失败")).toBeTruthy();
   expect(screen.getByText(failedUpgradeResult.summary)).toBeTruthy();
   expect(
-    screen.getByText("网站当前状态：网站仍处于维护停机状态，请按技术详情或服务器提示处理。"),
+    screen.getByText(
+      "本次操作结束时网站状态：网站仍处于维护停机状态，请按技术详情或服务器提示处理。",
+    ),
   ).toBeTruthy();
   expect(
     screen.queryByText("维护组件报告这次请求失败。请根据上面的原因处理后重新提交。"),
@@ -200,4 +202,55 @@ it("never attributes another request's result to the tracked task", async () => 
 it("skips the recovery request entirely when the worker is unavailable", async () => {
   await renderTab({ available: false });
   expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("shows only the summary for a succeeded upgrade, without a site-state line", async () => {
+  mocks.fetch.mockResolvedValue({
+    ok: true,
+    json: async () =>
+      statusResponse({
+        lastResult: {
+          ...failedUpgradeResult,
+          ok: true,
+          status: "succeeded",
+          siteState: "unchanged",
+          summary: "升级完成：v2.30.1 → v2.30.2，网站已恢复正常运行。",
+        },
+      }),
+  });
+  await renderTab();
+
+  expect(screen.getByText("已完成")).toBeTruthy();
+  expect(screen.queryByText(/本次操作结束时网站状态/)).toBeNull();
+  expect(screen.queryByText(/未受本次维护影响/)).toBeNull();
+});
+
+it("ends tracking when the host no longer knows the request", async () => {
+  vi.useFakeTimers();
+  try {
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      json: async () =>
+        statusResponse({
+          currentJob: { requestId: "req-run", action: "upgrade", phase: "draining" },
+        }),
+    });
+    await renderTab();
+    expect(screen.getByText("执行中")).toBeTruthy();
+
+    // The request file was consumed without a job or result: request is null.
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => statusResponse({ lastResult: failedUpgradeResult }),
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(screen.queryByText("执行中")).toBeNull();
+    expect(screen.getByText("最近一次维护结果")).toBeTruthy();
+    expect(screen.getByText("立即更新")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

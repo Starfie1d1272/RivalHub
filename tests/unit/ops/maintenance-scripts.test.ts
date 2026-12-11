@@ -179,12 +179,43 @@ describe("SPEC-003 host maintenance scripts", () => {
     }
   });
 
-  it("maintenance-worker.sh shares one result writer and keeps the previous record on noop", () => {
+  it("maintenance-worker.sh shares one result writer; only auto noop keeps the previous record", () => {
     const workerScript = readFileSync(join(OPS_DIR, "maintenance-worker.sh"), "utf8");
     expect(workerScript).toContain("run_update_with_result manual");
     expect(workerScript).toContain("run_update_with_result auto");
-    expect(workerScript).toContain('[[ "$status" != noop ]] || return 0');
+    expect(workerScript).toContain('if [[ "$trigger" == auto ]]; then return 0; fi');
     expect(workerScript).toContain("RIVALHUB_RESULT_FILE=");
+    // Failed results keep bounded tail diagnostics; the job is published before
+    // the request file is consumed so observers never see a vanished request.
+    expect(workerScript).toContain("cut -c1-400");
+    const procIdx = workerScript.indexOf("process_requests()");
+    const publishIdx = workerScript.indexOf('write_worker_status "$job_json"', procIdx);
+    const consumeIdx = workerScript.indexOf('rm -f -- "$req_file"', publishIdx);
+    expect(publishIdx).toBeGreaterThan(procIdx);
+    expect(consumeIdx).toBeGreaterThan(publishIdx);
+  });
+
+  it("update.sh names every critical failure and protects a stopped site", () => {
+    const updateScript = readFileSync(join(OPS_DIR, "update.sh"), "utf8");
+    for (const reason of [
+      "failed to create the pre-upgrade encrypted backup",
+      "could not install the target deployment files",
+      "target Compose configuration is invalid",
+      "database migration failed",
+      "could not start the upgraded instance",
+    ]) {
+      expect(updateScript).toContain(`fail '${reason}'`);
+    }
+    // Drain failures distinguish unreadable readiness from busy counters.
+    expect(updateScript).toContain('fail "could not read application readiness: $drain_error"');
+    // A stopped site is never told to retry; restore failure never claims recovery.
+    expect(updateScript).toContain("站点已停机保护，本次维护未能恢复网站");
+    expect(updateScript).toContain("旧版本部署文件恢复失败，站点已停机保护");
+    const rollbackIdx = updateScript.indexOf("rollback_to_previous()");
+    const caddyIdx = updateScript.indexOf("--force-recreate caddy", rollbackIdx);
+    const probeIdx = updateScript.indexOf("probe health", rollbackIdx);
+    expect(caddyIdx).toBeGreaterThan(rollbackIdx);
+    expect(probeIdx).toBeGreaterThan(caddyIdx);
   });
 
   it("both Caddy entrypoints block the internal maintenance API from public traffic", () => {

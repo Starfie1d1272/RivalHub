@@ -13,6 +13,7 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 export TMPDIR="$work"
 REAL_DOCKER="$(command -v docker)"
+REAL_INSTALL="$(command -v install)"
 docker compose version
 
 old_tag=v2.29.0
@@ -154,6 +155,7 @@ done
 case "$1" in
   config)
     echo "config $env_file" >> "$TMPDIR/trace"
+    if [[ "$scenario" == config-restore-failure && "$*" == *--quiet* ]]; then exit 1; fi
     "$(< "$TMPDIR/real-docker")" "${compose_args[@]}" "$@" ;;
   ps)
     if [[ "$3" == postgres ]]; then echo pg-id; else echo app-id; fi ;;
@@ -209,8 +211,18 @@ case "$7" in
   *) exit 1 ;;
 esac
 MOCK
+cat > "$work/bin/install" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+# Fail only when restoring files from a pre-upgrade snapshot.
+if [[ "$(cat "$TMPDIR/scenario")" == config-restore-failure && "$*" == *preupgrade-* ]]; then
+  exit 1
+fi
+exec "$(< "$TMPDIR/real-install")" "$@"
+MOCK
 chmod +x "$work/bin/"*
 printf '%s\n' "$REAL_DOCKER" > "$work/real-docker"
+printf '%s\n' "$REAL_INSTALL" > "$work/real-install"
 cp "$work/old-image" "$work/current-image"
 export PATH="$work/bin:$PATH"
 export RIVALHUB_ROOT_DIR="$root" RIVALHUB_BACKUP_DIR="$work/backups" RIVALHUB_LOCAL_ORIGIN=http://fixture
@@ -279,6 +291,8 @@ grep -F "FAILED phase=starting snapshot=$RIVALHUB_BACKUP_DIR/preupgrade-" "$work
 test -s "$RIVALHUB_BACKUP_DIR"/preupgrade-*/database.tar.age
 grep -F 'RIVALHUB_BACKUP_KEY_FILE' "$work/update.log"
 grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
+result_is failed starting maintenance
+jq -e '.summary | contains("停机保护")' "$work/result.json" >/dev/null
 
 reset migration-failure
 assert_fails 'FAILED phase=migrating' --ack-caddy-change --local-only
@@ -287,6 +301,18 @@ grep -F "FAILED phase=migrating snapshot=$RIVALHUB_BACKUP_DIR/preupgrade-" "$wor
 test -s "$RIVALHUB_BACKUP_DIR"/preupgrade-*/database.tar.age
 grep -F 'RIVALHUB_BACKUP_KEY_FILE' "$work/update.log"
 if grep -E '^up ' "$work/trace"; then exit 1; fi
+grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
+result_is failed migrating maintenance
+jq -e '.rawDetail | contains("database migration failed")' "$work/result.json" >/dev/null
+jq -e '.summary | contains("停机保护")' "$work/result.json" >/dev/null
+
+reset config-restore-failure
+assert_fails 'target Compose configuration is invalid' --ack-caddy-change --local-only
+grep -F 'CONFIG RESTORE FAILED' "$work/update.log"
+# A half-restored deployment is never restarted or declared recovered.
+if grep -E '^up ' "$work/trace"; then exit 1; fi
+result_is failed migrating maintenance
+jq -e '.summary | contains("停机保护")' "$work/result.json" >/dev/null
 grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
 
 reset success

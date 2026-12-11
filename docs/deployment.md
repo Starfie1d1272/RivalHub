@@ -124,10 +124,32 @@ bash scripts/ops/update.sh vX.Y.Z
 
 - **Docker 拉取镜像**：为 Docker daemon 配置代理（如 `/etc/systemd/system/docker.service.d/http-proxy.conf` 写入同样的 `Environment=`），然后 `systemctl daemon-reload && systemctl restart docker`；重启 daemon 会影响运行中的容器，请安排在维护窗口执行。
 
-如需手动执行，步骤如下：
+如需手动执行（也是 v2.30.0 / v2.30.1 实例的一次性恢复升级路径——旧容器会以 401 拒绝就绪请求，升级器预检无法通过），在实例目录按以下步骤操作：
 
-1. 查看目标版本的 Release 说明与迁移变更，先做一次加密备份并记下当前正在运行的镜像 digest。如果包含不兼容旧应用的数据库变更，建议先安排简短维护窗口。
-2. 将 `.env` 中的 `RIVALHUB_IMAGE` 更新为新版本 digest，保持 PostgreSQL 运行，依次拉取镜像、停应用、跑迁移并重建应用容器：
+1. 查看目标版本的 Release 说明与迁移变更。下载并校验发行清单与部署包，把部署文件和 `scripts/ops` 同步到目标版本（`.env` 不覆盖、保持 600 权限）：
+
+   ```sh
+   TAG=vX.Y.Z
+   curl -fsSL -o /tmp/release-manifest.json \
+     "https://github.com/Starfie1d1272/RivalHub/releases/download/$TAG/release-manifest.json"
+   curl -fsSL -o /tmp/deploy-bundle.tar.gz "$(jq -r .deployBundleUrl /tmp/release-manifest.json)"
+   echo "$(jq -r .deployBundleSha256 /tmp/release-manifest.json)  /tmp/deploy-bundle.tar.gz" | sha256sum -c -
+   mkdir -p /tmp/rivalhub-bundle
+   tar -xzf /tmp/deploy-bundle.tar.gz -C /tmp/rivalhub-bundle --strip-components=1
+   cp -a /tmp/rivalhub-bundle/scripts/ops/. scripts/ops/
+   cp /tmp/rivalhub-bundle/compose.yaml /tmp/rivalhub-bundle/compose.host-caddy.yaml \
+     /tmp/rivalhub-bundle/Caddyfile /tmp/rivalhub-bundle/.env.example .
+   chmod 600 .env
+   ```
+
+2. 先做一次加密备份并记下当前正在运行的镜像 digest；如果包含不兼容旧应用的数据库变更，建议先安排简短维护窗口：
+
+   ```sh
+   bash scripts/ops/backup.sh
+   grep '^RIVALHUB_IMAGE=' .env
+   ```
+
+3. 将 `.env` 中的 `RIVALHUB_IMAGE` 更新为清单里的新版本 digest（`jq -r .image /tmp/release-manifest.json`），保持 PostgreSQL 运行，依次拉取镜像、停应用、跑迁移并重建应用容器：
 
    ```sh
    docker compose pull rivalhub &&
@@ -136,13 +158,13 @@ bash scripts/ops/update.sh vX.Y.Z
      docker compose up -d --no-deps --no-build --pull never --wait rivalhub
    ```
 
-3. 如果本次升级修改了 `Caddyfile`：
+4. 如果本次升级修改了 `Caddyfile`：
    - 使用内置 Caddy 的实例重建一下 Caddy 容器：
      ```sh
      docker compose up -d --no-deps --no-build --pull never --wait --force-recreate caddy
      ```
    - 使用宿主机 Caddy 的实例更新站点配置后重载宿主机 Caddy 即可。
-4. 按首次安装的验收命令检查 `/api/health` 与 `/api/system/release`。如遇异常或需要回退，参考 [数据库迁移手册](operations/database-migrations.md) 与 [发布回退流程](operations/release.md#3-部署与回退)。
+5. 按首次安装的验收命令检查 `/api/health` 与 `/api/system/release`。如遇异常或需要回退，参考 [数据库迁移手册](operations/database-migrations.md) 与 [发布回退流程](operations/release.md#3-部署与回退)。完成后宿主机维护脚本已同步到目标版本，后续可恢复后台一键更新与低峰自动更新。
 
 ## 从旧版 Supabase 切换（已退役）
 

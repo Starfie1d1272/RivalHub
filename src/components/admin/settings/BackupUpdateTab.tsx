@@ -321,6 +321,10 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
               }
             : current,
         );
+      } else {
+        // The host no longer knows this request (consumed without a job or
+        // result): end tracking instead of staying queued forever.
+        setTracked((current) => (current && current.requestId === requestId ? null : current));
       }
     } catch {
       /* Progress polling is best effort. */
@@ -500,9 +504,9 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
               {tracked.detail}
             </p>
           )}
-          {tracked.siteState && (
+          {tracked.state === "failed" && tracked.siteState && (
             <p className="text-sm text-[var(--color-fg-mid)]">
-              网站当前状态：{SITE_STATE_LABELS[tracked.siteState]}
+              本次操作结束时网站状态：{SITE_STATE_LABELS[tracked.siteState]}
             </p>
           )}
           <MaintenanceTechDetails
@@ -537,9 +541,9 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
               {lastResult.summary}
             </p>
           )}
-          {lastResult.action === "upgrade" && (
+          {resultFailed(lastResult) && lastResult.action === "upgrade" && (
             <p className="text-sm text-[var(--color-fg-mid)]">
-              网站当前状态：{SITE_STATE_LABELS[normalizeSiteState(lastResult.siteState)]}
+              本次操作结束时网站状态：{SITE_STATE_LABELS[normalizeSiteState(lastResult.siteState)]}
             </p>
           )}
           <MaintenanceTechDetails

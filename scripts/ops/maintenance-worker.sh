@@ -194,7 +194,19 @@ run_update_with_result() {
     raw_detail=''
   fi
   rm -f -- "$result_file"
-  [[ "$status" != noop ]] || return 0
+  # Only the off-peak schedule stays silent on noop; a manual "already up to
+  # date" request still deserves a visible succeeded result.
+  if [[ "$status" == noop ]]; then
+    if [[ "$trigger" == auto ]]; then return 0; fi
+    status=succeeded
+  fi
+  if [[ "$status" == failed ]]; then
+    local tail_lines
+    tail_lines="$(tail -n 3 <<< "$out" | tr '\n' ' ')"
+    if [[ -n "${tail_lines// /}" && "$raw_detail" != *"$tail_lines"* ]]; then
+      raw_detail="$(printf '%s | %s' "$raw_detail" "$tail_lines" | cut -c1-400)"
+    fi
+  fi
   if [[ "$status" == succeeded ]]; then ok_bool=true; else ok_bool=false; fi
   if [[ -z "$summary" ]]; then
     if [[ "$ok_bool" == true ]]; then summary='升级完成'; else summary='升级失败，请查看技术详情'; fi
@@ -550,14 +562,17 @@ process_requests() {
     req_id="$(jq -r .requestId "$req_file")"
     action="$(jq -r .action "$req_file")"
     payload="$(jq -c .payload "$req_file")"
-    rm -f -- "$req_file"
     if [[ ! "$req_id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+      rm -f -- "$req_file"
       continue
     fi
 
     job_json="$(jq -n --arg requestId "$req_id" --arg action "$action" --arg startedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
       '{requestId: $requestId, action: $action, phase: "running", startedAt: $startedAt}')"
+    # Publish the job before consuming the request file so observers never see
+    # a request that is neither queued, running nor finished.
     write_worker_status "$job_json"
+    rm -f -- "$req_file"
 
     case "$action" in
       upgrade) handle_upgrade "$req_id" "$payload" ;;

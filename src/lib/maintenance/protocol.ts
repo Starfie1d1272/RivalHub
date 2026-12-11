@@ -193,6 +193,21 @@ export function isMaintenanceRequestAction(value: unknown): value is Maintenance
   );
 }
 
+const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Whether the worker has not consumed the request file yet. */
+export function maintenanceRequestPending(
+  requestId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!REQUEST_ID_PATTERN.test(requestId)) return false;
+  try {
+    return existsSync(join(maintenanceRoot(env), "requests", `req-${requestId}.json`));
+  } catch {
+    return false;
+  }
+}
+
 export class MaintenanceRequestError extends Error {
   constructor(message: string) {
     super(message);

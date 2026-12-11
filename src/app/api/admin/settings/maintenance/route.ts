@@ -6,7 +6,7 @@ import {
   readMaintenanceRequestProgress,
   readUpgradePolicyView,
 } from "@/lib/maintenance/admin-view";
-import { readMaintenanceProtocol } from "@/lib/maintenance/protocol";
+import { maintenanceRequestPending, readMaintenanceProtocol } from "@/lib/maintenance/protocol";
 
 const HEADERS = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 
@@ -32,7 +32,9 @@ export async function GET(request: Request): Promise<Response> {
       lastBackup: readLastBackupView(protocol.status?.lastBackup),
       backupPolicy: readBackupPolicyView(protocol.status?.backupPolicy),
       upgradePolicy: readUpgradePolicyView(protocol.status?.upgradePolicy),
-      request: requestId ? readMaintenanceRequestProgress(requestId, protocol) : null,
+      request: requestId
+        ? readMaintenanceRequestProgress(requestId, protocol, maintenanceRequestPending(requestId))
+        : null,
     },
     { headers: HEADERS },
   );

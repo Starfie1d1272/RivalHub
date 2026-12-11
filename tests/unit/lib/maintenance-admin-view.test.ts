@@ -87,7 +87,7 @@ describe("readMaintenanceRequestProgress projects host facts without guessing", 
       state: "running",
       phase: "draining",
     });
-    expect(readMaintenanceRequestProgress("req-other", protocol).state).toBe("queued");
+    expect(readMaintenanceRequestProgress("req-other", protocol)!.state).toBe("queued");
   });
 
   it("passes the new result fields through, including trigger and siteState", () => {
@@ -121,16 +121,16 @@ describe("readMaintenanceRequestProgress projects host facts without guessing", 
       lastResult: { requestId: "req-1", action: "upgrade", ok: true, summary: "升级完成" },
     });
     const progress = readMaintenanceRequestProgress("req-1", protocol);
-    expect(progress.state).toBe("succeeded");
-    expect(progress.siteState).toBe("unknown");
-    expect(progress.trigger).toBeNull();
+    expect(progress!.state).toBe("succeeded");
+    expect(progress!.siteState).toBe("unknown");
+    expect(progress!.trigger).toBeNull();
   });
 
   it("never trusts an unrecognised siteState value", () => {
     const protocol = protocolWith({
       lastResult: { requestId: "req-1", ok: false, siteState: "definitely-fine" },
     });
-    expect(readMaintenanceRequestProgress("req-1", protocol).siteState).toBe("unknown");
+    expect(readMaintenanceRequestProgress("req-1", protocol)!.siteState).toBe("unknown");
   });
 
   it("does not attribute another request's result to the tracked request", () => {
@@ -139,6 +139,29 @@ describe("readMaintenanceRequestProgress projects host facts without guessing", 
     });
     expect(readMaintenanceRequestProgress("req-1", protocol)).toMatchObject({
       state: "queued",
+    });
+  });
+
+  it("ends tracking when the request file is gone and no host fact mentions it", () => {
+    const protocol = protocolWith({});
+    expect(readMaintenanceRequestProgress("req-1", protocol, false)).toBeNull();
+    expect(readMaintenanceRequestProgress("req-1", protocol, true)).toMatchObject({
+      state: "queued",
+    });
+  });
+
+  it("still reports running and finished facts after the request file is consumed", () => {
+    const running = protocolWith({
+      currentJob: { requestId: "req-1", action: "upgrade", phase: "draining" },
+    });
+    expect(readMaintenanceRequestProgress("req-1", running, false)).toMatchObject({
+      state: "running",
+    });
+    const finished = protocolWith({
+      lastResult: { requestId: "req-1", ok: true, summary: "升级完成" },
+    });
+    expect(readMaintenanceRequestProgress("req-1", finished, false)).toMatchObject({
+      state: "succeeded",
     });
   });
 });

@@ -276,12 +276,15 @@ function triggerOf(value: unknown): "manual" | "auto" | null {
 /**
  * The host owns the lifecycle; the application only projects it. A request the
  * worker has not picked up yet stays `queued`, so the UI never mistakes an
- * inactive maintenance lock for a finished job.
+ * inactive maintenance lock for a finished job. Once the request file is gone
+ * and neither currentJob nor lastResult mentions the request, the host will
+ * never report on it again: return null so the UI ends tracking.
  */
 export function readMaintenanceRequestProgress(
   requestId: string,
   protocol: MaintenanceProtocolState,
-): MaintenanceRequestProgress {
+  requestPending = true,
+): MaintenanceRequestProgress | null {
   const status = protocol.status;
   if (requestIdOf(status?.currentJob) === requestId) {
     const job = record(status?.currentJob);
@@ -307,5 +310,6 @@ export function readMaintenanceRequestProgress(
       finishedAt: optionalString(result?.finishedAt),
     };
   }
+  if (!requestPending) return null;
   return { state: "queued", detail: protocol.notice?.message ?? null };
 }

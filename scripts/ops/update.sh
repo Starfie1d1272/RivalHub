@@ -119,7 +119,7 @@ stage="$work/stage"
 phase=preflight snap='' config_written=0 app_stopped=0 migration_started=0 migration_succeeded=0
 lock_started_at=''
 old_tag='' old_commit=''
-result_status='' result_summary='' site_state=unchanged last_error=''
+result_status='' result_summary='' site_state=unchanged last_error='' drain_error=''
 schema_version=1 bundle_url='' bundle_sha='' min_auto_upgrade_from='' backward_compatible_since=''
 managed=(compose.yaml compose.host-caddy.yaml Caddyfile .env.example)
 shopt -s nullglob
@@ -199,8 +199,12 @@ check_readiness() {
 wait_for_drain() {
   local deadline=$(( SECONDS + 30 )) json ready in_flight
   while (( SECONDS < deadline )); do
-    json="$(readiness_json || true)"
+    json="$(readiness_json 2> "$work/drain.err" || true)"
+    if [[ -s "$work/drain.err" ]]; then
+      drain_error="$(tr '\n' ' ' < "$work/drain.err" | cut -c1-200)"
+    fi
     if [[ -n "$json" ]] && jq -e '(.ready | type == "boolean") and (.inFlightSchedulerJobs | type == "number") and (.inFlightMatchAdmissions | type == "number")' >/dev/null 2>&1 <<< "$json"; then
+      drain_error=''
       ready="$(jq -r '.ready' <<< "$json")"
       if [[ "$ready" != "true" ]] && (( ! force_during_match )); then
         return 1
@@ -225,6 +229,9 @@ rollback_to_previous() {
   # scripts/ops) before starting the previous image again.
   sync_managed "$snap" || return 1
   dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null || return 1
+  if (( caddy_changed && ${#compose_files[@]} == 1 )); then
+    dc up -d --no-deps --no-build --pull never --wait --force-recreate caddy </dev/null || return 1
+  fi
   probe health | jq -e '.ok == true' >/dev/null || return 1
   probe system/release |
     jq -e --arg t "$old_tag" --arg c "$old_commit" '.releaseTag == $t and .releaseCommit == $c' >/dev/null ||
@@ -246,6 +253,10 @@ EOF
 
 failure_summary() {
   local where
+  if [[ "$site_state" == maintenance ]]; then
+    printf '站点已停机保护，本次维护未能恢复网站。请按技术详情中的快照路径与离线恢复指南处理，不要直接重试。'
+    return 0
+  fi
   case "$phase" in
     preflight) where=预检 ;;
     pulling) where=拉取镜像 ;;
@@ -329,17 +340,29 @@ onexit() {
         print_manual_recovery
       fi
     else
+      restore_ok=1
       if (( config_written )); then
-        sync_managed "$snap" || echo 'CONFIG RESTORE FAILED; restore files from the snapshot.' >&2
+        sync_managed "$snap" || restore_ok=0
       fi
-      if (( app_stopped )); then
-        if dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null; then
+      if (( ! restore_ok )); then
+        # Never restart on top of a half-restored deployment; keep the lock.
+        echo 'CONFIG RESTORE FAILED; restore files from the snapshot.' >&2
+        dc stop rivalhub </dev/null 2>/dev/null || true
+        site_state=maintenance
+        lock_phase failed "旧版本部署文件恢复失败，站点已停机保护，请按离线恢复指南处理。"
+        print_manual_recovery
+      elif (( app_stopped )); then
+        if dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null &&
+          probe health | jq -e '.ok == true' >/dev/null &&
+          probe system/release |
+            jq -e --arg t "$old_tag" --arg c "$old_commit" '.releaseTag == $t and .releaseCommit == $c' >/dev/null; then
           site_state=recovered
           clear_maintenance_lock "$maint_root"
         else
           echo 'FAILED to restart rivalhub; inspect Compose status and logs.' >&2
           site_state=maintenance
-          lock_phase failed "升级失败且旧版本重启失败，站点已停机，请检查 Compose 状态与日志。"
+          lock_phase failed "升级失败且旧版本重启验活失败，站点已停机保护，请按离线恢复指南处理。"
+          print_manual_recovery
         fi
       else
         site_state=unchanged
@@ -536,6 +559,9 @@ lock_phase draining "正在等待进行中的比赛、BP 与直播会话排空�
 if [[ -n "$maintenance_token" ]]; then
   if ! wait_for_drain; then
     clear_maintenance_lock "$maint_root"
+    if [[ -n "$drain_error" ]]; then
+      fail "could not read application readiness: $drain_error"
+    fi
     fail 'upgrade aborted: instance did not drain cleanly or matches are active'
   fi
 fi
@@ -563,25 +589,29 @@ if (( local_only )) || [[ -z "$bucket" ]]; then
   local_copy=''
 fi
 RIVALHUB_BACKUP_ENV_FILE="$root_dir/.env" RIVALHUB_BACKUP_LOCAL_COPY="$local_copy" \
-  bash "$stage/scripts/ops/backup.sh" "${backup_args[@]}" </dev/null
+  bash "$stage/scripts/ops/backup.sh" "${backup_args[@]}" </dev/null ||
+  fail 'failed to create the pre-upgrade encrypted backup'
 [[ -s "$snap/database.tar.age" ]] || fail 'pre-upgrade encrypted backup missing'
 (cd "$snap" && sha256sum database.tar.age > database.tar.age.sha256)
 
 phase=migrating
 lock_phase migrating "正在同步部署配置并执行数据库迁移…"
 config_written=1
-sync_managed "$stage"
-dc config --quiet
+sync_managed "$stage" || fail 'could not install the target deployment files'
+dc config --quiet || fail 'target Compose configuration is invalid'
 migration_started=1
-dc run --rm --no-deps --pull never rivalhub node /app/migrate.cjs </dev/null
+dc run --rm --no-deps --pull never rivalhub node /app/migrate.cjs </dev/null ||
+  fail 'database migration failed'
 migration_succeeded=1
 
 phase=starting
 lock_phase starting "正在启动新版本并验活站点…"
-dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null
+dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null ||
+  fail 'could not start the upgraded instance'
 app_stopped=0
 if (( caddy_changed && ${#compose_files[@]} == 1 )); then
-  dc up -d --no-deps --no-build --pull never --wait --force-recreate caddy </dev/null
+  dc up -d --no-deps --no-build --pull never --wait --force-recreate caddy </dev/null ||
+    fail 'could not recreate the caddy container'
 fi
 probe health | jq -e '.ok == true' >/dev/null || fail 'upgraded instance failed health check'
 probe system/release | jq -e --arg t "$tag" --arg c "$commit" '.releaseTag == $t and .releaseCommit == $c' >/dev/null ||
