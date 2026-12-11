@@ -19,7 +19,7 @@ overrides:
   # Miniflare pins these development-only dependencies below their security fixes.
   # Remove each override when Miniflare adopts the corresponding patched version.
   "miniflare@4.20260730.0>undici": 7.30.3
-  "miniflare@4.20260730.0>sharp": 0.35.5
+  "miniflare@4.20260730.0>sharp": 0.35.6
   "miniflare@4.20260730.0>ws": 8.23.1
   # GHSA-w5hq-g745-h8pq: brackets-manager@1.9.1 -> uuid@9.0.1（< 11.1.1 patched floor）。
   # path: .>brackets-manager>uuid；brackets-manager 1.11.1 仍声明 uuid ^9.0.0，
