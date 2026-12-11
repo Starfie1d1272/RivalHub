@@ -30,7 +30,7 @@ Entrypoint 负责不可信输入、服务端鉴权、transport result 和 revali
 
 跨领域的运行时依赖由 [owner 矩阵](../scripts/architecture/domain-dependencies.ts) 表达。赛事定义可消费 Identity 的已声明事实，名单与阶段可消费定义，阶段推进与比赛结果可各自调用对方的明确入口。跨领域 workflow 协调命令及锁序，共享值契约保持无运行时实现依赖。模块依赖从实际消费方向判断，业务生命周期顺序不能代替导入规则。
 
-Page、Server Action、Route Handler 和 Client Component 是 entrypoint/presentation 层，只调用 canonical `src/lib/` owner；`src/lib/` domain/library 代码不得反向依赖 `src/actions/`、`src/app/` 或 `src/components/`。Client graph 不能到达数据库、secret/provider owner 或 server-only observability facade。mutation 经 `use server` action boundary；BET/Pick’Em 的高频私有只读通过显式 DTO 的 GET transport 委托同一个 canonical reader，客户端薄封装只持请求参数、取消信号与响应类型，不导入 server workflow。
+Page、Proxy、Server Action、Route Handler 和 Client Component 是 entrypoint/presentation 层，只调用 canonical `src/lib/` owner；`src/lib/` domain/library 代码不得反向依赖 `src/actions/`、`src/app/` 或 `src/components/`。Client graph 不能到达数据库、secret/provider owner 或 server-only observability facade。mutation 经 `use server` action boundary；BET/Pick’Em 的高频私有只读通过显式 DTO 的 GET transport 委托同一个 canonical reader，客户端薄封装只持请求参数、取消信号与响应类型，不导入 server workflow。
 
 `pnpm architecture:check` 使用 TypeScript resolver 解析相对路径、alias、运行时 re-export 及字面量动态 import。门禁检查 Client→Server、lib→entrypoint、provider、schema 持久值契约、审计写入和页面聚合，同时拒绝不在矩阵中的新边、不可解析的本地执行模块和未经批准的模块循环。Client 的 Server Action 代理在边界终止，type-only 引用不计入运行时图，provider 与既有 schema 专项约束仍检查适用的类型引用。
 
