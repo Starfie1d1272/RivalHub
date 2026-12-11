@@ -111,7 +111,7 @@ it("preserves promise/callback checkout, removes timed-out work and keeps the po
           return;
         }
         expect(client).toBeDefined();
-        expect(Object.hasOwn(client, "query")).toBe(false);
+        expect(Object.hasOwn(client!, "query")).toBe(false);
         release();
         resolve();
       }),
