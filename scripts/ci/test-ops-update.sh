@@ -55,7 +55,7 @@ publish_manifest() (
 publish_manifest
 jq -e --arg tag "$RELEASE_TAG" --arg commit "$RELEASE_SHA" --arg image "$DIGEST_REF" \
   --arg bundleUrl "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/rivalhub-deploy-$RELEASE_TAG.tar.gz" \
-  '.schemaVersion == 2 and .tag == $tag and .commit == $commit and .image == $image and .deployBundleUrl == $bundleUrl and (.deployBundleSha256 | test("\\A[0-9a-f]{64}\\z")) and .minAutoUpgradeFrom == "v2.29.0" and .backwardCompatibleSince == "v2.30.0" and .upgradeNotice == null' \
+  '.schemaVersion == 2 and .tag == $tag and .commit == $commit and .image == $image and .deployBundleUrl == $bundleUrl and (.deployBundleSha256 | test("\\A[0-9a-f]{64}\\z")) and .minAutoUpgradeFrom == "v2.29.0" and .backwardCompatibleSince == "v2.31.0" and .upgradeNotice == null' \
   "$work/manifest.json" >/dev/null
 cp "$work/manifest.json" "$work/manifest.expected"
 for invalid in 'RELEASE_TAG=v2.30' 'RELEASE_SHA=bad' 'DIGEST_REF=ghcr.io/other/image@sha256:bad'; do
