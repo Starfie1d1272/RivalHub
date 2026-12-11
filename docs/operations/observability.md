@@ -105,7 +105,21 @@ Steam 与教育材料/赛事公开图片 Storage 的失败事件保留有界 HTT
 
 ## 本地数据库诊断
 
-自托管 compose 通过 postgres 启动参数开启 `log_min_duration_statement=500` 与 `shared_preload_libraries=pg_stat_statements`，慢查询与语句统计由 PostgreSQL 自身记录。连接获取失败或超过一秒时，`db.pool.acquire` 日志保留耗时、池快照、connectionState 与 outcome；queued 表示开始时无空闲连接且已达应用池上限，connect 包括网络/TLS/provider 握手，不能据此认定数据库执行慢。
+自托管 compose 默认以轻量启动参数运行 PostgreSQL，慢查询日志与 `pg_stat_statements` 均按需开启，不默认常驻。
+
+按需开启慢查询日志时，通过 Compose override 或临时启动参数追加 `-c log_min_duration_statement=500` 与 `-c log_parameter_max_length=0`（后者避免绑定参数落盘）：
+
+```yaml
+# compose.override.yaml
+services:
+  postgres:
+    command:
+      ["postgres", "-c", "log_min_duration_statement=500", "-c", "log_parameter_max_length=0"]
+```
+
+按需启用 `pg_stat_statements` 时，先预加载 `-c shared_preload_libraries=pg_stat_statements` 并重启 PostgreSQL 容器，再在目标库执行 `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;`。
+
+连接获取失败或超过一秒时，`db.pool.acquire` 日志保留耗时、池快照、connectionState 与 outcome；queued 表示开始时无空闲连接且已达应用池上限，connect 包括网络/TLS/provider 握手，不能据此认定数据库执行慢。
 
 `getDatabasePoolSnapshot().acquire` 提供当前 pool 自创建以来所有成功/失败 checkout 的 count、failures、totalMs、maxMs、开始时 reuse/connect/queued 次数与非累积耗时桶（≤1/10/100/1000/>1000 ms）；每次读取返回副本，不初始化连接，也不保存单次样本。它是进程内完整分母，pool 重建后归零，不能作为持久历史或 TLS 新建比例。慢日志保持原有阈值；不从慢日志计算全部请求分位数。常驻 production Next.js Node 服务在空闲时保留至多两条已建立连接，不主动预建；超过该下限的空闲连接在 30 秒后回收，Vercel 与 CLI 保留 5 秒的回收行为；连接上限与故障重建、重试边界维持由数据库 runtime owner 管理。
 

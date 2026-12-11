@@ -54,10 +54,6 @@ function testView(result: InstanceServiceTestResult | undefined): ServiceTestVie
   };
 }
 
-function currentHealth(jobs: Parameters<typeof serviceHealth>[0]) {
-  return serviceHealth(jobs, Date.now());
-}
-
 function ecosystemCards(): EcosystemCardView[] {
   return [
     {
@@ -252,7 +248,7 @@ export default async function AdminSettingsPage({
             label: "高级诊断",
             content: (
               <AdvancedDiagnostics
-                healthItems={currentHealth(schedulerHealth)}
+                healthItems={serviceHealth(schedulerHealth)}
                 schedulerHealth={schedulerHealth}
               />
             ),

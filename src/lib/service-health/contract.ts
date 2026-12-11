@@ -10,7 +10,7 @@ export interface HealthItem {
 }
 
 /** Only bounded aggregate counts cross this presentation boundary. */
-export function serviceHealth(jobs: SchedulerHealthView[] | null, now: number): HealthItem[] {
+export function serviceHealth(jobs: SchedulerHealthView[] | null): HealthItem[] {
   const missing = !jobs || jobs.length === 0 || jobs.some((job) => !job.scheduledStartedAt);
   const unhealthy = jobs?.filter((job) => job.status !== "normal").length ?? 0;
   const degraded =

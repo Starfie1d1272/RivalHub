@@ -44,7 +44,7 @@ type RequestResult = {
 };
 type ResourceSample = ReturnType<typeof parseResourceReading>;
 const workload = {
-  version: 4,
+  version: 5,
   coldMixedDocuments: ["bet", "stats"],
   coldJourney: "cold-mixed-then-remaining-single",
   mixedJourney: "cold-and-warm",

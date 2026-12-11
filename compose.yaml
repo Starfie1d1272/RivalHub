@@ -87,14 +87,6 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
-    command:
-      [
-        "postgres",
-        "-c",
-        "log_min_duration_statement=500",
-        "-c",
-        "shared_preload_libraries=pg_stat_statements",
-      ]
     logging:
       driver: json-file
       options:
