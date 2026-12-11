@@ -83,7 +83,8 @@ export async function requestUpgrade(input: {
     const authorization = await requireWorker();
 
     // The browser only displays eligibility; the host request re-derives it.
-    const manifest = await fetchLatestReleaseManifest();
+    // Mirrors are display-only: upgrades must come from the trusted source.
+    const manifest = await fetchLatestReleaseManifest(process.env, { allowMirrors: false });
     if (!manifest) {
       return fail({ code: "VALIDATION_FAILED", message: "暂时读不到最新发行版信息，请稍后重试。" });
     }

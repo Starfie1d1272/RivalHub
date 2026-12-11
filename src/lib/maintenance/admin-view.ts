@@ -147,7 +147,7 @@ async function readReleaseView(
       eligibility: null,
     };
   }
-  const manifest = await fetchLatestReleaseManifest(env);
+  const manifest = await fetchLatestReleaseManifest(env, { allowMirrors: true });
   if (!manifest) {
     return {
       currentTag,
@@ -170,6 +170,12 @@ async function readReleaseView(
     upgradeAvailable: comparison === null ? null : comparison < 0,
     eligibility,
   };
+}
+
+export async function readLatestReleaseView(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<ReleaseView> {
+  return readReleaseView(env, true);
 }
 
 export interface MaintenanceAdminViewOptions {

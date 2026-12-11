@@ -32,6 +32,9 @@ daily_retry_file="$maint_root/last-daily-backup-fail.epoch"
 auto_upgrade_stamp_file="$maint_root/last-auto-upgrade-check.epoch"
 
 mkdir -p "$public_dir" "$state_dir" "$downloads_dir" "$requests_dir" "$staging_dir"
+if [[ "$maint_root" == "/var/lib/rivalhub/maintenance" && -d "/var/lib/rivalhub" ]]; then
+  chmod 755 /var/lib/rivalhub
+fi
 exec 8>"$maint_root/worker.lock"
 flock -n 8 || exit 0
 

@@ -85,34 +85,77 @@ function comparePrerelease(left: readonly string[], right: readonly string[]): n
   return 0;
 }
 
-function optionalTag(value: unknown): string | null {
-  return typeof value === "string" && parseSemver(value) ? value.trim() : null;
+const STABLE_TAG_RE = /^v\d+\.\d+\.\d+$/;
+const GIT_SHA_RE = /^[0-9a-f]{40}$/;
+const SHA256_RE = /^[0-9a-f]{64}$/;
+const IMAGE_DIGEST_RE = /^ghcr\.io\/[a-z0-9_.-]+\/[a-z0-9_.-]+@sha256:[0-9a-f]{64}$/;
+
+/** Exact key set of manifest v2, matching `scripts/ops/update.sh`. */
+const MANIFEST_V2_KEYS = [
+  "backwardCompatibleSince",
+  "commit",
+  "deployBundleSha256",
+  "deployBundleUrl",
+  "image",
+  "minAutoUpgradeFrom",
+  "schemaVersion",
+  "tag",
+  "upgradeNotice",
+] as const;
+
+/** `null` stays `null`; any other non-tag value rejects the whole manifest. */
+function strictOptionalStableTag(value: unknown): { valid: boolean; tag: string | null } {
+  if (value === null) return { valid: true, tag: null };
+  if (typeof value !== "string" || !STABLE_TAG_RE.test(value)) return { valid: false, tag: null };
+  return { valid: true, tag: value };
 }
 
-export function parseReleaseManifest(raw: unknown): ReleaseManifestV2 | null {
+export function parseReleaseManifest(
+  raw: unknown,
+  expectedRepo?: string,
+): ReleaseManifestV2 | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const value = raw as Record<string, unknown>;
-  if (value.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) return null;
-  const tag = optionalTag(value.tag);
+  const keys = Object.keys(value);
   if (
-    !tag ||
-    typeof value.commit !== "string" ||
-    typeof value.image !== "string" ||
-    typeof value.deployBundleUrl !== "string" ||
-    typeof value.deployBundleSha256 !== "string"
+    keys.length !== MANIFEST_V2_KEYS.length ||
+    !keys.every((key) => (MANIFEST_V2_KEYS as readonly string[]).includes(key))
   ) {
     return null;
   }
+  if (value.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) return null;
+  if (
+    typeof value.tag !== "string" ||
+    !STABLE_TAG_RE.test(value.tag) ||
+    typeof value.commit !== "string" ||
+    !GIT_SHA_RE.test(value.commit) ||
+    typeof value.image !== "string" ||
+    !IMAGE_DIGEST_RE.test(value.image) ||
+    typeof value.deployBundleUrl !== "string" ||
+    !value.deployBundleUrl.startsWith("https://") ||
+    typeof value.deployBundleSha256 !== "string" ||
+    !SHA256_RE.test(value.deployBundleSha256)
+  ) {
+    return null;
+  }
+  if (expectedRepo && !value.image.startsWith(`ghcr.io/${expectedRepo.toLowerCase()}@sha256:`)) {
+    return null;
+  }
+  const minAutoUpgradeFrom = strictOptionalStableTag(value.minAutoUpgradeFrom);
+  const backwardCompatibleSince = strictOptionalStableTag(value.backwardCompatibleSince);
+  if (!minAutoUpgradeFrom.valid || !backwardCompatibleSince.valid) return null;
+  const upgradeNotice = value.upgradeNotice;
+  if (upgradeNotice !== null && typeof upgradeNotice !== "string") return null;
   return {
     schemaVersion: RELEASE_MANIFEST_SCHEMA_VERSION,
-    tag,
+    tag: value.tag,
     commit: value.commit,
     image: value.image,
     deployBundleUrl: value.deployBundleUrl,
     deployBundleSha256: value.deployBundleSha256,
-    minAutoUpgradeFrom: optionalTag(value.minAutoUpgradeFrom),
-    backwardCompatibleSince: optionalTag(value.backwardCompatibleSince),
-    upgradeNotice: typeof value.upgradeNotice === "string" ? value.upgradeNotice : null,
+    minAutoUpgradeFrom: minAutoUpgradeFrom.tag,
+    backwardCompatibleSince: backwardCompatibleSince.tag,
+    upgradeNotice,
   };
 }
 
@@ -176,6 +219,18 @@ function evaluateBound(
 export const DEFAULT_RELEASE_REPO = "Starfie1d1272/RivalHub";
 export const RELEASE_REPO_ENV = "RIVALHUB_RELEASE_REPO";
 
+/**
+ * Public GitHub release transport mirrors shared with Mizar. Mirrors are opt-in
+ * (`allowMirrors`) and limited to non-privileged version discovery in the admin
+ * UI; actual root upgrades are executed by the host updater against the trusted
+ * release source.
+ */
+export const DEFAULT_RELEASE_MANIFEST_PROXIES = [
+  "https://gh-proxy.org/",
+  "https://gh-proxy.com/",
+  "https://ghproxy.net/",
+] as const;
+
 export function resolveReleaseManifestUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   const explicit = env[RELEASE_MANIFEST_URL_ENV]?.trim();
   if (explicit) return explicit;
@@ -184,20 +239,53 @@ export function resolveReleaseManifestUrl(env: NodeJS.ProcessEnv = process.env):
   return `https://github.com/${repo}/releases/latest/download/release-manifest.json`;
 }
 
+export function resolveReleaseManifestUrls(
+  env: NodeJS.ProcessEnv = process.env,
+  options: { allowMirrors?: boolean } = {},
+): string[] {
+  const explicit = env[RELEASE_MANIFEST_URL_ENV]?.trim();
+  if (explicit) return [explicit];
+  const canonical = resolveReleaseManifestUrl(env);
+  if (!canonical) return [];
+  if (options.allowMirrors !== true) return [canonical];
+  return [canonical, ...DEFAULT_RELEASE_MANIFEST_PROXIES.map((proxy) => `${proxy}${canonical}`)];
+}
+
+export interface ReleaseManifestFetchOptions {
+  /** 仅非特权 UI 版本展示允许并发回退到公共镜像；升级校验默认只使用可信源。 */
+  allowMirrors?: boolean;
+  timeoutMs?: number;
+}
+
 export async function fetchLatestReleaseManifest(
   env: NodeJS.ProcessEnv = process.env,
-  timeoutMs = 10_000,
+  options: ReleaseManifestFetchOptions = {},
 ): Promise<ReleaseManifestV2 | null> {
-  const url = resolveReleaseManifestUrl(env);
-  if (!url) return null;
+  const allowMirrors = options.allowMirrors === true;
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  const urls = resolveReleaseManifestUrls(env, { allowMirrors });
+  if (urls.length === 0) return null;
+  const expectedRepo = env[RELEASE_REPO_ENV]?.trim() || DEFAULT_RELEASE_REPO;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    return parseReleaseManifest(await response.json());
+    return await Promise.any(
+      urls.map(async (url) => {
+        const response = await fetch(url, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error(`manifest HTTP ${response.status}`);
+        const manifest = parseReleaseManifest(await response.json(), expectedRepo);
+        if (!manifest) throw new Error("invalid release manifest payload");
+        return manifest;
+      }),
+    );
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
   }
 }

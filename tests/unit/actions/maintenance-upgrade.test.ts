@@ -78,6 +78,7 @@ describe("requestUpgrade re-derives eligibility on the server", () => {
       success: true,
       data: { requestId: "req-1" },
     });
+    expect(mocks.manifest).toHaveBeenCalledWith(process.env, { allowMirrors: false });
     expect(mocks.submitUpgrade).toHaveBeenCalledWith({
       targetTag: "v2.30.0",
       forceDuringMatch: false,
