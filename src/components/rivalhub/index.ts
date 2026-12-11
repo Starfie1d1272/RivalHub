@@ -10,6 +10,7 @@ export { PageLayout, Section, type PageLayoutVariant } from "./Layout";
 export { Stat, MiniStat } from "./Stat";
 export { Marker } from "./Marker";
 export { HelpTooltip } from "./HelpTooltip";
+export { HelpLabel } from "./HelpLabel";
 export { Field } from "./Field";
 export { StatusBanner } from "./StatusBanner";
 export { InlineConfirm } from "./InlineConfirm";

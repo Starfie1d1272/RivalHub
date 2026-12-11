@@ -7,6 +7,7 @@ import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import { TeamLogo } from "@/components/teams/TeamLogo";
 import { TeamProfileLink } from "@/components/teams/TeamProfileLink";
 import { HelpTooltip } from "@/components/rivalhub/HelpTooltip";
+import { HelpLabel } from "@/components/rivalhub";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
 import { formatDisplayValue } from "@/lib/stats/display";
 import { STATS_METRICS } from "@/lib/stats/metrics";
@@ -257,13 +258,17 @@ export function MatchLineupComparison({
                   >
                     {formatDisplayValue(careerA[metric], STATS_METRICS[metric])}
                   </dd>
-                  <dt className="relative justify-self-center text-center text-xs text-[var(--color-fg-mid)]">
-                    {STATS_METRICS[metric].label}
-                    <HelpTooltip
-                      label={`${STATS_METRICS[metric].label} 说明`}
-                      content={STATS_METRICS[metric].description}
-                      className="absolute -right-2 top-0.5"
-                    />
+                  <dt className="justify-self-center text-center text-xs text-[var(--color-fg-mid)]">
+                    <HelpLabel
+                      help={
+                        <HelpTooltip
+                          label={`${STATS_METRICS[metric].label} 说明`}
+                          content={STATS_METRICS[metric].description}
+                        />
+                      }
+                    >
+                      {STATS_METRICS[metric].label}
+                    </HelpLabel>
                   </dt>
                   <dd
                     className={`text-center font-mono font-semibold tabular-nums text-[var(--color-fg)] ${metric === "rating" ? "text-3xl tracking-tight" : "text-sm"}`}
@@ -284,12 +289,11 @@ export function MatchLineupComparison({
         />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] px-4 py-2 text-xs text-[var(--color-fg-mid)]">
-        <span className="relative pr-3">
+        <span className="inline-flex items-center gap-1">
           {historical ? "开赛前个人生涯" : "个人正式比赛生涯"}
           <HelpTooltip
             label="阵容对比数据范围"
             content="统计来自已结束的正式比赛；已开赛对阵仅使用开赛前结束的比赛。预计阵容为本届登记首发，提交本场名单后更新。样本有限的选手仍显示真实数值。"
-            className="absolute right-0 top-0.5"
           />
         </span>
         {unavailable ? (

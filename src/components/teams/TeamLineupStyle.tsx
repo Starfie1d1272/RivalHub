@@ -154,13 +154,12 @@ function StyleChart({
   return (
     <div className="min-w-0 border border-[var(--color-border)] bg-[var(--color-panel)] p-3 sm:p-4">
       <div className="flex items-baseline justify-between gap-2 px-1">
-        <div className="relative">
+        <div className="inline-flex items-center gap-1.5">
           <h3 id={`${id}-title`} className="text-base font-semibold">
             {chart.title}
           </h3>
           <HelpTooltip
             label={`${chart.title} 说明`}
-            className="absolute left-full top-1 ml-1.5"
             content={
               <>
                 <p>坐标轴自动缩放，象限表示当前成员间的相对风格；分数采用全站历史基准。</p>

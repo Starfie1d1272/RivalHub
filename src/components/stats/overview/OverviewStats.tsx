@@ -416,10 +416,9 @@ export function OverviewStats({
                 <div className="flex items-end justify-between gap-4 border-t border-[var(--color-border)] bg-[var(--color-panel-low)] px-4 py-4">
                   <div className="min-w-0">
                     <p className="text-[11px] uppercase tracking-[var(--tracking-label)] text-[var(--color-fg-mid)]">
-                      <span className="relative inline-block">
+                      <span className="inline-flex items-center gap-1">
                         Overall vs Full Buy
                         <StatsTooltip
-                          className="absolute left-full top-1/2 ml-1 -translate-y-1/2"
                           label="Overall vs Full Buy 统计口径说明"
                           content="汇总 ECO、半起和强起对阵 Full Buy 的回合。"
                         />
@@ -439,10 +438,9 @@ export function OverviewStats({
             <section className="min-w-0">
               <div className="mb-2.5">
                 <h3 className="font-semibold">
-                  <span className="relative inline-block">
+                  <span className="inline-flex items-center gap-1">
                     Round Situations
                     <StatsTooltip
-                      className="absolute left-full top-1/2 ml-1 -translate-y-1/2"
                       label="Round Situations 说明"
                       content="各类回合情境下的队伍表现。5v4、5v3 展示人数优势下胜率最低的队伍，其余项目展示最高值；仅比较达到样本门槛的队伍。"
                     />

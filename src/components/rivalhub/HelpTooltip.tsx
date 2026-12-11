@@ -83,7 +83,7 @@ export function HelpTooltip({
             }
           }}
           className={cn(
-            "inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-xs font-medium leading-none text-[var(--color-fg-secondary)] transition-colors hover:text-[var(--color-fg-primary)]",
+            "relative inline-flex size-3.5 shrink-0 items-center justify-center align-middle rounded-sm text-[11px] font-medium leading-none text-[var(--color-fg-secondary)] transition-colors hover:text-[var(--color-fg-primary)] after:absolute after:-inset-1 after:content-['']",
             className,
           )}
         >
