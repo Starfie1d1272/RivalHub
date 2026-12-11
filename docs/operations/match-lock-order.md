@@ -77,8 +77,8 @@ barriers both reproduce `40P01`. No blind replay fixes that compatibility gap.
    executable release prerequisite is merged and verified, this lock PR alone
    is not deployable evidence.
 5. Verify the candidate's exact identity and smoke, then resume independent
-   writers only at the same accepted source. Verify scheduler, durable BP
-   pending delivery and Mizar authority. Unknown requests recover through
+   writers only at the same accepted source. Verify scheduler and Mizar
+   authority. Unknown requests recover through
    receipts/facts; disconnection does not prove rollback. Concurrent/fault
    business writes remain confined to isolated fixtures; Production checks
    are low-frequency read-only observations.
@@ -94,13 +94,9 @@ release owner. Do not issue another install or rollback blindly.
 
 Keep the additive 0096/0097/0098 migration chain and durable acknowledgements;
 the old identity registry will fail closed on the new receipt FK until its
-registry is compatible. Normal rollback does not reverse DDL, erase generations, reset published
-watermarks, or delete OCR receipts. The old BP worker does not consume the new
-delivery watermark. If the chosen old source lacks that worker, its scheduler
-success cannot prove pending delivery completed. Pending obligations remain
-unconfirmed and must be recovered by a compatible forward source; any required
-public-cache hard expiry remains a release acceptance gap until its canonical
-owner confirms it. Do not keep a new season-first worker beside an old
+registry is compatible. Normal rollback does not reverse DDL, erase generations, or delete OCR
+receipts. The rollback source must satisfy the release compatibility floor
+recorded in `scripts/ops/release-compatibility.json`. Do not keep a new season-first worker beside an old
 match-first application as a workaround. If an eligible consistent rollback
 source or cache-consistency recovery is unavailable, retain the stopped state
 and report that exact blocker instead of claiming a safe rollback.

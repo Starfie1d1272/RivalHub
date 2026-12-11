@@ -77,40 +77,22 @@ disabled financial trigger substitutes for that rollout proof.
 
 ## Match projection postcommit delivery
 
-`match_veto_invalidations` is a server-only match projection delivery watermark. The historical table name remains unchanged. Its
-match key, generation, published generation, transaction-coalescing ID and
-bounded fact categories contain no actor, reason, credential or business
-payload. Rows follow match retention and cascade on actual match deletion;
-normal database backups include them. A restore must follow the existing
-public-cache reset/hard-expire procedure before traffic resumes: a historical
-published watermark is not proof that a surviving external cache matches the
-restored database. Browser Data API and Realtime have no grants or policies.
-
-Triggers register session, step, timeout, appeal, lineup, map, result and statistics changes in the same
-transaction as those facts. Statistics includes Demo import transitions, materialized projections and confirmed scoreboard rows. Generation advances once per match/transaction;
-additional categories in that transaction are merged. Unpublished categories
-are retained until delivery. In particular, map creation, replacement and
-rewind deletion register `map_plan`, which always retains broad statistics
-invalidation because map catalog/options also consume unfinished match maps.
-
-The postcommit owner reads current season/status and persisted facts in one query.
-It coalesces shared tag requests and confirms captured generations in one CAS
-after observing hard expiry in the Next.js cache handler. A new concurrent
-generation, cache exception or acknowledgement failure stays pending. The
-response reports whether the expiry request was accepted and whether room
-projection succeeded. A safe reconcile can retry an outstanding obligation
-with an idempotent domain outcome.
-
-Ordinary GET exposes the persisted pending flag. The veto scheduler processes
-up to fifty pending matches per invocation alongside timeout handling.
-`deliveryProcessed` counts selected rows. Only failed publication attempts
-rotate their captured pending generation using `updated_at`; successful
-acknowledgement and newer generations leave that ordering untouched.
-
 Canonical BP invalidation categories are defined in `src/types/veto-room.ts`:
 `lineups`, `appeals`, `veto_step`, `map_plan`, and legacy `veto`. Session,
-step and timeout triggers register `veto_step`; every map write independently
-unions `map_plan` in that same generation. Legacy backfill retains broad `veto`.
-Old/unknown categories and map plans always invalidate broadly. New known
-non-map steps may use the narrow scheduled/in-progress W09 contract; a mixed
-pending generation retains every unpublished broad category until CAS delivery.
+step and timeout changes carry `veto_step`; every map write independently
+unions `map_plan` into the committed receipt. Legacy backfill retains broad
+`veto`. Old/unknown categories and map plans always invalidate broadly. New
+known non-map steps on scheduled/in-progress matches use the narrow contract;
+a mixed receipt takes the union of its categories.
+
+No delivery state is persisted. After the domain commit, the calling Server
+Action or Route Handler fans the committed receipt out through
+`src/lib/matches/projection-invalidation/` using the match's current season
+and status. Only a receipt with committed changes invalidates; a no-op
+reconcile leaves shared caches untouched. A failed fan-out is reported to its
+caller (`match.veto.invalidation_failed`) and heals within the bounded
+cache lifetime of each cached read model; see
+[public cache invalidation](./cache-invalidation.md). The response reports
+only whether the room projection succeeded. The veto scheduler job handles
+timeouts and performs no cache work, so a restore needs no delivery reset and
+no public-cache hard expiry beyond restarting the process-local cache.
