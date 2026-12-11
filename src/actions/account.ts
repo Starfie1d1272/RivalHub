@@ -24,11 +24,7 @@ import {
   normalizePlayerDeclaredProfile,
   playerDeclaredProfileSchema,
 } from "@/lib/player-declared-profile";
-import {
-  updatePublicPlayerTag,
-  updatePublicStatsPlayerNames,
-  updatePublicStatsTag,
-} from "@/lib/revalidation";
+import { updatePublicPlayerTag, updatePublicStatsTag } from "@/lib/revalidation";
 import {
   changePrimarySteam64InTx,
   assertSteam64Available,
@@ -174,7 +170,6 @@ export async function updateProfile(input: ProfileInput): Promise<ActionResult<v
 
     if (identity.previousSteam64 !== identity.steam64) updatePublicStatsTag("identity", "all");
     updatePublicPlayerTag(session.userId);
-    updatePublicStatsPlayerNames();
     revalidatePath("/settings");
     return ok(undefined);
   } catch (e) {
@@ -212,7 +207,6 @@ export async function lookupSteamProfile(
         .from(users)
         .where(eq(users.steam64, steam64));
       for (const owner of owners) updatePublicPlayerTag(owner.id);
-      if (owners.length) updatePublicStatsPlayerNames();
     }
     return ok(result);
   } catch (e) {

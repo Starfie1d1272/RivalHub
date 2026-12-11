@@ -76,7 +76,7 @@ function parseSubmission(input: unknown): RivalHubEvidenceSubmission {
 }
 
 async function validateEvidenceForTarget(tx: TxDb, evidence: RivalHubEvidenceSubmission) {
-  const target = await loadCanonicalTarget(tx, evidence.target, true);
+  const target = await loadCanonicalTarget(tx, evidence.target);
   const validation = await validateCanonicalTarget(tx, evidence, target);
   const currentRevision = buildEvidenceRevisionForTarget(target);
   const issues = [...validation.issues];
@@ -134,7 +134,7 @@ export async function submitRivalHubEvidence(
     );
     const receipt = (response: EvidenceSubmissionResponse, changed = false) => ({
       response,
-      pendingMatchId: changed || target.pendingInvalidation ? target.match.id : undefined,
+      pendingMatchId: changed ? target.match.id : undefined,
     });
     const lineage = await resolveDemoImportLineageInTx(tx, {
       matchMapId: target.map.id,

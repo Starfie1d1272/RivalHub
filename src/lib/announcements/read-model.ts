@@ -58,7 +58,7 @@ function toPublic(row: PublicRow): PublicAnnouncement {
 }
 
 export async function listPublicAnnouncements(seasonId?: string): Promise<PublicAnnouncement[]> {
-  "use cache: remote";
+  "use cache";
   cacheLife("minutes");
   cacheTag(PUBLIC_ANNOUNCEMENTS_TAG, ...(seasonId ? [publicAnnouncementsSeasonTag(seasonId)] : []));
 
@@ -68,7 +68,7 @@ export async function listPublicAnnouncements(seasonId?: string): Promise<Public
 }
 
 export async function listAllPublicAnnouncements(): Promise<PublicAnnouncement[]> {
-  "use cache: remote";
+  "use cache";
   cacheLife("minutes");
   cacheTag(PUBLIC_ANNOUNCEMENTS_TAG);
 
@@ -80,7 +80,7 @@ export async function listAllPublicAnnouncements(): Promise<PublicAnnouncement[]
 export async function getLatestSeasonAnnouncement(
   seasonId: string,
 ): Promise<PublicAnnouncement | null> {
-  "use cache: remote";
+  "use cache";
   cacheLife("minutes");
   cacheTag(PUBLIC_ANNOUNCEMENTS_TAG, publicAnnouncementsSeasonTag(seasonId));
   const [row] = await readPublicAnnouncementRows(seasonId, { limit: 1, offset: 0 });
@@ -88,7 +88,7 @@ export async function getLatestSeasonAnnouncement(
 }
 
 export async function getPublicAnnouncementPage(seasonId: string | undefined, page: number) {
-  "use cache: remote";
+  "use cache";
   cacheLife("minutes");
   cacheTag(PUBLIC_ANNOUNCEMENTS_TAG, ...(seasonId ? [publicAnnouncementsSeasonTag(seasonId)] : []));
   const current = Number.isSafeInteger(page) && page > 0 && page <= 10000 ? page : 1;
@@ -137,7 +137,7 @@ async function readPublicAnnouncementRows(
 }
 
 export async function getLatestSiteAnnouncement(): Promise<PublicAnnouncement | null> {
-  "use cache: remote";
+  "use cache";
   cacheLife("minutes");
   cacheTag(PUBLIC_ANNOUNCEMENTS_TAG);
 
@@ -197,7 +197,7 @@ export async function getRelevantAttentionAnnouncement(
 // Cache public facts by scope; the clock must not create a new DB cache entry
 // every minute. Selection outside the cache preserves the minute boundary.
 async function getCachedAttentionCandidates(seasonId: string | null): Promise<PublicRow[]> {
-  "use cache: remote";
+  "use cache";
   cacheLife("minutes");
   cacheTag(PUBLIC_ANNOUNCEMENTS_TAG, ...(seasonId ? [publicAnnouncementsSeasonTag(seasonId)] : []));
 

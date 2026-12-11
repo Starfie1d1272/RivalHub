@@ -7,7 +7,7 @@ import { loadCompetitivePlatformCatalog } from "./catalog";
 
 /** Viewer-independent presentation only; validation/freezing keep their transaction loader. */
 export async function getPublicCompetitiveCatalog() {
-  "use cache: remote";
+  "use cache";
   cacheLife({ stale: 60, revalidate: 3600, expire: 86400 });
   cacheTag(PUBLIC_COMPETITIVE_CATALOG_TAG);
   return loadCompetitivePlatformCatalog(db, { concurrent: true });

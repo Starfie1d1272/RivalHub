@@ -7,7 +7,7 @@ export type VetoInteractionResponse = {
   room: VetoRoomView | null;
   receipt?: VetoMutationReceipt;
   refreshFailed?: boolean;
-  postCommit?: { invalidation: "complete" | "pending"; projection: "complete" | "pending" };
+  postCommit?: { projection: "complete" | "pending" };
 };
 
 export type VetoRecoveryFact =

@@ -63,9 +63,7 @@ export interface DraftTimeoutCronSummary {
   skipped: number;
 }
 
-export async function runDraftTimeoutCron(
-  onPicked?: (slug: string) => void,
-): Promise<DraftTimeoutCronSummary> {
+export async function runDraftTimeoutCron(): Promise<DraftTimeoutCronSummary> {
   const now = new Date();
   const timedOutStates = await db
     .select({ seasonId: draftState.seasonId })
@@ -78,7 +76,6 @@ export async function runDraftTimeoutCron(
     const result = await runAutoPickForSeason(state.seasonId, now);
     if (result.picked) {
       picked += 1;
-      onPicked?.(result.slug);
     } else {
       skipped += 1;
       if (result.reason === "no_eligible_player") {

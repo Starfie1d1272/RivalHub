@@ -19,7 +19,6 @@ import {
   matchRosters,
   matches,
   matchVetoAppeals,
-  matchVetoInvalidations,
   matchVetoSessions,
   matchVetoSteps,
   matchVetoTimeoutIncidents,
@@ -89,7 +88,6 @@ export interface VetoRoomCoreSnapshot {
   gameplayStarted: boolean;
   effectiveForceAt: Date | null;
   previousMatchBlocker: boolean;
-  pendingInvalidation?: boolean;
 }
 
 export type VetoMutationOutcome = "applied" | "idempotent" | "stale";
@@ -840,7 +838,6 @@ async function loadCoreSnapshotInTx(
     steps: VetoStepRow[];
     serverNow: Date;
     gameplayStarted: boolean;
-    pendingInvalidation: boolean;
   },
 ): Promise<VetoRoomCoreSnapshot> {
   const steps = loaded?.steps ?? (await readStepsInTx(tx, match.id));
@@ -863,13 +860,6 @@ async function loadCoreSnapshotInTx(
       : await loadStartTimingInTx(tx, match);
   const serverNow = loaded?.serverNow ?? (await databaseNow(tx));
   const gameplayStarted = loaded?.gameplayStarted ?? (await hasVetoGameplayInTx(tx, match.id));
-  const pendingInvalidation =
-    loaded?.pendingInvalidation ??
-    (
-      await tx.execute<{ pending: boolean }>(sql`SELECT EXISTS (
-    SELECT 1 FROM ${matchVetoInvalidations} WHERE ${matchVetoInvalidations.matchId}=${match.id}
-      AND ${matchVetoInvalidations.generation}>${matchVetoInvalidations.publishedGeneration}) AS pending`)
-    ).rows[0]!.pending;
   return {
     match,
     session,
@@ -881,7 +871,6 @@ async function loadCoreSnapshotInTx(
     gameplayStarted,
     effectiveForceAt: timing.effectiveForceAt,
     previousMatchBlocker: timing.previousMatchBlocker,
-    pendingInvalidation,
   };
 }
 
@@ -911,8 +900,6 @@ export async function readVetoRoomSnapshot(
           step: matchVetoSteps,
           serverNow: sql<string>`clock_timestamp()`.mapWith((value) => new Date(value)),
           gameplayStarted: vetoGameplayExists(matchId),
-          pendingInvalidation: sql<boolean>`EXISTS (SELECT 1 FROM ${matchVetoInvalidations} WHERE ${matchVetoInvalidations.matchId}=${matches.id}
-        AND ${matchVetoInvalidations.generation}>${matchVetoInvalidations.publishedGeneration})`,
         })
         .from(matches)
         .leftJoin(matchVetoSessions, eq(matchVetoSessions.matchId, matches.id))
@@ -927,7 +914,6 @@ export async function readVetoRoomSnapshot(
         steps: rows.flatMap((row) => (row.step ? [row.step] : [])),
         serverNow: first.serverNow,
         gameplayStarted: first.gameplayStarted,
-        pendingInvalidation: first.pendingInvalidation,
       });
     },
     { accessMode: "read only", isolationLevel: "repeatable read" },

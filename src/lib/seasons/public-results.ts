@@ -4,6 +4,7 @@ import { requireCompetitionFields } from "@/lib/matches/competition-context";
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { ALL_EVENT_STATS_TAG, eventStatsTag } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { and, asc, eq, inArray, count, max, or, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
@@ -227,8 +228,12 @@ export async function getPublicSeasonResultsBatch(
 async function cachedPublicSeasonResults(
   seasonList: readonly PublicSeason[],
 ): Promise<Map<string, PublicSeasonResults>> {
-  "use cache: remote";
-  cacheLife({ stale: 0, revalidate: Infinity, expire: Infinity });
+  "use cache";
+  cacheLife({
+    stale: 0,
+    revalidate: PUBLIC_STATS_CACHE_LIFE.revalidate,
+    expire: PUBLIC_STATS_CACHE_LIFE.expire,
+  });
   cacheTag(ALL_EVENT_STATS_TAG, ...seasonList.map(({ id }) => eventStatsTag(id)));
   return readSeasonResults(seasonList);
 }
@@ -414,8 +419,12 @@ export async function getPublicSeasonResultSummaries(
 async function cachedPublicSeasonResultSummaries(
   seasonList: readonly PublicSeason[],
 ): Promise<Map<string, PublicSeasonResultSummary>> {
-  "use cache: remote";
-  cacheLife({ stale: 0, revalidate: Infinity, expire: Infinity });
+  "use cache";
+  cacheLife({
+    stale: 0,
+    revalidate: PUBLIC_STATS_CACHE_LIFE.revalidate,
+    expire: PUBLIC_STATS_CACHE_LIFE.expire,
+  });
   cacheTag(ALL_EVENT_STATS_TAG, ...seasonList.map(({ id }) => eventStatsTag(id)));
   return readSeasonResultSummaries(seasonList);
 }

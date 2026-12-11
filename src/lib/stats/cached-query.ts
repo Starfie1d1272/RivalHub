@@ -21,6 +21,7 @@ import {
   eventStatsTag,
   matchStatsTag,
 } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { CS2_MAP_CATALOG } from "@/lib/config/cs2-maps";
 import { AppError, ErrorCode } from "@/lib/errors";
 import {
@@ -104,11 +105,11 @@ async function requirePublicEntry(seasonId: string, entryId: string): Promise<vo
 function statsCachePolicy(seasonId?: string): void {
   if (seasonId) cacheTag(ALL_EVENT_STATS_TAG, eventStatsTag(seasonId));
   else cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
 }
 
 async function cachedTournamentTeam(scope: TeamScope) {
-  "use cache: remote";
+  "use cache";
   statsCachePolicy(scope.seasonId);
   return observePublicStatsFill(async () =>
     preservePublicStatsDependencyFailure(() => getTournamentTeamDetail(scope)),
@@ -140,7 +141,7 @@ export async function getPublicTournamentTeamDetail(scope: TeamScope, visibility
 
 /** The canonical career queries themselves restrict the corpus to public events. */
 async function cachedPlayerCareerDetail(scope: PlayerCareerScope) {
-  "use cache: remote";
+  "use cache";
   statsCachePolicy();
   return observePublicStatsFill(async () =>
     preservePublicStatsDependencyFailure(() => getPlayerCareerDetail(scope)),
@@ -148,7 +149,7 @@ async function cachedPlayerCareerDetail(scope: PlayerCareerScope) {
 }
 
 async function cachedPlayerFilterOptions(playerId: string) {
-  "use cache: remote";
+  "use cache";
   statsCachePolicy();
   return observePublicStatsFill(() =>
     preservePublicStatsDependencyFailure(() => getPlayerCareerFilterOptions(playerId)),
@@ -180,7 +181,7 @@ export async function getPublicPlayerCareerDetail(scope: PlayerCareerScope) {
 }
 
 async function cachedLongTeamCareerDetail(teamId: string) {
-  "use cache: remote";
+  "use cache";
   statsCachePolicy();
   return observePublicStatsFill(async () =>
     preservePublicStatsDependencyFailure(() => getLongTeamCareerDetail(teamId)),
@@ -204,9 +205,9 @@ const isPublicMatch = cache(async (matchId: string) => {
 });
 
 async function cachedMatchPerformance({ matchId }: { matchId: string; seasonId: string }) {
-  "use cache: remote";
+  "use cache";
   cacheTag(ALL_EVENT_STATS_TAG, matchStatsTag(matchId));
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   return observePublicStatsFill(() =>
     preservePublicStatsDependencyFailure(() => getMatchPerformance(matchId)),
   );

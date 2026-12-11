@@ -9,11 +9,12 @@ import { db } from "@/db/client";
 import { seasons } from "@/db/schema";
 import { getTournamentPerformancePopulations } from "./tournament-query";
 import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { compilePlayerAttributeBenchmark } from "./player-attributes";
 
 async function cachedPlayerAttributeBenchmark() {
-  "use cache: remote";
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  "use cache";
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   cacheTag(PUBLIC_STATS_TAG);
   return observeStatsCacheFill("benchmark", () =>
     observePublicStatsFill(() =>

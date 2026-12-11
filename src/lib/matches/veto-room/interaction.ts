@@ -63,7 +63,7 @@ export async function runVetoInteraction(
     ...(await finishVetoInteraction(
       input.matchId,
       outcome.outcome,
-      outcome.changed,
+      outcome,
       mode,
       authorization,
       readableSeasonId,
@@ -76,35 +76,31 @@ export async function runVetoInteraction(
 export async function finishVetoInteraction<T>(
   matchId: string,
   outcome: T,
-  _changed: boolean,
+  receipt: { changed: boolean; affectedFacts?: readonly string[] },
   mode: "action" | "route" = "action",
   authorization?: Awaited<ReturnType<typeof getCurrentUserAuthorization>>,
   expectedSeasonId?: string,
 ) {
-  let invalidation: "complete" | "pending" = "pending";
-  try {
-    await deliverMatchProjectionInvalidations(mode, [matchId]);
-    invalidation = "complete";
-  } catch {
-    // The durable generation stays pending. Even a no-op reconcile retries it.
-    logEvent({
-      level: "warn",
-      event: "match.veto.invalidation_pending",
-      scope: "match",
-      operation: "veto.invalidate",
-      retryable: true,
-    });
+  // Only a committed change invalidates; a no-op reconcile must not flush shared caches.
+  if (receipt.changed) {
+    try {
+      await deliverMatchProjectionInvalidations(mode, [matchId], receipt.affectedFacts);
+    } catch {
+      // Bounded cache lifetimes heal a missed fan-out; the room itself stays readable.
+      logEvent({
+        level: "warn",
+        event: "match.veto.invalidation_failed",
+        scope: "match",
+        operation: "veto.invalidate",
+        retryable: true,
+      });
+    }
   }
   try {
     const room = await (authorization === undefined
       ? getVetoRoomView(matchId)
       : getVetoRoomView(matchId, authorization, expectedSeasonId));
-    return {
-      outcome,
-      room,
-      refreshFailed: invalidation === "pending",
-      postCommit: { invalidation, projection: "complete" as const },
-    };
+    return { outcome, room, refreshFailed: false, postCommit: { projection: "complete" as const } };
   } catch {
     logEvent({
       level: "warn",
@@ -117,7 +113,7 @@ export async function finishVetoInteraction<T>(
       outcome,
       room: null,
       refreshFailed: true,
-      postCommit: { invalidation, projection: "pending" as const },
+      postCommit: { projection: "pending" as const },
     };
   }
 }

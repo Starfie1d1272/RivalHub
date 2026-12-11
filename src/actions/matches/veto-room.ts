@@ -42,7 +42,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 
 async function finishMutation<T>(matchId: string, outcome: T, changed = true) {
   try {
-    return ok(await finishVetoInteraction(matchId, outcome, changed));
+    return ok(await finishVetoInteraction(matchId, outcome, { changed }));
   } catch {
     logEvent({
       level: "warn",

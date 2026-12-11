@@ -48,8 +48,8 @@ export interface PublicHomeProjection {
 export async function getPublicHomeProjection(
   allSeasons: PublicSeasonWithCompletion[],
 ): Promise<PublicHomeProjection> {
-  "use cache: remote";
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
   cacheTag(PUBLIC_HOME_TAG);
 
   const featured = selectFeaturedSeason(allSeasons) ?? null;

@@ -6,7 +6,6 @@ import { db } from "@/db/client";
 import { users } from "@/db/schema";
 import {
   ALL_EVENT_STATS_TAG,
-  PUBLIC_STATS_PLAYER_NAMES_TAG,
   eventStatsTag,
   publicSeasonTag,
   seasonMatchesTag,
@@ -138,12 +137,11 @@ function statsCacheTags(seasonId: string, slug: string) {
     seasonParticipantsTag(seasonId),
     eventStatsTag(seasonId),
     ALL_EVENT_STATS_TAG,
-    PUBLIC_STATS_PLAYER_NAMES_TAG,
   );
 }
 
 export async function readPlayerStats(seasonId: string, slug: string, filters: StatsFilters) {
-  "use cache: remote";
+  "use cache";
   cacheLife("seconds");
   statsCacheTags(seasonId, slug);
   const data = await getTournamentStats({
@@ -202,7 +200,7 @@ export async function playerStatsDto(data: Stats) {
 }
 
 export async function readTeamStats(seasonId: string, slug: string, filters: StatsFilters) {
-  "use cache: remote";
+  "use cache";
   cacheLife("seconds");
   statsCacheTags(seasonId, slug);
   const data = await getTournamentStats({

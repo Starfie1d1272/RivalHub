@@ -26,7 +26,6 @@ export interface MatchTimeAutoAwardCronSummary {
   /** Internal causes; the scheduler runner must remove these from its DTO. */
   lineupFailures: unknown[];
   lineupRequestId: string;
-  affectedMatches: Array<{ seasonSlug: string; matchId: string }>;
 }
 
 export async function runMatchTimeAutoAwardCron(
@@ -36,7 +35,7 @@ export async function runMatchTimeAutoAwardCron(
   const lineupRequestId = ensureRequestId();
   const lineups = { created: 0, blocked: 0, failed: 0 };
   const lineupFailures: unknown[] = [];
-  const affectedMatches: MatchTimeAutoAwardCronSummary["affectedMatches"] = [];
+  const committedLineupMatches: Array<{ seasonSlug: string; matchId: string }> = [];
   const dueLineups = await db
     .select()
     .from(matches)
@@ -62,7 +61,7 @@ export async function runMatchTimeAutoAwardCron(
       });
       if (outcome) {
         lineups.created += outcome.created;
-        affectedMatches.push({ seasonSlug: outcome.seasonSlug, matchId: outcome.matchId });
+        committedLineupMatches.push({ seasonSlug: outcome.seasonSlug, matchId: outcome.matchId });
       }
     } catch (error) {
       // Only the eligibility owner's explicit business rejection is waiting.
@@ -83,9 +82,9 @@ export async function runMatchTimeAutoAwardCron(
   }
   const proposalTimeoutResult = await autoAcceptExpiredProposals(clock).catch((error) => {
     // These transactions have already committed. A later read failure must
-    // not discard their cache invalidation targets or replay their writes.
-    if (affectedMatches.length)
-      throw new CommittedDefaultLineupsError(error, lineupRequestId, affectedMatches);
+    // neither discard them nor replay their writes.
+    if (committedLineupMatches.length)
+      throw new CommittedDefaultLineupsError(error, lineupRequestId, committedLineupMatches);
     throw error;
   });
 
@@ -94,7 +93,6 @@ export async function runMatchTimeAutoAwardCron(
     lineups,
     lineupFailures,
     lineupRequestId,
-    affectedMatches: [...affectedMatches, ...proposalTimeoutResult.affectedMatches],
   };
 }
 
@@ -103,7 +101,6 @@ async function autoAcceptExpiredProposals(clock: () => Date): Promise<{
   awarded: number;
   skipped: number;
   failed: number;
-  affectedMatches: Array<{ seasonSlug: string; matchId: string }>;
 }> {
   const expiredBefore = new Date(clock().getTime() - PROPOSAL_RESPONSE_HOURS * 60 * 60 * 1000);
 
@@ -121,7 +118,6 @@ async function autoAcceptExpiredProposals(clock: () => Date): Promise<{
   let awarded = 0;
   let skipped = 0;
   let failed = 0;
-  const affectedMatches: Array<{ seasonSlug: string; matchId: string }> = [];
   for (const item of settled) {
     if (item.status === "rejected") {
       failed += 1;
@@ -129,13 +125,12 @@ async function autoAcceptExpiredProposals(clock: () => Date): Promise<{
     }
     if (item.value.awarded) {
       awarded += 1;
-      affectedMatches.push({ seasonSlug: item.value.seasonSlug, matchId: item.value.matchId });
     } else {
       skipped += 1;
     }
   }
 
-  return { processed: expiredProposals.length, awarded, skipped, failed, affectedMatches };
+  return { processed: expiredProposals.length, awarded, skipped, failed };
 }
 
 class AutoAcceptWindowElapsed extends Error {}

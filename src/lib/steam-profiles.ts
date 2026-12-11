@@ -1,7 +1,6 @@
 import "server-only";
 
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { after } from "next/server";
 import { db } from "@/db/client";
 import type { DB, TxDb } from "@/db/client";
 import { steamProfiles, users } from "@/db/schema";
@@ -11,11 +10,6 @@ import {
   type SteamProfileSummary,
 } from "@/lib/steam";
 import { AppError, ErrorCode } from "@/lib/errors";
-import {
-  revalidatePublicHomeTag,
-  revalidatePublicPlayerTags,
-  revalidatePublicStatsPlayerNames,
-} from "@/lib/revalidation";
 
 type SteamProfileDatabase = DB | TxDb;
 
@@ -159,13 +153,6 @@ export async function loadOrFetchSteamProfiles(
       setWhere: sql`(${steamProfiles.personaName}, ${steamProfiles.profileUrl}, ${steamProfiles.avatarUrl}) IS DISTINCT FROM (excluded.persona_name, excluded.profile_url, excluded.avatar_url)`,
     })
     .returning({ steam64: steamProfiles.steam64 });
-  // This owner is also used while rendering the admin workbench. Invalidate
-  // after the response rather than invoking revalidateTag during render.
-  if (changed.length > 0)
-    after(() => {
-      revalidatePublicHomeTag();
-      revalidatePublicStatsPlayerNames();
-    });
   // A concurrent insert may have already stored identical display fields.
   // Preserve the successful fetch time without counting it as a display change.
   const changedIds = new Set(changed.map((row) => row.steam64));
@@ -241,54 +228,43 @@ export async function refreshSteamProfiles() {
 
   const cached = await loadSteamProfilesBySteam64(db, steam64s);
   const changedSteam64s = new Set<string>();
-  let namesChanged = false;
   let unresolved = 0;
   let failed = 0;
-  try {
-    for (let offset = 0; offset < steam64s.length; offset += STEAM_SUMMARY_BATCH_SIZE) {
-      const batch = steam64s.slice(offset, offset + STEAM_SUMMARY_BATCH_SIZE);
-      const fetchedAt = new Date();
-      const result = await getSteamPlayerSummaries(batch, 5000);
-      if (result.status === "unconfigured") throw new Error("STEAM_PROFILE_UNCONFIGURED");
-      if (result.status === "failed") {
-        failed += 1;
-        continue;
-      }
-
-      const profiles = [...result.profiles.values()];
-      unresolved += batch.length - profiles.length;
-      if (!profiles.length) continue;
-      await db
-        .insert(steamProfiles)
-        .values(profiles.map((profile) => ({ ...profile, fetchedAt })))
-        .onConflictDoUpdate({
-          target: steamProfiles.steam64,
-          set: {
-            personaName: sql`excluded.persona_name`,
-            profileUrl: sql`excluded.profile_url`,
-            avatarUrl: sql`excluded.avatar_url`,
-            fetchedAt: sql`excluded.fetched_at`,
-          },
-          setWhere: sql`${steamProfiles.fetchedAt} <= excluded.fetched_at`,
-        });
-      for (const profile of profiles) {
-        const previous = cached.get(profile.steam64);
-        if (previous?.personaName !== profile.personaName) namesChanged = true;
-        if (
-          previous?.personaName !== profile.personaName ||
-          previous?.profileUrl !== profile.profileUrl ||
-          previous?.avatarUrl !== profile.avatarUrl
-        )
-          changedSteam64s.add(profile.steam64);
-      }
+  for (let offset = 0; offset < steam64s.length; offset += STEAM_SUMMARY_BATCH_SIZE) {
+    const batch = steam64s.slice(offset, offset + STEAM_SUMMARY_BATCH_SIZE);
+    const fetchedAt = new Date();
+    const result = await getSteamPlayerSummaries(batch, 5000);
+    if (result.status === "unconfigured") throw new Error("STEAM_PROFILE_UNCONFIGURED");
+    if (result.status === "failed") {
+      failed += 1;
+      continue;
     }
-  } finally {
-    revalidatePublicPlayerTags(
-      candidates
-        .filter((candidate) => candidate.steam64 && changedSteam64s.has(candidate.steam64))
-        .map((candidate) => candidate.id),
-      namesChanged,
-    );
+
+    const profiles = [...result.profiles.values()];
+    unresolved += batch.length - profiles.length;
+    if (!profiles.length) continue;
+    await db
+      .insert(steamProfiles)
+      .values(profiles.map((profile) => ({ ...profile, fetchedAt })))
+      .onConflictDoUpdate({
+        target: steamProfiles.steam64,
+        set: {
+          personaName: sql`excluded.persona_name`,
+          profileUrl: sql`excluded.profile_url`,
+          avatarUrl: sql`excluded.avatar_url`,
+          fetchedAt: sql`excluded.fetched_at`,
+        },
+        setWhere: sql`${steamProfiles.fetchedAt} <= excluded.fetched_at`,
+      });
+    for (const profile of profiles) {
+      const previous = cached.get(profile.steam64);
+      if (
+        previous?.personaName !== profile.personaName ||
+        previous?.profileUrl !== profile.profileUrl ||
+        previous?.avatarUrl !== profile.avatarUrl
+      )
+        changedSteam64s.add(profile.steam64);
+    }
   }
   if (failed) throw new Error(`STEAM_PROFILE_PROVIDER_FAILED: ${failed} batches`);
   return { processed: steam64s.length, updated: changedSteam64s.size, unresolved };

@@ -1,19 +1,15 @@
 import "server-only";
 
 import { eq, sql } from "drizzle-orm";
-import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db/client";
 import { steamProfiles, users } from "@/db/schema";
-import { PUBLIC_STATS_PLAYER_NAMES_TAG } from "@/lib/cache/tags";
 import { getPublicDisplayName } from "@/lib/identity/display-name";
 import { preservePublicStatsDependencyFailure } from "./availability";
 import type { PublicStatsData } from "./public-view";
 import { isPlayerRecord } from "./record-facts";
 
+/** One indexed batch per view; the key set is high-cardinality and admission-free, so it reads PostgreSQL directly. */
 async function readPlayerNames(ids: string[]) {
-  "use cache: remote";
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
-  cacheTag(PUBLIC_STATS_PLAYER_NAMES_TAG);
   return preservePublicStatsDependencyFailure(async () => {
     const rows = await db
       .select({

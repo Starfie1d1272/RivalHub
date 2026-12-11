@@ -13,7 +13,6 @@ import {
 } from "@/db/schema";
 import {
   ALL_EVENT_STATS_TAG,
-  PUBLIC_STATS_PLAYER_NAMES_TAG,
   eventStatsTag,
   publicSeasonTag,
   seasonMatchesTag,
@@ -84,7 +83,7 @@ async function dataUpdatedAt(seasonId: string) {
 }
 
 export async function readDataset(seasonId: string, slug: string) {
-  "use cache: remote";
+  "use cache";
   // Expire synchronously so cold rebuilds pass through the process-wide admission gate.
   cacheLife({ stale: 0, revalidate: 300, expire: 300 });
   cacheTag(
@@ -93,7 +92,6 @@ export async function readDataset(seasonId: string, slug: string) {
     seasonParticipantsTag(seasonId),
     eventStatsTag(seasonId),
     ALL_EVENT_STATS_TAG,
-    PUBLIC_STATS_PLAYER_NAMES_TAG,
   );
   const season = await readSeason(seasonId, slug);
   if (!season) return null;
