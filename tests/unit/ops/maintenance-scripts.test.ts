@@ -143,4 +143,93 @@ describe("SPEC-003 host maintenance scripts", () => {
     expect(workerScript).not.toMatch(/<<'SQL'\s*<\/dev\/null/);
     expect(workerScript).toContain("rivalhub_pre_restore");
   });
+
+  it("update.sh reports readiness failures with HTTP diagnostics instead of swallowing them", () => {
+    const updateScript = readFileSync(join(OPS_DIR, "update.sh"), "utf8");
+    expect(updateScript).not.toContain("readiness_json 2>/dev/null");
+    expect(updateScript).toContain("readiness HTTP ");
+    expect(updateScript).toContain("could not read application readiness");
+  });
+
+  it("update.sh creates the snapshot only after drain and prunes only complete snapshots", () => {
+    const updateScript = readFileSync(join(OPS_DIR, "update.sh"), "utf8");
+    const drainIdx = updateScript.indexOf("if ! wait_for_drain; then");
+    const snapIdx = updateScript.indexOf('snap="$(mktemp');
+    expect(drainIdx).toBeGreaterThan(-1);
+    expect(snapIdx).toBeGreaterThan(drainIdx);
+    expect(updateScript).toContain('[[ -f "$dir/database.tar.age" ]] || continue');
+  });
+
+  it("update.sh rollback restores managed files through sync_managed", () => {
+    const updateScript = readFileSync(join(OPS_DIR, "update.sh"), "utf8");
+    const rollbackIdx = updateScript.indexOf("rollback_to_previous()");
+    const syncIdx = updateScript.indexOf('sync_managed "$snap"', rollbackIdx);
+    expect(rollbackIdx).toBeGreaterThan(-1);
+    expect(syncIdx).toBeGreaterThan(rollbackIdx);
+  });
+
+  it("update.sh publishes a minimal result file with truthful siteState", () => {
+    const updateScript = readFileSync(join(OPS_DIR, "update.sh"), "utf8");
+    expect(updateScript).toContain("RIVALHUB_RESULT_FILE");
+    expect(updateScript).toContain(
+      "{status: $status, phase: $phase, siteState: $siteState, summary: $summary, rawDetail: $rawDetail}",
+    );
+    for (const state of ["unchanged", "recovered", "maintenance"]) {
+      expect(updateScript).toContain(`site_state=${state}`);
+    }
+  });
+
+  it("maintenance-worker.sh shares one result writer; only auto noop keeps the previous record", () => {
+    const workerScript = readFileSync(join(OPS_DIR, "maintenance-worker.sh"), "utf8");
+    expect(workerScript).toContain("run_update_with_result manual");
+    expect(workerScript).toContain("run_update_with_result auto");
+    expect(workerScript).toContain('if [[ "$trigger" == auto ]]; then return 0; fi');
+    expect(workerScript).toContain("RIVALHUB_RESULT_FILE=");
+    // Failed results keep bounded tail diagnostics; the job is published before
+    // the request file is consumed so observers never see a vanished request.
+    expect(workerScript).toContain("cut -c1-400");
+    const procIdx = workerScript.indexOf("process_requests()");
+    const publishIdx = workerScript.indexOf('write_worker_status "$job_json"', procIdx);
+    const consumeIdx = workerScript.indexOf('rm -f -- "$req_file"', publishIdx);
+    expect(publishIdx).toBeGreaterThan(procIdx);
+    expect(consumeIdx).toBeGreaterThan(publishIdx);
+  });
+
+  it("update.sh names every critical failure and protects a stopped site", () => {
+    const updateScript = readFileSync(join(OPS_DIR, "update.sh"), "utf8");
+    for (const reason of [
+      "failed to create the pre-upgrade encrypted backup",
+      "could not install the target deployment files",
+      "target Compose configuration is invalid",
+      "database migration failed",
+      "could not start the upgraded instance",
+    ]) {
+      expect(updateScript).toContain(`fail '${reason}'`);
+    }
+    // Drain failures distinguish unreadable readiness from busy counters.
+    expect(updateScript).toContain('fail "could not read application readiness: $drain_error"');
+    // A stopped site is never told to retry; restore failure never claims recovery.
+    expect(updateScript).toContain("站点已停机保护，本次维护未能恢复网站");
+    expect(updateScript).toContain("旧版本部署文件恢复失败，站点已停机保护");
+    const rollbackIdx = updateScript.indexOf("rollback_to_previous()");
+    const caddyIdx = updateScript.indexOf("--force-recreate caddy", rollbackIdx);
+    const probeIdx = updateScript.indexOf("probe health", rollbackIdx);
+    expect(caddyIdx).toBeGreaterThan(rollbackIdx);
+    expect(probeIdx).toBeGreaterThan(caddyIdx);
+  });
+
+  it("both Caddy entrypoints block the internal maintenance API from public traffic", () => {
+    for (const path of ["Caddyfile", "scripts/ops/host-caddy-maintenance.snippet"]) {
+      expect(readFileSync(join(REPO_ROOT, path), "utf8")).toContain(
+        "respond /api/internal/maintenance/* 404",
+      );
+    }
+  });
+
+  it("oci-smoke.sh exercises the internal readiness route with a real deployment token", () => {
+    const smokeScript = readFileSync(join(REPO_ROOT, "scripts/ci/oci-smoke.sh"), "utf8");
+    expect(smokeScript).toContain("RIVALHUB_MAINTENANCE_TOKEN");
+    expect(smokeScript).toContain("maintenance/readiness");
+    expect(smokeScript).toContain("wrong-token");
+  });
 });

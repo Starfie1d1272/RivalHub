@@ -26,6 +26,7 @@ export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 export RIVALHUB_DB_PASSWORD="$(openssl rand -hex 32)"
 export ADMIN_SESSION_SECRET="$(openssl rand -hex 32)"
 export RIVALHUB_CONFIG_MASTER_KEY="$(openssl rand -hex 32)"
+export RIVALHUB_MAINTENANCE_TOKEN="$(openssl rand -hex 32)"
 
 sql() {
   docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rivalhub -d rivalhub -Atc "$1"
@@ -40,6 +41,30 @@ check_http() {
     https://localhost/api/health | jq -e '.ok == true'
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/system/release |
     jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" '.releaseTag == $tag and .releaseCommit == $sha'
+
+  # Readiness accepts the deployment token from inside the container even though
+  # Next.js adds forwarding headers on loopback, and Caddy never exposes the path.
+  docker compose exec -T rivalhub node -e '
+    fetch("http://127.0.0.1:3000/api/internal/maintenance/readiness", {
+      headers: { authorization: "Bearer " + process.env.RIVALHUB_MAINTENANCE_TOKEN },
+    })
+      .then(async (response) => {
+        if (response.status !== 200) process.exit(1);
+        const body = await response.json();
+        if (typeof body.ready !== "boolean" || typeof body.drained !== "boolean") process.exit(1);
+      })
+      .catch(() => process.exit(1));
+  '
+  test "$(docker compose exec -T rivalhub node -e '
+    fetch("http://127.0.0.1:3000/api/internal/maintenance/readiness", {
+      headers: { authorization: "Bearer wrong-token" },
+    })
+      .then((response) => process.stdout.write(String(response.status)))
+      .catch(() => process.exit(1));
+  ')" = 401
+  test "$(curl --insecure --silent --show-error --max-time 5 -o /dev/null -w '%{http_code}' \
+    -H "Authorization: Bearer $RIVALHUB_MAINTENANCE_TOKEN" \
+    https://localhost/api/internal/maintenance/readiness)" = 404
   curl --insecure --fail --silent --show-error --max-time 5 https://localhost/api/public/v1/openapi.json |
     jq -e '.openapi == "3.1.0" and (.paths | length == 13) and (.paths["/maps/{mapId}/data/package"] | has("get") and has("head"))'
   test "$(curl --insecure --silent --show-error --max-time 5 -D "$directory/root.headers" -o "$directory/root.json" -w '%{http_code}' https://localhost/api/public/v1)" = 200

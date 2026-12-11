@@ -6,7 +6,7 @@ import {
   readMaintenanceRequestProgress,
   readUpgradePolicyView,
 } from "@/lib/maintenance/admin-view";
-import { readMaintenanceProtocol } from "@/lib/maintenance/protocol";
+import { maintenanceRequestPending, readMaintenanceProtocol } from "@/lib/maintenance/protocol";
 
 const HEADERS = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 
@@ -18,8 +18,12 @@ export async function GET(request: Request): Promise<Response> {
     const status = error instanceof AppError && error.code === ErrorCode.UNAUTHORIZED ? 401 : 403;
     return Response.json({ error: "需要超级管理员权限。" }, { status, headers: HEADERS });
   }
-  const protocol = readMaintenanceProtocol();
   const requestId = new URL(request.url).searchParams.get("requestId");
+  // Read the queue file before the worker status: the worker publishes
+  // currentJob before consuming the file, so this order never observes a
+  // request that is already gone without its job or result.
+  const requestPending = requestId ? maintenanceRequestPending(requestId) : false;
+  const protocol = readMaintenanceProtocol();
   return Response.json(
     {
       available: protocol.available,
@@ -32,7 +36,9 @@ export async function GET(request: Request): Promise<Response> {
       lastBackup: readLastBackupView(protocol.status?.lastBackup),
       backupPolicy: readBackupPolicyView(protocol.status?.backupPolicy),
       upgradePolicy: readUpgradePolicyView(protocol.status?.upgradePolicy),
-      request: requestId ? readMaintenanceRequestProgress(requestId, protocol) : null,
+      request: requestId
+        ? readMaintenanceRequestProgress(requestId, protocol, requestPending)
+        : null,
     },
     { headers: HEADERS },
   );

@@ -238,9 +238,24 @@ export function isMaintenanceDownloadName(value: unknown): value is string {
 
 export type MaintenanceRequestState = "queued" | "running" | "succeeded" | "failed";
 
+export type MaintenanceSiteState = "unchanged" | "recovered" | "maintenance" | "unknown";
+
+const SITE_STATES: readonly MaintenanceSiteState[] = [
+  "unchanged",
+  "recovered",
+  "maintenance",
+  "unknown",
+];
+
 export interface MaintenanceRequestProgress {
   state: MaintenanceRequestState;
   detail: string | null;
+  phase?: string | null;
+  /** Actual site outcome reported by the host; older workers leave it unknown. */
+  siteState?: MaintenanceSiteState;
+  rawDetail?: string | null;
+  trigger?: "manual" | "auto" | null;
+  finishedAt?: string | null;
 }
 
 function requestIdOf(value: unknown): string | null {
@@ -248,21 +263,35 @@ function requestIdOf(value: unknown): string | null {
   return optionalString(source?.requestId);
 }
 
+function siteStateOf(value: unknown): MaintenanceSiteState {
+  return SITE_STATES.includes(value as MaintenanceSiteState)
+    ? (value as MaintenanceSiteState)
+    : "unknown";
+}
+
+function triggerOf(value: unknown): "manual" | "auto" | null {
+  return value === "manual" || value === "auto" ? value : null;
+}
+
 /**
  * The host owns the lifecycle; the application only projects it. A request the
  * worker has not picked up yet stays `queued`, so the UI never mistakes an
- * inactive maintenance lock for a finished job.
+ * inactive maintenance lock for a finished job. Once the request file is gone
+ * and neither currentJob nor lastResult mentions the request, the host will
+ * never report on it again: return null so the UI ends tracking.
  */
 export function readMaintenanceRequestProgress(
   requestId: string,
   protocol: MaintenanceProtocolState,
-): MaintenanceRequestProgress {
+  requestPending = true,
+): MaintenanceRequestProgress | null {
   const status = protocol.status;
   if (requestIdOf(status?.currentJob) === requestId) {
     const job = record(status?.currentJob);
     return {
       state: "running",
       detail: optionalString(job?.phase ?? job?.message) ?? protocol.notice?.message ?? null,
+      phase: optionalString(job?.phase),
     };
   }
   if (requestIdOf(status?.lastResult) === requestId) {
@@ -274,7 +303,13 @@ export function readMaintenanceRequestProgress(
         optionalString(result?.summary ?? result?.message ?? result?.error) ??
         protocol.notice?.message ??
         null,
+      phase: optionalString(result?.phase),
+      siteState: siteStateOf(result?.siteState),
+      rawDetail: optionalString(result?.rawDetail),
+      trigger: triggerOf(result?.trigger),
+      finishedAt: optionalString(result?.finishedAt),
     };
   }
+  if (!requestPending) return null;
   return { state: "queued", detail: protocol.notice?.message ?? null };
 }

@@ -101,29 +101,103 @@ bash scripts/ops/update.sh
 bash scripts/ops/update.sh vX.Y.Z
 ```
 
-升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑。正式升级会拉起维护锁、在停止应用后生成一份静默加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），并在迁移与验活通过后自动清理旧快照（保留最近两份）。
+升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑；配置了 `RIVALHUB_MAINTENANCE_TOKEN` 时，还会经容器内就绪接口做一次只读 admission 预检（`--check` 同样执行，拉取镜像后再次确认）。正式升级会拉起维护锁、等待在途任务排空，然后在停止应用后生成一份静默加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），迁移与验活通过后自动清理旧快照——只清理包含 `database.tar.age` 的完整快照并保留最近两份，中断遗留的不完整目录不会被自动删除。
 
-目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败时，按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
+设置 `RIVALHUB_RESULT_FILE` 时，脚本在退出前向该路径写入最小 JSON 结果（`status`、`phase`、`siteState`、`summary`、`rawDetail`），供维护 Worker 记录最近一次维护结果；命令行输出保持人类可读。`siteState` 如实区分：停机前失败为 `unchanged`，成功回退旧版本并验活为 `recovered`，仍停在维护页为 `maintenance`。
 
-如需手动执行，步骤如下：
+目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败且清单允许回退（`backwardCompatibleSince`）时，脚本会用快照恢复旧版本的全部部署文件并重新验活；其余失败按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
 
-1. 查看目标版本的 Release 说明与迁移变更，先做一次加密备份并记下当前正在运行的镜像 digest。如果包含不兼容旧应用的数据库变更，建议先安排简短维护窗口。
-2. 将 `.env` 中的 `RIVALHUB_IMAGE` 更新为新版本 digest，保持 PostgreSQL 运行，依次拉取镜像、停应用、跑迁移并重建应用容器：
+### 网络与代理（中国大陆服务器）
+
+安装与升级前，确认服务器能访问 GitHub（`api.github.com` 与 Release 下载）、GHCR（`ghcr.io`）和 Docker Hub；无法直连时先配置代理：
+
+- **手工执行脚本**：`update.sh` 保留 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`，导出后直接运行即可。
+- **systemd 维护 Worker**：用 `systemctl edit rivalhub-maintenance.service` 追加 drop-in，不要整份覆盖既有 unit 配置：
+
+  ```ini
+  [Service]
+  Environment=HTTPS_PROXY=http://127.0.0.1:7890
+  Environment=NO_PROXY=localhost,127.0.0.1,postgres,rivalhub
+  ```
+
+  保存后自动生效于下一次触发。
+
+- **Docker 拉取镜像**：为 Docker daemon 配置代理（如 `/etc/systemd/system/docker.service.d/http-proxy.conf` 写入同样的 `Environment=`），然后 `systemctl daemon-reload && systemctl restart docker`；重启 daemon 会影响运行中的容器，请安排在维护窗口执行。
+
+如需手动执行（也是 v2.30.0 / v2.30.1 实例的一次性恢复升级路径——旧容器会以 401 拒绝就绪请求，升级器预检无法通过），在实例目录按以下步骤操作：
+
+1. 查看目标版本的 Release 说明与迁移变更。暂停维护 Worker 并确认没有运行中的维护任务，避免手动升级期间定时任务介入：
 
    ```sh
-   docker compose pull rivalhub &&
-     docker compose stop rivalhub &&
-     docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
+   sudo systemctl stop rivalhub-maintenance.timer &&
+     ! systemctl is-active --quiet rivalhub-maintenance.service &&
+     echo 'maintenance worker idle'
+   ```
+
+2. 下载发行清单与部署包并校验（`&&` 串联，任一步失败即停止）：
+
+   ```sh
+   TAG=vX.Y.Z
+   curl -fsSL -o /tmp/release-manifest.json \
+     "https://github.com/Starfie1d1272/RivalHub/releases/download/$TAG/release-manifest.json" &&
+     curl -fsSL -o /tmp/deploy-bundle.tar.gz "$(jq -r .deployBundleUrl /tmp/release-manifest.json)" &&
+     echo "$(jq -r .deployBundleSha256 /tmp/release-manifest.json)  /tmp/deploy-bundle.tar.gz" | sha256sum -c -
+   ```
+
+3. 备份旧配置并提前拉取新镜像（按清单 digest 拉取，不依赖 `.env` 当前值）：
+
+   ```sh
+   mkdir -p /tmp/rivalhub-manual &&
+     cp -a .env compose.yaml compose.host-caddy.yaml Caddyfile /tmp/rivalhub-manual/ &&
+     docker pull "$(jq -r .image /tmp/release-manifest.json)"
+   ```
+
+4. 确认后台没有进行中或即将开始的比赛、BP 与直播后，先停应用再做加密备份（指定本地路径，未配置 R2 也可用）：
+
+   ```sh
+   docker compose stop rivalhub &&
+     mkdir -p .backups &&
+     bash scripts/ops/backup.sh .backups/preupgrade-manual.tar.age
+   ```
+
+5. 同步部署包文件与 `scripts/ops`（`.env` 不覆盖、保持 600 权限），并把清单里的镜像 digest、版本与提交写入 `.env`：
+
+   ```sh
+   mkdir -p /tmp/rivalhub-bundle &&
+     tar -xzf /tmp/deploy-bundle.tar.gz -C /tmp/rivalhub-bundle --strip-components=1 &&
+     cp -a /tmp/rivalhub-bundle/scripts/ops/. scripts/ops/ &&
+     cp /tmp/rivalhub-bundle/compose.yaml /tmp/rivalhub-bundle/compose.host-caddy.yaml \
+       /tmp/rivalhub-bundle/Caddyfile /tmp/rivalhub-bundle/.env.example . &&
+     chmod 600 .env &&
+     bash -c 'source scripts/ops/backup-common.sh;
+       upsert_env_scalar .env RIVALHUB_IMAGE "$1";
+       upsert_env_scalar .env RIVALHUB_RELEASE_TAG "$2";
+       upsert_env_scalar .env RIVALHUB_RELEASE_COMMIT "$3"' _ \
+       "$(jq -r .image /tmp/release-manifest.json)" \
+       "$(jq -r .tag /tmp/release-manifest.json)" \
+       "$(jq -r .commit /tmp/release-manifest.json)"
+   ```
+
+6. 跑迁移并启动新版本：
+
+   ```sh
+   docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
      docker compose up -d --no-deps --no-build --pull never --wait rivalhub
    ```
 
-3. 如果本次升级修改了 `Caddyfile`：
+7. 如果本次升级修改了 `Caddyfile`：
    - 使用内置 Caddy 的实例重建一下 Caddy 容器：
      ```sh
      docker compose up -d --no-deps --no-build --pull never --wait --force-recreate caddy
      ```
    - 使用宿主机 Caddy 的实例更新站点配置后重载宿主机 Caddy 即可。
-4. 按首次安装的验收命令检查 `/api/health` 与 `/api/system/release`。如遇异常或需要回退，参考 [数据库迁移手册](operations/database-migrations.md) 与 [发布回退流程](operations/release.md#3-部署与回退)。
+8. 按首次安装的验收命令检查 `/api/health` 与 `/api/system/release`，通过后恢复维护 Worker：
+
+   ```sh
+   sudo systemctl start rivalhub-maintenance.timer
+   ```
+
+   如遇异常或需要回退，参考 [数据库迁移手册](operations/database-migrations.md) 与 [发布回退流程](operations/release.md#3-部署与回退)，旧配置备份在 `/tmp/rivalhub-manual`。完成后宿主机维护脚本已同步到目标版本，后续可恢复后台一键更新与低峰自动更新。
 
 ## 从旧版 Supabase 切换（已退役）
 
