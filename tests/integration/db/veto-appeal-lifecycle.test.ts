@@ -1,7 +1,3 @@
-import {
-  deliverExistingFixtureVetoInvalidations,
-  flushProjectionAcknowledgements,
-} from "./harness/veto-delivery";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
@@ -9,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/matches/veto-room/lifecycle-contract.json", () => ({
   default: { readerVersion: 1, publisherVersion: 1 },
 }));
-vi.mock("@/lib/matches/projection-invalidation/next-adapter", () => ({
+vi.mock("@/lib/matches/projection-invalidation/plan", () => ({
   revalidateMatchProjectionPaths: vi.fn(),
 }));
 vi.mock("@/lib/revalidation", () => ({
@@ -270,10 +266,8 @@ describe("BP appeal gameplay lifecycle", () => {
     // A worker can contain earlier reader0 history. Drain it through the real
     // future producer before asserting this fixture's global due transition.
     await runMatchVetoScheduledJob();
-    await flushProjectionAcknowledgements();
     const f = await fixture();
     await submit(f);
-    await deliverExistingFixtureVetoInvalidations();
     await db
       .update(schema.matchMaps)
       .set({ startedAt: NOW })
@@ -282,7 +276,6 @@ describe("BP appeal gameplay lifecycle", () => {
       result: { changed: 1 },
       businessTransitions: 1,
     });
-    await flushProjectionAcknowledgements();
     expect(await reconcileVetoRoom(f.matchId)).toBe("idempotent");
     expect((await appeals(f))[0]!.status).toBe("closed");
     expect(await runMatchVetoScheduledJob()).toMatchObject({ result: { changed: 0 } });

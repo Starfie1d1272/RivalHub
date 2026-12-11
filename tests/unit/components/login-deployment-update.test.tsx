@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
 import {
   isDeploymentUpdateRequired,
   preserveLoginUpdateEmail,
@@ -11,8 +11,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("uses Next's official identity and leaves transport or unknown errors unclassified", () => {
-  expect(isDeploymentUpdateRequired(new UnrecognizedActionError("fixture"))).toBe(true);
+it("is Next's official classifier and leaves transport or unknown errors unclassified", () => {
+  expect(isDeploymentUpdateRequired).toBe(unstable_isUnrecognizedActionError);
   expect(isDeploymentUpdateRequired(new Error("Server Action was not found"))).toBe(false);
   expect(isDeploymentUpdateRequired({ name: "UnrecognizedActionError" })).toBe(false);
   expect(isDeploymentUpdateRequired(new TypeError("Failed to fetch"))).toBe(false);

@@ -1,4 +1,3 @@
-import { flushProjectionAcknowledgements } from "./harness/veto-delivery";
 /**
  * Real PostgreSQL protects the shared match lock, timeout safety, participant
  * permission and Play-in discovery; mocked DB/component tests cannot prove these.
@@ -6,7 +5,7 @@ import { flushProjectionAcknowledgements } from "./harness/veto-delivery";
  */
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, ne } from "drizzle-orm";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { db } from "@/db/client";
 import * as schema from "@/db/schema";
 import { seedFixture } from "./harness/mizar";
@@ -515,5 +514,3 @@ it("allows short-notice mutual consent without a lineup, protects permissions an
     }),
   ).toHaveLength(2);
 });
-
-afterEach(flushProjectionAcknowledgements);

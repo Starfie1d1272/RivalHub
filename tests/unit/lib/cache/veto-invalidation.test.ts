@@ -1,11 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { createDefaultCacheHandler } from "next/dist/server/lib/cache-handlers/default";
-import type { CacheEntry } from "next/dist/server/lib/cache-handlers/types";
-import { revalidateMatchProjectionPaths } from "@/lib/matches/projection-invalidation/next-adapter";
+import { revalidateMatchProjectionPaths } from "@/lib/matches/projection-invalidation/plan";
 import {
   ALL_EVENT_STATS_TAG,
   PUBLIC_STATS_TAG,
   eventStatsTag,
+  matchStatsTag,
   publicBetTag,
 } from "@/lib/cache/tags";
 
@@ -30,51 +29,38 @@ it("does nothing for a receipt without committed changes", () => {
   expect(cache.revalidateTag).not.toHaveBeenCalled();
   expect(cache.revalidatePath).not.toHaveBeenCalled();
 });
-it("keeps warm statistics for another event and expires the corrected event and platform results", async () => {
-  const matchStatus = "finished";
-  const scoped = { ...context, matchStatus, seasonId: `${context.seasonId}-${matchStatus}` };
-  const handler = createDefaultCacheHandler(4096);
-  const timestamp = performance.timeOrigin + performance.now() - 10;
-  const entry = (tag: string): CacheEntry => ({
-    value: new Blob(["fixture"]).stream(),
-    tags: [tag],
-    timestamp,
-    stale: 60,
-    revalidate: 3600,
-    expire: 86400,
-  });
-  await handler.set("history", Promise.resolve(entry(PUBLIC_STATS_TAG)));
-  await handler.set("corrected", Promise.resolve(entry(eventStatsTag(scoped.seasonId))));
-  await handler.set("unaffected", Promise.resolve(entry(eventStatsTag("different-season"))));
-  await handler.set("support", Promise.resolve(entry(publicBetTag(scoped.seasonId))));
-  expect(await handler.get("history", [])).toBeDefined();
-  expect(await handler.get("support", [])).toBeDefined();
-  const updates: Promise<void>[] = [];
-  cache.revalidateTag.mockImplementation((tag: string, durations: { expire: number } | string) => {
-    updates.push(
-      handler.updateTags([tag], typeof durations === "object" ? durations : { expire: 3600 }),
-    );
-  });
-  try {
+it.each([
+  ["scheduled", ["veto"]],
+  ["scheduled", ["map_plan"]],
+  ["scheduled", ["veto_step", "map_plan"]],
+  ["in_progress", ["veto"]],
+  ["in_progress", ["map_plan"]],
+  ["in_progress", ["veto_step", "map_plan"]],
+  ["finished", ["statistics"]],
+])(
+  "expires the event and platform results of a %s match changed by %j",
+  (matchStatus, affectedFacts) => {
     revalidateMatchProjectionPaths(
-      scoped,
-      { changed: true, affectedFacts: ["map_plan"] },
+      { ...context, matchStatus },
+      { changed: true, affectedFacts },
       { mode: "route" },
     );
-    await Promise.all(updates);
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    expect(cache.revalidateTag).toHaveBeenCalledWith(PUBLIC_STATS_TAG, { expire: 0 });
+    expect(cache.revalidateTag).toHaveBeenCalledWith(eventStatsTag(context.seasonId), {
+      expire: 0,
+    });
+    expect(cache.revalidateTag).toHaveBeenCalledWith(matchStatsTag(context.matchId), { expire: 0 });
     expect(cache.revalidateTag).not.toHaveBeenCalledWith(ALL_EVENT_STATS_TAG, expect.anything());
-    expect(await handler.get("history", [])).toBeUndefined();
-    expect(await handler.get("corrected", [])).toBeUndefined();
-    expect(await handler.get("unaffected", [])).toBeDefined();
-    expect(await handler.get("support", [])).toBeUndefined();
+    expect(cache.revalidateTag).not.toHaveBeenCalledWith(
+      eventStatsTag("different-season"),
+      expect.anything(),
+    );
+    expect(cache.revalidateTag).toHaveBeenCalledWith(publicBetTag(context.seasonId), { expire: 0 });
     expect(cache.revalidatePath).toHaveBeenCalledWith(
       `/${context.slug}/matches/${context.matchId}`,
     );
-  } finally {
-    cache.revalidateTag.mockReset();
-  }
-});
+  },
+);
 it("preserves historical statistics when a live lineup or BP turn changes", () => {
   revalidateMatchProjectionPaths(
     context,
