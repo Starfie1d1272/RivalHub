@@ -6,7 +6,7 @@
 
 有意升级时修改依赖声明，运行 `pnpm install --no-frozen-lockfile`，由 pnpm 生成并提交完整锁文件，再执行相关类型检查、测试和构建。pnpm 12 的锁文件包含包管理器 bootstrap 和项目依赖两个 YAML document；不要手工删段、排序或在命令退出时恢复旧锁文件。升级包管理器引起的一次格式转换应与升级一起提交。
 
-不要在 workspace 全局配置 `frozenLockfile: true`：该设置同样约束 Dependabot 的 `pnpm update --lockfile-only` / `pnpm install --lockfile-only`，使有意更新依赖时无法同步新锁文件。冻结约束属于安装入口；人工或 updater 的更新命令允许生成新锁文件，生成结果仍须经过冻结安装和正常 PR evidence 验证。
+不要在 workspace 全局配置 `frozenLockfile: true`：该设置同样约束更新机器人的 `pnpm update --lockfile-only` / `pnpm install --lockfile-only`，使有意更新依赖时无法同步新锁文件。冻结约束属于安装入口；人工或 updater 的更新命令允许生成新锁文件，生成结果仍须经过冻结安装和正常 PR evidence 验证。
 
 验证安装稳定性：保存锁文件 SHA-256，连续执行冻结安装与日常 `pnpm exec` / `pnpm run`，确认哈希不变。需要新增、移除或升级依赖时重新生成锁文件；冻结安装不承担版本更新。
 
@@ -16,7 +16,7 @@ TypeScript 7 用于原生编译/类型检查。TypeScript 6 的最新稳定 API 
 
 ## GitHub graph 与 updater
 
-GitHub 原生解析 pnpm 12 的项目依赖。分支 CI 在每个指向 main 的 PR（含更新机器人）运行只读 dependency review，并由 `ci-gate` 汇总结果。`pr-title` 同样校验更新机器人的标题。工具链与 scope 的原生覆盖记录见 [#493](https://github.com/Starfie1d1272/RivalHub/issues/493)。
+常规版本更新（npm 与 GitHub Actions SHA）统一由 Renovate 负责，不配置 `dependabot.yml`；Dependabot 仅保留 GitHub dependency graph、告警与安全更新。GitHub 原生解析 pnpm 12 的项目依赖。分支 CI 在每个指向 main 的 PR（含更新机器人）运行只读 dependency review，并由 `ci-gate` 汇总结果。`pr-title` 同样校验更新机器人的标题。工具链与 scope 的原生覆盖记录见 [#493](https://github.com/Starfie1d1272/RivalHub/issues/493)。
 
 Renovate 从 `renovate.json` 继承 [账号共享配置](https://github.com/Starfie1d1272/.github/blob/main/default.json)。升级带补丁的依赖时，按 [补丁说明](../patches/README.md) 验证上游契约。
 
