@@ -35,13 +35,9 @@ function mapLabel(name: string) {
 }
 function Help({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <span className="relative inline-block">
+    <span className="inline-flex items-center gap-1">
       {label}
-      <HelpTooltip
-        className="absolute left-full top-1/2 ml-1 -translate-y-1/2"
-        label={`${label}说明`}
-        content={children}
-      />
+      <HelpTooltip label={`${label}说明`} content={children} />
     </span>
   );
 }
@@ -178,7 +174,7 @@ export function Records({
   return (
     <section aria-labelledby="records-heading" className="min-w-0 space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="records-heading" className="pr-4 text-base font-semibold">
+        <h2 id="records-heading" className="text-base font-semibold">
           <Help label="Records">
             按当前范围的已确认数据计算，包含加时。4K 为恰好四次对敌击杀，Ace
             为五次；两者分别计数。累计纪录合并当前范围内的地图。经济纪录按开局装备价值计算；道具伤害为单人单回合
@@ -186,7 +182,7 @@ export function Records({
           </Help>
         </h2>
         {coverage && (
-          <span className="pr-4 text-xs tabular-nums text-[var(--color-fg-mid)]">
+          <span className="text-xs tabular-nums text-[var(--color-fg-mid)]">
             <Help label={`${coverage.maps} 张地图`}>
               已确认的纪录覆盖；事件覆盖 {eventMaps} 张地图，经济数据覆盖 {coverage.economyRounds}{" "}
               回合。缺少事实的地图不计入事件数量。
@@ -238,7 +234,7 @@ export function Records({
         className="min-w-0 scroll-mt-24 space-y-3 border-t border-[var(--color-border-hi)] pt-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 id="record-events-heading" className="pr-4 text-base font-semibold">
+          <h3 id="record-events-heading" className="text-base font-semibold">
             <Help label="事件目录">
               逐条浏览当前范围内的客观事件。比分为回合开始前双方比分；点击地图或回合进入比赛详情。环境致死行中的选手为受害者。
             </Help>

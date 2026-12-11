@@ -43,13 +43,9 @@ export function Insights({
   return (
     <section aria-labelledby="insights-heading" className="space-y-3">
       <h2 id="insights-heading" className="text-base font-semibold">
-        <span className="relative inline-block">
+        <span className="inline-flex items-center gap-1">
           Insights
-          <HelpTooltip
-            className="absolute left-full top-1/2 ml-1 -translate-y-1/2"
-            label="Insights 说明"
-            content="从当前范围的数据中筛选出的突出表现与差异。"
-          />
+          <HelpTooltip label="Insights 说明" content="从当前范围的数据中筛选出的突出表现与差异。" />
         </span>
       </h2>
       <ul className="grid gap-x-6 md:grid-cols-2 xl:grid-cols-3">

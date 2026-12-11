@@ -26,11 +26,7 @@ export function date(value: number, full = false) {
   return full ? s.slice(0, 16).replace("T", " ") : s.slice(5, 16).replace("T", " ");
 }
 export function Help({ text }: { text: string }) {
-  return (
-    <span className="relative ml-1 inline-block w-3">
-      <HelpTooltip label="查看指标说明" content={text} />
-    </span>
-  );
+  return <HelpTooltip className="ml-1" label="查看指标说明" content={text} />;
 }
 export function Pick({
   label,

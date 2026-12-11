@@ -4,7 +4,7 @@ import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import React, { useState, useEffect, useMemo, useOptimistic, useTransition } from "react";
 import Link from "next/link";
 import type { Route } from "next";
-import { Panel } from "@/components/rivalhub";
+import { HelpLabel, Panel } from "@/components/rivalhub";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { castMatchMvpVote as telemetry_castMatchMvpVote } from "@/actions/player-stats";
 import { MVP_DEADLINE_MS } from "@/lib/utils/date";
@@ -186,7 +186,7 @@ export function MatchMvpVote({
           <dl className="grid grid-cols-3 divide-x divide-[var(--color-border)] border-y border-[var(--color-border)] py-4 text-center">
             <div>
               <dt className="text-xs text-[var(--color-fg-dim)]">
-                <MvpMetricLabel help={<StatsMetricHelp metric="rating" />}>Rating</MvpMetricLabel>
+                <HelpLabel help={<StatsMetricHelp metric="rating" />}>Rating</HelpLabel>
               </dt>
               <dd className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--color-accent)]">
                 {formatStat("ratingPro", mvpStats.ratingPro)}
@@ -194,7 +194,7 @@ export function MatchMvpVote({
             </div>
             <div>
               <dt className="text-xs text-[var(--color-fg-dim)]">
-                <MvpMetricLabel
+                <HelpLabel
                   help={
                     <HelpTooltip
                       label="K / D / A 指标说明"
@@ -203,7 +203,7 @@ export function MatchMvpVote({
                   }
                 >
                   K / D / A
-                </MvpMetricLabel>
+                </HelpLabel>
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">
                 {mvpStats.kills ?? "—"} / {mvpStats.deaths ?? "—"} / {mvpStats.assists ?? "—"}
@@ -211,7 +211,7 @@ export function MatchMvpVote({
             </div>
             <div>
               <dt className="text-xs text-[var(--color-fg-dim)]">
-                <MvpMetricLabel help={<StatsMetricHelp metric="adr" />}>ADR</MvpMetricLabel>
+                <HelpLabel help={<StatsMetricHelp metric="adr" />}>ADR</HelpLabel>
               </dt>
               <dd className="mt-1 font-mono text-2xl font-bold tabular-nums">
                 {formatStat("adr", mvpStats.adr)}
@@ -275,9 +275,9 @@ export function MatchMvpVote({
               {(["kast", "trade", "utility", "flashAssist"] as const).map((metric) => (
                 <div key={metric}>
                   <dt className="text-xs text-[var(--color-fg-dim)]">
-                    <MvpMetricLabel help={<StatsMetricHelp metric={metric} />}>
+                    <HelpLabel help={<StatsMetricHelp metric={metric} />}>
                       {STATS_METRICS[metric].label}
-                    </MvpMetricLabel>
+                    </HelpLabel>
                   </dt>
                   <dd className="mt-1 flex justify-center font-mono text-lg font-semibold">
                     <MetricValue
@@ -459,27 +459,13 @@ function StatCell({
   return (
     <div>
       <span className="text-[var(--color-fg-dim)]">
-        <MvpMetricLabel
+        <HelpLabel
           help={help ? <HelpTooltip label={`${label} 指标说明`} content={help} /> : undefined}
         >
           {label}
-        </MvpMetricLabel>
+        </HelpLabel>
       </span>
       <span className="tabular-nums block text-[var(--color-fg)]">{formatStat(metric, value)}</span>
     </div>
-  );
-}
-
-/** Help sits beside the label without shifting its alignment with the value. */
-function MvpMetricLabel({ children, help }: { children: React.ReactNode; help?: React.ReactNode }) {
-  return (
-    <span className="relative inline-block">
-      {children}
-      {help && (
-        <span className="absolute left-full top-1/2 ml-1 -translate-y-1/2 leading-none">
-          {help}
-        </span>
-      )}
-    </span>
   );
 }

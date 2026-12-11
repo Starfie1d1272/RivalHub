@@ -51,15 +51,12 @@ export function MatchSupport({
       className="min-w-0 space-y-3 border border-[var(--color-border)] bg-[var(--color-panel-low)] p-4 text-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="flex items-center gap-5">
-          <span className="relative inline-block font-mono font-bold text-[var(--color-accent)]">
-            BET
-            <HelpTooltip
-              className="absolute -right-3 top-0"
-              label="支持率说明"
-              content="支持率按本场比赛胜者盘口中，各队投入积分占总投入积分计算，不代表获胜概率或支持人数比例。"
-            />
-          </span>
+        <span className="inline-flex items-center gap-1 font-mono font-bold text-[var(--color-accent)]">
+          BET
+          <HelpTooltip
+            label="支持率说明"
+            content="支持率按本场比赛胜者盘口中，各队投入积分占总投入积分计算，不代表获胜概率或支持人数比例。"
+          />
         </span>
         <Link
           href={`${target.pathname}?${target.searchParams}` as never}
@@ -163,8 +160,8 @@ export function SupportLine({
   return (
     <div role="group" aria-label={label} className={compact ? "space-y-1" : "space-y-1.5 pb-2"}>
       <div className="flex flex-wrap justify-between gap-2 text-xs text-[var(--color-fg-mid)]">
-        <span>
-          {label}{" "}
+        <span className="inline-flex items-center gap-1">
+          {label}
           <HelpTooltip
             label={help ? `${label}说明` : "预测支持率说明"}
             content={

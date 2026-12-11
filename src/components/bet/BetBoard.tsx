@@ -1035,11 +1035,9 @@ function Metric({
   return (
     <div>
       <p className="mb-1 text-xs text-[var(--color-fg-mid)]">
-        <span className="relative inline-block">
+        <span className="inline-flex items-center gap-1">
           {label}
-          {help && (
-            <HelpTooltip className="absolute -right-3 top-0" label="BET 积分规则" content={help} />
-          )}
+          {help && <HelpTooltip label="BET 积分规则" content={help} />}
         </span>
       </p>
       <p
