@@ -5,6 +5,15 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.30.1]
+
+### Patch Changes
+
+- 修复 HelpTooltip 触发器布局占位过大导致的问号重叠与行高异常，统一居中/右对齐指标的共享 HelpLabel 契约并收敛全仓手写定位。
+- 修复自托管维护目录宿主机 Caddy 遍历权限、备份与更新页流式加载、Release Manifest 镜像边界与严格校验，并在升级脚本中读取 `.env` 清单配置。
+- 比赛详情页对格式非法的 matchId（如 `null`、`abc` 等爬虫请求）直接返回 404，不再因数据库类型错误产生 500 与错误日志；合法 UUID 的访问行为不变。
+- 更新 CS2 Toolkit 依赖：`@cs2-toolkit/assets` 0.1.0 → 0.1.2、`@cs2-toolkit/game-data` 0.2.1 → 0.2.2、`@cs2-toolkit/radar` 0.2.1 → 0.2.3、`@cs2-toolkit/stats` 0.1.0 → 0.1.1。雷达渲染、地图与武器展示名行为保持不变，统计投影契约与既有聚合输出一致，升级无需回填。
+
 ## [2.30.0]
 
 ### Minor Changes
@@ -3917,6 +3926,7 @@ RivalHub 2.0 当前正式内置 Rivals · Spring 与 Major · Autumn。Custom Co
 - GitHub Actions Cron（选秀超时 + 报名截止自动推进）
 - Vercel + Supabase 生产部署
 
+[2.30.1]: https://github.com/Starfie1d1272/RivalHub/compare/v2.30.0...v2.30.1
 [2.30.0]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.6...v2.30.0
 [2.29.6]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.5...v2.29.6
 [2.29.4]: https://github.com/Starfie1d1272/RivalHub/compare/v2.29.3...v2.29.4
