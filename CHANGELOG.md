@@ -5,6 +5,17 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.30.2]
+
+### Patch Changes
+
+- 修复就绪接口因 Next.js 回环转发头恒返回 401、导致升级预检永远无法通过的问题；内部维护接口现由 Caddy 明确拒绝公网访问。
+- `update.sh` 预检包含只读 admission 检查，就绪失败保留 HTTP 状态诊断；快照改为排空通过后才创建，且只清理完整快照；自动回退会先完整恢复旧版本部署文件再重新验活；恢复失败或重启验活失败时保持停机保护与维护锁，失败摘要引导离线恢复而不是直接重试。
+- 手动与低峰自动升级都会记录带中文摘要与网站真实状态的维护结果（手动「已是最新」同样可见，低峰空转不打扰）；管理后台「备份与更新」页刷新后恢复进行中任务，宿主机不再认识该请求时自动结束追踪、恢复操作按钮，按请求归属展示最近一次维护结果，技术详情默认折叠并支持一键复制。
+- 一键更新改为纯本地版本校验，宿主机升级脚本是发行信息的唯一权威。
+- 部署文档新增中国大陆服务器的代理配置说明。
+- v2.30.0 / v2.30.1 实例需按 `docs/deployment.md` 的「日常升级」手动步骤完成一次性恢复升级（旧容器仍会以 401 拒绝就绪请求）：暂停维护 Worker、校验并同步部署包、确认无比赛后先停应用再做本地加密备份、写入清单镜像 digest、迁移启动验活后恢复 timer；完成后即可恢复后台一键更新与低峰自动更新。
+
 ## [2.30.1]
 
 ### Patch Changes
