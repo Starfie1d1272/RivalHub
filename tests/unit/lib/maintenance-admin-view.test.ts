@@ -10,7 +10,11 @@ vi.mock("@/lib/maintenance/readiness", () => ({
   readMaintenanceReadiness: vi.fn(async () => null),
 }));
 
-import { readMaintenanceAdminView } from "@/lib/maintenance/admin-view";
+import {
+  readMaintenanceAdminView,
+  readMaintenanceRequestProgress,
+} from "@/lib/maintenance/admin-view";
+import type { MaintenanceProtocolState } from "@/lib/maintenance/protocol";
 
 const ORIGINAL_TAG = process.env.RIVALHUB_RELEASE_TAG;
 
@@ -52,5 +56,89 @@ describe("maintenance admin release view", () => {
     expect(fetchLatestReleaseManifest).toHaveBeenCalledWith(env, { allowMirrors: true });
     expect(view.release.manifestChecked).toBe(false);
     expect(view.release.eligibility).toBeNull();
+  });
+});
+
+function protocolWith(status: Record<string, unknown>): MaintenanceProtocolState {
+  return {
+    available: true,
+    status: {
+      protocolVersion: 1,
+      installed: true,
+      workerHeartbeatAt: "2026-12-11T00:00:00Z",
+      currentJob: null,
+      lastResult: null,
+      backupPolicy: null,
+      upgradePolicy: null,
+      lastBackup: null,
+      ageKeyFingerprint: null,
+      pendingSetupKeyPath: null,
+      ...status,
+    },
+  };
+}
+
+describe("readMaintenanceRequestProgress projects host facts without guessing", () => {
+  it("passes the running phase through for the tracked request only", () => {
+    const protocol = protocolWith({
+      currentJob: { requestId: "req-1", action: "upgrade", phase: "draining" },
+    });
+    expect(readMaintenanceRequestProgress("req-1", protocol)).toMatchObject({
+      state: "running",
+      phase: "draining",
+    });
+    expect(readMaintenanceRequestProgress("req-other", protocol).state).toBe("queued");
+  });
+
+  it("passes the new result fields through, including trigger and siteState", () => {
+    const protocol = protocolWith({
+      lastResult: {
+        requestId: "req-1",
+        action: "upgrade",
+        ok: false,
+        status: "failed",
+        trigger: "auto",
+        phase: "preflight",
+        siteState: "unchanged",
+        summary: "有进行中的比赛，更新已暂缓。",
+        rawDetail: "phase=preflight exit=1 upgrade deferred",
+        finishedAt: "2026-12-11T03:00:00Z",
+      },
+    });
+    expect(readMaintenanceRequestProgress("req-1", protocol)).toEqual({
+      state: "failed",
+      detail: "有进行中的比赛，更新已暂缓。",
+      phase: "preflight",
+      siteState: "unchanged",
+      rawDetail: "phase=preflight exit=1 upgrade deferred",
+      trigger: "auto",
+      finishedAt: "2026-12-11T03:00:00Z",
+    });
+  });
+
+  it("falls back to unknown siteState for legacy worker results", () => {
+    const protocol = protocolWith({
+      lastResult: { requestId: "req-1", action: "upgrade", ok: true, summary: "升级完成" },
+    });
+    const progress = readMaintenanceRequestProgress("req-1", protocol);
+    expect(progress.state).toBe("succeeded");
+    expect(progress.siteState).toBe("unknown");
+    expect(progress.trigger).toBeNull();
+  });
+
+  it("never trusts an unrecognised siteState value", () => {
+    const protocol = protocolWith({
+      lastResult: { requestId: "req-1", ok: false, siteState: "definitely-fine" },
+    });
+    expect(readMaintenanceRequestProgress("req-1", protocol).siteState).toBe("unknown");
+  });
+
+  it("does not attribute another request's result to the tracked request", () => {
+    const protocol = protocolWith({
+      lastResult: { requestId: "req-other", ok: false, summary: "别的请求失败了" },
+    });
+    expect(readMaintenanceRequestProgress("req-1", protocol)).toMatchObject({
+      state: "queued",
+    });
   });
 });

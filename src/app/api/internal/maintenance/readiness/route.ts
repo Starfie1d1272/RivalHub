@@ -13,16 +13,14 @@ function unauthorized(): Response {
 }
 
 /**
- * Host-side contract with `scripts/ops/update.sh`: only a direct call into the
- * container with the deployment-layer token is accepted. Reverse-proxied public
- * traffic always carries forwarding headers and is rejected.
+ * Host-side contract with `scripts/ops/update.sh`: the deployment-layer token
+ * is the only credential. Forwarding headers are not a trust signal here —
+ * Next.js itself adds them for loopback requests — and the reverse proxy
+ * blocks this path from public traffic.
  */
 function isAuthorizedInternalRequest(request: Request): boolean {
   const token = process.env[MAINTENANCE_TOKEN_ENV]?.trim();
   if (!token) return false;
-  if (request.headers.get("x-forwarded-for") || request.headers.get("x-forwarded-host")) {
-    return false;
-  }
   const authorization = request.headers.get("authorization") ?? "";
   if (!authorization.startsWith("Bearer ")) return false;
   const provided = Buffer.from(authorization.slice("Bearer ".length));

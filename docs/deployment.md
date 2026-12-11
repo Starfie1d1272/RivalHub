@@ -101,9 +101,28 @@ bash scripts/ops/update.sh
 bash scripts/ops/update.sh vX.Y.Z
 ```
 
-升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑。正式升级会拉起维护锁、在停止应用后生成一份静默加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），并在迁移与验活通过后自动清理旧快照（保留最近两份）。
+升级主机需提供 `curl`、`jq`、`flock`、`age` 和 Docker Compose。预检核对当前版本与清单下界（`minAutoUpgradeFrom`）、`.env` 权限、磁盘空间、PostgreSQL 健康、赛况及 Mizar 会话，并用目标版本的精简部署包检查 Compose 拓扑；配置了 `RIVALHUB_MAINTENANCE_TOKEN` 时，还会经容器内就绪接口做一次只读 admission 预检（`--check` 同样执行，拉取镜像后再次确认）。正式升级会拉起维护锁、等待在途任务排空，然后在停止应用后生成一份静默加密备份（含 `config-master.key`，可通过 `--local-only` 仅保留本地副本），迁移与验活通过后自动清理旧快照——只清理包含 `database.tar.age` 的完整快照并保留最近两份，中断遗留的不完整目录不会被自动删除。
 
-目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败时，按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
+设置 `RIVALHUB_RESULT_FILE` 时，脚本在退出前向该路径写入最小 JSON 结果（`status`、`phase`、`siteState`、`summary`、`rawDetail`），供维护 Worker 记录最近一次维护结果；命令行输出保持人类可读。`siteState` 如实区分：停机前失败为 `unchanged`，成功回退旧版本并验活为 `recovered`，仍停在维护页为 `maintenance`。
+
+目标版本修改 `Caddyfile` 时，内置 Caddy 模式会重建 Caddy 容器。宿主机 Caddy 模式需先核对代理配置，运行时加上 `--ack-caddy-change`，升级后手工同步并重载宿主机代理。切换阶段失败且清单允许回退（`backwardCompatibleSince`）时，脚本会用快照恢复旧版本的全部部署文件并重新验活；其余失败按脚本输出的快照路径和 [发布回退流程](operations/release.md#3-部署与回退) 排查。
+
+### 网络与代理（中国大陆服务器）
+
+安装与升级前，确认服务器能访问 GitHub（`api.github.com` 与 Release 下载）、GHCR（`ghcr.io`）和 Docker Hub；无法直连时先配置代理：
+
+- **手工执行脚本**：`update.sh` 保留 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`，导出后直接运行即可。
+- **systemd 维护 Worker**：用 `systemctl edit rivalhub-maintenance.service` 追加 drop-in，不要整份覆盖既有 unit 配置：
+
+  ```ini
+  [Service]
+  Environment=HTTPS_PROXY=http://127.0.0.1:7890
+  Environment=NO_PROXY=localhost,127.0.0.1,postgres,rivalhub
+  ```
+
+  保存后自动生效于下一次触发。
+
+- **Docker 拉取镜像**：为 Docker daemon 配置代理（如 `/etc/systemd/system/docker.service.d/http-proxy.conf` 写入同样的 `Environment=`），然后 `systemctl daemon-reload && systemctl restart docker`；重启 daemon 会影响运行中的容器，请安排在维护窗口执行。
 
 如需手动执行，步骤如下：
 

@@ -238,14 +238,39 @@ export function isMaintenanceDownloadName(value: unknown): value is string {
 
 export type MaintenanceRequestState = "queued" | "running" | "succeeded" | "failed";
 
+export type MaintenanceSiteState = "unchanged" | "recovered" | "maintenance" | "unknown";
+
+const SITE_STATES: readonly MaintenanceSiteState[] = [
+  "unchanged",
+  "recovered",
+  "maintenance",
+  "unknown",
+];
+
 export interface MaintenanceRequestProgress {
   state: MaintenanceRequestState;
   detail: string | null;
+  phase?: string | null;
+  /** Actual site outcome reported by the host; older workers leave it unknown. */
+  siteState?: MaintenanceSiteState;
+  rawDetail?: string | null;
+  trigger?: "manual" | "auto" | null;
+  finishedAt?: string | null;
 }
 
 function requestIdOf(value: unknown): string | null {
   const source = record(value);
   return optionalString(source?.requestId);
+}
+
+function siteStateOf(value: unknown): MaintenanceSiteState {
+  return SITE_STATES.includes(value as MaintenanceSiteState)
+    ? (value as MaintenanceSiteState)
+    : "unknown";
+}
+
+function triggerOf(value: unknown): "manual" | "auto" | null {
+  return value === "manual" || value === "auto" ? value : null;
 }
 
 /**
@@ -263,6 +288,7 @@ export function readMaintenanceRequestProgress(
     return {
       state: "running",
       detail: optionalString(job?.phase ?? job?.message) ?? protocol.notice?.message ?? null,
+      phase: optionalString(job?.phase),
     };
   }
   if (requestIdOf(status?.lastResult) === requestId) {
@@ -274,6 +300,11 @@ export function readMaintenanceRequestProgress(
         optionalString(result?.summary ?? result?.message ?? result?.error) ??
         protocol.notice?.message ??
         null,
+      phase: optionalString(result?.phase),
+      siteState: siteStateOf(result?.siteState),
+      rawDetail: optionalString(result?.rawDetail),
+      trigger: triggerOf(result?.trigger),
+      finishedAt: optionalString(result?.finishedAt),
     };
   }
   return { state: "queued", detail: protocol.notice?.message ?? null };

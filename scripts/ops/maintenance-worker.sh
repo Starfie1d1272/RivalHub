@@ -165,6 +165,58 @@ record_last_backup() {
   atomic_write_file "$last_backup_file" 600 "$json"
 }
 
+# Shared upgrade execution for manual requests and the off-peak schedule.
+# update.sh reports through the RIVALHUB_RESULT_FILE side channel; a noop
+# (already up to date) keeps the previous effective maintenance record.
+run_update_with_result() {
+  local trigger="$1" req_id="$2"
+  shift 2
+  local result_file out rc=0 status phase site_state summary raw_detail ok_bool json
+  result_file="$(mktemp "${TMPDIR:-/tmp}/rivalhub-update-result.XXXXXXXX")"
+  if out="$(RIVALHUB_RESULT_FILE="$result_file" bash "$root_dir/scripts/ops/update.sh" "$@" 2>&1)"; then
+    rc=0
+  else
+    rc=$?
+  fi
+  if [[ -s "$result_file" ]] &&
+    jq -e '.status == "succeeded" or .status == "failed" or .status == "noop"' "$result_file" >/dev/null 2>&1; then
+    status="$(jq -r '.status' "$result_file")"
+    phase="$(jq -r '.phase // empty' "$result_file")"
+    site_state="$(jq -r '.siteState // "unknown"' "$result_file")"
+    summary="$(jq -r '.summary // empty' "$result_file")"
+    raw_detail="$(jq -r '.rawDetail // empty' "$result_file")"
+  else
+    # The updater exited before writing a result file.
+    if (( rc == 0 )); then status=succeeded; else status=failed; fi
+    phase=''
+    site_state=unknown
+    summary="$(tail -n 3 <<< "$out" | tr '\n' ' ')"
+    raw_detail=''
+  fi
+  rm -f -- "$result_file"
+  [[ "$status" != noop ]] || return 0
+  if [[ "$status" == succeeded ]]; then ok_bool=true; else ok_bool=false; fi
+  if [[ -z "$summary" ]]; then
+    if [[ "$ok_bool" == true ]]; then summary='升级完成'; else summary='升级失败，请查看技术详情'; fi
+  fi
+  json="$(jq -n \
+    --arg requestId "$req_id" \
+    --argjson ok "$ok_bool" \
+    --arg status "$status" \
+    --arg trigger "$trigger" \
+    --arg phase "$phase" \
+    --arg siteState "$site_state" \
+    --arg summary "$summary" \
+    --arg rawDetail "$raw_detail" \
+    --arg finishedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '{requestId: $requestId, action: "upgrade", ok: $ok, status: $status, trigger: $trigger,
+      phase: (if $phase == "" then null else $phase end),
+      siteState: $siteState, summary: $summary,
+      rawDetail: (if $rawDetail == "" then null else $rawDetail end),
+      finishedAt: $finishedAt}')"
+  atomic_write_file "$last_result_file" 600 "$json"
+}
+
 validate_staging_name() {
   local name="$1" pattern="$2"
   [[ ! -L "$maint_root" && ! -L "$requests_dir" && ! -L "$staging_dir" ]] || return 1
@@ -182,11 +234,7 @@ handle_upgrade() {
   fi
   [[ -n "$target_tag" ]] && args+=("$target_tag")
   [[ "$force_match" == "true" ]] && args+=(--force-during-match)
-  if out="$(bash "$root_dir/scripts/ops/update.sh" "${args[@]}" 2>&1)"; then
-    record_result "$req_id" "upgrade" true "升级完成：${target_tag:-latest}"
-  else
-    record_result "$req_id" "upgrade" false "$(tail -n 3 <<< "$out" | tr '\n' ' ')"
-  fi
+  run_update_with_result manual "$req_id" "${args[@]}"
 }
 
 handle_configure_upgrade() {
@@ -571,7 +619,13 @@ run_scheduled_tasks() {
     fi
     if (( in_window && now_epoch - last_check_epoch >= 900 )); then
       printf '%s\n' "$now_epoch" > "$auto_upgrade_stamp_file"
-      bash "$root_dir/scripts/ops/update.sh" >/dev/null 2>&1 || true
+      local auto_req_id auto_job_json
+      auto_req_id="$(cat /proc/sys/kernel/random/uuid)"
+      auto_job_json="$(jq -n --arg requestId "$auto_req_id" --arg startedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        '{requestId: $requestId, action: "upgrade", phase: "running", startedAt: $startedAt}')"
+      write_worker_status "$auto_job_json"
+      run_update_with_result auto "$auto_req_id"
+      write_worker_status "null"
     fi
   fi
 }

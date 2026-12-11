@@ -6,7 +6,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=backup-common.sh
 source "$script_dir/backup-common.sh"
 
-fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+fail() { last_error="$*"; printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 root_dir="${RIVALHUB_ROOT_DIR:-}"
 caller_repo="${RIVALHUB_GITHUB_REPO:-}"
@@ -16,10 +16,11 @@ local_origin="${RIVALHUB_LOCAL_ORIGIN:-http://127.0.0.1:3000}"
 manifest_url="${RIVALHUB_RELEASE_MANIFEST_URL:-}"
 archive_url="${RIVALHUB_ARCHIVE_URL:-}"
 skip_pull="${RIVALHUB_SKIP_PULL:-0}"
+result_file="${RIVALHUB_RESULT_FILE:-}"
 # Preserve host CLI settings while dropping inherited application settings.
 while IFS= read -r key; do
   case "$key" in
-    PATH|HOME|PWD|USER|LOGNAME|TMPDIR|DOCKER_*|XDG_*|SSH_AUTH_SOCK|AWS_*|SSL_CERT_*|CURL_CA_BUNDLE|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY|http_proxy|https_proxy|all_proxy|no_proxy) ;;
+    PATH|HOME|PWD|USER|LOGNAME|TMPDIR|DOCKER_*|XDG_*|SSH_AUTH_SOCK|AWS_*|SSL_CERT_*|CURL_CA_BUNDLE|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY|http_proxy|https_proxy|all_proxy|no_proxy|RIVALHUB_RESULT_FILE) ;;
     *) unset "$key" ;;
   esac
 done < <(compgen -e)
@@ -118,6 +119,7 @@ stage="$work/stage"
 phase=preflight snap='' config_written=0 app_stopped=0 migration_started=0 migration_succeeded=0
 lock_started_at=''
 old_tag='' old_commit=''
+result_status='' result_summary='' site_state=unchanged last_error=''
 schema_version=1 bundle_url='' bundle_sha='' min_auto_upgrade_from='' backward_compatible_since=''
 managed=(compose.yaml compose.host-caddy.yaml Caddyfile .env.example)
 shopt -s nullglob
@@ -161,6 +163,7 @@ sync_managed() {
 }
 
 # The application owns the authoritative admission facts; the host only reads them.
+# Non-OK responses keep the HTTP status and body on stderr for diagnostics.
 readiness_json() {
   dc exec -T rivalhub node -e '
     const token = process.env.RIVALHUB_MAINTENANCE_TOKEN || "";
@@ -169,17 +172,34 @@ readiness_json() {
     })
       .then(async (response) => {
         const text = await response.text();
-        if (!response.ok) process.exit(1);
+        if (!response.ok) {
+          process.stderr.write("readiness HTTP " + response.status + ": " + text.slice(0, 200) + "\n");
+          process.exit(1);
+        }
         process.stdout.write(text);
       })
-      .catch((error) => { process.stderr.write(String(error)); process.exit(1); });
+      .catch((error) => { process.stderr.write(String(error) + "\n"); process.exit(1); });
   ' </dev/null
+}
+
+# Read-only admission gate. --force-during-match only ignores the business
+# `ready` flag; wait_for_drain still requires the in-flight counters to be zero.
+check_readiness() {
+  local json
+  if ! json="$(readiness_json 2> "$work/readiness.err")"; then
+    cat "$work/readiness.err" >&2
+    fail "could not read application readiness: $(tr '\n' ' ' < "$work/readiness.err" | cut -c1-200)"
+  fi
+  jq -e . >/dev/null 2>&1 <<< "$json" || fail 'application readiness returned invalid JSON'
+  if [[ "$(jq -r '.ready // false' <<< "$json")" != "true" ]] && (( ! force_during_match )); then
+    fail 'upgrade deferred: matches, BP, upcoming matches or live sessions are currently active (rerun with --force-during-match to override)'
+  fi
 }
 
 wait_for_drain() {
   local deadline=$(( SECONDS + 30 )) json ready in_flight
   while (( SECONDS < deadline )); do
-    json="$(readiness_json 2>/dev/null || true)"
+    json="$(readiness_json || true)"
     if [[ -n "$json" ]] && jq -e '(.ready | type == "boolean") and (.inFlightSchedulerJobs | type == "number") and (.inFlightMatchAdmissions | type == "number")' >/dev/null 2>&1 <<< "$json"; then
       ready="$(jq -r '.ready' <<< "$json")"
       if [[ "$ready" != "true" ]] && (( ! force_during_match )); then
@@ -200,9 +220,10 @@ lock_phase() {
 }
 
 rollback_to_previous() {
-  upsert_env_scalar "$root_dir/.env" RIVALHUB_IMAGE "$old_image" || return 1
-  upsert_env_scalar "$root_dir/.env" RIVALHUB_RELEASE_TAG "$old_tag" || return 1
-  upsert_env_scalar "$root_dir/.env" RIVALHUB_RELEASE_COMMIT "$old_commit" || return 1
+  [[ -n "$snap" ]] || return 1
+  # Restore the complete old deployment files (including .env identity and
+  # scripts/ops) before starting the previous image again.
+  sync_managed "$snap" || return 1
   dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null || return 1
   probe health | jq -e '.ok == true' >/dev/null || return 1
   probe system/release |
@@ -223,6 +244,61 @@ print_manual_recovery() {
 EOF
 }
 
+failure_summary() {
+  local where
+  case "$phase" in
+    preflight) where=预检 ;;
+    pulling) where=拉取镜像 ;;
+    draining) where=排空等待 ;;
+    backing_up) where=停机备份 ;;
+    migrating) where=数据库迁移 ;;
+    starting) where=启动验活 ;;
+    *) where="$phase" ;;
+  esac
+  case "$last_error" in
+    *'upgrade deferred'*)
+      printf '有进行中或即将开始的比赛、BP 或直播，更新已暂缓，请等待比赛结束后再试。' ;;
+    *'did not drain'*)
+      printf '仍有进行中的调度任务或比赛操作，更新已暂缓，请稍后重试。' ;;
+    *'could not reach'*|*'could not download'*|*'failed to pull'*)
+      printf '无法连接发行服务器或镜像仓库，请检查服务器网络或代理后重试。' ;;
+    *'could not read application readiness'*)
+      printf '无法读取网站就绪状态，更新未执行。请在服务器上运行 update.sh --check 排查后重试。' ;;
+    *)
+      printf '更新在%s阶段失败，请查看技术详情后重试；若反复失败，请在服务器上运行 update.sh --check 排查。' "$where" ;;
+  esac
+}
+
+# Optional machine-readable side channel for the maintenance worker; the CLI
+# keeps its human-readable stdout/stderr unchanged.
+write_result_file() {
+  local rc="$1" status summary raw json
+  [[ -n "$result_file" ]] || return 0
+  if (( rc != 0 )); then
+    status=failed
+  elif [[ -n "$result_status" ]]; then
+    status="$result_status"
+  else
+    status=succeeded
+  fi
+  if [[ -n "$result_summary" ]]; then
+    summary="$result_summary"
+  elif [[ "$status" == succeeded ]]; then
+    summary="升级完成：${old_tag} → ${tag}，网站已恢复正常运行。"
+  elif [[ "$status" == noop ]]; then
+    summary='没有需要执行的更新。'
+  else
+    summary="$(failure_summary)"
+  fi
+  raw="$(printf 'phase=%s exit=%s %s' "$phase" "$rc" "$last_error" | cut -c1-400)"
+  [[ -z "$snap" ]] || raw="$raw snapshot=$snap"
+  json="$(jq -n \
+    --arg status "$status" --arg phase "$phase" --arg siteState "$site_state" \
+    --arg summary "$summary" --arg rawDetail "$raw" \
+    '{status: $status, phase: $phase, siteState: $siteState, summary: $summary, rawDetail: $rawDetail}')" || return 0
+  atomic_write_file "$result_file" 600 "$json" || true
+}
+
 onexit() {
   local rc=$?
   trap - EXIT
@@ -231,6 +307,7 @@ onexit() {
     if (( migration_started && ! migration_succeeded )); then
       # A migration that stopped midway may leave the schema in an unknown state.
       dc stop rivalhub </dev/null 2>/dev/null || true
+      site_state=maintenance
       lock_phase failed "数据库迁移中途失败，站点已停机，请按提示使用离线私钥恢复。"
       print_manual_recovery
     elif (( migration_succeeded )); then
@@ -238,13 +315,16 @@ onexit() {
         if rollback_to_previous; then
           echo "Rolled back to $old_tag; the instance is healthy again." >&2
           clear_maintenance_lock "$maint_root"
+          site_state=recovered
         else
           dc stop rivalhub </dev/null 2>/dev/null || true
+          site_state=maintenance
           lock_phase failed "自动回退到 $old_tag 失败，站点已停机，请按提示使用离线私钥恢复。"
           print_manual_recovery
         fi
       else
         dc stop rivalhub </dev/null 2>/dev/null || true
+        site_state=maintenance
         lock_phase failed "本次升级不兼容自动回退，站点已停机，请按提示使用离线私钥恢复。"
         print_manual_recovery
       fi
@@ -253,14 +333,23 @@ onexit() {
         sync_managed "$snap" || echo 'CONFIG RESTORE FAILED; restore files from the snapshot.' >&2
       fi
       if (( app_stopped )); then
-        dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null ||
+        if dc up -d --no-deps --no-build --pull never --wait --wait-timeout 120 rivalhub </dev/null; then
+          site_state=recovered
+          clear_maintenance_lock "$maint_root"
+        else
           echo 'FAILED to restart rivalhub; inspect Compose status and logs.' >&2
-      fi
-      if [[ -n "$lock_started_at" ]]; then
-        clear_maintenance_lock "$maint_root"
+          site_state=maintenance
+          lock_phase failed "升级失败且旧版本重启失败，站点已停机，请检查 Compose 状态与日志。"
+        fi
+      else
+        site_state=unchanged
+        if [[ -n "$lock_started_at" ]]; then
+          clear_maintenance_lock "$maint_root"
+        fi
       fi
     fi
   fi
+  write_result_file "$rc"
   rm -rf -- "$work"
   exit "$rc"
 }
@@ -271,7 +360,8 @@ trap 'exit 143' TERM
 if [[ -z "$manifest_url" ]]; then
   release_ref=latest
   if [[ -n "$target_tag" ]]; then release_ref="tags/$target_tag"; fi
-  release="$(curl -fsSL --max-time 30 "https://api.github.com/repos/$repo/releases/$release_ref")"
+  release="$(curl -fsSL --max-time 30 "https://api.github.com/repos/$repo/releases/$release_ref")" ||
+    fail 'could not reach the GitHub release API'
   release_tag="$(jq -er 'select(.draft == false and .prerelease == false) | .tag_name | strings' <<< "$release")" ||
     fail 'could not resolve a stable GitHub Release'
   [[ "$release_tag" =~ $stable && ( -z "$target_tag" || "$target_tag" == "$release_tag" ) ]] ||
@@ -280,7 +370,8 @@ if [[ -z "$manifest_url" ]]; then
   manifest_url="$(jq -er '.assets[] | select(.name == "release-manifest.json") | .browser_download_url' <<< "$release")" ||
     fail "$target_tag does not support the automatic updater (missing release-manifest.json)"
 fi
-curl -fsSL --max-time 30 "$manifest_url" > "$work/release-manifest.json"
+curl -fsSL --max-time 30 "$manifest_url" > "$work/release-manifest.json" ||
+  fail 'could not download the release manifest'
 # Manifest v1 carries the identity only; v2 adds the slim deploy bundle and the
 # compatibility bounds the automatic updater must respect.
 manifest="$(jq -ces --arg tag "$target_tag" --arg prefix "ghcr.io/${repo,,}@sha256:" '
@@ -319,6 +410,8 @@ old_commit="$(jq -er '.releaseCommit | strings' <<< "$current")"
 app_image() { docker inspect -f '{{.Config.Image}}' "$(dc ps -q rivalhub)"; }
 if [[ "$tag" == "$old_tag" && "$commit" == "$old_commit" && "$image" == "$old_image" && "$(app_image)" == "$image" ]]; then
   echo "Already running $tag ($image)"
+  result_status=noop
+  result_summary="当前已是最新版本 $tag，无需更新。"
   exit 0
 fi
 [[ "$tag" != "$old_tag" && "$(printf '%s\n' "$old_tag" "$tag" | sort -V | head -n 1)" == "$old_tag" ]] ||
@@ -360,14 +453,16 @@ fi
 
 mkdir -p "$stage"
 if [[ -n "$archive_url" || "$schema_version" == 1 ]]; then
-  curl -fsSL --max-time 120 -o "$work/release.tar.gz" "${archive_url:-https://github.com/$repo/archive/$commit.tar.gz}"
+  curl -fsSL --max-time 120 -o "$work/release.tar.gz" "${archive_url:-https://github.com/$repo/archive/$commit.tar.gz}" ||
+    fail 'could not download the release archive'
   tar -tzf "$work/release.tar.gz" > "$work/archive-files"
   IFS=/ read -r archive_root _ < "$work/archive-files"
   [[ "$archive_root" =~ ^[A-Za-z0-9_.-]+$ && "$archive_root" != . && "$archive_root" != .. ]] || fail 'invalid archive root'
   tar -xzf "$work/release.tar.gz" -C "$stage" --strip-components=1 \
     "${managed[@]/#/$archive_root/}" "$archive_root/scripts/ops"
 else
-  curl -fsSL --max-time 120 -o "$work/deploy-bundle.tar.gz" "$bundle_url"
+  curl -fsSL --max-time 120 -o "$work/deploy-bundle.tar.gz" "$bundle_url" ||
+    fail 'could not download the deploy bundle'
   actual_sha="$(sha256sum "$work/deploy-bundle.tar.gz" | awk '{print $1}')"
   [[ "$actual_sha" == "$bundle_sha" ]] || fail 'deploy bundle sha256 verification failed'
   tar -tzf "$work/deploy-bundle.tar.gz" > "$work/bundle-files"
@@ -403,10 +498,19 @@ if ! cmp -s Caddyfile "$stage/Caddyfile"; then
     fail 'review the host Caddy config and rerun with --ack-caddy-change'
   fi
 fi
+# Read-only admission check before the --check exit: no pull, no snapshot, no downtime.
+if [[ -n "$maintenance_token" ]]; then
+  check_readiness
+fi
 printf 'Preflight passed: %s -> %s (%s)\n' "$old_tag" "$tag" "$image"
 [[ -z "$upgrade_notice" ]] || printf 'Release notice: %s\n' "$upgrade_notice"
-(( ! check_only )) || exit 0
+if (( check_only )); then
+  result_status=noop
+  result_summary="预检通过：$old_tag → $tag，未执行任何变更。"
+  exit 0
+fi
 
+phase=pulling
 if [[ "$skip_pull" != 1 ]]; then
   for attempt in 1 2 3; do
     docker pull "$image" && break
@@ -419,25 +523,11 @@ docker image inspect "$image" --format '{{json .Config.Labels}}' |
     ."org.opencontainers.image.revision" == $c and ."org.opencontainers.image.version" == $t
   ' >/dev/null || fail 'target OCI labels do not match the release manifest'
 
-mkdir -p -- "$backup_dir"
-snap="$(mktemp -d "$backup_dir/preupgrade-$old_tag-$(date -u +%Y%m%dT%H%M%SZ).XXXXXXXX")"
-mkdir -p "$snap/scripts"
-for file in .env "${managed[@]}"; do
-  if [[ -f "$file" ]]; then cp -p -- "$file" "$snap/"; fi
-done
-cp -a scripts/ops "$snap/scripts/"
-printf '%s\n' "$old_image" > "$snap/previous-image.txt"
-
-# Pre-check full readiness (including upcoming matches) before raising the public maintenance lock
-# so active or imminent matches defer cleanly without flashing the maintenance page.
-if [[ -n "$maintenance_token" ]] && (( ! force_during_match )); then
-  pre_json="$(readiness_json 2>/dev/null || true)"
-  if [[ -z "$pre_json" ]] || ! jq -e . >/dev/null 2>&1 <<< "$pre_json"; then
-    fail 'upgrade aborted: could not read application readiness'
-  fi
-  if [[ "$(jq -r '.ready // false' <<< "$pre_json")" != "true" ]]; then
-    fail 'upgrade deferred: matches, BP, upcoming matches or live sessions are currently active (rerun with --force-during-match to override)'
-  fi
+# Re-confirm full readiness (including upcoming matches) after the pull and
+# before raising the public maintenance lock, so active or imminent matches
+# defer cleanly without flashing the maintenance page.
+if [[ -n "$maintenance_token" ]]; then
+  check_readiness
 fi
 
 lock_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -450,10 +540,22 @@ if [[ -n "$maintenance_token" ]]; then
   fi
 fi
 
+# Create the snapshot only once every preflight, pull and drain gate passed,
+# so failed runs never leave empty snapshot directories behind.
 phase=backing_up
+mkdir -p -- "$backup_dir"
+snap="$(mktemp -d "$backup_dir/preupgrade-$old_tag-$(date -u +%Y%m%dT%H%M%SZ).XXXXXXXX")"
+mkdir -p "$snap/scripts"
+for file in .env "${managed[@]}"; do
+  if [[ -f "$file" ]]; then cp -p -- "$file" "$snap/"; fi
+done
+cp -a scripts/ops "$snap/scripts/"
+printf '%s\n' "$old_image" > "$snap/previous-image.txt"
+
 lock_phase backing_up "正在停止应用并生成升级前加密备份…"
 dc stop rivalhub </dev/null
 app_stopped=1
+site_state=maintenance
 
 backup_args=() local_copy="$snap/database.tar.age"
 if (( local_only )) || [[ -z "$bucket" ]]; then
@@ -487,10 +589,21 @@ probe system/release | jq -e --arg t "$tag" --arg c "$commit" '.releaseTag == $t
 [[ "$(app_image)" == "$image" ]] || fail 'running rivalhub image does not match target digest'
 [[ "$(dc ps -q postgres)" == "$pg_id" ]] || fail 'postgres container unexpectedly changed'
 clear_maintenance_lock "$maint_root"
+site_state=unchanged
 
-find "$backup_dir" -mindepth 1 -maxdepth 1 -type d -name 'preupgrade-*' -printf '%T@ %p\0' |
-  sort -zrn | tail -z -n +3 | cut -z -d ' ' -f 2- | xargs -0r rm -rf -- ||
-  echo 'WARNING: could not prune old snapshots.' >&2
+# Prune only complete snapshots (database.tar.age present), keeping the newest
+# two; incomplete directories left by interrupted runs are never auto-deleted.
+prune_old_snapshots() {
+  local dir kept=0
+  while IFS= read -r -d '' dir; do
+    [[ -f "$dir/database.tar.age" ]] || continue
+    kept=$((kept + 1))
+    if (( kept > 2 )); then rm -rf -- "$dir"; fi
+  done < <(find "$backup_dir" -mindepth 1 -maxdepth 1 -type d -name 'preupgrade-*' -printf '%T@ %p\0' |
+    sort -zrn | cut -z -d ' ' -f 2-)
+  return 0
+}
+prune_old_snapshots || echo 'WARNING: could not prune old snapshots.' >&2
 if (( caddy_changed && ${#compose_files[@]} == 2 )); then
   echo 'REMINDER: sync and reload the host Caddy site configuration.'
 fi

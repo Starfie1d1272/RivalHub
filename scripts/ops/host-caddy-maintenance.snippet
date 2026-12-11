@@ -6,6 +6,7 @@
 
 route {
 	respond /api/cron/* 404
+	respond /api/internal/maintenance/* 404
 
 	@rivalhub_maintenance_status {
 		path /maintenance-status.json

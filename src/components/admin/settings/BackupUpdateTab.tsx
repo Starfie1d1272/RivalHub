@@ -27,6 +27,8 @@ export interface MaintenanceNoticeView {
 
 type RequestState = "queued" | "running" | "succeeded" | "failed";
 
+type SiteState = "unchanged" | "recovered" | "maintenance" | "unknown";
+
 /** The host request kinds this tab tracks; only some of them change server facts. */
 type TrackedKind = "upgrade" | "configure_upgrade" | "backup_now" | "configure_backup" | "test_r2";
 
@@ -36,6 +38,25 @@ interface TrackedRequest {
   requestId: string;
   state: RequestState;
   detail: string | null;
+  phase?: string | null;
+  siteState?: SiteState | null;
+  rawDetail?: string | null;
+  trigger?: "manual" | "auto" | null;
+  finishedAt?: string | null;
+}
+
+/** Raw host result facts; only upgrade results carry a site state. */
+interface MaintenanceLastResult {
+  requestId: string | null;
+  action: string | null;
+  ok: boolean | null;
+  status: string | null;
+  summary: string | null;
+  phase: string | null;
+  siteState: string | null;
+  rawDetail: string | null;
+  trigger: string | null;
+  finishedAt: string | null;
 }
 
 export interface BackupReleaseView {
@@ -109,7 +130,17 @@ interface MaintenanceStatus {
   downloads: string[];
   lastBackup: BackupUpdateTabProps["lastBackup"];
   backupPolicy: BackupUpdateTabProps["backupPolicy"];
-  request: { state: RequestState; detail: string | null } | null;
+  currentJob: { requestId?: string; action?: string; phase?: string; startedAt?: string } | null;
+  lastResult: MaintenanceLastResult | null;
+  request: {
+    state: RequestState;
+    detail: string | null;
+    phase?: string | null;
+    siteState?: SiteState | null;
+    rawDetail?: string | null;
+    trigger?: "manual" | "auto" | null;
+    finishedAt?: string | null;
+  } | null;
 }
 
 const UPGRADE_BLOCK_REASONS: Record<string, string> = {
@@ -132,6 +163,31 @@ const REQUEST_STATE_TONES = {
   succeeded: "success",
   failed: "danger",
 } as const;
+
+const TRACKED_KIND_LABELS: Record<TrackedKind, string> = {
+  upgrade: "版本更新",
+  configure_upgrade: "自动更新设置",
+  backup_now: "立即备份",
+  configure_backup: "备份配置",
+  test_r2: "R2 连通测试",
+};
+
+const SITE_STATE_LABELS: Record<SiteState, string> = {
+  unchanged: "网站正常运行，未受本次维护影响。",
+  recovered: "已自动回退到旧版本，网站已恢复正常运行。",
+  maintenance: "网站仍处于维护停机状态，请按技术详情或服务器提示处理。",
+  unknown: "无法确认网站当前状态，请登录服务器检查。",
+};
+
+function normalizeSiteState(value: string | null | undefined): SiteState {
+  return value === "unchanged" || value === "recovered" || value === "maintenance"
+    ? value
+    : "unknown";
+}
+
+function resultFailed(result: { ok: boolean | null; status: string | null }): boolean {
+  return result.ok === false || result.status === "failed";
+}
 
 function formatBytes(bytes: number | null): string {
   if (bytes === null) return "未知";
@@ -209,6 +265,7 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
   const [lastBackup, setLastBackup] = useState(props.lastBackup);
   const [backupPolicy, setBackupPolicy] = useState(props.backupPolicy);
   const [tracked, setTracked] = useState<TrackedRequest | null>(null);
+  const [lastResult, setLastResult] = useState<MaintenanceLastResult | null>(null);
   const [confirmUpgrade, setConfirmUpgrade] = useState(false);
   // One maintenance task at a time: nothing else may be submitted while it runs.
   const inFlight = tracked !== null && (tracked.state === "queued" || tracked.state === "running");
@@ -246,12 +303,22 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
       setDownloads(status.downloads);
       setLastBackup(status.lastBackup);
       setBackupPolicy(status.backupPolicy);
+      setLastResult(status.lastResult ?? null);
       if (status.request) {
         const next = status.request;
         // A stale response must never move the currently tracked request.
         setTracked((current) =>
           current && current.requestId === requestId
-            ? { ...current, state: next.state, detail: next.detail }
+            ? {
+                ...current,
+                state: next.state,
+                detail: next.detail,
+                phase: next.phase ?? current.phase ?? null,
+                siteState: next.siteState ?? current.siteState ?? null,
+                rawDetail: next.rawDetail ?? current.rawDetail ?? null,
+                trigger: next.trigger ?? current.trigger ?? null,
+                finishedAt: next.finishedAt ?? current.finishedAt ?? null,
+              }
             : current,
         );
       }
@@ -265,6 +332,62 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
     const timer = window.setInterval(() => void poll(), 5000);
     return () => window.clearInterval(timer);
   }, [tracked, poll]);
+
+  // Recover an in-flight host job (e.g. after a page reload) and surface the
+  // latest maintenance result, including off-peak automatic upgrades.
+  useEffect(() => {
+    if (!props.available) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/admin/settings/maintenance", { cache: "no-store" });
+        if (!response.ok || cancelled) return;
+        const status = (await response.json()) as MaintenanceStatus;
+        if (cancelled) return;
+        setNotice(status.notice);
+        setDownloads(status.downloads);
+        setLastBackup(status.lastBackup);
+        setBackupPolicy(status.backupPolicy);
+        setLastResult(status.lastResult ?? null);
+        const job = status.currentJob;
+        const kind = job?.action as TrackedKind | undefined;
+        if (!job?.requestId || !kind || !(kind in TRACKED_KIND_LABELS)) return;
+        const requestId = job.requestId;
+        const result = status.lastResult?.requestId === requestId ? status.lastResult : null;
+        setTracked((current) => {
+          if (current) return current;
+          if (result) {
+            return {
+              label: TRACKED_KIND_LABELS[kind],
+              kind,
+              requestId,
+              state: resultFailed(result) ? "failed" : "succeeded",
+              detail: result.summary ?? null,
+              phase: result.phase ?? null,
+              siteState: result.siteState ? normalizeSiteState(result.siteState) : null,
+              rawDetail: result.rawDetail ?? null,
+              trigger:
+                result.trigger === "auto" ? "auto" : result.trigger === "manual" ? "manual" : null,
+              finishedAt: result.finishedAt ?? null,
+            };
+          }
+          return {
+            label: TRACKED_KIND_LABELS[kind],
+            kind,
+            requestId,
+            state: "running",
+            detail: job.phase ?? null,
+            phase: job.phase ?? null,
+          };
+        });
+      } catch {
+        /* Recovery is best effort; polling still works after a manual submit. */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [props.available]);
 
   const completedRef = useRef<string | null>(null);
 
@@ -364,16 +487,69 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
               label={REQUEST_STATE_LABELS[tracked.state]}
               tone={REQUEST_STATE_TONES[tracked.state]}
             />
-            <span className="font-mono text-xs text-[var(--color-fg-mid)]">
-              请求 {tracked.requestId.slice(0, 8)}
-            </span>
+            {tracked.trigger === "auto" && <StatusPill label="低峰自动更新" tone="neutral" />}
           </div>
-          {tracked.detail && <p className="text-sm text-[var(--color-fg-mid)]">{tracked.detail}</p>}
-          {tracked.state === "failed" && (
-            <p className="text-sm text-[var(--color-danger)]">
-              维护组件报告这次请求失败。请根据上面的原因处理后重新提交。
+          {tracked.detail && (
+            <p
+              className={
+                tracked.state === "failed"
+                  ? "text-sm text-[var(--color-danger)]"
+                  : "text-sm text-[var(--color-fg-mid)]"
+              }
+            >
+              {tracked.detail}
             </p>
           )}
+          {tracked.siteState && (
+            <p className="text-sm text-[var(--color-fg-mid)]">
+              网站当前状态：{SITE_STATE_LABELS[tracked.siteState]}
+            </p>
+          )}
+          <MaintenanceTechDetails
+            entries={[
+              ["阶段", tracked.phase ?? null],
+              ["请求 ID", tracked.requestId],
+              ["完成时间", tracked.finishedAt ? formatTime(tracked.finishedAt) : null],
+              ["技术诊断", tracked.rawDetail ?? null],
+            ]}
+          />
+        </Panel>
+      )}
+
+      {lastResult && (!tracked || tracked.requestId !== lastResult.requestId) && (
+        <Panel contentClassName="space-y-2 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill label="最近一次维护结果" tone="neutral" />
+            <StatusPill
+              label={resultFailed(lastResult) ? "失败" : "已完成"}
+              tone={resultFailed(lastResult) ? "danger" : "success"}
+            />
+            {lastResult.trigger === "auto" && <StatusPill label="低峰自动更新" tone="neutral" />}
+          </div>
+          {lastResult.summary && (
+            <p
+              className={
+                resultFailed(lastResult)
+                  ? "text-sm text-[var(--color-danger)]"
+                  : "text-sm text-[var(--color-fg-mid)]"
+              }
+            >
+              {lastResult.summary}
+            </p>
+          )}
+          {lastResult.action === "upgrade" && (
+            <p className="text-sm text-[var(--color-fg-mid)]">
+              网站当前状态：{SITE_STATE_LABELS[normalizeSiteState(lastResult.siteState)]}
+            </p>
+          )}
+          <MaintenanceTechDetails
+            entries={[
+              ["阶段", lastResult.phase],
+              ["请求 ID", lastResult.requestId],
+              ["完成时间", lastResult.finishedAt ? formatTime(lastResult.finishedAt) : null],
+              ["技术诊断", lastResult.rawDetail],
+            ]}
+          />
         </Panel>
       )}
 
@@ -705,6 +881,35 @@ export function BackupUpdateTab(props: BackupUpdateTabProps) {
         </Panel>
       </section>
     </div>
+  );
+}
+
+/** Collapsed technical facts with one-click copy; never shown by default. */
+function MaintenanceTechDetails({ entries }: { entries: [string, string | null][] }) {
+  const present = entries.filter((entry): entry is [string, string] => Boolean(entry[1]));
+  if (present.length === 0) return null;
+  const text = present.map(([label, value]) => `${label}: ${value}`).join("\n");
+  return (
+    <details className="text-sm text-[var(--color-fg-mid)]">
+      <summary className="cursor-pointer select-none">查看技术详情</summary>
+      <div className="mt-2 space-y-2">
+        <pre className="whitespace-pre-wrap break-all rounded-sm bg-[var(--color-surface-inset)] p-2 font-mono text-xs">
+          {text}
+        </pre>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            void navigator.clipboard.writeText(text).then(
+              () => toast.success("技术详情已复制。"),
+              () => toast.error("复制失败，请手动选择文本复制。"),
+            );
+          }}
+        >
+          复制技术详情
+        </Button>
+      </div>
+    </details>
   );
 }
 

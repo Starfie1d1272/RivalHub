@@ -168,21 +168,31 @@ case "$1" in
         echo pg_dump >> "$TMPDIR/trace"
         [[ "$(rendered_image)" == "$old_image" && "$scenario" != backup-failure ]]
         echo 'dump fixture' ;;
-      'rivalhub node') echo '{}' ;;
+      'rivalhub node')
+        if [[ "$*" == *maintenance/readiness* ]]; then
+          case "$scenario" in
+            readiness-401) echo 'readiness HTTP 401: {"error":"unauthorized"}' >&2; exit 1 ;;
+            not-ready) echo '{"ready":false,"drained":false,"inFlightSchedulerJobs":0,"inFlightMatchAdmissions":0}' ;;
+            *) echo '{"ready":true,"drained":true,"inFlightSchedulerJobs":0,"inFlightMatchAdmissions":0}' ;;
+          esac
+        else
+          echo '{}'
+        fi ;;
       *) exit 1 ;;
     esac ;;
   stop) echo "stop $2" >> "$TMPDIR/trace" ;;
   run|up)
     echo "$*" >> "$TMPDIR/trace"
-    if [[ "$1" == up && "$scenario" == backup-failure ]]; then
-      [[ "$(rendered_image)" == "$old_image" ]]
+    if [[ "$1" == up && "$(rendered_image)" == "$old_image" ]]; then
+      [[ "$scenario" == backup-failure || "$scenario" == rollback-startup-failure ]]
+      echo current > "$TMPDIR/running"
       exit 0
     fi
     [[ "$(rendered_image)" == "$target_image" ]]
     if [[ "$1" == run ]]; then
       [[ "${*: -1}" == /app/migrate.cjs && "$scenario" != migration-failure ]]
     else
-      [[ "$scenario" != startup-failure ]]
+      [[ "$scenario" != startup-failure && "$scenario" != rollback-startup-failure ]]
       echo target > "$TMPDIR/running"
     fi ;;
   *) exit 1 ;;
@@ -205,14 +215,21 @@ cp "$work/old-image" "$work/current-image"
 export PATH="$work/bin:$PATH"
 export RIVALHUB_ROOT_DIR="$root" RIVALHUB_BACKUP_DIR="$work/backups" RIVALHUB_LOCAL_ORIGIN=http://fixture
 export RIVALHUB_RELEASE_MANIFEST_URL=http://fixture/manifest RIVALHUB_ARCHIVE_URL=http://fixture/archive RIVALHUB_SKIP_PULL=1
+export RIVALHUB_RESULT_FILE="$work/result.json"
 export RIVALHUB_IMAGE=wrong COMPOSE_FILE=wrong POSTGRES_PASSWORD=wrong SMTP_HOST=wrong
 
 reset() {
   rm -rf "$root" "$RIVALHUB_BACKUP_DIR"
+  rm -f "$work/result.json"
   cp -a "$work/baseline" "$root"
   printf '%s\n' "$1" > "$work/scenario"
   echo current > "$work/running"
   : > "$work/trace"
+}
+enable_token() { printf 'RIVALHUB_MAINTENANCE_TOKEN=fixture-token\n' >> "$root/.env"; }
+result_is() {
+  jq -e --arg s "$1" --arg p "$2" --arg site "$3" \
+    '.status == $s and .phase == $p and .siteState == $site' "$work/result.json" >/dev/null
 }
 run_update() { bash "$root/scripts/ops/update.sh" "$@" >"$work/update.log" 2>&1; }
 assert_fails() {
@@ -226,6 +243,7 @@ trap 'cat "$work/update.log" "$work/trace" >&2' ERR
 
 reset missing-manifest
 (RIVALHUB_RELEASE_MANIFEST_URL= assert_fails 'does not support the automatic updater' --check)
+result_is failed preflight unchanged
 reset check
 jq '.imageTag = "extra"' "$work/manifest.expected" > "$work/manifest.json"
 assert_fails 'invalid release-manifest.json' --check
@@ -252,6 +270,7 @@ assert_fails 'FAILED phase=backing_up' --ack-caddy-change
 test "$(grep -cx pg_dump "$work/trace")" = 1
 grep -Fx 'stop rivalhub' "$work/trace"
 diff -r "$work/baseline" "$root"
+result_is failed backing_up recovered
 
 reset startup-failure
 assert_fails 'FAILED phase=starting' --ack-caddy-change --local-only
@@ -271,7 +290,9 @@ if grep -E '^up ' "$work/trace"; then exit 1; fi
 grep -Fx "RIVALHUB_IMAGE=$DIGEST_REF" "$root/.env"
 
 reset success
-mkdir -p "$RIVALHUB_BACKUP_DIR"/preupgrade-{oldest,previous}
+mkdir -p "$RIVALHUB_BACKUP_DIR"/preupgrade-{oldest,previous,incomplete}
+touch "$RIVALHUB_BACKUP_DIR/preupgrade-oldest/database.tar.age" \
+  "$RIVALHUB_BACKUP_DIR/preupgrade-previous/database.tar.age"
 touch -t 202001010000 "$RIVALHUB_BACKUP_DIR/preupgrade-oldest"
 touch -t 202001020000 "$RIVALHUB_BACKUP_DIR/preupgrade-previous"
 inode="$(stat -c %i "$root/scripts/ops/update.sh")"
@@ -283,6 +304,8 @@ test "$(stat -c %i "$root/scripts/ops/update.sh")" != "$inode"
 test ! -e "$root/scripts/ops/obsolete.sh"
 test ! -d "$RIVALHUB_BACKUP_DIR/preupgrade-oldest"
 test -d "$RIVALHUB_BACKUP_DIR/preupgrade-previous"
+# An interrupted run's incomplete snapshot is never auto-deleted.
+test -d "$RIVALHUB_BACKUP_DIR/preupgrade-incomplete"
 test "$(grep -cx pg_dump "$work/trace")" = 1
 test "$(grep -cx r2-upload "$work/trace")" = 1
 cmp "$work/r2.tar.age" "$RIVALHUB_BACKUP_DIR"/preupgrade-"$old_tag"-*/database.tar.age
@@ -293,3 +316,45 @@ run_update "$RELEASE_TAG"
 grep -F "Already running $RELEASE_TAG" "$work/update.log"
 test "$(wc -l < "$work/trace")" -eq 3
 no_cutover
+result_is noop preflight unchanged
+
+reset check-token
+enable_token
+run_update --check --ack-caddy-change
+grep -F 'Preflight passed' "$work/update.log"
+result_is noop preflight unchanged
+test ! -e "$RIVALHUB_BACKUP_DIR"
+no_cutover
+
+reset not-ready
+enable_token
+assert_fails 'upgrade deferred' --check --ack-caddy-change
+result_is failed preflight unchanged
+run_update --check --ack-caddy-change --force-during-match
+result_is noop preflight unchanged
+no_cutover
+
+reset readiness-401
+enable_token
+assert_fails 'could not read application readiness' --ack-caddy-change
+grep -F 'readiness HTTP 401' "$work/update.log"
+result_is failed preflight unchanged
+jq -e '.rawDetail | contains("HTTP 401")' "$work/result.json" >/dev/null
+test ! -e "$RIVALHUB_BACKUP_DIR"
+no_cutover
+
+reset success-token
+enable_token
+run_update "$RELEASE_TAG" --ack-caddy-change
+grep -F "UPDATED $old_tag -> $RELEASE_TAG" "$work/update.log"
+result_is succeeded starting unchanged
+
+reset rollback-startup-failure
+jq '.backwardCompatibleSince = "v2.29.0"' "$work/manifest.expected" > "$work/manifest.json"
+assert_fails 'FAILED phase=starting' --ack-caddy-change --local-only
+grep -F "Rolled back to $old_tag" "$work/update.log"
+grep -F "RIVALHUB_IMAGE='$old_image'" "$root/.env"
+# Rollback restores the whole old deployment through sync_managed.
+test -f "$root/scripts/ops/obsolete.sh"
+result_is failed starting recovered
+cp "$work/manifest.expected" "$work/manifest.json"

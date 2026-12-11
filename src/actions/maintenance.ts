@@ -9,11 +9,7 @@ import { writeAuditInTx } from "@/lib/audit/write";
 import { requireSuperAdmin } from "@/lib/auth/session";
 import { readMaintenanceProtocol } from "@/lib/maintenance/protocol";
 import { readMaintenanceReadiness } from "@/lib/maintenance/readiness";
-import {
-  evaluateUpgradeEligibility,
-  fetchLatestReleaseManifest,
-  parseSemver,
-} from "@/lib/maintenance/release-manifest";
+import { compareSemver } from "@/lib/maintenance/release-manifest";
 import {
   assertMaintenanceWorkerAvailable,
   submitBackupNowRequest,
@@ -22,6 +18,7 @@ import {
   submitUpgradePolicyRequest,
   submitUpgradeRequest,
 } from "@/lib/maintenance/requests";
+import { readFrozenReleaseIdentity } from "@/lib/release/identity";
 import { INSTANCE_SETTINGS_ID } from "@/lib/settings/service";
 import { fail, ok, type ActionResult } from "@/types/action";
 
@@ -82,28 +79,23 @@ export async function requestUpgrade(input: {
   try {
     const authorization = await requireWorker();
 
-    // The browser only displays eligibility; the host request re-derives it.
-    // Mirrors are display-only: upgrades must come from the trusted source.
-    const manifest = await fetchLatestReleaseManifest(process.env, { allowMirrors: false });
-    if (!manifest) {
-      return fail({ code: "VALIDATION_FAILED", message: "暂时读不到最新发行版信息，请稍后重试。" });
-    }
-    if (manifest.tag !== parsed.data.targetTag) {
-      return fail({
-        code: "VALIDATION_FAILED",
-        message: "目标版本与最新稳定发行版不一致，请刷新页面后重试。",
-      });
-    }
-    if ((parseSemver(manifest.tag)?.prerelease.length ?? 0) > 0) {
+    // Zero-network local gate; the host updater re-derives the manifest,
+    // compatibility bounds and readiness as the final authority.
+    if (!/^v\d+\.\d+\.\d+$/.test(parsed.data.targetTag)) {
       return fail({ code: "VALIDATION_FAILED", message: "一键更新只支持稳定发行版。" });
     }
-    const currentTag = process.env.RIVALHUB_RELEASE_TAG?.trim() ?? "";
-    const eligibility = evaluateUpgradeEligibility(currentTag, manifest);
-    if (!eligibility.autoUpgradeAllowed) {
+    const currentTag = readFrozenReleaseIdentity().releaseTag.trim();
+    const comparison = currentTag ? compareSemver(currentTag, parsed.data.targetTag) : null;
+    if (comparison === null) {
       return fail({
         code: "VALIDATION_FAILED",
-        message:
-          eligibility.upgradeNotice ?? "当前版本不满足一键更新的条件，请按发行说明手工升级。",
+        message: "无法识别当前版本号，请在服务器上按发行说明手工升级。",
+      });
+    }
+    if (comparison >= 0) {
+      return fail({
+        code: "VALIDATION_FAILED",
+        message: "目标版本不高于当前版本，请刷新页面后重试。",
       });
     }
 
