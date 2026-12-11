@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  expireSanction as telemetry_expireSanction,
-  issueSanction as telemetry_issueSanction,
-  revokeSanction as telemetry_revokeSanction,
+  expireSanction,
+  issueSanction,
+  revokeSanction,
   searchSanctionSubjects,
 } from "@/actions/discipline";
 import type { SanctionEffect } from "@/lib/discipline/contract";
@@ -40,11 +40,6 @@ import {
   type DisciplineSanctionRow,
   type DisciplineSubjectOption,
 } from "@/lib/discipline/admin-review-contract";
-import { observeAction } from "@/lib/telemetry/client";
-
-const expireSanction = observeAction("discipline.expireSanction", telemetry_expireSanction);
-const issueSanction = observeAction("discipline.issueSanction", telemetry_issueSanction);
-const revokeSanction = observeAction("discipline.revokeSanction", telemetry_revokeSanction);
 
 export type {
   DisciplineSanctionRow,

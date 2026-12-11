@@ -23,8 +23,6 @@
     "drizzle.local.config.ts!",
     "vitest.config.ts!",
     "vitest.integration.config.ts!",
-    "tests/fixtures/observability/db-traffic-next-exit.cjs!",
-    "tests/fixtures/observability/db-traffic-next-startup.cjs!",
     "playwright.config.ts!",
     "next.config.ts!",
     "postcss.config.mjs!",
@@ -61,19 +59,13 @@
     "src/components/stats/teams/TeamWorkspace.tsx!",
     "scripts/prepare-radar-assets.mjs!",
     "src/lib/matches/creation.ts!",
-    "workers/telemetry/index.ts!",
-    "scripts/telemetry/measure.mjs!",
-    "scripts/telemetry/query.ts!",
-    "scripts/telemetry/prepare.ts!",
-    "scripts/telemetry/verify-live.ts!",
     "scripts/db/self-hosted-migrate.ts!"
   ],
   "project": [
     "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
     "scripts/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
     "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
-    "*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
-    "workers/telemetry/**/*.ts!"
+    "*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!"
   ],
   "ignoreBinaries": ["openssl", "age", "age-keygen"],
   "vitest": {

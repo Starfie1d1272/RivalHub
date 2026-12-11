@@ -1,13 +1,12 @@
 "use client";
 
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
 import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import React, { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   getMatchRosterReadback,
   retryMatchRosterRefresh,
-  submitMatchRoster as telemetry_submitMatchRoster,
+  submitMatchRoster,
 } from "@/actions/matches/roster";
 import { Button } from "@/components/ui/button";
 import { PosChip } from "@/components/rivalhub";
@@ -16,12 +15,6 @@ import { rosterReadbackVersion, type RosterReadback } from "@/lib/matches/operat
 import { OperationReadbackNotice } from "./OperationReadbackNotice";
 import { positionLabel } from "@/lib/validators/registration";
 import { getDisplayName } from "@/lib/identity/display-name";
-import { observeAction } from "@/lib/telemetry/client";
-
-const submitMatchRoster = observeAction(
-  "matches.roster.submitMatchRoster",
-  telemetry_submitMatchRoster,
-);
 
 interface TeamMember {
   userId: string;
@@ -55,7 +48,6 @@ export function MatchRosterForm({
   initialVetoRepresentativeEventRosterMemberId = null,
   allowSubstitutes = true,
 }: MatchRosterFormProps) {
-  const task = useTelemetryTask("roster", matchId);
   const isMatchStarted = matchStatus !== "scheduled";
   const rosterLocked = rosterStatus === "confirmed";
   const [isPending, startTransition] = useTransition();
@@ -78,7 +70,6 @@ export function MatchRosterForm({
   );
 
   const toggleStarter = (id: string) => {
-    task.begin();
     const removing = selectedStarterIds.includes(id);
     setSelectedStarterIds((prev) =>
       removing ? prev.filter((x) => x !== id) : prev.length < 5 ? [...prev, id] : prev,
@@ -88,7 +79,6 @@ export function MatchRosterForm({
   };
 
   const toggleSubstitute = (id: string) => {
-    task.begin();
     if (selectedStarterIds.includes(id)) return;
     setSelectedSubstituteIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < 2 ? [...prev, id] : prev,
@@ -96,15 +86,11 @@ export function MatchRosterForm({
   };
 
   const handleSubmit = () => {
-    const taskToken = task.begin("submit");
-    task.step("submit", taskToken);
     if (selectedStarterIds.length !== 5) {
-      task.validation("required", taskToken);
       toast.error("请选择 5 名首发");
       return;
     }
     if (!vetoRepresentativeId || !selectedStarterIds.includes(vetoRepresentativeId)) {
-      task.validation("required", taskToken);
       toast.error("请选择一名首发担任本场 BP 负责人");
       return;
     }
@@ -126,7 +112,6 @@ export function MatchRosterForm({
         if (result.success) {
           if (result.data.refreshPending) setRecovery("refresh_pending");
           toast.success("名单提交成功");
-          task.complete(taskToken);
         } else {
           if (result.error.code === "INTERNAL_ERROR") setRecovery("unknown");
           toast.error(result.error.message ?? "提交失败");
@@ -138,12 +123,7 @@ export function MatchRosterForm({
   };
 
   return (
-    <div
-      className="space-y-4"
-      onInputCapture={() => task.begin()}
-      onPointerDownCapture={task.activity}
-      onKeyDownCapture={task.activity}
-    >
+    <div className="space-y-4">
       {recovery && (
         <div role="alert" className="space-y-2 text-sm">
           <p>

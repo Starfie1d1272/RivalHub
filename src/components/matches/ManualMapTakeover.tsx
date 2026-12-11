@@ -3,13 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { takeOverMatchMap as telemetry_takeOverMatchMap } from "@/actions/match-operations";
-import { observeAction } from "@/lib/telemetry/client";
-
-const takeOverMatchMap = observeAction(
-  "match-operations.takeOverMatchMap",
-  telemetry_takeOverMatchMap,
-);
+import { takeOverMatchMap } from "@/actions/match-operations";
 
 export function ManualMapTakeover({
   matchId,

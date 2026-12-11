@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { redirect } from "next/navigation";
 import { MyReadinessDashboard } from "@/components/my/MyReadinessDashboard";
 import { getUserSession } from "@/lib/auth/session";
@@ -13,7 +12,6 @@ export default async function MyPage() {
   if (!session) redirect("/login?next=/my");
   return (
     <>
-      <ContentReady module="account" phase="primary" />
       <MyReadinessDashboard model={await loadMyWorkspace(session.userId)} />
     </>
   );

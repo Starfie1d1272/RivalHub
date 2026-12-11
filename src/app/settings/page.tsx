@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { Suspense } from "react";
 import { RegistrationReturnLink } from "@/components/settings/RegistrationReturnLink";
 import { eq } from "drizzle-orm";
@@ -84,7 +83,6 @@ export default async function SettingsPage({
         <SettingsReadiness userId={session.userId} userRows={qualificationUsers} />
       </Suspense>
       <Panel label="参赛资料" contentClassName="p-5">
-        <ContentReady module="account" phase="form" />
         <ProfileForm
           current={{
             displayName: user?.displayName ?? null,

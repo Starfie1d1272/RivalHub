@@ -66,10 +66,7 @@ const ADMIN_NAV_GROUPS: readonly AdminNavGroupDefinition[] = [
     key: "system-management",
     label: "系统管理",
     superAdminOnly: true,
-    items: [
-      { href: "/admin/settings", label: "系统管理" },
-      { href: "/admin/telemetry", label: "遥测分析" },
-    ],
+    items: [{ href: "/admin/settings", label: "系统管理" }],
   },
 ];
 

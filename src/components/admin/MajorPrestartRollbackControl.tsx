@@ -3,17 +3,11 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { rollbackMajorPrestartEntrants as telemetry_rollbackMajorPrestartEntrants } from "@/actions/major-prestart";
+import { rollbackMajorPrestartEntrants } from "@/actions/major-prestart";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { InlineConfirm, Panel } from "@/components/rivalhub";
-import { observeAction } from "@/lib/telemetry/client";
-
-const rollbackMajorPrestartEntrants = observeAction(
-  "major-prestart.rollbackMajorPrestartEntrants",
-  telemetry_rollbackMajorPrestartEntrants,
-);
 
 export function MajorPrestartRollbackControl({ seasonId }: { seasonId: string }) {
   const [reason, setReason] = useState("");

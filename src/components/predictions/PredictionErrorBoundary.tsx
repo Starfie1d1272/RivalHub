@@ -1,9 +1,7 @@
 "use client";
 import { Component, type ReactNode } from "react";
-import { recordClientBoundaryError } from "@/lib/telemetry/client";
 import { Button } from "@/components/ui/button";
 
-/** Render failures use the telemetry owner's private fingerprint projection. */
 export class PredictionErrorBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }
@@ -11,9 +9,6 @@ export class PredictionErrorBoundary extends Component<
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
-  }
-  componentDidCatch(error: Error) {
-    recordClientBoundaryError(error);
   }
   render() {
     if (this.state.failed)

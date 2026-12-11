@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { HONOR_STATE_LABELS } from "@/lib/postevent/presentation";
 import {
   PlayerActiveSanctions,
@@ -728,7 +727,7 @@ async function PlayerProfileReady({
   await sections.basic;
   if (section === "profile") await sections.history;
   else await Promise.all([sections.performance, sections.attributes()]);
-  return <ContentReady module="player" phase="primary" />;
+  return null;
 }
 
 function PlayerPageFallback() {

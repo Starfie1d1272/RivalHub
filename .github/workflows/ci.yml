@@ -53,7 +53,7 @@ jobs:
             echo "lint_full=$4" >> "$GITHUB_OUTPUT"
           }
 
-          # Every non-PR event runs the full code, database and telemetry gates.
+          # Every non-PR event runs the full code and database gates.
           if [[ "$EVENT_NAME" != pull_request ]]; then
             emit true true false true
             exit 0
@@ -211,22 +211,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y age
-      - run: pnpm exec vitest run --exclude "tests/unit/telemetry/**" --shard=${{ matrix.shard }}
-
-  telemetry:
-    needs: [plan]
-    if: needs.plan.outputs.run_code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          require-lockfile: true
-          node-version-file: .nvmrc
-      - run: pnpm exec vitest run tests/unit/telemetry
+      - run: pnpm exec vitest run --shard=${{ matrix.shard }}
 
   build:
     needs: [plan]
@@ -332,7 +317,7 @@ jobs:
   gate:
     name: ci-gate
     if: ${{ always() }}
-    needs: [plan, checks, lint, unit, telemetry, build, oci-smoke, postgres, dependency-review]
+    needs: [plan, checks, lint, unit, build, oci-smoke, postgres, dependency-review]
     runs-on: ubuntu-24.04
     steps:
       - env:
@@ -345,15 +330,14 @@ jobs:
           CHECKS_RESULT: ${{ needs.checks.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           UNIT_RESULT: ${{ needs.unit.result }}
-          TELEMETRY_RESULT: ${{ needs.telemetry.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           OCI_RESULT: ${{ needs.oci-smoke.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
         run: |
           set -euo pipefail
-          printf 'plan=%s checks=%s lint=%s unit=%s telemetry=%s build=%s oci=%s postgres=%s dependency=%s\n' \
-            "$PLAN_RESULT" "$CHECKS_RESULT" "$LINT_RESULT" "$UNIT_RESULT" "$TELEMETRY_RESULT" \
+          printf 'plan=%s checks=%s lint=%s unit=%s build=%s oci=%s postgres=%s dependency=%s\n' \
+            "$PLAN_RESULT" "$CHECKS_RESULT" "$LINT_RESULT" "$UNIT_RESULT" \
             "$BUILD_RESULT" "$OCI_RESULT" "$POSTGRES_RESULT" "$DEPENDENCY_RESULT"
           printf 'run_code=%s run_pg=%s run_oci=%s lint_full=%s\n' \
             "$RUN_CODE" "$RUN_PG" "$RUN_OCI" "$LINT_FULL"
@@ -381,7 +365,6 @@ jobs:
           if [[ "$RUN_CODE" == true ]]; then
             require_success "$CHECKS_RESULT" checks
             require_success "$UNIT_RESULT" unit
-            require_success "$TELEMETRY_RESULT" telemetry
           fi
           if [[ "$RUN_CODE" == true && "$RUN_OCI" != true ]]; then
             require_success "$BUILD_RESULT" build

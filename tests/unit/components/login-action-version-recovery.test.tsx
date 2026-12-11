@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import type { LoginForm as LoginFormType } from "@/components/auth/LoginForm";
 let LoginForm: typeof LoginFormType;
-import { resetTelemetryIdentity } from "@/lib/telemetry/client";
 
 const actions = vi.hoisted(() => ({
   login: vi.fn(),
@@ -35,7 +34,6 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
-  resetTelemetryIdentity();
   vi.unstubAllGlobals();
   sessionStorage.clear();
   vi.restoreAllMocks();

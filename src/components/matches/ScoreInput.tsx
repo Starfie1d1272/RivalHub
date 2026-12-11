@@ -13,11 +13,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { updateMatchStatus as telemetry_updateMatchStatus } from "@/actions/matches";
-import { observeAction } from "@/lib/telemetry/client";
+import { updateMatchStatus } from "@/actions/matches";
 import type { MatchStatus } from "@/types/match";
-
-const updateMatchStatus = observeAction("matches.updateMatchStatus", telemetry_updateMatchStatus);
 
 interface ScoreInputProps {
   matchId: string;

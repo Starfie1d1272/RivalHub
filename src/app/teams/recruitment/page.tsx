@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { TeamProfileLink } from "@/components/teams/TeamProfileLink";
 import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import Link from "next/link";
@@ -140,7 +139,6 @@ export default async function RecruitmentLobbyPage({
           )
         }
       />
-      <ContentReady module="team" phase="primary" />
       <TeamSectionNav active="recruitment" />
       <RecruitmentLobbyControls
         view={activeView}

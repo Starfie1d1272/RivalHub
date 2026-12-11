@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import type { MatchPresentationPhase } from "@/lib/matches/presentation-phase";
 
-/** Missing telemetry must not hide the canonical pre-match page. */
 export function PreMatchContext({
   children,
 }: {

@@ -11,9 +11,6 @@ vi.mock("@/actions/matches/scheduling", () => ({
   forceSetMatchTime: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("@/lib/telemetry/client", () => ({
-  observeAction: (_name: string, action: unknown) => action,
-}));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 import { MatchRecordingEditor } from "@/components/matches/MatchRecordingEditor";
 import { MatchTimeNegotiation } from "@/components/matches/MatchTimeNegotiation";

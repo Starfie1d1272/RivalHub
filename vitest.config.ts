@@ -24,8 +24,7 @@ export default defineConfig({
         test: {
           name: "unit-domain-node",
           environment: "node",
-          // Negated includes keep the same file set while letting --exclude reach this
-          // project; a project-level exclude would override the CLI flag entirely.
+          // Negated includes keep the same file set while splitting node from jsdom.
           include: [
             "tests/unit/**/*.test.ts",
             "tests/unit/**/*.test.mjs",

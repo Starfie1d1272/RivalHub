@@ -6,7 +6,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { logoutAndClearPreviousViews } from "@/components/auth/logout";
+import { logoutUser } from "@/actions/auth";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,7 +52,7 @@ export function HeaderViewerClient({
   const userLabel = getDisplayName({ displayName, perfectName, personaName, email });
 
   async function handleLogout() {
-    const result = await logoutAndClearPreviousViews();
+    const result = await logoutUser();
     if (result.success) {
       toast.success("已退出登录");
       router.push("/");

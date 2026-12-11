@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { notFound } from "next/navigation";
 import { AdminAccessDenied } from "@/components/admin/AdminAccessDenied";
 import { SeasonReadinessPanel } from "@/components/admin/SeasonReadinessPanel";
@@ -28,7 +27,6 @@ export default async function AdminSeasonOverviewPage({
         {readiness && <SeasonReadinessPanel readiness={readiness} />}
         <SeasonWorkspaceOverview data={data} />
       </div>
-      <ContentReady module="admin" phase="primary" />
     </>
   );
 }

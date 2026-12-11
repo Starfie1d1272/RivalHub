@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveCompetitiveRoles as telemetry_saveCompetitiveRoles } from "@/actions/competitive-profile";
+import { saveCompetitiveRoles } from "@/actions/competitive-profile";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -18,12 +18,6 @@ import {
   CS2_POSITION_VALUES,
   type Cs2Position,
 } from "@/lib/config/cs2-positions";
-import { observeAction } from "@/lib/telemetry/client";
-
-const saveCompetitiveRoles = observeAction(
-  "competitive-profile.saveCompetitiveRoles",
-  telemetry_saveCompetitiveRoles,
-);
 
 export function CompetitiveRolesForm({
   initialRoles,

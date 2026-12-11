@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import Link from "next/link";
 import type { Route } from "next";
-import { updateApprovedCommunityAwardDetails as telemetry_updateApprovedCommunityAwardDetails } from "@/actions/community-awards";
+import { updateApprovedCommunityAwardDetails } from "@/actions/community-awards";
 import { Panel, StatusPill } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,17 +19,11 @@ import {
   DialogBody,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { observeAction } from "@/lib/telemetry/client";
 import { CommunityAwardEvidenceCard } from "./CommunityAwardEvidenceCard";
 import { CommunityAwardsBoard } from "./CommunityAwardsBoard";
 import { CommunityAwardEvidenceOptions } from "./CommunityAwardEvidenceOptions";
 import { CommunityAwardSubmissionForm } from "./CommunityAwardSubmissionForm";
 import type { CommunityAwardModel } from "@/lib/community-awards/data";
-
-const updateApprovedCommunityAwardDetails = observeAction(
-  "community-awards.updateApprovedCommunityAwardDetails",
-  telemetry_updateApprovedCommunityAwardDetails,
-);
 
 function ApprovedAwardEditDialog({ award }: { award: CommunityAwardModel }) {
   const [open, setOpen] = useState(false);

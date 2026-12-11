@@ -10,8 +10,6 @@ import {
   parseMatchWorkbenchTask,
   resolveMatchReturnContext,
 } from "@/lib/admin/matches/return-context";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -24,14 +22,14 @@ import { useGuardedVisiblePolling, useVisiblePolling } from "@/components/use-vi
 import type { VetoRoomView } from "@/lib/matches/veto-room/read-model";
 import type { ActionResult } from "@/types/action";
 import {
-  claimVetoRepresentativeAction as telemetry_claimVetoRepresentativeAction,
-  pauseVetoRoomAction as telemetry_pauseVetoRoomAction,
-  resolveVetoRoomAppeal as telemetry_resolveVetoRoomAppeal,
-  resumeVetoRoomAction as telemetry_resumeVetoRoomAction,
-  rewindVetoRoomAction as telemetry_rewindVetoRoomAction,
-  setManualVetoPrivilege as telemetry_setManualVetoPrivilege,
-  submitVetoRoomAppeal as telemetry_submitVetoRoomAppeal,
-  updateVetoRepresentative as telemetry_updateVetoRepresentative,
+  claimVetoRepresentativeAction,
+  pauseVetoRoomAction,
+  resolveVetoRoomAppeal,
+  resumeVetoRoomAction,
+  rewindVetoRoomAction,
+  setManualVetoPrivilege,
+  submitVetoRoomAppeal,
+  updateVetoRepresentative,
 } from "@/actions/matches/veto-room";
 import {
   fetchVetoRoom,
@@ -41,48 +39,9 @@ import {
   hasVetoRecoveryFact,
   type VetoRecoveryFact,
 } from "@/lib/matches/veto-room/client";
-import { observeAction } from "@/lib/telemetry/client";
 
-const claimVetoRepresentativeAction = observeAction(
-  "matches.veto-room.claimVetoRepresentativeAction",
-  telemetry_claimVetoRepresentativeAction,
-);
-const pauseVetoRoomAction = observeAction(
-  "matches.veto-room.pauseVetoRoomAction",
-  telemetry_pauseVetoRoomAction,
-);
-const performVetoRoomCommand = observeAction(
-  "matches.veto-room.performVetoRoomCommand",
-  (input: unknown) => sendVetoInteraction("command", input),
-);
-const requestVetoRoomStart = observeAction(
-  "matches.veto-room.requestVetoRoomStart",
-  (input: unknown) => sendVetoInteraction("start", input),
-);
-const resolveVetoRoomAppeal = observeAction(
-  "matches.veto-room.resolveVetoRoomAppeal",
-  telemetry_resolveVetoRoomAppeal,
-);
-const resumeVetoRoomAction = observeAction(
-  "matches.veto-room.resumeVetoRoomAction",
-  telemetry_resumeVetoRoomAction,
-);
-const rewindVetoRoomAction = observeAction(
-  "matches.veto-room.rewindVetoRoomAction",
-  telemetry_rewindVetoRoomAction,
-);
-const setManualVetoPrivilege = observeAction(
-  "matches.veto-room.setManualVetoPrivilege",
-  telemetry_setManualVetoPrivilege,
-);
-const submitVetoRoomAppeal = observeAction(
-  "matches.veto-room.submitVetoRoomAppeal",
-  telemetry_submitVetoRoomAppeal,
-);
-const updateVetoRepresentative = observeAction(
-  "matches.veto-room.updateVetoRepresentative",
-  telemetry_updateVetoRepresentative,
-);
+const performVetoRoomCommand = (input: unknown) => sendVetoInteraction("command", input);
+const requestVetoRoomStart = (input: unknown) => sendVetoInteraction("start", input);
 
 type MutationData = {
   outcome: string;
@@ -147,16 +106,7 @@ function formatRemaining(milliseconds: number): string {
 
 export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
   const search = useSearchParams();
-  const {
-    begin: beginTask,
-    complete: completeTask,
-    step: stepTask,
-  } = useTelemetryTask("veto", initialRoom.match.id);
   const [room, setRoom] = useState(initialRoom);
-  const [presentedTask, setPresentedTask] = useState<ReturnType<typeof beginTask>>(null);
-  useEffect(() => {
-    if (presentedTask) stepTask("result", presentedTask);
-  }, [presentedTask, stepTask]);
   const [pending, setPending] = useState(false);
   const [invalidationPending, setInvalidationPending] = useState(
     Boolean(initialRoom.pendingInvalidation),
@@ -196,9 +146,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
     input: unknown;
     fact?: VetoRecoveryFact;
     commitKnown?: boolean;
-    taskToken: ReturnType<typeof beginTask>;
-    completeOnRecovery: boolean;
-    resultOnRecovery: boolean;
   } | null>(null);
   const [uncertainRevision, setUncertainRevision] = useState<number | null>(null);
   const latestRoom = useRef(initialRoom);
@@ -206,40 +153,35 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
   const readGeneration = useRef(0);
   const refreshController = useRef<AbortController | null>(null);
   const reconcileInFlight = useRef(false);
-  const applyRoom = useCallback(
-    (next: VetoRoomView) => {
-      if (!isCurrentVetoResponse(latestRoom.current, next)) return false;
-      const uncertain = uncertainCommand.current;
-      if (
-        uncertain &&
-        (uncertain.fact
-          ? hasVetoRecoveryFact(next, uncertain.fact)
-          : uncertain.commitKnown
-            ? next.session.revision >= uncertain.revision
-            : next.session.revision > uncertain.revision)
-      ) {
-        if (uncertain.completeOnRecovery && uncertain.taskToken) completeTask(uncertain.taskToken);
-        if (uncertain.resultOnRecovery) setPresentedTask(uncertain.taskToken);
-        uncertainCommand.current = null;
-        setUncertainRevision(null);
-        setError("");
-        setNotice("操作状态已核对，BP 信息已更新。");
-      }
-      setInvalidationPending(Boolean(next.pendingInvalidation));
-      setClockSynchronized(true);
-      latestRoom.current = next;
-      setRoom(next);
-      setClockAnchor((previous) => ({
-        serverNowMs: Math.max(
-          vetoClockUpperBound(next),
-          previous.serverNowMs + performance.now() - previous.performanceNowMs,
-        ),
-        performanceNowMs: performance.now(),
-      }));
-      return true;
-    },
-    [completeTask],
-  );
+  const applyRoom = useCallback((next: VetoRoomView) => {
+    if (!isCurrentVetoResponse(latestRoom.current, next)) return false;
+    const uncertain = uncertainCommand.current;
+    if (
+      uncertain &&
+      (uncertain.fact
+        ? hasVetoRecoveryFact(next, uncertain.fact)
+        : uncertain.commitKnown
+          ? next.session.revision >= uncertain.revision
+          : next.session.revision > uncertain.revision)
+    ) {
+      uncertainCommand.current = null;
+      setUncertainRevision(null);
+      setError("");
+      setNotice("操作状态已核对，BP 信息已更新。");
+    }
+    setInvalidationPending(Boolean(next.pendingInvalidation));
+    setClockSynchronized(true);
+    latestRoom.current = next;
+    setRoom(next);
+    setClockAnchor((previous) => ({
+      serverNowMs: Math.max(
+        vetoClockUpperBound(next),
+        previous.serverNowMs + performance.now() - previous.performanceNowMs,
+      ),
+      performanceNowMs: performance.now(),
+    }));
+    return true;
+  }, []);
   const refreshInFlight = useRef(false);
   const explicitRefresh = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -441,7 +383,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
   const mutate = useCallback(
     async (action: MutationAction, input: unknown, successMessage = "已保存。") => {
       if (pendingRef.current || uncertainCommand.current) return;
-      const taskToken = beginTask("submit");
       pendingRef.current = true;
       readGeneration.current++;
       refreshController.current?.abort();
@@ -457,9 +398,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
               revision: latestRoom.current.session.revision,
               input,
               fact,
-              taskToken,
-              completeOnRecovery: Boolean(fact),
-              resultOnRecovery: Boolean(fact),
             };
             setUncertainRevision(latestRoom.current.session.revision);
           }
@@ -468,24 +406,18 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
         }
         if (result.data.postCommit)
           setInvalidationPending(result.data.postCommit.invalidation === "pending");
-        // Business confirmation is independent of the room projection/presentation.
-        if (result.data.outcome !== "stale") completeTask(taskToken);
         if (!result.data.room) {
           uncertainCommand.current = {
             revision: result.data.receipt?.committedRevision ?? latestRoom.current.session.revision,
             input,
             fact,
             commitKnown: true,
-            taskToken,
-            completeOnRecovery: false,
-            resultOnRecovery: result.data.outcome !== "stale",
           };
           setUncertainRevision(latestRoom.current.session.revision);
           setNotice("操作已确认，房间刷新暂未完成，正在重新同步。");
           return;
         }
         if (!applyRoom(result.data.room)) return;
-        if (result.data.outcome !== "stale") setPresentedTask(taskToken);
         setRepresentatives(
           Object.fromEntries(
             result.data.room.entries.map((entry) => [
@@ -505,9 +437,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
           revision: latestRoom.current.session.revision,
           input,
           fact,
-          taskToken,
-          completeOnRecovery: Boolean(fact),
-          resultOnRecovery: Boolean(fact),
         };
         setUncertainRevision(latestRoom.current.session.revision);
         setError("操作结果暂未确认，正在核对；确认新进度前请勿重复提交。");
@@ -517,7 +446,7 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
         if (uncertainCommand.current) void refresh();
       }
     },
-    [applyRoom, refresh, beginTask, completeTask],
+    [applyRoom, refresh],
   );
 
   useEffect(
@@ -595,9 +524,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
 
   return (
     <div className="space-y-6 py-8" data-testid="veto-room">
-      <React.Suspense fallback={null}>
-        <ContentReady module="match" phase="form" />
-      </React.Suspense>
       <header className="space-y-2">
         <Link
           href={

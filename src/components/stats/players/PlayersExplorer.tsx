@@ -1,5 +1,4 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 
 import { StatsExplorerTable } from "@/components/stats/StatsExplorerTable";
 import React from "react";
@@ -660,7 +659,6 @@ export function PlayersExplorer({
           {visibleRows.length > 0 && table}
         </MetricFamilyTabs>
       </section>
-      <ContentReady module="statistics" phase="primary" />
     </>
   );
 }

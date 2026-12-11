@@ -1,19 +1,9 @@
 "use client";
 
 import { toCSTDateTimeInput } from "@/lib/utils/date";
-import { updateMatchCompletionDeadline as telemetry_updateMatchCompletionDeadline } from "@/actions/matches";
-import { setMatchScheduledAt as telemetry_updateMatchScheduledAt } from "@/actions/matches/scheduling";
-import { observeAction } from "@/lib/telemetry/client";
+import { updateMatchCompletionDeadline } from "@/actions/matches";
+import { setMatchScheduledAt } from "@/actions/matches/scheduling";
 import { MatchDateEditor } from "./MatchDateEditor";
-
-const updateMatchCompletionDeadline = observeAction(
-  "matches.updateMatchCompletionDeadline",
-  telemetry_updateMatchCompletionDeadline,
-);
-const updateMatchScheduledAt = observeAction(
-  "matches.updateMatchScheduledAt",
-  telemetry_updateMatchScheduledAt,
-);
 
 interface ScheduledAtInputProps {
   matchId: string;
@@ -35,7 +25,7 @@ export function ScheduledAtInput({
           key={`${matchId}-schedule`}
           label="开赛时间"
           initialValue={toCSTDateTimeInput(currentScheduledAt)}
-          update={({ date }) => updateMatchScheduledAt(matchId, date)}
+          update={({ date }) => setMatchScheduledAt(matchId, date)}
         />
       ) : (
         <p className="text-sm text-[var(--color-fg-secondary)]">比赛已开始，开赛时间已锁定。</p>

@@ -6,7 +6,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { useRevealCurrentItem } from "@/components/rivalhub/ScrollHint";
-import { logoutAndClearPreviousViews } from "@/components/auth/logout";
+import { logoutUser } from "@/actions/auth";
 import {
   getAdminNavigation,
   getSeasonAdminNavigation,
@@ -36,7 +36,7 @@ export function AdminSidebar({
 
   function handleLogout() {
     startTransition(async () => {
-      const result = await logoutAndClearPreviousViews();
+      const result = await logoutUser();
       if (!result.success) {
         toast.error(result.error.message);
         return;

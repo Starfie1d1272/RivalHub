@@ -1,4 +1,3 @@
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { PageLayout } from "@/components/rivalhub";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -28,20 +27,18 @@ export default function PredictionsPage(props: { params: Promise<{ seasonSlug: s
   );
 }
 async function PredictionContent({ params }: { params: Promise<{ seasonSlug: string }> }) {
-  return withDbTrafficSource("predictions.page", async () => {
-    const { seasonSlug } = await params;
-    const season = await getPublicOrAuthorizedDraftSeason(seasonSlug);
-    if (!season || season.competitionTemplate !== "major") notFound();
-    const user = await getUserSession();
-    const data = await db.transaction(
-      (tx) => readPredictionSnapshot(tx, season.id, user?.userId ?? null, "sim"),
-      { accessMode: "read only", isolationLevel: "repeatable read" },
-    );
-    const board = await publicPickEmBoard(projectPredictionBoard(data));
-    return (
-      <PredictionErrorBoundary key={`${season.id}/${user?.userId ?? "anonymous"}`}>
-        <PredictionBoard initial={board} slug={seasonSlug} signedIn={!!user} />
-      </PredictionErrorBoundary>
-    );
-  });
+  const { seasonSlug } = await params;
+  const season = await getPublicOrAuthorizedDraftSeason(seasonSlug);
+  if (!season || season.competitionTemplate !== "major") notFound();
+  const user = await getUserSession();
+  const data = await db.transaction(
+    (tx) => readPredictionSnapshot(tx, season.id, user?.userId ?? null, "sim"),
+    { accessMode: "read only", isolationLevel: "repeatable read" },
+  );
+  const board = await publicPickEmBoard(projectPredictionBoard(data));
+  return (
+    <PredictionErrorBoundary key={`${season.id}/${user?.userId ?? "anonymous"}`}>
+      <PredictionBoard initial={board} slug={seasonSlug} signedIn={!!user} />
+    </PredictionErrorBoundary>
+  );
 }

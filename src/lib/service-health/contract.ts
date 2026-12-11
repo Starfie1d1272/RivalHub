@@ -1,4 +1,3 @@
-import type { Analysis } from "@/lib/telemetry/analysis-model";
 import type { SchedulerHealthView } from "@/lib/scheduler/admin";
 
 export interface HealthItem {
@@ -9,66 +8,9 @@ export interface HealthItem {
   reason: string;
   action: string;
 }
-type Telemetry =
-  | { status: "ready"; data: Pick<Analysis, "meta" | "operations"> }
-  | { status: "unconfigured" | "unavailable" };
 
 /** Only bounded aggregate counts cross this presentation boundary. */
-export function serviceHealth(
-  telemetry: Telemetry,
-  jobs: SchedulerHealthView[] | null,
-  now: number,
-): HealthItem[] {
-  const groups = [
-    ["认证", ["auth.loginWithPassword"]],
-    ["报名", ["register.submitRegistration", "competition-entries.submitCompetitionEntry"]],
-    ["赛果更正", ["matches.corrections.applyMatchResultCorrection"]],
-  ] as const;
-  const journeys: HealthItem[] = groups.map(([label, keys]) => {
-    const data = telemetry.status === "ready" ? telemetry.data : null;
-    const rows =
-      data?.operations.filter((row) => (keys as readonly string[]).includes(row.key)) ?? [];
-    const counts = rows.reduce(
-      (a, r) => ({
-        start: a.start + r.start,
-        success: a.success + r.success,
-        rejected: a.rejected + r.rejected,
-        unknown: a.unknown + r.unknown,
-        pending: a.pending + r.pending,
-      }),
-      { start: 0, success: 0, rejected: 0, unknown: 0, pending: 0 },
-    );
-    const incomplete =
-      !data || data.meta.partial || data.meta.truncated || data.meta.validUntil <= now;
-    return {
-      label,
-      status: incomplete
-        ? "未核验"
-        : counts.unknown > 0
-          ? "需要关注"
-          : counts.pending > 0
-            ? "待确认"
-            : counts.start === 0
-              ? "暂无样本"
-              : "正常",
-      source: data
-        ? `客户端遥测，${new Date(data.meta.from).toISOString()} 至 ${new Date(data.meta.capturedAt).toISOString()}（UTC）`
-        : "客户端遥测：读取失败或未配置",
-      coverage: data
-        ? `开始 ${counts.start}；成功 ${counts.success}；拒绝 ${counts.rejected}；未知 ${counts.unknown}；待定 ${counts.pending}${incomplete ? "；窗口不完整或已过期" : ""}`
-        : "无可用样本",
-      reason: incomplete
-        ? "来源不可用、窗口不完整或已过期，无法判定。"
-        : counts.unknown > 0
-          ? "部分结果待确认。"
-          : counts.pending > 0
-            ? "部分结果待确认，无法判断是否超时。"
-            : counts.start === 0
-              ? "当前窗口暂无客户端样本。"
-              : "当前窗口客户端样本均有成功或预期拒绝结果；不代表整体生产健康。",
-      action: "在产品遥测中按操作和版本查看；结果待确认时先核对业务事实与回执日志，不要直接重放。",
-    };
-  });
+export function serviceHealth(jobs: SchedulerHealthView[] | null): HealthItem[] {
   const missing = !jobs || jobs.length === 0 || jobs.some((job) => !job.scheduledStartedAt);
   const unhealthy = jobs?.filter((job) => job.status !== "normal").length ?? 0;
   const degraded =
@@ -88,7 +30,6 @@ export function serviceHealth(
     action: "查看下方定时任务健康与运行日志，核对自动运行、人工执行和业务状态。",
   };
   return [
-    ...journeys,
     scheduler,
     {
       label: "完整性",

@@ -4,10 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  requestSecondaryEmailIdentity as telemetry_requestSecondaryEmailIdentity,
-  revokeSecondaryEmailIdentity as telemetry_revokeSecondaryEmailIdentity,
-} from "@/actions/identity";
+import { requestSecondaryEmailIdentity, revokeSecondaryEmailIdentity } from "@/actions/identity";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -23,16 +20,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel, StatusBanner } from "@/components/rivalhub";
 import { ErrorCode } from "@/lib/errors";
-import { observeAction } from "@/lib/telemetry/client";
-
-const requestSecondaryEmailIdentity = observeAction(
-  "identity.requestSecondaryEmailIdentity",
-  telemetry_requestSecondaryEmailIdentity,
-);
-const revokeSecondaryEmailIdentity = observeAction(
-  "identity.revokeSecondaryEmailIdentity",
-  telemetry_revokeSecondaryEmailIdentity,
-);
 
 type Identity = { id: string; email: string; primary: boolean; verifiedAt: string };
 

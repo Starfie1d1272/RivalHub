@@ -7,12 +7,7 @@ import { withoutObservabilityContext } from "./context";
 import { getDatabasePoolSnapshot } from "@/db/client";
 import { logEvent } from "./logger";
 import { getCgroupMemorySnapshot } from "./runtime-cgroup";
-import {
-  getReadBudgetSnapshot,
-  getStatsReadCounters,
-  getDashboardFailureCounters,
-} from "./read-budget";
-import { flushDbTraffic } from "./db-traffic";
+import { getReadBudgetSnapshot, getStatsReadCounters } from "./read-budget";
 import { getRuntimeResourceSnapshot } from "./runtime-resources";
 
 interface RuntimeHealthSnapshot {
@@ -95,21 +90,6 @@ export function startRuntimeHealthSampling(): () => void {
   const delay = monitorEventLoopDelay({ resolution: 20 });
   let utilization = performance.eventLoopUtilization();
   delay.enable();
-  try {
-    flushDbTraffic();
-  } catch {
-    /* Traffic startup must not suppress health sampling. */
-  }
-  // Next owns process termination; this hook only initiates a best-effort seal.
-  const onTerminate = () => {
-    try {
-      flushDbTraffic();
-    } catch {
-      /* Never prevent shutdown. */
-    }
-  };
-  const observesTermination = process.listenerCount("SIGTERM") > 0;
-  if (observesTermination) process.on("SIGTERM", onTerminate);
   const lastStatsCounters = new Map<string, number>();
   const timer = setInterval(() => {
     try {
@@ -120,11 +100,6 @@ export function startRuntimeHealthSampling(): () => void {
           } catch {
             /* One hook cannot suppress other diagnostics. */
           }
-        }
-        try {
-          flushDbTraffic();
-        } catch {
-          /* Traffic delivery must not suppress health sampling. */
         }
         const snapshot = getRuntimeHealthSnapshot();
         const next = performance.eventLoopUtilization();
@@ -159,16 +134,6 @@ export function startRuntimeHealthSampling(): () => void {
           });
           lastStatsCounters.set(operation, count);
         }
-        for (const { operation, count, httpStatus, durationMs } of getDashboardFailureCounters()) {
-          if (lastStatsCounters.get(operation) === count) continue;
-          logEvent({
-            event: "runtime.read.sample",
-            scope: "runtime",
-            operation,
-            safeContext: { count, httpStatus, durationMs },
-          });
-          lastStatsCounters.set(operation, count);
-        }
         for (const { family, ...value } of budget.mizar) {
           if (value.requests || value.fullBuilds)
             logEvent({
@@ -197,19 +162,7 @@ export function startRuntimeHealthSampling(): () => void {
               poolMax: pool.max,
             },
           });
-          const { acquire, client } = pool;
-          logEvent({
-            event: "runtime.pool.query",
-            scope: "runtime",
-            operation: "pool.sample",
-            safeContext: {
-              count: client.queries,
-              failures: client.failures,
-              returnedRows: client.rows,
-              queryMs: client.queryMs,
-              unsupported: client.unsupported,
-            },
-          });
+          const { acquire } = pool;
           logEvent({
             event: "runtime.pool.acquire",
             scope: "runtime",
@@ -246,23 +199,6 @@ export function startRuntimeHealthSampling(): () => void {
               bucketGt10: acquire.waitingBuckets[4],
             },
           });
-          logEvent({
-            event: "runtime.pool.hold",
-            scope: "runtime",
-            operation: "pool.sample",
-            safeContext: {
-              count: client.checkouts,
-              totalMs: client.holdMs,
-              maxMs: client.holdMaxMs,
-              inFlight: client.inFlight,
-              peak: client.peak,
-              bucketLe1: client.holdBuckets[0],
-              bucketLe10: client.holdBuckets[1],
-              bucketLe100: client.holdBuckets[2],
-              bucketLe1000: client.holdBuckets[3],
-              bucketGt1000: client.holdBuckets[4],
-            },
-          });
         }
         for (const { name, ...value } of getRuntimeResourceSnapshot()) {
           if (value.count || value.inFlight)
@@ -284,7 +220,6 @@ export function startRuntimeHealthSampling(): () => void {
   const sampler = {
     stop() {
       clearInterval(timer);
-      if (observesTermination) process.off("SIGTERM", onTerminate);
       delay.disable();
       if (host[SLOT] === sampler) delete host[SLOT];
     },

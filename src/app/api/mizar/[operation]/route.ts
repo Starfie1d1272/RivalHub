@@ -1,4 +1,3 @@
-import { setDbTrafficSource } from "@/lib/observability/db-traffic";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import {
@@ -43,13 +42,6 @@ export async function GET(request: Request, context: Context) {
     )
       ? operation
       : "unknown";
-    setDbTrafficSource(
-      operation === "match"
-        ? "mizar.manifest"
-        : operation === "schedule"
-          ? "mizar.schedule"
-          : "mizar",
-    );
     const installation = await authenticateMizar(request.headers.get("authorization"));
     const query = new URL(request.url).searchParams;
     diagnostics.phase = "validate";
@@ -119,19 +111,6 @@ export async function POST(request: Request, context: Context) {
     ].includes(operation)
       ? operation
       : "unknown";
-    setDbTrafficSource(
-      operation === "live"
-        ? "mizar.live"
-        : operation === "reliable" || operation === "reliable-v2"
-          ? "mizar.reliable"
-          : operation === "claim"
-            ? "mizar.claim"
-            : operation === "release"
-              ? "mizar.release"
-              : operation === "disconnect"
-                ? "mizar.disconnect"
-                : "mizar",
-    );
     if (operation === "live") {
       recordLiveIngestStage("received");
       const credentialHash = readMizarCredentialHash(request.headers.get("authorization"));

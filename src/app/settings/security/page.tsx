@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
@@ -54,7 +53,6 @@ async function AccountSecurityContent({ searchParams }: Props) {
         <VerifiedIdentities userId={session.userId} returnTo={returnTo} />
       </Suspense>
       <Panel label="登录密码" contentClassName="p-5">
-        <ContentReady module="account" phase="form" />
         <ChangePasswordForm />
       </Panel>
     </div>

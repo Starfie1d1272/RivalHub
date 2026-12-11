@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  resetUserPassword as telemetry_resetUserPassword,
-  verifyPasswordRecovery,
-} from "@/actions/password-recovery";
+import { resetUserPassword, verifyPasswordRecovery } from "@/actions/password-recovery";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,14 +13,7 @@ import {
   MIN_PASSWORD_LENGTH,
   PASSWORD_POLICY_MESSAGE,
 } from "@/lib/config/auth-config";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
 import type { ActionError } from "@/types/action";
-
-const resetUserPassword = observeAction(
-  "password-recovery.resetUserPassword",
-  telemetry_resetUserPassword,
-);
 
 type RecoveryView =
   | { kind: "checking" }
@@ -53,7 +43,6 @@ function verificationFailure(error: ActionError): RecoveryView {
 }
 
 export function ResetPasswordForm() {
-  const task = useTelemetryTask("account", "password-reset");
   const proofRef = useRef<string | null | undefined>(undefined);
   const [verification, setVerification] = useState<RecoveryView>({ kind: "checking" });
   const [verificationAttempt, setVerificationAttempt] = useState(0);
@@ -102,14 +91,11 @@ export function ResetPasswordForm() {
     e.preventDefault();
     const proof = proofRef.current;
     if (!proof || verification.kind !== "ready" || recoveryGuidance || isPending) return;
-    const taskToken = task.begin("submit");
     if (!isPasswordPolicySatisfied(password)) {
-      task.validation("password_policy", taskToken);
       toast.error(PASSWORD_POLICY_MESSAGE);
       return;
     }
     if (password !== confirmPassword) {
-      task.validation("password_mismatch", taskToken);
       toast.error("两次输入的密码不一致");
       return;
     }
@@ -129,7 +115,6 @@ export function ResetPasswordForm() {
             setRecoveryGuidance(result.error.message);
           }
         } else {
-          task.complete(taskToken);
           committed = true;
           proofRef.current = null;
           toast.success("密码已重置，所有旧登录已退出，请用新密码登录");
@@ -187,15 +172,7 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form
-      onInputCapture={() => task.begin()}
-      onInvalidCapture={() => {
-        task.begin();
-        task.validation("form_invalid");
-      }}
-      onSubmit={handleSubmit}
-      className="space-y-4"
-    >
+    <form onSubmit={handleSubmit} className="space-y-4">
       <p role="status" className="break-all text-sm leading-6 text-[var(--color-fg-mid)]">
         正在为 <strong className="text-[var(--color-fg)]">{verification.email}</strong> 设置新密码。
       </p>

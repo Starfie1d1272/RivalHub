@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { PageLayout, Spinner } from "@/components/rivalhub";
 import type { PublicSeason } from "@/lib/data/public-seasons";
 import { io } from "next/cache";
-import { TelemetryScene } from "@/components/telemetry/ProductTelemetry";
 import { cache, Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -74,11 +73,6 @@ async function SeasonLayoutContent({ children, params }: SeasonLayoutProps) {
               <SeasonParticipationEntry season={season} />
             </Suspense>
           }
-        />
-        <TelemetryScene
-          prefix={`/${seasonSlug}`}
-          scene={season.competitionTemplate}
-          eventId={season.id}
         />
         {children}
         <Suspense fallback={null}>

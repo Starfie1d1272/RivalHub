@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { redirect } from "next/navigation";
 import { MyCompetitionCard } from "@/components/my/MyCompetitionCard";
 import { EmptyState, PageHeader, Section, SectionHeader } from "@/components/rivalhub";
@@ -43,7 +42,6 @@ export default async function MyCompetitionsPage() {
   const grouped = groupMyCompetitionContexts(contexts);
   return (
     <div className="space-y-8">
-      <ContentReady module="account" phase="primary" />
       <PageHeader title="我的赛事" />
       {testMatches.length > 0 && (
         <Section>

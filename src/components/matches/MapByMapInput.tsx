@@ -14,12 +14,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { recordMapResult as telemetry_recordMapResult } from "@/actions/matches";
+import { recordMapResult } from "@/actions/matches";
 import { getMaxMaps, getWinThreshold, SIDE_LABELS } from "@/types/match";
 import { mapLabel } from "@/lib/maps";
-import { observeAction } from "@/lib/telemetry/client";
-
-const recordMapResult = observeAction("matches.recordMapResult", telemetry_recordMapResult);
 
 interface CompletedMap {
   mapOrder: number;

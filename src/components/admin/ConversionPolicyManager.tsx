@@ -7,11 +7,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   readConversionPolicyDetail,
-  approveConversionPolicyAction as telemetry_approveConversionPolicyAction,
-  createConversionPolicyDraftAction as telemetry_createConversionPolicyDraftAction,
-  retireConversionPolicyAction as telemetry_retireConversionPolicyAction,
-  setCurrentConversionPolicyAction as telemetry_setCurrentConversionPolicyAction,
-  updateConversionPolicyDraftAction as telemetry_updateConversionPolicyDraftAction,
+  approveConversionPolicyAction,
+  createConversionPolicyDraftAction,
+  retireConversionPolicyAction,
+  setCurrentConversionPolicyAction,
+  updateConversionPolicyDraftAction,
 } from "@/actions/conversion-policies";
 import {
   BUILT_IN_COMPETITIVE_PLATFORMS,
@@ -48,28 +48,6 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineConfirm, Panel, StatusPill } from "@/components/rivalhub";
-import { observeAction } from "@/lib/telemetry/client";
-
-const approveConversionPolicyAction = observeAction(
-  "conversion-policies.approveConversionPolicyAction",
-  telemetry_approveConversionPolicyAction,
-);
-const createConversionPolicyDraftAction = observeAction(
-  "conversion-policies.createConversionPolicyDraftAction",
-  telemetry_createConversionPolicyDraftAction,
-);
-const retireConversionPolicyAction = observeAction(
-  "conversion-policies.retireConversionPolicyAction",
-  telemetry_retireConversionPolicyAction,
-);
-const setCurrentConversionPolicyAction = observeAction(
-  "conversion-policies.setCurrentConversionPolicyAction",
-  telemetry_setCurrentConversionPolicyAction,
-);
-const updateConversionPolicyDraftAction = observeAction(
-  "conversion-policies.updateConversionPolicyDraftAction",
-  telemetry_updateConversionPolicyDraftAction,
-);
 
 const fivee = BUILT_IN_COMPETITIVE_PLATFORMS.fivee;
 const perfectWorld = BUILT_IN_COMPETITIVE_PLATFORMS.perfect_world;

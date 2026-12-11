@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import {
   parseMatchWorkbenchTask,
   resolveMatchReturnContext,
@@ -64,7 +63,6 @@ export default async function AdminMatchWorkbenchPage({
             updatedAt={data.match.updatedAt.toISOString()}
           />
         )}
-      <ContentReady module="admin" phase="primary" />
     </div>
   );
 }

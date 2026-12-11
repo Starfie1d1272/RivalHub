@@ -1,5 +1,4 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -404,7 +403,6 @@ export function Records({
           </nav>
         )}
       </section>
-      <ContentReady module="statistics" phase="primary" />
     </section>
   );
 }

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { Suspense } from "react";
 import { RegistrationReturnLink } from "@/components/settings/RegistrationReturnLink";
 import {
@@ -113,7 +112,6 @@ async function CompetitiveProfileSettingsContent({ searchParams }: PageProps) {
         </p>
         <h1 className="mt-1 text-3xl font-semibold">竞技档案</h1>
       </div>
-      <ContentReady module="account" phase="form" />
       <CompetitiveProfileForm
         contexts={contexts}
         initialTarget={{ platform: requestedPlatform, season: requestedSeason }}

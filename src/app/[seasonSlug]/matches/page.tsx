@@ -1,5 +1,4 @@
 import { hasUnconfiguredPublicScheduleMatches } from "@/lib/matches/schedule-read";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { projectBracketDisplayScores } from "@/lib/bracket/display-scores";
 import { withDisplayScores } from "@/lib/matches/display-score-data";
 import { officialMatchCondition } from "@/lib/matches/scope";
@@ -156,13 +155,6 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
       (entry): entry is readonly [string, NonNullable<(typeof entry)[1]>] => entry[1] !== null,
     ),
   );
-  const selectedBracket = defaultStageKey ? bracketDataByStage.get(defaultStageKey) : null;
-  const waitsForBracket =
-    (selectedStage?.type === "single_elim" || selectedStage?.type === "double_elim") &&
-    Boolean(
-      (playoffReadModel?.data.stage.length && playoffReadModel?.data.match.length) ||
-      (selectedBracket?.stage.length && selectedBracket?.match.length),
-    );
   const teamMap = new Map(allTeams.map((team) => [team.id, team.name]));
   const teamLogoMap = new Map(allTeams.map((team) => [team.id, team.logoUrl]));
   const qualificationMatches = qualificationRun
@@ -397,7 +389,6 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
                         <section className="space-y-3">
                           <h2 className="text-lg font-semibold text-[var(--color-fg)]">对阵图</h2>
                           <BracketView
-                            reportScheduleReady={waitsForBracket}
                             data={resolvedBracketView.data}
                             themeColor={season.themeColor}
                             matchNodeMap={resolvedBracketView.matchNodeMap}
@@ -437,7 +428,6 @@ async function MatchesContent({ params, searchParams }: MatchesPageProps) {
           </div>
         </Panel>
       )}
-      {!waitsForBracket && <ContentReady module="schedule" phase="primary" />}
     </PageLayout>
   );
 }

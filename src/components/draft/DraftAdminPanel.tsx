@@ -5,12 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Play, Pause, RotateCcw } from "lucide-react";
-import {
-  startDraft as telemetry_startDraft,
-  pauseDraft as telemetry_pauseDraft,
-  resumeDraft as telemetry_resumeDraft,
-  skipDraftTurn,
-} from "@/actions/draft";
+import { startDraft, pauseDraft, resumeDraft, skipDraftTurn } from "@/actions/draft";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,11 +26,6 @@ import { presentSeasonStatus } from "@/lib/seasons/presentation";
 import type { DraftAdminData } from "@/lib/draft/data";
 import { getNextEntryId, isDraftComplete } from "@/lib/draft/rules";
 import type { DraftTurnInput } from "@/lib/validators/draft";
-import { observeAction } from "@/lib/telemetry/client";
-
-const startDraft = observeAction("draft.startDraft", telemetry_startDraft);
-const pauseDraft = observeAction("draft.pauseDraft", telemetry_pauseDraft);
-const resumeDraft = observeAction("draft.resumeDraft", telemetry_resumeDraft);
 
 const activeTurnLabels = {
   open: "进行中",

@@ -17,9 +17,6 @@ vi.mock("@/lib/observability/server", () => ({
   captureException: vi.fn(),
   logEvent: vi.fn(),
 }));
-vi.mock("@/lib/observability/db-traffic", () => ({
-  withDbTrafficSource: (_source: string, callback: () => unknown) => callback(),
-}));
 vi.mock("@/lib/maintenance/protocol", () => ({
   isMaintenanceLockActive: mocks.maintenanceLock,
 }));

@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { AdminAccessDenied } from "@/components/admin/AdminAccessDenied";
 import { PlatformOperationsOverview } from "@/components/admin/PlatformOperationsOverview";
 import { requireAdmin } from "@/lib/auth/session";
@@ -14,7 +13,6 @@ export default async function PlatformOperationsAdminPage() {
         canManageUsers={admin.role === "super_admin"}
         data={await getPlatformOperationsOverview()}
       />
-      <ContentReady module="admin" phase="primary" />
     </>
   );
 }

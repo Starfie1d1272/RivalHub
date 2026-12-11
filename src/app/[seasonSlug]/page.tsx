@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import {
   getOfficialUpcomingMatches,
   getQualificationMatchProgress,
@@ -288,7 +287,6 @@ export async function SeasonPageContent({ params }: SeasonPageProps) {
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(datasetJsonLd) }}
         />
       )}
-      <ContentReady module="public" phase="primary" />
       <section
         aria-labelledby="season-title"
         className="home-event-hero relative overflow-hidden rounded-[var(--radius-display)] border border-[var(--color-border)] px-5 py-5 sm:px-7"

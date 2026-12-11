@@ -1,15 +1,9 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { cancelMatchCommentary as telemetry_cancelMatchCommentary } from "@/actions/postmatch";
+import { cancelMatchCommentary } from "@/actions/postmatch";
 import { InlineConfirm } from "@/components/rivalhub/InlineConfirm";
 import { Button } from "@/components/ui/button";
-import { observeAction } from "@/lib/telemetry/client";
-
-const cancelMatchCommentary = observeAction(
-  "postmatch.cancelMatchCommentary",
-  telemetry_cancelMatchCommentary,
-);
 
 export function CancelCommentaryButton({ matchId }: { matchId: string }) {
   const [confirming, setConfirming] = useState(false);

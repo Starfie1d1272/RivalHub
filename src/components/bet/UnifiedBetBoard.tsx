@@ -1,17 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVisiblePolling } from "@/components/use-visible-polling";
-import {
-  claimBetRelief as telemetry_claimBetRelief,
-  getBetRelief,
-  getBetPredictionRanking,
-} from "@/actions/bet";
+import { claimBetRelief, getBetRelief, getBetPredictionRanking } from "@/actions/bet";
 import { fetchBetBoard as getUnifiedBetBoard } from "@/lib/bet/http-client";
 import type { BetReliefDTO } from "@/lib/bet/relief";
-import {
-  getFreePredictionMatch,
-  submitFreePrediction as telemetry_submitFreePrediction,
-} from "@/actions/free-predictions";
+import { getFreePredictionMatch, submitFreePrediction } from "@/actions/free-predictions";
 import { ErrorCode } from "@/lib/errors";
 import type { FreePredictionMatchDTO } from "@/lib/free-predictions/types";
 import type { ComponentProps } from "react";
@@ -22,13 +15,6 @@ import {
   freeRankingModel,
 } from "./free-prediction-presentation";
 import type { FreePredictionModel } from "./presentation-contract";
-import { observeAction } from "@/lib/telemetry/client";
-
-const claimBetRelief = observeAction("bet.claimBetRelief", telemetry_claimBetRelief);
-const submitFreePrediction = observeAction(
-  "free-predictions.submitFreePrediction",
-  telemetry_submitFreePrediction,
-);
 
 export function UnifiedBetBoard({
   freeMatches,

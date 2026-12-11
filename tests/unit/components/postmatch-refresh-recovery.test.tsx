@@ -16,9 +16,6 @@ vi.mock("@/actions/postmatch", () => ({
   updateMatchVideoUrl: vi.fn(),
 }));
 vi.mock("@/components/matches/MatchRecordingEditor", () => ({ MatchRecordingEditor: () => null }));
-vi.mock("@/lib/telemetry/client", () => ({
-  observeAction: (_name: string, work: unknown) => work,
-}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import {

@@ -1,12 +1,11 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import React, { useEffect, useEffectEvent, useRef, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { HelpTooltip } from "@/components/rivalhub/HelpTooltip";
 import { TournamentViewSwitch, type TournamentView } from "@/components/tournament/TournamentFlow";
 import { Button } from "@/components/ui/button";
-import { mutatePrediction as telemetry_mutatePrediction } from "@/actions/predictions";
+import { mutatePrediction } from "@/actions/predictions";
 import type { PickEmBoardData } from "@/lib/predictions/data";
 import {
   samePick,
@@ -22,24 +21,10 @@ import { pickEmDockVisible } from "@/lib/predictions/presentation";
 import { PickEditor, emptyPick } from "./PickEditor";
 import { TournamentBoard } from "./TournamentBoard";
 import { PickEmAchievement } from "./PickEmAchievement";
-import { exportPredictionImage as unobservedExportPredictionImage } from "./share-image";
+import { exportPredictionImage } from "./share-image";
 import { usePredictionConfirmation } from "./usePredictionConfirmation";
 import styles from "@/components/tournament/tournament.module.css";
 import { fetchPredictionBoard as getPredictionBoard } from "@/lib/predictions/http-client";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import {
-  observeAction,
-  observeTask,
-  beginTelemetryDemand,
-  recordDemandReady,
-  type TelemetryDemandToken,
-} from "@/lib/telemetry/client";
-
-const exportPredictionImage = observeTask(
-  "predictions.exportImage",
-  unobservedExportPredictionImage,
-);
-const mutatePrediction = observeAction("predictions.mutatePrediction", telemetry_mutatePrediction);
 
 function defaultStage(context: SimulationContext) {
   const stages = orderedPredictionStages(context.baseline.stages);
@@ -65,8 +50,6 @@ export function PredictionBoard({
     initial.contexts.find((c) => c.kind === initial.defaultContext)!,
   );
   const [stageKey, setStageKey] = useState(() => defaultStage(context));
-  const task = useTelemetryTask("predictions", `${initial.base.seasonId}:${stageKey}`);
-  const taskStep = task.step;
   const [choices, setChoices] = useState<Choices>({});
   const [undo, setUndo] = useState<Choices[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Pick>>({});
@@ -76,12 +59,6 @@ export function PredictionBoard({
   const [savedSimulation, setSavedSimulation] = useState<Record<string, Pick>>({});
   const [sidebar, setSidebar] = useState(false);
   const dockRef = useRef<HTMLElement | null>(null);
-  const [demand, setDemand] = useState<TelemetryDemandToken | null>(null);
-  const [receipt, setReceipt] = useState<{
-    token: string | null;
-    contestId: string;
-    pick: Pick;
-  } | null>(null);
   const [pending, start] = useTransition();
   const readAbort = useRef<AbortController | null>(null);
   const readSequence = useRef(0);
@@ -200,8 +177,6 @@ export function PredictionBoard({
   }
   function savePick(submitted: boolean, nextPick = pick, fromSimulation = false) {
     if (!contest || !signedIn) return;
-    const taskToken = task.begin(submitted ? "submit" : "edit");
-    task.step(submitted ? "submit" : "edit", taskToken);
     run(async () => {
       const payload = { contestId: contest.id, pick: nextPick, submitted };
       const key = JSON.stringify(payload);
@@ -217,10 +192,6 @@ export function PredictionBoard({
         toast.error(r.error.message);
         return;
       }
-      if (submitted) {
-        task.complete(taskToken);
-        setReceipt({ token: taskToken, contestId: contest.id, pick: nextPick });
-      }
       requests.current.delete(key);
       if (fromSimulation) {
         setDrafts((old) => ({ ...old, [contest.id]: nextPick }));
@@ -235,17 +206,6 @@ export function PredictionBoard({
       });
     });
   }
-  const submittedShown =
-    !!receipt &&
-    receipt.contestId === contest?.id &&
-    !!contest.submitted &&
-    samePick(receipt.pick, contest.submitted.pick);
-  useEffect(() => {
-    if (dockRef.current?.getClientRects().length) {
-      if (submittedShown && receipt) taskStep("result", receipt.token);
-      recordDemandReady(demand, "form");
-    }
-  }, [submittedShown, receipt, demand, mobile, sidebar, dockVisible, contest?.id, taskStep]);
   const displayedPick = stage?.resultPick ?? stage?.pick;
   const simulationPick = displayedPick
     ? "perfect" in displayedPick
@@ -315,7 +275,6 @@ export function PredictionBoard({
   }
   return (
     <div className={`${styles.workbench} min-w-0 space-y-4`}>
-      <ContentReady module="prediction" phase="primary" />
       <div className={styles.predictionHeader}>
         <div className={styles.predictionTitle}>
           <h1 className="text-[28px] font-semibold">赛事推演</h1>
@@ -397,7 +356,6 @@ export function PredictionBoard({
                     aria-expanded={sidebar}
                     aria-controls="prediction-dock"
                     onClick={() => {
-                      if (!sidebar) setDemand(beginTelemetryDemand("prediction"));
                       setSidebar(!sidebar);
                     }}
                   >
@@ -464,7 +422,6 @@ export function PredictionBoard({
               <Button
                 variant={mobile === "pick" ? "default" : "outline"}
                 onClick={() => {
-                  if (mobile !== "pick") setDemand(beginTelemetryDemand("prediction"));
                   setMobile("pick");
                 }}
               >
@@ -546,7 +503,6 @@ export function PredictionBoard({
                   contest={contest}
                   pick={pick}
                   onChange={(next) => {
-                    task.begin("edit");
                     setDrafts({ ...drafts, [contest.id]: next });
                   }}
                   onSave={savePick}

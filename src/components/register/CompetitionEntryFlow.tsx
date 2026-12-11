@@ -7,17 +7,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
-  addCompetitionEntryRosterMember as telemetry_addCompetitionEntryRosterMember,
-  transferCompetitionEntryParticipation as telemetry_transferCompetitionEntryParticipation,
-  confirmCompetitionEntryParticipation as telemetry_confirmCompetitionEntryParticipation,
-  createCompetitionEntry as telemetry_createCompetitionEntry,
-  declineCompetitionEntryParticipation as telemetry_declineCompetitionEntryParticipation,
-  requestCompetitionEntryRosterChange as telemetry_requestCompetitionEntryRosterChange,
-  saveCompetitionEntryRoster as telemetry_saveCompetitionEntryRoster,
-  submitCompetitionEntry as telemetry_submitCompetitionEntry,
-  transferCompetitionEntryRepresentative as telemetry_transferCompetitionEntryRepresentative,
-  withdrawCompetitionEntryFromReview as telemetry_withdrawCompetitionEntryFromReview,
-  withdrawCompetitionEntryParticipation as telemetry_withdrawCompetitionEntryParticipation,
+  addCompetitionEntryRosterMember,
+  transferCompetitionEntryParticipation,
+  confirmCompetitionEntryParticipation,
+  createCompetitionEntry,
+  declineCompetitionEntryParticipation,
+  requestCompetitionEntryRosterChange,
+  saveCompetitionEntryRoster,
+  submitCompetitionEntry,
+  transferCompetitionEntryRepresentative,
+  withdrawCompetitionEntryFromReview,
+  withdrawCompetitionEntryParticipation,
 } from "@/actions/competition-entries";
 import { Checklist, InlineConfirm, Panel, StatusBanner } from "@/components/rivalhub";
 import type { ChecklistItem } from "@/components/rivalhub/Checklist";
@@ -47,54 +47,6 @@ import { withRegistrationReturnPath } from "@/lib/registrations/return-path";
 import { recruitmentHref } from "@/lib/recruitment/contract";
 
 import type { CompetitionEntryCapabilities } from "@/lib/competition-entries/capabilities";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import type { TaskStep } from "@/lib/telemetry/task-contract";
-import { observeAction } from "@/lib/telemetry/client";
-
-const addCompetitionEntryRosterMember = observeAction(
-  "competition-entries.addCompetitionEntryRosterMember",
-  telemetry_addCompetitionEntryRosterMember,
-);
-const transferCompetitionEntryParticipation = observeAction(
-  "competition-entries.transferCompetitionEntryParticipation",
-  telemetry_transferCompetitionEntryParticipation,
-);
-const confirmCompetitionEntryParticipation = observeAction(
-  "competition-entries.confirmCompetitionEntryParticipation",
-  telemetry_confirmCompetitionEntryParticipation,
-);
-const createCompetitionEntry = observeAction(
-  "competition-entries.createCompetitionEntry",
-  telemetry_createCompetitionEntry,
-);
-const declineCompetitionEntryParticipation = observeAction(
-  "competition-entries.declineCompetitionEntryParticipation",
-  telemetry_declineCompetitionEntryParticipation,
-);
-const requestCompetitionEntryRosterChange = observeAction(
-  "competition-entries.requestCompetitionEntryRosterChange",
-  telemetry_requestCompetitionEntryRosterChange,
-);
-const saveCompetitionEntryRoster = observeAction(
-  "competition-entries.saveCompetitionEntryRoster",
-  telemetry_saveCompetitionEntryRoster,
-);
-const submitCompetitionEntry = observeAction(
-  "competition-entries.submitCompetitionEntry",
-  telemetry_submitCompetitionEntry,
-);
-const transferCompetitionEntryRepresentative = observeAction(
-  "competition-entries.transferCompetitionEntryRepresentative",
-  telemetry_transferCompetitionEntryRepresentative,
-);
-const withdrawCompetitionEntryFromReview = observeAction(
-  "competition-entries.withdrawCompetitionEntryFromReview",
-  telemetry_withdrawCompetitionEntryFromReview,
-);
-const withdrawCompetitionEntryParticipation = observeAction(
-  "competition-entries.withdrawCompetitionEntryParticipation",
-  telemetry_withdrawCompetitionEntryParticipation,
-);
 
 type Role = Cs2Position;
 type Readiness = {
@@ -174,7 +126,6 @@ interface Props {
 }
 
 export function CompetitionEntryFlow(props: Props) {
-  const task = useTelemetryTask("team_registration", props.competitionId);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [refreshing, startRefreshTransition] = useTransition();
@@ -216,18 +167,14 @@ export function CompetitionEntryFlow(props: Props) {
   const run = (
     work: () => Promise<{ success: boolean; error?: { message: string } }>,
     message: string,
-    step?: TaskStep,
   ) =>
     startTransition(async () => {
-      const token = step ? task.begin(step) : null;
-      if (step) task.step(step, token);
       const result = await work().catch(() => null);
       if (!result) {
         toast.error("操作结果暂未确认。请核对刷新后的参赛状态。");
         refreshStatus();
       } else if (result.success) {
         toast.success(message);
-        if (step === "submit") task.complete(token);
         router.refresh();
       } else toast.error(result.error?.message ?? "操作失败");
     });
@@ -323,7 +270,6 @@ export function CompetitionEntryFlow(props: Props) {
               run(
                 () => createCompetitionEntry({ competitionId: props.competitionId, teamId }),
                 "报名记录已创建",
-                "start",
               )
             }
           >
@@ -1120,7 +1066,6 @@ export function CompetitionEntryFlow(props: Props) {
                             primaryStarterUserIds: starters,
                           }),
                         "本届名单已保存",
-                        "edit",
                       )
                     }
                   >
@@ -1241,7 +1186,6 @@ export function CompetitionEntryFlow(props: Props) {
                         run(
                           () => submitCompetitionEntry({ entryId: entry.id }),
                           `${props.competitionName} 报名已提交审核`,
-                          "submit",
                         )
                       }
                     >

@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { RegistrationReturnLink } from "@/components/settings/RegistrationReturnLink";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -107,7 +106,6 @@ async function EducationSettingsContent({
       <p className="mb-6 text-sm text-[var(--color-fg-mid)]">
         教育认证只用于赛事资格审核；公开页面不会展示你的学信网在线验证码或审核备注。
       </p>
-      <ContentReady module="account" phase="form" />
       <EducationVerificationPanel
         returnTo={returnTo}
         email={user.email}

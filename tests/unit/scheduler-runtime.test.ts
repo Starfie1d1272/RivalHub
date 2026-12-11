@@ -12,9 +12,6 @@ vi.mock("@/lib/observability/server", () => ({
   captureException: vi.fn(),
   logEvent: vi.fn(),
 }));
-vi.mock("@/lib/observability/db-traffic", () => ({
-  withDbTrafficSource: (_source: string, callback: () => unknown) => callback(),
-}));
 
 import { SCHEDULER_JOB_DEFINITIONS, type SchedulerJobKey } from "@/lib/scheduler/definitions";
 import { executeScheduledJob, executeScheduledJobManually } from "@/lib/scheduler/execution";

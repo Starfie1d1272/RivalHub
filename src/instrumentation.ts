@@ -8,8 +8,6 @@ export async function register(): Promise<void> {
     process.env.NEXT_PHASE !== "phase-production-build"
   ) {
     if (process.env.RIVALHUB_RUNTIME_HEALTH_ENABLED !== "0") {
-      const { initializeDbTraffic } = await import("@/lib/observability/db-traffic");
-      await initializeDbTraffic();
       const { startRuntimeHealthSampling } = await import("@/lib/observability/runtime-health");
       startRuntimeHealthSampling();
     }

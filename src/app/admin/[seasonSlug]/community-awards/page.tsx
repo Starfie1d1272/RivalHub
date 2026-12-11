@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/db/client";
 import { AdminCommunityAwardsWorkspace } from "@/components/admin/AdminCommunityAwardsWorkspace";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { requireSeasonAdmin } from "@/lib/auth/session";
 import { getAdminCommunityAwardBoardSummaries } from "@/lib/community-awards/data";
 
@@ -49,7 +48,6 @@ async function AdminCommunityAwardsContent({
         currentUserId={admin.userId}
         stages={data.stages}
       />
-      <ContentReady module="admin" phase="primary" />
     </div>
   );
 }

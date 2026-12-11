@@ -31,10 +31,6 @@ vi.mock("@/actions/matches/roster", () => ({
   getMatchRosterReadback: mocks.roster,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("@/lib/telemetry/client", async (original) => ({
-  ...(await original<typeof import("@/lib/telemetry/client")>()),
-  observeAction: (_: string, action: unknown) => action,
-}));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 import { MatchRecordingEditor } from "@/components/matches/MatchRecordingEditor";
 import { MatchTimeNegotiation } from "@/components/matches/MatchTimeNegotiation";

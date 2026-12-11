@@ -1,5 +1,4 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 
 import { StatsExplorerTable } from "@/components/stats/StatsExplorerTable";
 import React from "react";
@@ -160,7 +159,6 @@ export function WeaponsExplorer({
           emptyLabel="调整范围查看武器统计"
         />
       </section>
-      <ContentReady module="statistics" phase="primary" />
     </>
   );
 }

@@ -1,21 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
-import { sendPasswordResetEmail as telemetry_sendPasswordResetEmail } from "@/actions/auth";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
-
-const sendPasswordResetEmail = observeAction(
-  "auth.sendPasswordResetEmail",
-  telemetry_sendPasswordResetEmail,
-);
+import { sendPasswordResetEmail } from "@/actions/auth";
 
 export function ForgotPasswordForm() {
-  const task = useTelemetryTask("account", "password-reset-request");
-  const receiptToken = useRef<string | null>(null);
   const [email, setEmail] = useState("");
   const [sentEmail, setSentEmail] = useState<string | null>(null);
   const [guidance, setGuidance] = useState<string | null>(null);
@@ -23,14 +14,11 @@ export function ForgotPasswordForm() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const taskToken = task.begin("submit");
     const submittedEmail = email;
     startTransition(async () => {
       try {
         const result = await sendPasswordResetEmail(submittedEmail);
         if (result.success) {
-          task.complete(taskToken);
-          receiptToken.current = taskToken;
           setSentEmail(submittedEmail);
         } else {
           toast.error(result.error.message);
@@ -40,11 +28,6 @@ export function ForgotPasswordForm() {
       }
     });
   };
-
-  const presentResult = task.step;
-  useEffect(() => {
-    if (sentEmail !== null) presentResult("result", receiptToken.current);
-  }, [sentEmail, presentResult]);
 
   if (sentEmail !== null) {
     return (
@@ -61,15 +44,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form
-      onInputCapture={() => task.begin()}
-      onInvalidCapture={() => {
-        task.begin();
-        task.validation("form_invalid");
-      }}
-      onSubmit={handleSubmit}
-      className="space-y-4"
-    >
+    <form onSubmit={handleSubmit} className="space-y-4">
       <Field
         id="email"
         label="邮箱地址"

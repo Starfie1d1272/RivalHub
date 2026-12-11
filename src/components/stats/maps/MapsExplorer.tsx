@@ -1,5 +1,4 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 
 import { StatsExplorerTable } from "@/components/stats/StatsExplorerTable";
 import { TeamProfileLink } from "@/components/teams/TeamProfileLink";
@@ -507,7 +506,6 @@ export function MapsExplorer({
           )}
         </MetricFamilyTabs>
       </section>
-      <ContentReady module="statistics" phase="primary" />
     </>
   );
 }

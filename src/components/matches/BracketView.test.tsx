@@ -4,16 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BracketView, computeSlotLabel } from "./BracketView";
 import type { BracketData } from "@/lib/bracket";
 
-const { capture, ready, router } = vi.hoisted(() => ({
-  capture: vi.fn(),
-  ready: vi.fn(),
+const { router } = vi.hoisted(() => ({
   router: { push: vi.fn() },
 }));
 
-vi.mock("@/lib/telemetry/client", () => ({
-  captureTelemetryNavigation: capture,
-  recordContentReady: ready,
-}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/script", () => ({
   default: function Script({ onReady }: { onReady: () => void }) {
@@ -119,9 +113,7 @@ describe("computeSlotLabel", () => {
 });
 
 describe("BracketView", () => {
-  it("passes valid participantImages before render and reports readiness only after render resolves", async () => {
-    const token = { navigation: "fixture" };
-    capture.mockReturnValue(token);
+  it("passes valid participantImages before render and waits for render to resolve", async () => {
     const callOrder: string[] = [];
     let resolveRender!: () => void;
     const setParticipantImages = vi.fn(() => {
@@ -146,7 +138,6 @@ describe("BracketView", () => {
           { participantId: 1, imageUrl: "https://cdn.example.com/a.png" },
           { participantId: 2, imageUrl: "   " },
         ]}
-        reportScheduleReady
       />,
     );
 
@@ -154,13 +145,12 @@ describe("BracketView", () => {
     expect(setParticipantImages).toHaveBeenCalledWith([
       { participantId: 1, imageUrl: "https://cdn.example.com/a.png" },
     ]);
-    expect(ready).not.toHaveBeenCalled();
 
     await act(async () => {
       resolveRender();
     });
 
-    expect(ready).toHaveBeenCalledExactlyOnceWith(token, "schedule", "primary");
+    expect(callOrder).toEqual(["setParticipantImages", "render"]);
   });
 
   it("preserves true BYE slots (opponent: null) while populating unresolved slots ({ id: null })", async () => {

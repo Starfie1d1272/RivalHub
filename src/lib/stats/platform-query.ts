@@ -1,4 +1,3 @@
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { observePublicStatsFill } from "@/lib/stats/public-fill";
 import { observeStatsCacheFill, recordStatsCache } from "@/lib/observability/read-budget";
 import { preservePublicStatsDependencyFailure } from "./availability";
@@ -73,7 +72,7 @@ async function cachedPlatformStats(scope: PlatformStatsScope, versions: string) 
   cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
   void versions;
   return observeStatsCacheFill("platform", () =>
-    observePublicStatsFill("stats.platform", () =>
+    observePublicStatsFill(() =>
       preservePublicStatsDependencyFailure(() => getTournamentStats(scope)),
     ),
   );
@@ -125,157 +124,152 @@ async function getCachedPublicRecordEvents(
 }
 
 export async function getPlatformStatsPage(raw: StatsSearch) {
-  return withDbTrafficSource("stats.platform.page", async () => {
-    const events = await getFreshStatsEvents();
-    const requestedEvent = raw.event;
-    if (
-      requestedEvent !== undefined &&
-      (typeof requestedEvent !== "string" || !/^[a-z0-9][a-z0-9-]{0,127}$/.test(requestedEvent))
-    )
+  const events = await getFreshStatsEvents();
+  const requestedEvent = raw.event;
+  if (
+    requestedEvent !== undefined &&
+    (typeof requestedEvent !== "string" || !/^[a-z0-9][a-z0-9-]{0,127}$/.test(requestedEvent))
+  )
+    throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
+  const event = events.find((e) => e.slug === requestedEvent);
+  if (requestedEvent && !event) throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
+  for (const key of ["stage", "format", "mapFilter", "map", "teamFilter"]) {
+    const value = raw[key];
+    if (value !== undefined && (typeof value !== "string" || value.length > 128))
       throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
-    const event = events.find((e) => e.slug === requestedEvent);
-    if (requestedEvent && !event) throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
-    for (const key of ["stage", "format", "mapFilter", "map", "teamFilter"]) {
-      const value = raw[key];
-      if (value !== undefined && (typeof value !== "string" || value.length > 128))
-        throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
-    }
-    if (raw.format && !["bo1", "bo3", "bo5"].includes(raw.format as string))
-      throw new AppError(ErrorCode.NOT_FOUND, "赛制范围不可用。");
-    const [stages, maps] = await Promise.all([
-      event
-        ? getPublicSeasonStagePresentation(event).then((presentation) =>
-            presentation.officialStages.map(({ key, name }) => ({ key, name })),
-          )
-        : Promise.resolve([]),
-      cachedOfficialStatsMapCatalog(events.map((e) => e.id)),
-    ]);
-    const query = parseStatsQuery(
-      raw,
-      stages.map((s) => s.key),
-    );
-    if (
-      (!event && (raw.stage || raw.teamFilter)) ||
-      query.stage === "__invalid__" ||
-      query.mapFilter === "__invalid__"
-    )
-      throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
-    const ids = event ? [event.id] : events.map((e) => e.id);
-    const allowedMaps = [
-      ...new Set(
-        maps.filter((m) => m.seasonId !== null && ids.includes(m.seasonId)).map((m) => m.name),
-      ),
-    ].sort();
-    if (
-      (raw.map && !/^de_[a-z0-9_]+$/.test(raw.map as string)) ||
-      (raw.map && query.tab !== "maps") ||
-      (query.map && !allowedMaps.includes(query.map)) ||
-      (query.mapFilter && !allowedMaps.includes(query.mapFilter)) ||
-      (query.map && query.mapFilter && query.map !== query.mapFilter)
-    )
-      throw new AppError(ErrorCode.NOT_FOUND, "地图范围不可用。");
-    if (
-      raw.teamFilter &&
-      (!query.teamFilter || (query.tab !== "players" && query.tab !== "weapons"))
-    )
-      throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
-    if (query.teamFilter) {
-      const [entry] = await db
-        .select({ id: competitionEntries.id })
-        .from(competitionEntries)
-        .where(
-          and(
-            eq(competitionEntries.id, query.teamFilter),
-            eq(competitionEntries.competitionId, event!.id),
-            publicCompetitionEntryIdentityCondition(),
-          ),
+  }
+  if (raw.format && !["bo1", "bo3", "bo5"].includes(raw.format as string))
+    throw new AppError(ErrorCode.NOT_FOUND, "赛制范围不可用。");
+  const [stages, maps] = await Promise.all([
+    event
+      ? getPublicSeasonStagePresentation(event).then((presentation) =>
+          presentation.officialStages.map(({ key, name }) => ({ key, name })),
         )
-        .limit(1);
-      if (!entry) throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
-    }
-    const requestedPage = raw.recordPage;
-    if (
-      requestedPage !== undefined &&
-      (query.tab !== "records" ||
-        typeof requestedPage !== "string" ||
-        !/^[1-9][0-9]{0,5}$/.test(requestedPage))
-    ) {
-      throw new AppError(ErrorCode.NOT_FOUND, "纪录页不可用。");
-    }
-    for (const key of ["eventType", "eventWeapon", "eventPage"] as const) {
-      if (
-        raw[key] !== undefined &&
-        (query.tab !== "records" ||
-          typeof raw[key] !== "string" ||
-          (key === "eventPage"
-            ? !/^[1-9][0-9]{0,5}$/.test(raw[key] as string)
-            : raw[key] !== query[key]))
+      : Promise.resolve([]),
+    cachedOfficialStatsMapCatalog(events.map((e) => e.id)),
+  ]);
+  const query = parseStatsQuery(
+    raw,
+    stages.map((s) => s.key),
+  );
+  if (
+    (!event && (raw.stage || raw.teamFilter)) ||
+    query.stage === "__invalid__" ||
+    query.mapFilter === "__invalid__"
+  )
+    throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
+  const ids = event ? [event.id] : events.map((e) => e.id);
+  const allowedMaps = [
+    ...new Set(
+      maps.filter((m) => m.seasonId !== null && ids.includes(m.seasonId)).map((m) => m.name),
+    ),
+  ].sort();
+  if (
+    (raw.map && !/^de_[a-z0-9_]+$/.test(raw.map as string)) ||
+    (raw.map && query.tab !== "maps") ||
+    (query.map && !allowedMaps.includes(query.map)) ||
+    (query.mapFilter && !allowedMaps.includes(query.mapFilter)) ||
+    (query.map && query.mapFilter && query.map !== query.mapFilter)
+  )
+    throw new AppError(ErrorCode.NOT_FOUND, "地图范围不可用。");
+  if (raw.teamFilter && (!query.teamFilter || (query.tab !== "players" && query.tab !== "weapons")))
+    throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
+  if (query.teamFilter) {
+    const [entry] = await db
+      .select({ id: competitionEntries.id })
+      .from(competitionEntries)
+      .where(
+        and(
+          eq(competitionEntries.id, query.teamFilter),
+          eq(competitionEntries.competitionId, event!.id),
+          publicCompetitionEntryIdentityCondition(),
+        ),
       )
-        throw new AppError(ErrorCode.NOT_FOUND, "事件范围不可用。");
-    }
-    const scope: PlatformStatsScope = {
-      publicOnly: true,
-      view: query.tab,
-      mapDetail: Boolean(query.map),
-      seasonId: event?.id,
-      seasonIds: ids,
-      stage: query.stage || undefined,
-      format: query.format || undefined,
-      mapFilter: query.map || query.mapFilter || undefined,
-      weaponTeamId: query.tab === "weapons" ? query.teamFilter || undefined : undefined,
-    };
-    const eventFilter =
-      query.tab === "records"
-        ? {
-            eventType: query.eventType || undefined,
-            eventWeapon: query.eventWeapon || undefined,
-            eventPage: query.eventPage,
-          }
-        : undefined;
-    // Use the unfiltered page's scoped weapon list before filling the aggregate.
-    const weapon = eventFilter?.eventWeapon ?? "";
-    const available = weapon
-      ? await getCachedPublicRecordEvents(scope, {
-          eventType: eventFilter?.eventType,
-          eventPage: 1,
-        })
+      .limit(1);
+    if (!entry) throw new AppError(ErrorCode.NOT_FOUND, "统计范围不可用。");
+  }
+  const requestedPage = raw.recordPage;
+  if (
+    requestedPage !== undefined &&
+    (query.tab !== "records" ||
+      typeof requestedPage !== "string" ||
+      !/^[1-9][0-9]{0,5}$/.test(requestedPage))
+  ) {
+    throw new AppError(ErrorCode.NOT_FOUND, "纪录页不可用。");
+  }
+  for (const key of ["eventType", "eventWeapon", "eventPage"] as const) {
+    if (
+      raw[key] !== undefined &&
+      (query.tab !== "records" ||
+        typeof raw[key] !== "string" ||
+        (key === "eventPage"
+          ? !/^[1-9][0-9]{0,5}$/.test(raw[key] as string)
+          : raw[key] !== query[key]))
+    )
+      throw new AppError(ErrorCode.NOT_FOUND, "事件范围不可用。");
+  }
+  const scope: PlatformStatsScope = {
+    publicOnly: true,
+    view: query.tab,
+    mapDetail: Boolean(query.map),
+    seasonId: event?.id,
+    seasonIds: ids,
+    stage: query.stage || undefined,
+    format: query.format || undefined,
+    mapFilter: query.map || query.mapFilter || undefined,
+    weaponTeamId: query.tab === "weapons" ? query.teamFilter || undefined : undefined,
+  };
+  const eventFilter =
+    query.tab === "records"
+      ? {
+          eventType: query.eventType || undefined,
+          eventWeapon: query.eventWeapon || undefined,
+          eventPage: query.eventPage,
+        }
       : undefined;
-    const unknownWeapon = available && !available.weapons.includes(weapon);
-    if (unknownWeapon && (eventFilter?.eventPage ?? 1) > 1)
-      throw new AppError(ErrorCode.NOT_FOUND, "事件页不可用。");
+  // Use the unfiltered page's scoped weapon list before filling the aggregate.
+  const weapon = eventFilter?.eventWeapon ?? "";
+  const available = weapon
+    ? await getCachedPublicRecordEvents(scope, {
+        eventType: eventFilter?.eventType,
+        eventPage: 1,
+      })
+    : undefined;
+  const unknownWeapon = available && !available.weapons.includes(weapon);
+  if (unknownWeapon && (eventFilter?.eventPage ?? 1) > 1)
+    throw new AppError(ErrorCode.NOT_FOUND, "事件页不可用。");
 
-    // Entity filtering is presentation only: qualification/Insights use the full scoped population.
-    recordStatsCache("platform", "readCalls");
-    let data = await cachedPlatformStats(
-      scope,
-      `${STATISTICS_PROJECTION_VERSION}:insights/${INSIGHT_RULES_VERSION}`,
-    );
-    if (requestedPage !== undefined) {
-      const page = Number(requestedPage),
-        max = Math.max(1, ...(data.records ?? []).map((r) => r.pages));
-      if (page > max) throw new AppError(ErrorCode.NOT_FOUND, "纪录页不可用。");
-      query.recordPage = page;
-      if (page > 1) data = { ...data, records: buildRecords(data.recordTies ?? [], page) };
-    }
-    if (eventFilter) {
-      const recordEvents = unknownWeapon
-        ? { ...available, rows: [], total: 0, page: 1, pages: 1 }
-        : await getCachedPublicRecordEvents(scope, eventFilter);
-      data = { ...data, recordEvents };
-    }
-    const view = publicStatsView(data, query);
-    return {
-      data: await withPublicPlayerLabels((label) => labelPublicStatsView(view, label)),
-      query,
-      event,
-      stages,
-      maps: allowedMaps,
-      events: events.map(({ id, slug, name, status }) => ({
-        slug,
-        name,
-        status,
-        maps: [...new Set(maps.filter((m) => m.seasonId === id).map((m) => m.name))].sort(),
-      })),
-    };
-  });
+  // Entity filtering is presentation only: qualification/Insights use the full scoped population.
+  recordStatsCache("platform", "readCalls");
+  let data = await cachedPlatformStats(
+    scope,
+    `${STATISTICS_PROJECTION_VERSION}:insights/${INSIGHT_RULES_VERSION}`,
+  );
+  if (requestedPage !== undefined) {
+    const page = Number(requestedPage),
+      max = Math.max(1, ...(data.records ?? []).map((r) => r.pages));
+    if (page > max) throw new AppError(ErrorCode.NOT_FOUND, "纪录页不可用。");
+    query.recordPage = page;
+    if (page > 1) data = { ...data, records: buildRecords(data.recordTies ?? [], page) };
+  }
+  if (eventFilter) {
+    const recordEvents = unknownWeapon
+      ? { ...available, rows: [], total: 0, page: 1, pages: 1 }
+      : await getCachedPublicRecordEvents(scope, eventFilter);
+    data = { ...data, recordEvents };
+  }
+  const view = publicStatsView(data, query);
+  return {
+    data: await withPublicPlayerLabels((label) => labelPublicStatsView(view, label)),
+    query,
+    event,
+    stages,
+    maps: allowedMaps,
+    events: events.map(({ id, slug, name, status }) => ({
+      slug,
+      name,
+      status,
+      maps: [...new Set(maps.filter((m) => m.seasonId === id).map((m) => m.name))].sort(),
+    })),
+  };
 }

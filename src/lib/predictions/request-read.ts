@@ -1,6 +1,5 @@
 import "server-only";
 import { z } from "zod";
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { getUserSession } from "@/lib/auth/session";
@@ -29,17 +28,13 @@ async function snapshot(input: { seasonId: string; view: "sim" | "record" }, det
   );
 }
 export async function readPredictionRequest(input: z.infer<typeof predictionRequestInput>) {
-  return withDbTrafficSource("predictions.read", async () => {
-    const read = await snapshot(input, true);
-    return publicPickEmBoard(projectPredictionBoard(read));
-  });
+  const read = await snapshot(input, true);
+  return publicPickEmBoard(projectPredictionBoard(read));
 }
 export async function readPickEmSummaryRequest(input: z.infer<typeof pickEmSummaryRequestInput>) {
-  return withDbTrafficSource("predictions.read", async () => {
-    const read = await snapshot(
-      { ...input, view: input.view === "ranking" ? "record" : "sim" },
-      false,
-    );
-    return projectPickEmSummary(read);
-  });
+  const read = await snapshot(
+    { ...input, view: input.view === "ranking" ? "record" : "sim" },
+    false,
+  );
+  return projectPickEmSummary(read);
 }

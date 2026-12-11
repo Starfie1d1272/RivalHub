@@ -1,7 +1,5 @@
 import { StatsReturnLink } from "@/components/stats/StatsNavigationContext";
 import { safeBetReturn } from "@/lib/bet/list-query";
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import MatchDetailLoading from "./loading";
 import { hasMatchRecording } from "@/lib/postmatch/recording-types";
 import { MatchRecordings } from "@/components/matches/MatchRecordings";
@@ -95,17 +93,15 @@ interface MatchDetailPageProps {
 
 // Postgres raises 22P02 before any row lookup when a malformed id reaches a uuid column,
 // so malformed ids must resolve as a miss instead of reaching the database.
-const loadMatch = cache((matchId: string) =>
-  withDbTrafficSource("match.page", async () => {
-    if (!MATCH_ID_PATTERN.test(matchId)) return undefined;
-    const [row] = await db
-      .select({ match: getTableColumns(matches), lineupRevision: lineupPopulationRevision })
-      .from(matches)
-      .where(eq(matches.id, matchId))
-      .limit(1);
-    return row ? { ...row.match, lineupRevision: row.lineupRevision } : undefined;
-  }),
-);
+const loadMatch = cache(async (matchId: string) => {
+  if (!MATCH_ID_PATTERN.test(matchId)) return undefined;
+  const [row] = await db
+    .select({ match: getTableColumns(matches), lineupRevision: lineupPopulationRevision })
+    .from(matches)
+    .where(eq(matches.id, matchId))
+    .limit(1);
+  return row ? { ...row.match, lineupRevision: row.lineupRevision } : undefined;
+});
 
 export async function generateMetadata({ params }: MatchDetailPageProps): Promise<Metadata> {
   await io();
@@ -118,7 +114,7 @@ export async function generateMetadata({ params }: MatchDetailPageProps): Promis
 }
 
 function loadMatchCore(params: MatchDetailPageProps["params"]) {
-  return withDbTrafficSource("match.page", () => readMatchCore(params));
+  return readMatchCore(params);
 }
 
 async function readMatchCore(params: MatchDetailPageProps["params"]) {
@@ -199,7 +195,7 @@ function MatchDetailContent(props: {
   core: MatchCore;
   searchParams: MatchDetailPageProps["searchParams"];
 }) {
-  return withDbTrafficSource("match.page", () => readMatchDetailContent(props));
+  return readMatchDetailContent(props);
 }
 
 async function readMatchDetailContent({
@@ -886,7 +882,6 @@ async function readMatchDetailContent({
         </Panel>
       )}
       {isFinished && matchBet}
-      <ContentReady module="match" phase="primary" />
       {isFinished && mvpCandidates.length > 0 && (
         <Suspense
           fallback={
@@ -962,7 +957,7 @@ function MatchMvpPanel(props: {
   scoreboard: Scoreboard;
   performance: MatchPerformance | null;
 }) {
-  return withDbTrafficSource("match.page", () => readMatchMvpPanel(props));
+  return readMatchMvpPanel(props);
 }
 
 async function readMatchMvpPanel({
@@ -1013,7 +1008,6 @@ async function readMatchMvpPanel({
             : undefined
         }
       />
-      <ContentReady module="match" phase="form" />
     </>
   );
 }

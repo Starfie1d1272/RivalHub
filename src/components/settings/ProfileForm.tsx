@@ -2,11 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import {
-  lookupSteamProfile,
-  updateProfile as telemetry_updateProfile,
-  type ProfileInput,
-} from "@/actions/account";
+import { lookupSteamProfile, updateProfile, type ProfileInput } from "@/actions/account";
 import { Field } from "@/components/rivalhub";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { Button } from "@/components/ui/button";
@@ -16,10 +12,6 @@ import {
   COMPETITION_HISTORY_MAX_LENGTH,
   GAMEPLAY_STYLE_MAX_LENGTH,
 } from "@/lib/player-declared-profile";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
-
-const updateProfile = observeAction("account.updateProfile", telemetry_updateProfile);
 
 interface ProfileFormProps {
   current: {
@@ -47,7 +39,6 @@ type SteamLookupState =
   | { status: "conflict" };
 
 export function ProfileForm({ current }: ProfileFormProps) {
-  const task = useTelemetryTask("profile");
   const [form, setForm] = useState<ProfileInput>({
     displayName: current.displayName ?? "",
     perfectName: current.perfectName ?? "",
@@ -67,8 +58,6 @@ export function ProfileForm({ current }: ProfileFormProps) {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const taskToken = task.begin("submit");
-    task.step("submit", taskToken);
     const steam64 = form.steam64.trim();
     if (steam64 && (steamLookup?.status !== "ok" || steamLookup.profile.steam64 !== steam64)) {
       toast.error("请先查询并确认 Steam 官方资料");
@@ -78,7 +67,6 @@ export function ProfileForm({ current }: ProfileFormProps) {
       const result = await updateProfile(form);
       if (result.success) {
         toast.success("个人信息已更新");
-        task.complete(taskToken);
       } else {
         toast.error(result.error.message);
       }
@@ -110,14 +98,7 @@ export function ProfileForm({ current }: ProfileFormProps) {
   }
 
   return (
-    <form
-      onInputCapture={() => task.begin()}
-      onInvalidCapture={() => task.validation("form_invalid")}
-      onPointerDownCapture={task.activity}
-      onKeyDownCapture={task.activity}
-      onSubmit={handleSubmit}
-      className="space-y-4"
-    >
+    <form onSubmit={handleSubmit} className="space-y-4">
       <Field
         id="display-name"
         label="自定义昵称"

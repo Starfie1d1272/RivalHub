@@ -8,7 +8,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useClientReady } from "@/components/rivalhub/useClientReady";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { ErrorCode } from "@/lib/errors";
 import type { ActionError } from "@/types/action";
 import {
@@ -27,8 +26,8 @@ import { type MapPreferenceLevel } from "@/types/season";
 
 import {
   loadRegistrationDraft,
-  saveRegistrationDraft as telemetry_saveRegistrationDraft,
-  submitRegistration as telemetry_submitRegistration,
+  saveRegistrationDraft,
+  submitRegistration,
 } from "@/actions/register";
 import type { RegistrationWindowState } from "@/lib/registration/window";
 import { normalizeEmail } from "@/lib/utils/email";
@@ -57,17 +56,6 @@ import {
   isPositionFull,
   type RegistrationFieldFeedback,
 } from "./registration-form-utils";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
-
-const saveRegistrationDraft = observeAction(
-  "register.saveRegistrationDraft",
-  telemetry_saveRegistrationDraft,
-);
-const submitRegistration = observeAction(
-  "register.submitRegistration",
-  telemetry_submitRegistration,
-);
 
 interface RegistrationFormProps {
   seasonId: string;
@@ -98,9 +86,7 @@ export function RegistrationForm({
   submitLabel,
 }: RegistrationFormProps) {
   const { canSaveDraft, canSubmit } = windowState;
-  const task = useTelemetryTask("registration", seasonId, canSubmit);
   const interactive = useClientReady();
-  const receiptToken = useRef<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -215,19 +201,14 @@ export function RegistrationForm({
   }
 
   const onSubmit = async (data: RegistrationFormData) => {
-    const taskToken = task.begin("submit");
-    task.step("submit", taskToken);
     setFeedback(null);
     try {
       const result = await submitRegistration(data);
       if (result.success) {
-        task.complete(taskToken);
-        receiptToken.current = taskToken;
         setSubmitted(true);
         return;
       }
       if (result.error.fieldErrors) {
-        task.validation("server_validation", taskToken);
         for (const [name, message] of Object.entries(result.error.fieldErrors)) {
           setError(name as keyof RegistrationInput, { type: "server", message });
         }
@@ -259,11 +240,6 @@ export function RegistrationForm({
       setSavingDraft(false);
     }
   };
-
-  const presentResult = task.step;
-  useEffect(() => {
-    if (submitted) presentResult("result", receiptToken.current);
-  }, [submitted, presentResult]);
 
   if (submitted) return <RegistrationSuccess seasonName={seasonName} statusHref={statusHref} />;
 
@@ -319,17 +295,12 @@ export function RegistrationForm({
     <form
       ref={formRef}
       noValidate
-      onInputCapture={() => task.begin()}
-      onPointerDownCapture={task.activity}
-      onKeyDownCapture={task.activity}
       onSubmit={(event) => {
         if (!ready || savingDraft || isSubmitting) {
           event.preventDefault();
           return;
         }
         void handleSubmit(onSubmit, () => {
-          task.begin();
-          task.validation("form_invalid");
           setFeedback({ message: "请修正标出的报名资料。" });
         })(event);
       }}
@@ -385,7 +356,6 @@ export function RegistrationForm({
           </div>
         </div>
       )}
-      {ready && <ContentReady module="account" phase="form" />}
       <fieldset disabled={!ready} className="min-w-0 space-y-8">
         <legend className="sr-only">{canEdit ? "报名资料" : "报名资料（只读）"}</legend>
         {/* ═══════════════════════════════════════ 基础信息 ═══ */}

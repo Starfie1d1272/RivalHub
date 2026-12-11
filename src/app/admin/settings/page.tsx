@@ -16,7 +16,6 @@ import { getSchedulerHealthView } from "@/lib/scheduler/admin";
 import { serviceHealth } from "@/lib/service-health/contract";
 import { readSettingsHealthLights } from "@/lib/settings/health";
 import { readInstanceLogoPath, readInstanceSettingsStatus } from "@/lib/settings/service";
-import { getTelemetryAnalysis } from "@/lib/telemetry/dashboard";
 import { AdminAccessDenied } from "@/components/admin/AdminAccessDenied";
 import { AdvancedDiagnostics } from "@/components/admin/settings/AdvancedDiagnostics";
 import {
@@ -53,13 +52,6 @@ function testView(result: InstanceServiceTestResult | undefined): ServiceTestVie
     status: result?.lastTestStatus ?? "unknown",
     summary: result?.lastTestSummary ?? null,
   };
-}
-
-function currentHealth(
-  telemetry: Parameters<typeof serviceHealth>[0],
-  jobs: Parameters<typeof serviceHealth>[1],
-) {
-  return serviceHealth(telemetry, jobs, Date.now());
 }
 
 function ecosystemCards(): EcosystemCardView[] {
@@ -140,28 +132,25 @@ export default async function AdminSettingsPage({
   const params = await searchParams;
   const tab = resolveTab(params.tab);
 
-  const [[adminUser], status, maintenance, logoUrl, schedulerHealth, telemetry] = await Promise.all(
-    [
-      db
-        .select({
-          personaName: steamProfiles.personaName,
-          displayName: users.displayName,
-          perfectName: users.perfectName,
-          email: users.email,
-        })
-        .from(users)
-        .leftJoin(steamProfiles, eq(steamProfiles.steam64, users.steam64))
-        .where(eq(users.id, admin.userId))
-        .limit(1),
-      readInstanceSettingsStatus(),
-      // Remote release checks stream independently inside the backup tab so
-      // switching tabs never blocks on GitHub or mirror network latency.
-      readMaintenanceAdminView(process.env, { includeLatestRelease: false }),
-      readInstanceLogoPath(),
-      getSchedulerHealthView().catch(() => null),
-      getTelemetryAnalysis({ hours: "24" }).catch(() => ({ status: "unavailable" as const })),
-    ],
-  );
+  const [[adminUser], status, maintenance, logoUrl, schedulerHealth] = await Promise.all([
+    db
+      .select({
+        personaName: steamProfiles.personaName,
+        displayName: users.displayName,
+        perfectName: users.perfectName,
+        email: users.email,
+      })
+      .from(users)
+      .leftJoin(steamProfiles, eq(steamProfiles.steam64, users.steam64))
+      .where(eq(users.id, admin.userId))
+      .limit(1),
+    readInstanceSettingsStatus(),
+    // Remote release checks stream independently inside the backup tab so
+    // switching tabs never blocks on GitHub or mirror network latency.
+    readMaintenanceAdminView(process.env, { includeLatestRelease: false }),
+    readInstanceLogoPath(),
+    getSchedulerHealthView().catch(() => null),
+  ]);
 
   const adminDisplayName = adminUser ? getDisplayName(adminUser) : admin.email;
   const health = await readSettingsHealthLights(status, maintenance);
@@ -259,7 +248,7 @@ export default async function AdminSettingsPage({
             label: "高级诊断",
             content: (
               <AdvancedDiagnostics
-                healthItems={currentHealth(telemetry, schedulerHealth)}
+                healthItems={serviceHealth(schedulerHealth)}
                 schedulerHealth={schedulerHealth}
               />
             ),

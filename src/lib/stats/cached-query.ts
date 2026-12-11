@@ -110,7 +110,7 @@ function statsCachePolicy(seasonId?: string): void {
 async function cachedTournamentTeam(scope: TeamScope) {
   "use cache: remote";
   statsCachePolicy(scope.seasonId);
-  return observePublicStatsFill("stats.tournament", async () =>
+  return observePublicStatsFill(async () =>
     preservePublicStatsDependencyFailure(() => getTournamentTeamDetail(scope)),
   );
 }
@@ -142,7 +142,7 @@ export async function getPublicTournamentTeamDetail(scope: TeamScope, visibility
 async function cachedPlayerCareerDetail(scope: PlayerCareerScope) {
   "use cache: remote";
   statsCachePolicy();
-  return observePublicStatsFill("stats.career", async () =>
+  return observePublicStatsFill(async () =>
     preservePublicStatsDependencyFailure(() => getPlayerCareerDetail(scope)),
   );
 }
@@ -150,7 +150,7 @@ async function cachedPlayerCareerDetail(scope: PlayerCareerScope) {
 async function cachedPlayerFilterOptions(playerId: string) {
   "use cache: remote";
   statsCachePolicy();
-  return observePublicStatsFill("stats.career", () =>
+  return observePublicStatsFill(() =>
     preservePublicStatsDependencyFailure(() => getPlayerCareerFilterOptions(playerId)),
   );
 }
@@ -182,7 +182,7 @@ export async function getPublicPlayerCareerDetail(scope: PlayerCareerScope) {
 async function cachedLongTeamCareerDetail(teamId: string) {
   "use cache: remote";
   statsCachePolicy();
-  return observePublicStatsFill("stats.career", async () =>
+  return observePublicStatsFill(async () =>
     preservePublicStatsDependencyFailure(() => getLongTeamCareerDetail(teamId)),
   );
 }
@@ -207,7 +207,7 @@ async function cachedMatchPerformance({ matchId }: { matchId: string; seasonId: 
   "use cache: remote";
   cacheTag(ALL_EVENT_STATS_TAG, matchStatsTag(matchId));
   cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
-  return observePublicStatsFill("stats.match", () =>
+  return observePublicStatsFill(() =>
     preservePublicStatsDependencyFailure(() => getMatchPerformance(matchId)),
   );
 }

@@ -5,9 +5,9 @@ import { toast } from "sonner";
 import {
   getTimeProposalReadback,
   retryTimeProposalRefresh,
-  proposeMatchTime as telemetry_proposeMatchTime,
-  respondToTimeProposal as telemetry_respondToTimeProposal,
-  forceSetMatchTime as telemetry_forceSetMatchTime,
+  proposeMatchTime,
+  respondToTimeProposal,
+  forceSetMatchTime,
 } from "@/actions/matches/scheduling";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,20 +18,6 @@ import type { MatchTimeProposalView } from "@/lib/matches/time-proposals";
 import { timeReadbackVersion, type TimeReadback } from "@/lib/matches/operation-readback";
 import { OperationReadbackNotice } from "./OperationReadbackNotice";
 import { projectMatchScheduling } from "@/lib/matches/time-rules";
-import { observeAction } from "@/lib/telemetry/client";
-
-const proposeMatchTime = observeAction(
-  "matches.scheduling.proposeMatchTime",
-  telemetry_proposeMatchTime,
-);
-const respondToTimeProposal = observeAction(
-  "matches.scheduling.respondToTimeProposal",
-  telemetry_respondToTimeProposal,
-);
-const forceSetMatchTime = observeAction(
-  "matches.scheduling.forceSetMatchTime",
-  telemetry_forceSetMatchTime,
-);
 
 interface MatchTimeNegotiationProps {
   matchId: string;

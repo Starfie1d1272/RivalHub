@@ -84,7 +84,7 @@ it("keeps fixed resource names and counts overlapping work once, with detached s
   });
   result[0].count = 12345;
   beginRuntimeResource("private-user-id" as never)();
-  expect(getRuntimeResourceSnapshot()).toHaveLength(5);
+  expect(getRuntimeResourceSnapshot()).toHaveLength(4);
   expect(getRuntimeResourceSnapshot()[0].count).not.toBe(12345);
 });
 

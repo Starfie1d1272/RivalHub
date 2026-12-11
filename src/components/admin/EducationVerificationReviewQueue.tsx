@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { reviewEducationVerification as telemetry_reviewEducationVerification } from "@/actions/education-verifications";
+import { reviewEducationVerification } from "@/actions/education-verifications";
 import { EmptyState, Panel } from "@/components/rivalhub";
 import {
   AlertDialog,
@@ -21,12 +21,6 @@ import {
   EDUCATION_REVIEW_NOTE_MAX_LENGTH,
   type EducationReviewRow,
 } from "@/lib/education/admin-review-contract";
-import { observeAction } from "@/lib/telemetry/client";
-
-const reviewEducationVerification = observeAction(
-  "education-verifications.reviewEducationVerification",
-  telemetry_reviewEducationVerification,
-);
 
 export type EducationReviewEmptyState = "no-records" | "no-pending" | "no-results";
 

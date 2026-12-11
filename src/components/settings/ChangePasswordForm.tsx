@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { changeUserPassword as telemetry_changeUserPassword } from "@/actions/account";
+import { changeUserPassword } from "@/actions/account";
 import { Field } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,16 +11,8 @@ import {
   MIN_PASSWORD_LENGTH,
   PASSWORD_POLICY_MESSAGE,
 } from "@/lib/config/auth-config";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
-
-const changeUserPassword = observeAction(
-  "account.changeUserPassword",
-  telemetry_changeUserPassword,
-);
 
 export function ChangePasswordForm() {
-  const task = useTelemetryTask("account", "password-change");
   const router = useRouter();
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -30,16 +22,13 @@ export function ChangePasswordForm() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const taskToken = task.begin("submit");
 
     if (!isPasswordPolicySatisfied(newPassword)) {
-      task.validation("password_policy", taskToken);
       toast.error(PASSWORD_POLICY_MESSAGE);
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      task.validation("password_mismatch", taskToken);
       toast.error("两次输入的新密码不一致");
       return;
     }
@@ -49,7 +38,6 @@ export function ChangePasswordForm() {
       try {
         const result = await changeUserPassword(oldPassword, newPassword);
         if (result.success) {
-          task.complete(taskToken);
           committed = true;
           toast.success("密码已更新，所有旧登录已退出，请重新登录");
           router.replace("/login");
@@ -71,15 +59,7 @@ export function ChangePasswordForm() {
   }
 
   return (
-    <form
-      onInputCapture={() => task.begin()}
-      onInvalidCapture={() => {
-        task.begin();
-        task.validation("form_invalid");
-      }}
-      onSubmit={handleSubmit}
-      className="space-y-4"
-    >
+    <form onSubmit={handleSubmit} className="space-y-4">
       <Field
         id="old-password"
         label="原密码"

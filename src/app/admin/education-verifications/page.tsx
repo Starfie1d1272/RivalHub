@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { EducationReviewOverview } from "@/components/admin/EducationReviewOverview";
 import { EducationReviewWorkspace } from "@/components/admin/EducationReviewWorkspace";
 import { ManualInstitutionCreateForm } from "@/components/admin/ManualInstitutionCreateForm";
@@ -115,7 +114,6 @@ async function EducationQueueRegion({ query }: { query: EducationReviewQuery }) 
   return (
     <>
       <EducationReviewWorkspace queue={queue} emptyState={emptyState} />
-      <ContentReady module="admin" phase="primary" />
     </>
   );
 }

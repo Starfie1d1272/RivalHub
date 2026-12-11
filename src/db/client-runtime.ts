@@ -65,7 +65,6 @@ export function getDatabasePoolSnapshot() {
     idle: pool.idleCount,
     waiting: pool.waitingCount,
     max: pool.options.max ?? null,
-    client: pool.getClientSnapshot(),
     acquire: pool.getAcquireSnapshot(),
   };
 }

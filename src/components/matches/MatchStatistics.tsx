@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { PlayerWorkspace } from "@/components/stats/players/PlayerWorkspace";
 import { Panel, PosChip } from "@/components/rivalhub";
 import { mapLabel } from "@/lib/maps";
@@ -326,7 +325,6 @@ export function MatchStatistics({
               sideHrefs={sideHrefs}
             />
           </Panel>
-          <ContentReady module="match" phase="advanced" />
         </section>
       )}
     </>

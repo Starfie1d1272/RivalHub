@@ -9,7 +9,6 @@ it("releases the shared resource after an asynchronous statistics failure", asyn
   const before = snapshot();
   let reject!: (error: Error) => void;
   const pending = observePublicStatsFill(
-    "stats.fill",
     () =>
       new Promise((_resolve, fail) => {
         reject = fail;
@@ -26,7 +25,7 @@ it("does not retain a resource if the reader throws before returning a promise",
   const before = snapshot();
   const failure = new Error("reader failed synchronously");
   await expect(
-    observePublicStatsFill("stats.fill", () => {
+    observePublicStatsFill(() => {
       throw failure;
     }),
   ).rejects.toBe(failure);

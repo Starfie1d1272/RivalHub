@@ -1,5 +1,4 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { useClientReady } from "@/components/rivalhub/useClientReady";
 import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import { SupportLine } from "./MatchSupport";
@@ -42,19 +41,12 @@ import {
 } from "@/components/ui/dialog";
 import { HelpTooltip, PageHeader } from "@/components/rivalhub";
 import { TeamLogo } from "@/components/teams/TeamLogo";
-import { getBetStakeReceipt, mutateBet as telemetry_mutateBet } from "@/actions/bet";
+import { getBetStakeReceipt, mutateBet } from "@/actions/bet";
 import { betStateLabel, formatPoints } from "@/lib/bet/presentation";
 import type { BetBoardDTO, BetMarketDTO } from "@/lib/bet/types";
 import { formatCSTDateTime } from "@/lib/utils/date";
 import { cn } from "@/lib/utils/cn";
 import { ErrorCode } from "@/lib/errors";
-import {
-  observeAction,
-  beginTelemetryDemand,
-  recordDemandReady,
-  type TelemetryDemandToken,
-} from "@/lib/telemetry/client";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
 
 function loginNext(slug: string, params: URLSearchParams, selection: Record<string, string> = {}) {
   const query = betListQuery(params);
@@ -66,8 +58,6 @@ function loginNext(slug: string, params: URLSearchParams, selection: Record<stri
   for (const [key, value] of Object.entries(selection)) url.searchParams.set(key, value);
   return `${url.pathname}${url.search}`;
 }
-
-const mutateBet = observeAction("bet.mutateBet", telemetry_mutateBet);
 
 const filters = [
   { key: "open", label: "开放" },
@@ -124,29 +114,6 @@ export function BetBoard({
     latestQuery.current = new URLSearchParams(queryString);
   }, [queryString]);
   const interactive = useClientReady();
-  const task = useTelemetryTask(
-    "bet",
-    data.seasonId,
-    signedIn &&
-      data.enabled &&
-      (!data.joined ? !!data.joinEligibility?.canJoin : data.markets.some((m) => m.canStake)),
-  );
-  const taskStep = task.step;
-  type StakeAttempt = {
-    token: string | null;
-    seasonId: string;
-    marketId: string;
-    optionId: string;
-    previousAmount: string;
-  };
-  const [receipt, setReceipt] = useState<
-    StakeAttempt | { token: string | null; seasonId: string } | null
-  >(null);
-  const [demand, setDemand] = useState<TelemetryDemandToken | null>(null);
-  const receiptMarket =
-    receipt && "marketId" in receipt
-      ? data.markets.find((m) => m.id === receipt.marketId)
-      : undefined;
   const boardRef = useRef<HTMLDivElement | null>(null);
   const participationTitle = useRef<HTMLHeadingElement | null>(null);
   const participationOpener = useRef<HTMLElement | null>(null);
@@ -221,7 +188,6 @@ export function BetBoard({
   const [allConfirmed, setAllConfirmed] = useState(false);
   const [uncertain, setUncertain] = useState<{
     request: Parameters<typeof getBetStakeReceipt>[0];
-    attempt: StakeAttempt;
   } | null>(null);
   const [requestId, setRequestId] = useState(() => (resumedMarket ? crypto.randomUUID() : ""));
   const [error, setError] = useState<string | null>(null);
@@ -266,18 +232,6 @@ export function BetBoard({
             ? ["settled", "refunded"].includes(m.state)
             : m.matchId !== null && ["open", "locked"].includes(m.state)),
   );
-  const resultShown =
-    !!receipt &&
-    receipt.seasonId === data.seasonId &&
-    ("marketId" in receipt
-      ? !["records", "leaderboard"].includes(active) &&
-        visible.some((m) => m.id === receipt.marketId) &&
-        receiptMarket?.mine?.optionId === receipt.optionId &&
-        BigInt(receiptMarket.mine.amount) > BigInt(receipt.previousAmount)
-      : data.joined);
-  useEffect(() => {
-    if (resultShown && receipt) taskStep("result", receipt.token);
-  }, [resultShown, receipt, taskStep]);
   const listIds = [
     ...new Set([...visible.map((m) => m.matchId), ...predictionMatches.map((match) => match.id)]),
   ];
@@ -350,7 +304,6 @@ export function BetBoard({
       });
       return;
     }
-    setDemand(beginTelemetryDemand("bet"));
     if (!selected && !predictionTarget)
       participationOpener.current = document.activeElement as HTMLElement;
     setPredictionTarget(
@@ -375,7 +328,6 @@ export function BetBoard({
   }
   function join() {
     if (interactionBusy || !data.joinEligibility?.canJoin) return;
-    const token = task.begin("submit");
     startTransition(async () => {
       try {
         const r = await mutateBet({ operation: "join", seasonId: data.seasonId });
@@ -384,8 +336,6 @@ export function BetBoard({
           toast.error(r.error.message);
           return;
         }
-        task.complete(token);
-        setReceipt({ token, seasonId: data.seasonId });
         setError(null);
         toast.success("积分已领取");
         void refreshAction()
@@ -405,9 +355,7 @@ export function BetBoard({
       })
       .catch(() => toast.error("投入已提交，数据更新失败，请刷新后查看。"));
   }
-  function submitted(amount: string, captured: StakeAttempt) {
-    task.complete(captured.token);
-    setReceipt(captured);
+  function submitted(amount: string) {
     setUncertain(null);
     toast.success(`已投入 ${formatPoints(amount)} 积分`);
     setSelected(null);
@@ -421,8 +369,7 @@ export function BetBoard({
       startTransition(async () => {
         try {
           const result = await getBetStakeReceipt(uncertain.request);
-          if (result.success && result.data.status === "committed")
-            submitted(result.data.amount, uncertain.attempt);
+          if (result.success && result.data.status === "committed") submitted(result.data.amount);
           else setError("投入结果仍未确认，请稍后再次核对，暂勿重复投入。");
         } catch {
           setError("暂时无法核对投入结果，请稍后再次核对。");
@@ -439,26 +386,19 @@ export function BetBoard({
       amount: allIn ? "all" : amount,
       requestId,
     };
-    const capturedAttempt: StakeAttempt = {
-      token: task.begin("submit"),
-      seasonId: data.seasonId,
-      marketId: payload.marketId,
-      optionId: payload.optionId,
-      previousAmount: selected.market.mine?.amount ?? "0",
-    };
     startTransition(async () => {
       try {
         const r = await mutateBet(payload);
         if (!r.success) {
           if (r.error.code === ErrorCode.INTERNAL_ERROR) {
-            setUncertain({ request: payload, attempt: capturedAttempt });
+            setUncertain({ request: payload });
             setError("投入结果未确认，请核对原请求，暂勿重复投入。");
           } else setError(r.error.message);
           return;
         }
-        submitted(r.data && "amount" in r.data ? r.data.amount : "0", capturedAttempt);
+        submitted(r.data && "amount" in r.data ? r.data.amount : "0");
       } catch {
-        setUncertain({ request: payload, attempt: capturedAttempt });
+        setUncertain({ request: payload });
         setError("投入结果未确认，请核对原请求，暂勿重复投入。");
       }
     });
@@ -505,7 +445,6 @@ export function BetBoard({
       loginFor({ match: model.matchId, prediction: model.kind, choice: key });
       return;
     }
-    setDemand(beginTelemetryDemand("bet"));
     participationOpener.current = document.activeElement as HTMLElement;
     const market = predictionMarket(data.markets, model, key);
     const option = market?.options.find((o) => predictionOption(o, model, key));
@@ -518,10 +457,6 @@ export function BetBoard({
     setError(null);
   }
 
-  const participationOpen = !!selected || !!selectedPrediction;
-  useEffect(() => {
-    if (participationOpen && interactive) recordDemandReady(demand, "form");
-  }, [participationOpen, interactive, demand]);
   function closeParticipation() {
     if (uncertain) return;
     setSelected(null);
@@ -530,7 +465,6 @@ export function BetBoard({
   }
   return (
     <div ref={boardRef} tabIndex={-1} className="space-y-5" aria-busy={interactionBusy}>
-      {interactive && <ContentReady module="bet" phase="primary" />}
       {matchFilter && (
         <nav
           aria-label="单场竞猜位置"
