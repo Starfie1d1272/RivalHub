@@ -90,10 +90,24 @@ const GIT_SHA_RE = /^[0-9a-f]{40}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const IMAGE_DIGEST_RE = /^ghcr\.io\/[a-z0-9_.-]+\/[a-z0-9_.-]+@sha256:[0-9a-f]{64}$/;
 
-function optionalStableTag(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return STABLE_TAG_RE.test(trimmed) ? trimmed : null;
+/** Exact key set of manifest v2, matching `scripts/ops/update.sh`. */
+const MANIFEST_V2_KEYS = [
+  "backwardCompatibleSince",
+  "commit",
+  "deployBundleSha256",
+  "deployBundleUrl",
+  "image",
+  "minAutoUpgradeFrom",
+  "schemaVersion",
+  "tag",
+  "upgradeNotice",
+] as const;
+
+/** `null` stays `null`; any other non-tag value rejects the whole manifest. */
+function strictOptionalStableTag(value: unknown): { valid: boolean; tag: string | null } {
+  if (value === null) return { valid: true, tag: null };
+  if (typeof value !== "string" || !STABLE_TAG_RE.test(value)) return { valid: false, tag: null };
+  return { valid: true, tag: value };
 }
 
 export function parseReleaseManifest(
@@ -102,10 +116,17 @@ export function parseReleaseManifest(
 ): ReleaseManifestV2 | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const value = raw as Record<string, unknown>;
-  if (value.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) return null;
-  const tag = optionalStableTag(value.tag);
+  const keys = Object.keys(value);
   if (
-    !tag ||
+    keys.length !== MANIFEST_V2_KEYS.length ||
+    !keys.every((key) => (MANIFEST_V2_KEYS as readonly string[]).includes(key))
+  ) {
+    return null;
+  }
+  if (value.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) return null;
+  if (
+    typeof value.tag !== "string" ||
+    !STABLE_TAG_RE.test(value.tag) ||
     typeof value.commit !== "string" ||
     !GIT_SHA_RE.test(value.commit) ||
     typeof value.image !== "string" ||
@@ -120,16 +141,21 @@ export function parseReleaseManifest(
   if (expectedRepo && !value.image.startsWith(`ghcr.io/${expectedRepo.toLowerCase()}@sha256:`)) {
     return null;
   }
+  const minAutoUpgradeFrom = strictOptionalStableTag(value.minAutoUpgradeFrom);
+  const backwardCompatibleSince = strictOptionalStableTag(value.backwardCompatibleSince);
+  if (!minAutoUpgradeFrom.valid || !backwardCompatibleSince.valid) return null;
+  const upgradeNotice = value.upgradeNotice;
+  if (upgradeNotice !== null && typeof upgradeNotice !== "string") return null;
   return {
     schemaVersion: RELEASE_MANIFEST_SCHEMA_VERSION,
-    tag,
+    tag: value.tag,
     commit: value.commit,
     image: value.image,
     deployBundleUrl: value.deployBundleUrl,
     deployBundleSha256: value.deployBundleSha256,
-    minAutoUpgradeFrom: optionalStableTag(value.minAutoUpgradeFrom),
-    backwardCompatibleSince: optionalStableTag(value.backwardCompatibleSince),
-    upgradeNotice: typeof value.upgradeNotice === "string" ? value.upgradeNotice : null,
+    minAutoUpgradeFrom: minAutoUpgradeFrom.tag,
+    backwardCompatibleSince: backwardCompatibleSince.tag,
+    upgradeNotice,
   };
 }
 
@@ -194,9 +220,10 @@ export const DEFAULT_RELEASE_REPO = "Starfie1d1272/RivalHub";
 export const RELEASE_REPO_ENV = "RIVALHUB_RELEASE_REPO";
 
 /**
- * Public GitHub release transport mirrors shared with Mizar. Mirrors are used
- * strictly for non-privileged version discovery in the admin UI; actual root
- * upgrades are executed by the host updater against the trusted release source.
+ * Public GitHub release transport mirrors shared with Mizar. Mirrors are opt-in
+ * (`allowMirrors`) and limited to non-privileged version discovery in the admin
+ * UI; actual root upgrades are executed by the host updater against the trusted
+ * release source.
  */
 export const DEFAULT_RELEASE_MANIFEST_PROXIES = [
   "https://gh-proxy.org/",
@@ -212,19 +239,31 @@ export function resolveReleaseManifestUrl(env: NodeJS.ProcessEnv = process.env):
   return `https://github.com/${repo}/releases/latest/download/release-manifest.json`;
 }
 
-export function resolveReleaseManifestUrls(env: NodeJS.ProcessEnv = process.env): string[] {
+export function resolveReleaseManifestUrls(
+  env: NodeJS.ProcessEnv = process.env,
+  options: { allowMirrors?: boolean } = {},
+): string[] {
   const explicit = env[RELEASE_MANIFEST_URL_ENV]?.trim();
   if (explicit) return [explicit];
   const canonical = resolveReleaseManifestUrl(env);
   if (!canonical) return [];
+  if (options.allowMirrors !== true) return [canonical];
   return [canonical, ...DEFAULT_RELEASE_MANIFEST_PROXIES.map((proxy) => `${proxy}${canonical}`)];
+}
+
+export interface ReleaseManifestFetchOptions {
+  /** 仅非特权 UI 版本展示允许并发回退到公共镜像；升级校验默认只使用可信源。 */
+  allowMirrors?: boolean;
+  timeoutMs?: number;
 }
 
 export async function fetchLatestReleaseManifest(
   env: NodeJS.ProcessEnv = process.env,
-  timeoutMs = 5_000,
+  options: ReleaseManifestFetchOptions = {},
 ): Promise<ReleaseManifestV2 | null> {
-  const urls = resolveReleaseManifestUrls(env);
+  const allowMirrors = options.allowMirrors === true;
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  const urls = resolveReleaseManifestUrls(env, { allowMirrors });
   if (urls.length === 0) return null;
   const expectedRepo = env[RELEASE_REPO_ENV]?.trim() || DEFAULT_RELEASE_REPO;
 

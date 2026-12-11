@@ -147,7 +147,7 @@ async function readReleaseView(
       eligibility: null,
     };
   }
-  const manifest = await fetchLatestReleaseManifest(env);
+  const manifest = await fetchLatestReleaseManifest(env, { allowMirrors: true });
   if (!manifest) {
     return {
       currentTag,

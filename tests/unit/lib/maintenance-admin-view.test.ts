@@ -49,6 +49,7 @@ describe("maintenance admin release view", () => {
     const view = await readMaintenanceAdminView(env, { includeLatestRelease: true });
 
     expect(fetchLatestReleaseManifest).toHaveBeenCalledTimes(1);
+    expect(fetchLatestReleaseManifest).toHaveBeenCalledWith(env, { allowMirrors: true });
     expect(view.release.manifestChecked).toBe(false);
     expect(view.release.eligibility).toBeNull();
   });
