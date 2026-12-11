@@ -1,4 +1,3 @@
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { findAdminSeasonOverviewBySlug } from "@/lib/admin/season-context";
 import { hasMatchRecordingCondition } from "@/lib/postmatch/recording-query";
 import { hasMatchRecording } from "@/lib/postmatch/recording-types";
@@ -174,34 +173,30 @@ async function loadWorkspaceContext(seasonSlug: string) {
   const season = await findAdminSeasonOverviewBySlug(seasonSlug);
   if (!season) return null;
   await requireSeasonAdmin(season.id);
-  const [allTeams, stageRunRows, qualificationRun] = await withDbTrafficSource(
-    "admin.matches.read",
-    async () =>
-      await Promise.all([
-        db.query.competitionEntries.findMany({
-          columns: { id: true, name: true, formationOrder: true },
-          where: eq(competitionEntries.competitionId, season.id),
-          orderBy: [asc(competitionEntries.formationOrder)],
-        }),
-        season.competitionTemplate === "major"
-          ? db
-              .select({
-                id: majorStageRuns.id,
-                stageKey: majorStageRuns.stageKey,
-                finalizedRound: majorStageRuns.finalizedRound,
-                ruleSnapshot: majorStageRuns.ruleSnapshot,
-                startedAt: majorStageRuns.startedAt,
-              })
-              .from(majorStageRuns)
-              .where(eq(majorStageRuns.seasonId, season.id))
-          : Promise.resolve([]),
-        season.competitionTemplate === "major"
-          ? db.query.competitionQualificationRuns.findFirst({
-              where: eq(competitionQualificationRuns.seasonId, season.id),
-            })
-          : Promise.resolve(undefined),
-      ]),
-  );
+  const [allTeams, stageRunRows, qualificationRun] = await Promise.all([
+    db.query.competitionEntries.findMany({
+      columns: { id: true, name: true, formationOrder: true },
+      where: eq(competitionEntries.competitionId, season.id),
+      orderBy: [asc(competitionEntries.formationOrder)],
+    }),
+    season.competitionTemplate === "major"
+      ? db
+          .select({
+            id: majorStageRuns.id,
+            stageKey: majorStageRuns.stageKey,
+            finalizedRound: majorStageRuns.finalizedRound,
+            ruleSnapshot: majorStageRuns.ruleSnapshot,
+            startedAt: majorStageRuns.startedAt,
+          })
+          .from(majorStageRuns)
+          .where(eq(majorStageRuns.seasonId, season.id))
+      : Promise.resolve([]),
+    season.competitionTemplate === "major"
+      ? db.query.competitionQualificationRuns.findFirst({
+          where: eq(competitionQualificationRuns.seasonId, season.id),
+        })
+      : Promise.resolve(undefined),
+  ]);
   const stagePlan =
     season.competitionTemplate === "major"
       ? resolveMajorStagePlan(normalizeStagePlan(season.stagePlan), stageRunRows)

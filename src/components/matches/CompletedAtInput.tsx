@@ -1,13 +1,7 @@
 "use client";
 
-import { updateMatchCompletedAt as telemetry_updateMatchCompletedAt } from "@/actions/matches";
-import { observeAction } from "@/lib/telemetry/client";
+import { updateMatchCompletedAt } from "@/actions/matches";
 import { MatchDateEditor } from "./MatchDateEditor";
-
-const updateMatchCompletedAt = observeAction(
-  "matches.updateMatchCompletedAt",
-  telemetry_updateMatchCompletedAt,
-);
 
 export function CompletedAtInput({
   matchId,

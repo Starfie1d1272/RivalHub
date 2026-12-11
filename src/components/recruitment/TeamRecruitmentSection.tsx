@@ -8,9 +8,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
-  closeTeamRecruitment as telemetry_closeTeamRecruitment,
-  dismissRecruitmentInterest as telemetry_dismissRecruitmentInterest,
-  saveTeamRecruitment as telemetry_saveTeamRecruitment,
+  closeTeamRecruitment,
+  dismissRecruitmentInterest,
+  saveTeamRecruitment,
 } from "@/actions/recruitment";
 import { InviteRecruitingPlayerButton } from "@/components/recruitment/InviteRecruitingPlayerButton";
 import { RecruitmentPositionPicker } from "@/components/recruitment/RecruitmentPositionPicker";
@@ -19,20 +19,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Panel, PosChip, StatusBanner, StatusPill } from "@/components/rivalhub";
 import type { Cs2Position } from "@/lib/config/cs2-positions";
-import { observeAction } from "@/lib/telemetry/client";
-
-const closeTeamRecruitment = observeAction(
-  "recruitment.closeTeamRecruitment",
-  telemetry_closeTeamRecruitment,
-);
-const dismissRecruitmentInterest = observeAction(
-  "recruitment.dismissRecruitmentInterest",
-  telemetry_dismissRecruitmentInterest,
-);
-const saveTeamRecruitment = observeAction(
-  "recruitment.saveTeamRecruitment",
-  telemetry_saveTeamRecruitment,
-);
 
 type Recruitment = {
   id: string;

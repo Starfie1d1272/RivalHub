@@ -15,9 +15,6 @@ const actions = vi.hoisted(() => ({
 vi.mock("@/actions/bet", () => ({ ...actions, claimBetRelief: vi.fn(), getBetRelief: vi.fn() }));
 vi.mock("@/actions/free-predictions", () => actions);
 vi.mock("@/lib/bet/http-client", () => ({ fetchBetBoard: actions.getUnifiedBetBoard }));
-vi.mock("@/lib/telemetry/client", () => ({
-  observeAction: (_name: string, action: unknown) => action,
-}));
 vi.mock("./BetBoard", () => ({
   BetBoard: ({ initial, refreshAction }: ComponentProps<typeof BetBoard>) => (
     <>

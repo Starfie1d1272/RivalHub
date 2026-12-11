@@ -2,18 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { verifyCommunityAwardEvidence as telemetry_verifyCommunityAwardEvidence } from "@/actions/community-awards";
+import { verifyCommunityAwardEvidence } from "@/actions/community-awards";
 import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { isHttpUrl } from "@/lib/external-url";
-import { observeAction } from "@/lib/telemetry/client";
 import type { CommunityAwardModel } from "@/lib/community-awards/data";
-
-const verifyCommunityAwardEvidence = observeAction(
-  "community-awards.verifyCommunityAwardEvidence",
-  telemetry_verifyCommunityAwardEvidence,
-);
 
 const EVIDENCE_STATUS = {
   pending: "待核验",

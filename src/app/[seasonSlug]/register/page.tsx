@@ -1,6 +1,5 @@
 import { interpretEntryRosterStatus } from "@/lib/competition-entries/status-read-model";
 import { Suspense } from "react";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { PageHeader } from "@/components/rivalhub/PageHeader";
 import { Button } from "@/components/ui/button";
 import { notFound, redirect } from "next/navigation";
@@ -586,7 +585,6 @@ async function RegisterContent({ params, searchParams }: RegisterPageProps) {
                 : (registrationSchedule?.countdownTarget ?? null)
             }
           />
-          <ContentReady module="account" phase="form" />
           <CompetitionEntryFlow
             key={entry ? `${entry.id}:${entry.updatedAt.toISOString()}` : "new"}
             capabilities={capabilities}

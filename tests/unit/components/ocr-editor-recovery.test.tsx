@@ -21,10 +21,6 @@ vi.mock("@/actions/player-stats", () => ({
   deletePlayerStatsByMap: mocks.clear,
   extractStatsFromScreenshot: mocks.extract,
 }));
-vi.mock("@/lib/telemetry/client", async (original) => ({
-  ...(await original<typeof import("@/lib/telemetry/client")>()),
-  observeAction: (_name: string, action: unknown) => action,
-}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { StatsOCRPanel } from "@/components/matches/StatsOCRPanel";

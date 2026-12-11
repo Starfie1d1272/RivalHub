@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { HelpLabel, Panel } from "@/components/rivalhub";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
-import { castMatchMvpVote as telemetry_castMatchMvpVote } from "@/actions/player-stats";
+import { castMatchMvpVote } from "@/actions/player-stats";
 import { MVP_DEADLINE_MS } from "@/lib/utils/date";
 import { formatStat, type StatMetric } from "@/lib/stats";
 import { useRoutePolling } from "@/components/use-visible-polling";
@@ -16,9 +16,6 @@ import { MetricValue } from "@/components/stats/MetricValue";
 import type { RatioSample } from "@cs2-toolkit/stats";
 import { STATS_METRICS } from "@/lib/stats/metrics";
 import { Button } from "@/components/ui/button";
-import { observeAction } from "@/lib/telemetry/client";
-
-const castMatchMvpVote = observeAction("player-stats.castMatchMvpVote", telemetry_castMatchMvpVote);
 
 interface MvpCandidate {
   userId: string | null;

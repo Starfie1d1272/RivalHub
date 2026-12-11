@@ -4,10 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { InlineConfirm } from "@/components/rivalhub";
-import { startOfficialMap as telemetry_startOfficialMap } from "@/actions/bet";
-import { observeAction } from "@/lib/telemetry/client";
-
-const startOfficialMap = observeAction("bet.startOfficialMap", telemetry_startOfficialMap);
+import { startOfficialMap } from "@/actions/bet";
 
 export function OfficialMapStart({
   seasonId,

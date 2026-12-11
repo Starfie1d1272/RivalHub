@@ -3,7 +3,6 @@ import { parseTeamProfileSection, teamProfileSectionHref } from "@/lib/teams/pro
 import { safeStatsReturn } from "@/lib/stats/return-context";
 import type { StatsSearch } from "@/lib/stats/view-state";
 import { StatsReturnLink } from "@/components/stats/StatsNavigationContext";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
@@ -62,7 +61,6 @@ async function TeamProfileContent({ params, searchParams }: Props) {
         matches={model.matches}
         statsUnavailable={model.statsUnavailable}
       />
-      <ContentReady module="team" phase="primary" />
     </PageLayout>
   );
 }

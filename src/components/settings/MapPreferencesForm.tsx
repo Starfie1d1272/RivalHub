@@ -2,19 +2,13 @@
 
 import React, { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveMapPreferences as telemetry_saveMapPreferences } from "@/actions/competitive-profile";
+import { saveMapPreferences } from "@/actions/competitive-profile";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/rivalhub";
 import { MapPreferenceSection } from "@/components/register/MapPreferenceSection";
 import { CS2_MAP_CATALOG, CURRENT_CS2_ACTIVE_DUTY_MAP_POOL } from "@/lib/config/cs2-maps";
 import type { MapPreference, MapPreferenceDraft, MapPreferenceLevel } from "@/types/season";
 import { projectMapPreferences, toMapPreferenceFacts } from "@/lib/maps";
-import { observeAction } from "@/lib/telemetry/client";
-
-const saveMapPreferences = observeAction(
-  "competitive-profile.saveMapPreferences",
-  telemetry_saveMapPreferences,
-);
 
 export function MapPreferencesForm({
   initialPreferences,

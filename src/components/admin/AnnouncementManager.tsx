@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { setAnnouncementStatus as telemetry_setAnnouncementStatus } from "@/actions/announcements";
+import { setAnnouncementStatus } from "@/actions/announcements";
 import {
   ClearFilters,
   ListToolbar,
@@ -14,12 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { ANNOUNCEMENT_TYPE_LABELS } from "@/lib/announcements/presentation";
 import type { AnnouncementAdminSummary } from "@/lib/announcements/read-model";
-import { observeAction } from "@/lib/telemetry/client";
-
-const setAnnouncementStatus = observeAction(
-  "announcements.setAnnouncementStatus",
-  telemetry_setAnnouncementStatus,
-);
 
 type SeasonOption = { id: string; name: string };
 type Row = AnnouncementAdminSummary;

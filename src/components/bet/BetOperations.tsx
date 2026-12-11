@@ -30,7 +30,7 @@ import {
 } from "@/components/rivalhub";
 import type { ListSearchFieldHandle } from "@/components/rivalhub/ListSearchField";
 import { TeamLogo } from "@/components/teams/TeamLogo";
-import { operateBet as telemetry_operateBet } from "@/actions/bet";
+import { operateBet } from "@/actions/bet";
 import { betStateLabel, formatPoints } from "@/lib/bet/presentation";
 import {
   BET_GROUPS,
@@ -40,10 +40,7 @@ import {
 } from "@/lib/bet/operations";
 import type { BetBoardDTO, BetState } from "@/lib/bet/types";
 import { formatCSTDateTime } from "@/lib/utils/date";
-import { observeAction } from "@/lib/telemetry/client";
 import { matchWorkbenchHref } from "@/lib/admin/matches/return-context";
-
-const operateBet = observeAction("bet.operateBet", telemetry_operateBet);
 
 const STATES: BetState[] = ["open", "locked", "settled", "refunded"];
 const FILTER_KEYS = ["q", "state", "category", "stage"];

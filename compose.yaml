@@ -73,14 +73,6 @@ services:
       SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY:-}
       SILICONFLOW_API_URL: ${SILICONFLOW_API_URL:-}
       SILICONFLOW_MODEL: ${SILICONFLOW_MODEL:-}
-      PRODUCT_TELEMETRY_ENVIRONMENT: ${PRODUCT_TELEMETRY_ENVIRONMENT:-production}
-      PRODUCT_TELEMETRY_ENABLED: "${PRODUCT_TELEMETRY_ENABLED:-0}"
-      PRODUCT_TELEMETRY_ORIGIN: ${PRODUCT_TELEMETRY_ORIGIN:-}
-      PRODUCT_TELEMETRY_ENDPOINT: ${PRODUCT_TELEMETRY_ENDPOINT:-}
-      PRODUCT_TELEMETRY_SIGNING_KEY: ${PRODUCT_TELEMETRY_SIGNING_KEY:-}
-      PRODUCT_TELEMETRY_ACCOUNT_KEY: ${PRODUCT_TELEMETRY_ACCOUNT_KEY:-}
-      DB_TRAFFIC_KEY: ${DB_TRAFFIC_KEY:-}
-      DB_TRAFFIC_SPOOL_DIRECTORY: ${DB_TRAFFIC_SPOOL_DIRECTORY:-}
     volumes:
       - ${RIVALHUB_MAINTENANCE_HOST_DIR:-./.maintenance}/public:/run/rivalhub-maintenance/public:ro
       - ${RIVALHUB_MAINTENANCE_HOST_DIR:-./.maintenance}/state:/run/rivalhub-maintenance/state:ro
@@ -95,6 +87,14 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    command:
+      [
+        "postgres",
+        "-c",
+        "log_min_duration_statement=500",
+        "-c",
+        "shared_preload_libraries=pg_stat_statements",
+      ]
     logging:
       driver: json-file
       options:

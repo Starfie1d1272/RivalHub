@@ -3,7 +3,6 @@ import { AppError } from "@/lib/errors";
 import { ZodError } from "zod";
 import { BoundedJsonError } from "@/lib/integrations/http-body";
 export { readBoundedRequestJson as readBoundedMizarJson } from "@/lib/integrations/http-body";
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { ensureRequestId } from "@/lib/observability/context";
 import { withRouteObservability } from "@/lib/observability/route";
 import { captureException, recordMizarReliableRejection } from "@/lib/observability/server";
@@ -27,35 +26,33 @@ export function withMizarRequest(
   operation: string,
   handler: (diagnostics: MizarDiagnostics) => Promise<Response>,
 ): Promise<Response> {
-  return withDbTrafficSource("mizar", () =>
-    withRouteObservability(
-      request,
-      route,
-      async (requestContext) => {
-        const diagnostics: MizarDiagnostics = {
-          operation,
-          phase: "auth",
-          requestId: ensureRequestId(requestContext.requestId),
-          route,
-        };
-        let response: Response | undefined;
-        try {
-          response = await handler(diagnostics);
-          return response;
-        } catch (error) {
-          response = mizarHttpError(error, diagnostics);
-          return response;
-        } finally {
-          if (
-            request.method === "GET" &&
-            (diagnostics.operation === "match" || diagnostics.operation === "schedule")
-          ) {
-            recordMizarHttpResult(diagnostics.operation, response?.status);
-          }
+  return withRouteObservability(
+    request,
+    route,
+    async (requestContext) => {
+      const diagnostics: MizarDiagnostics = {
+        operation,
+        phase: "auth",
+        requestId: ensureRequestId(requestContext.requestId),
+        route,
+      };
+      let response: Response | undefined;
+      try {
+        response = await handler(diagnostics);
+        return response;
+      } catch (error) {
+        response = mizarHttpError(error, diagnostics);
+        return response;
+      } finally {
+        if (
+          request.method === "GET" &&
+          (diagnostics.operation === "match" || diagnostics.operation === "schedule")
+        ) {
+          recordMizarHttpResult(diagnostics.operation, response?.status);
         }
-      },
-      { captureServerErrorResponse: false },
-    ),
+      }
+    },
+    { captureServerErrorResponse: false },
   );
 }
 

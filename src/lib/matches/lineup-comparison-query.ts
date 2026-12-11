@@ -76,7 +76,7 @@ async function getLineupPopulation(
       keyFor(revision),
       () =>
         observeStatsCacheFill(cutoff ? "lineup.historical" : "lineup.realtime", () =>
-          observePublicStatsFill("stats.lineup", () =>
+          observePublicStatsFill(() =>
             loadLineupPopulation(
               excludeMatchId,
               cutoff ? new Date(cutoff) : new Date(),

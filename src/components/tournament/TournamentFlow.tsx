@@ -1,5 +1,4 @@
 "use client";
-import { recordFilter } from "@/lib/telemetry/client";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, Columns3, LayoutGrid, List } from "lucide-react";
 import styles from "./tournament.module.css";
@@ -25,7 +24,6 @@ export function TournamentViewSwitch({
           type="button"
           aria-pressed={view === key}
           onClick={() => {
-            recordFilter("view", key);
             setView(key);
           }}
         >

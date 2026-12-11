@@ -2,10 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import {
-  readFeedbackDetail,
-  setFeedbackStatus as telemetry_setFeedbackStatus,
-} from "@/actions/feedback";
+import { readFeedbackDetail, setFeedbackStatus } from "@/actions/feedback";
 import {
   ClearFilters,
   ListToolbar,
@@ -30,9 +27,6 @@ import {
   type FeedbackStatus,
 } from "@/lib/feedback/validation";
 import type { FeedbackAdminRow, FeedbackAdminSummary } from "@/lib/feedback/read-model";
-import { observeAction } from "@/lib/telemetry/client";
-
-const setFeedbackStatus = observeAction("feedback.setFeedbackStatus", telemetry_setFeedbackStatus);
 
 const FILTER_DEFAULTS = { status: "all", category: "all" } as const;
 const SELECT_CLASS_NAME =

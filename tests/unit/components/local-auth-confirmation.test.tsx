@@ -10,10 +10,6 @@ vi.mock("@/lib/identity/linking", () => ({ assertSecondaryEmailLinkReady: vi.fn(
 vi.mock("@/components/auth/SecondaryIdentityConfirmationForm", () => ({
   SecondaryIdentityConfirmationForm: () => null,
 }));
-vi.mock("@/lib/telemetry/client", async (original) => ({
-  ...(await original<typeof import("@/lib/telemetry/client")>()),
-  observeAction: (_name: string, action: unknown) => action,
-}));
 
 import ConfirmationPage from "@/app/auth/confirmation/page";
 

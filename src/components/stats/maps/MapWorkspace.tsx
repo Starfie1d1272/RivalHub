@@ -1,5 +1,4 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 
 import { STATS_METRICS } from "@/lib/stats/metrics";
 import { TeamProfileLink } from "@/components/teams/TeamProfileLink";
@@ -521,7 +520,6 @@ export function MapWorkspace({
           )}
         </MetricFamilyTabs>
       </section>
-      <ContentReady module="statistics" phase="primary" />
     </>
   );
 }

@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
 import { ErrorState } from "@/components/rivalhub/ErrorState";
 import { PageLayout } from "@/components/rivalhub/Layout";
 import { extractErrorDigest } from "@/lib/observability/error-digest";
-import { recordClientBoundaryError } from "@/lib/telemetry/client";
 
 export default function VetoRoomError({
   error,
@@ -13,9 +11,6 @@ export default function VetoRoomError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  useEffect(() => {
-    recordClientBoundaryError(error);
-  }, [error]);
   return (
     <PageLayout variant="standard" role="alert">
       <ErrorState

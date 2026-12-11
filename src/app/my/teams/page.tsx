@@ -1,4 +1,3 @@
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { loadMyCompetitionContexts } from "@/lib/my/competitions";
 import { redirect } from "next/navigation";
 import { MyTeamWorkspace } from "@/components/my/MyTeamWorkspace";
@@ -17,7 +16,6 @@ export default async function MyTeamsPage() {
   ]);
   return (
     <>
-      <ContentReady module="account" phase="primary" />
       <MyTeamWorkspace model={model} personalCompetitions={personalCompetitions} />
     </>
   );

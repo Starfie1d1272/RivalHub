@@ -1,4 +1,3 @@
-import { TelemetryScene } from "@/components/telemetry/ProductTelemetry";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { findAdminSeasonOverviewBySlug } from "@/lib/admin/season-context";
@@ -49,11 +48,6 @@ async function AdminSeasonContent({
           查看公开赛事 ↗
         </Link>
       </div>
-      <TelemetryScene
-        prefix={`/admin/${seasonSlug}`}
-        scene={season.competitionTemplate}
-        eventId={season.id}
-      />
       {children}
     </PageLayout>
   );

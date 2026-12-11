@@ -2,11 +2,10 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { observeAction } from "@/lib/telemetry/client";
 import {
   getMatchRecordingReadback,
   retryPostMatchRefresh,
-  mutateMatchRecording as recordingAction,
+  mutateMatchRecording,
 } from "@/actions/postmatch";
 import type { MatchRecording } from "@/lib/postmatch/recording-types";
 import {
@@ -18,7 +17,6 @@ import { OperationReadbackNotice } from "./OperationReadbackNotice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const mutateMatchRecording = observeAction("postmatch.mutateMatchRecording", recordingAction);
 type Observed = RecordingReadback & { matches: boolean };
 function RecordingObservation({ value }: { value: Observed }) {
   return (

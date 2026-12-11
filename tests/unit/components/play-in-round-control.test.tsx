@@ -10,9 +10,6 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("sonner", () => ({ toast: { error: mocks.error, success: vi.fn() } }));
-vi.mock("@/lib/telemetry/client", () => ({
-  observeAction: (_name: string, action: unknown) => action,
-}));
 vi.mock("@/actions/competition-qualification", () => ({
   previewCompetitionQualificationRound: mocks.preview,
   generateCompetitionQualificationRound: mocks.generate,

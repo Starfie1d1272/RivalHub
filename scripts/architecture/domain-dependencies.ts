@@ -16,7 +16,7 @@ const ownerDirectories = {
   workflow: "admin match-corrections postevent postmatch",
   publicDataApi: "public-api",
   support:
-    "announcements assets audit cache community-awards config data db feedback home http integrations maintenance my observability ocr players presence production recruitment release runtime scheduler season-public-info service-health settings setup telemetry utils validators",
+    "announcements assets audit cache community-awards config data db feedback home http integrations maintenance my observability ocr players presence production recruitment release runtime scheduler season-public-info service-health settings setup utils validators",
 };
 
 type Owner = keyof typeof ownerDirectories;

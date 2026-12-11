@@ -6,11 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Field } from "@/components/rivalhub";
 import { Button } from "@/components/ui/button";
-import {
-  loginWithPassword as telemetry_loginWithPassword,
-  resendSignupConfirmation as telemetry_resendSignupConfirmation,
-  signUp as telemetry_signUp,
-} from "@/actions/auth";
+import { loginWithPassword, resendSignupConfirmation, signUp } from "@/actions/auth";
 import { TurnstileWidget, type TurnstileFailure } from "@/components/auth/TurnstileWidget";
 import {
   isPasswordPolicySatisfied,
@@ -20,21 +16,6 @@ import {
 import { preserveLoginUpdateEmail, takeLoginUpdateEmail } from "@/lib/auth/login-update-draft";
 import { reportDeploymentUpdate, useDeploymentUpdate } from "@/lib/deployment-update";
 import { safeLocalRedirect } from "@/lib/auth/redirect";
-import { TaskBoundary } from "@/components/telemetry/TaskBoundary";
-import {
-  beginTelemetryTask,
-  completeTelemetryTask,
-  recordTaskValidation,
-  stepTelemetryTask,
-  observeAction,
-} from "@/lib/telemetry/client";
-
-const loginWithPassword = observeAction("auth.loginWithPassword", telemetry_loginWithPassword);
-const resendSignupConfirmation = observeAction(
-  "auth.resendSignupConfirmation",
-  telemetry_resendSignupConfirmation,
-);
-const signUp = observeAction("auth.signUp", telemetry_signUp);
 
 type Mode = "login" | "register";
 
@@ -61,7 +42,6 @@ export function LoginForm({
   const [resendAvailableAt, setResendAvailableAt] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
   const [isResendPending, startResendTransition] = useTransition();
-  const receiptToken = useRef<string | null>(null);
   const redirectRef = useRef(safeLocalRedirect(redirectTo));
 
   useEffect(() => {
@@ -111,15 +91,12 @@ export function LoginForm({
     (e: React.FormEvent) => {
       e.preventDefault();
       if (needsUpdate) return;
-      const taskToken = beginTelemetryTask(mode === "login" ? "login" : "account", "", "submit");
       if (mode === "register") {
         if (!isPasswordPolicySatisfied(password)) {
-          recordTaskValidation("account", "password_policy", taskToken);
           toast.error(PASSWORD_POLICY_MESSAGE);
           return;
         }
         if (password !== confirmPassword) {
-          recordTaskValidation("account", "password_mismatch", taskToken);
           toast.error("两次输入的密码不一致");
           return;
         }
@@ -132,8 +109,6 @@ export function LoginForm({
               : await signUp(email, password, confirmPassword, turnstileToken, redirectRef.current);
           if (result.success) {
             if (mode === "register") {
-              completeTelemetryTask("account", taskToken);
-              receiptToken.current = taskToken;
               setAwaitingEmail(email.trim());
               setResendAvailableAt(Date.now() + authEmailResendCooldownSeconds * 1_000);
             } else {
@@ -167,11 +142,6 @@ export function LoginForm({
       authEmailResendCooldownSeconds,
     ],
   );
-
-  useEffect(() => {
-    if (awaitingEmail && receiptToken.current)
-      stepTelemetryTask("account", "result", receiptToken.current);
-  }, [awaitingEmail]);
 
   const updatePrompt = needsUpdate && (
     <div
@@ -285,7 +255,7 @@ export function LoginForm({
   }
 
   return (
-    <TaskBoundary task={mode === "login" ? "login" : "account"}>
+    <div>
       <form onSubmit={handleSubmit} className="space-y-4">
         {updatePrompt}
         <div
@@ -411,6 +381,6 @@ export function LoginForm({
           </p>
         )}
       </form>
-    </TaskBoundary>
+    </div>
   );
 }

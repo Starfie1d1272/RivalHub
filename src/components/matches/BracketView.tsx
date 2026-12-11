@@ -5,12 +5,10 @@ import { useRouter } from "next/navigation";
 import Script from "next/script";
 import type { ParticipantImage, ViewerData } from "brackets-viewer";
 import type { Match, MatchGame, Participant, Stage } from "brackets-model";
-import { captureTelemetryNavigation, recordContentReady } from "@/lib/telemetry/client";
 import type { BracketData, BracketMatch } from "@/lib/bracket";
 import "./bracket-viewer.css";
 
 interface BracketViewProps {
-  reportScheduleReady?: boolean;
   data: BracketData;
   themeColor?: string | null;
   matchNodeMap?: Map<string, string>;
@@ -237,7 +235,6 @@ export function BracketView({
   matchNodeMap,
   participantImages,
   seasonSlug,
-  reportScheduleReady = false,
 }: BracketViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rawId = useId();
@@ -250,7 +247,6 @@ export function BracketView({
     const viewer = window.bracketsViewer;
     if (!scriptReady || !viewer || data.stage.length === 0 || data.match.length === 0) return;
 
-    const navigation = reportScheduleReady ? captureTelemetryNavigation() : null;
     let disposed = false;
     let cleanupInteractions: (() => void) | undefined;
 
@@ -338,8 +334,6 @@ export function BracketView({
           container.removeEventListener("click", handleClick);
         };
       }
-
-      if (navigation) recordContentReady(navigation, "schedule", "primary");
     })().catch(() => {
       if (disposed) return;
       setRenderError(true);
@@ -350,16 +344,7 @@ export function BracketView({
       disposed = true;
       cleanupInteractions?.();
     };
-  }, [
-    scriptReady,
-    data,
-    matchNodeMap,
-    participantImages,
-    seasonSlug,
-    router,
-    reportScheduleReady,
-    containerId,
-  ]);
+  }, [scriptReady, data, matchNodeMap, participantImages, seasonSlug, router, containerId]);
 
   if (data.stage.length === 0) {
     return (

@@ -21,17 +21,9 @@ import { RUNTIME_RESOURCE_NAMES } from "../../src/lib/observability/runtime-reso
 import { redactText } from "../../src/lib/observability/redact";
 import { operateBetInTx, joinBetInTx } from "../../src/lib/bet/service";
 import { db, closeDatabasePool } from "../../src/db/client-runtime";
-import { createLocalTelemetryResourceFixture } from "./local-telemetry-resource-fixture";
 import { parseResourceReading } from "./resource-readings";
 import { createStatisticsResourceFixture } from "./statistics-resource-fixture";
 import { createMizarResourceDriver } from "./mizar-resource-driver";
-import {
-  assertResourceTelemetryQuery,
-  resourceTelemetryEndpoint,
-  RESOURCE_TELEMETRY_VIEWS,
-  type ResourceTelemetryMode,
-  type ResourceTelemetryQuery,
-} from "./resource-telemetry-contract";
 import type { ResourceHttpFixture } from "./resource-integration-contract";
 
 const base = "http://127.0.0.1:3107";
@@ -53,17 +45,14 @@ type RequestResult = {
 type ResourceSample = ReturnType<typeof parseResourceReading>;
 const workload = {
   version: 4,
-  coldMixedDocuments: ["bet", "stats", "telemetry"],
+  coldMixedDocuments: ["bet", "stats"],
   coldJourney: "cold-mixed-then-remaining-single",
   mixedJourney: "cold-and-warm",
-  ioDelayTarget: "telemetry-https-loopback",
   databaseDelay: "none-loopback",
-  ioDelayMs: 150,
-  maxDelayedTelemetryRequests: 4,
   statsJourney: ["overview", "players", "weapons", "profile", "lineup"],
   processRestarts: 1,
   liveProducers: 2,
-  documents: ["bet", "profile", "telemetry"],
+  documents: ["bet", "profile"],
   warmRounds: 1,
   concurrentRounds: 2,
   idleMs: 65_000,
@@ -83,7 +72,6 @@ export async function runResourceIntegrationSmoke(
   build = false,
   options: {
     phase?: "preparation" | "baseline" | "integrated";
-    telemetry?: ResourceTelemetryMode;
     appRoot?: string;
     expectedSha?: string;
   } = {},
@@ -96,9 +84,6 @@ export async function runResourceIntegrationSmoke(
   const appRoot = resolve(options.appRoot ?? root);
   const sha = execute("git", ["rev-parse", "HEAD"], undefined, appRoot);
   const phaseKind = options.phase ?? "preparation";
-  const telemetryMode = options.telemetry ?? "raw";
-  if (phaseKind === "integrated" && telemetryMode !== "summary")
-    throw new Error("INTEGRATED_SUMMARY_REQUIRED");
   if (phaseKind !== "preparation") {
     if (!/^[a-f0-9]{40}$/.test(options.expectedSha ?? "") || options.expectedSha !== sha)
       throw new Error("FROZEN_APP_SHA_REQUIRED");
@@ -117,9 +102,7 @@ export async function runResourceIntegrationSmoke(
     "resource-integration.ts",
     "resource-integration-contract.ts",
     "mizar-resource-driver.ts",
-    "local-telemetry-resource-fixture.ts",
     "resource-readings.ts",
-    "resource-telemetry-contract.ts",
     "resource-baseline.mjs",
     "statistics-resource-fixture.ts",
   ];
@@ -133,14 +116,11 @@ export async function runResourceIntegrationSmoke(
   );
   const report = {
     phaseKind,
-    telemetryMode,
-    expectedTelemetryEndpoint: resourceTelemetryEndpoint(telemetryMode),
     byteSemantics:
       "Response bytes are decoded HTTP body bytes; requestBytes are JSON UTF-8 before HTTP compression. Neither is database/provider Egress.",
     counterCapability: countersPresent ? "present" : "absent_in_app_source",
     countersRequired: requireCounters,
     harnessSha: execute("git", ["rev-parse", "HEAD"]),
-    telemetryWorkerHash: "",
     appNode: execute(realpathSync(resolve(appRoot, "node_modules/.bin/node")), ["--version"]),
     buildId: "",
     browserVersion: "",
@@ -169,8 +149,6 @@ export async function runResourceIntegrationSmoke(
     errors: [] as { phase: string; name: string; message: string }[],
     blockers: [] as string[],
     fixtureStats: {} as Record<string, number | string>,
-    telemetry: [] as ResourceTelemetryQuery[],
-    localIoDelay: {} as Record<string, number>,
     verification: {} as Record<string, number | boolean>,
     appState: {} as Record<string, number | boolean | string>,
     observedResourceNames: [] as string[],
@@ -224,7 +202,6 @@ export async function runResourceIntegrationSmoke(
   let predictionId: string | undefined;
   let live: ResourceHttpFixture | undefined;
   let statistics: Awaited<ReturnType<typeof createStatisticsResourceFixture>> | undefined;
-  let telemetry: Awaited<ReturnType<typeof createLocalTelemetryResourceFixture>> | undefined;
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   let appLogs: ChildProcess | undefined;
   let interval: ReturnType<typeof setInterval> | undefined;
@@ -375,19 +352,6 @@ export async function runResourceIntegrationSmoke(
           page.getByText("竞技统计暂时无法加载，请稍后重试。", { exact: true }),
         ).toHaveCount(0);
       }
-      if (kind === "telemetry") {
-        await expect(
-          page.getByText(/尚未配置遥测查询|暂时无法读取遥测分析|暂时无法读取长窗口汇总/),
-        ).toHaveCount(0);
-        const accessStat = page.getByText("页面访问", { exact: true }).first().locator("..");
-        await expect(accessStat.locator("p").nth(1)).toHaveText(String(RESOURCE_TELEMETRY_VIEWS));
-        if (telemetryMode === "summary") {
-          await expect(
-            page.getByRole("heading", { name: "长窗口汇总", exact: true }),
-          ).toBeVisible();
-          await expect(page.getByText("当前请求范围覆盖不完整", { exact: true })).toBeVisible();
-        }
-      }
       record.contentReadyMs = performance.now() - at;
       record.bytes = (await response!.body()).byteLength;
       record.durationMs = performance.now() - at;
@@ -476,11 +440,6 @@ export async function runResourceIntegrationSmoke(
       investigationProjectionTextBytes: 4231115,
     };
     await closeDatabasePool();
-    phase = "fixture.telemetry";
-    telemetry = await createLocalTelemetryResourceFixture(directory, seed, workload.ioDelayMs);
-    sensitive.push(telemetry.secret);
-    report.telemetry = telemetry.requests;
-    report.telemetryWorkerHash = telemetry.workerHash;
     mark("fixture.ready");
     if (build) {
       phase = "build";
@@ -489,9 +448,6 @@ export async function runResourceIntegrationSmoke(
     report.buildId = readFileSync(resolve(appRoot, ".next/BUILD_ID"), "utf8").trim();
     const appEnv = {
       ...env,
-      NODE_EXTRA_CA_CERTS: telemetry.ca,
-      PRODUCT_TELEMETRY_ADMIN_KEY: telemetry.secret,
-      PRODUCT_TELEMETRY_ENDPOINT: telemetry.endpoint,
       RIVALHUB_RUNTIME_HEALTH_ENABLED: "1",
       NODE_OPTIONS: "--max-old-space-size=320",
     };
@@ -636,12 +592,6 @@ export async function runResourceIntegrationSmoke(
         path: `/players/${statistics?.playerId ?? user.userId}`,
         title: statistics?.playerName ?? "Browser player2",
       },
-      {
-        page: await adminContext.newPage(),
-        kind: "telemetry",
-        path: `/admin/telemetry?hours=168${telemetryMode === "raw" ? "&analysisMode=bounded" : ""}`,
-        title: "产品使用与体验",
-      },
     ];
     for (const doc of documents) observeBrowser(doc.page, doc.kind);
     function producerTasks(stage: string, liveOnly = false): Promise<void>[] {
@@ -705,9 +655,7 @@ export async function runResourceIntegrationSmoke(
 
     phase = "cold-combination";
     mark("cold-combination.barrier");
-    const coldDocuments = documents.filter((doc) =>
-      ["bet", "stats", "telemetry"].includes(doc.kind),
-    );
+    const coldDocuments = documents.filter((doc) => ["bet", "stats"].includes(doc.kind));
     const coldTasks = coldDocuments.map(async (doc) => {
       await document(doc.page, doc.kind, doc.path, doc.title, "cold-combination");
       if (doc.kind === "stats")
@@ -846,7 +794,7 @@ export async function runResourceIntegrationSmoke(
     }
     if (!restarted) throw new Error("RESTART_EXACT_BUILD_NOT_READY");
     mark("restart.ready");
-    for (const doc of documents.filter((doc) => doc.kind !== "telemetry"))
+    for (const doc of documents)
       await document(doc.page, doc.kind, doc.path, doc.title, "restart-cold");
     sample();
     mark("restart.end");
@@ -865,12 +813,6 @@ export async function runResourceIntegrationSmoke(
     report.unobservedResourceNames = RUNTIME_RESOURCE_NAMES.filter(
       (name) => !report.observedResourceNames.includes(name),
     );
-    const queries = report.telemetry.filter(
-      (request) => request.path === resourceTelemetryEndpoint(telemetryMode),
-    );
-    if (!queries.length) throw new Error("TELEMETRY_EXPECTED_QUERY_MISSING");
-    for (const query of queries) assertResourceTelemetryQuery(query, telemetryMode);
-    report.localIoDelay = telemetry.ioDelay();
     const acceptedPair = (stage: string) =>
       [0, 1].every((producer) =>
         report.requests.some(
@@ -886,8 +828,6 @@ export async function runResourceIntegrationSmoke(
       warmTwoHttpProducers: acceptedPair("warm-combination"),
       tagInvalidation: true,
       processRestart: true,
-      boundedTelemetryDelay: report.localIoDelay.delayedRequests > 0,
-      telemetryHttps: true,
       externalMemory: report.resources.length > 0,
       twoHttpProducers:
         report.requests.some(
@@ -970,12 +910,6 @@ export async function runResourceIntegrationSmoke(
     }
     appLogs?.kill();
     try {
-      await telemetry?.close();
-      report.cleanup.telemetry = true;
-    } catch {
-      report.cleanup.telemetry = false;
-    }
-    try {
       if (live && !Object.keys(report.verification).length)
         report.verification = await live.verify(false);
     } catch {
@@ -1011,8 +945,7 @@ export async function runResourceIntegrationSmoke(
       report.cleanup.auth = false;
     }
     await closeDatabasePool();
-    for (const file of ["application.env", "telemetry.key", "telemetry.pem"])
-      rmSync(resolve(directory, file), { force: true });
+    for (const file of ["application.env"]) rmSync(resolve(directory, file), { force: true });
     report.passed &&= Object.values(report.cleanup).every(Boolean) && report.errors.length === 0;
     writeFileSync(resolve(directory, "report.json"), JSON.stringify(report, null, 2));
   }
@@ -1043,11 +976,7 @@ if (
       .slice(1)
       .join("=");
   const phase = option("phase") ?? "preparation";
-  const telemetry = option("telemetry") ?? "raw";
-  if (
-    !["preparation", "baseline", "integrated"].includes(phase) ||
-    !["raw", "summary"].includes(telemetry)
-  )
+  if (!["preparation", "baseline", "integrated"].includes(phase))
     throw new Error("INVALID_COMPARISON_MODE");
   if (!image)
     throw new Error(
@@ -1055,7 +984,6 @@ if (
     );
   void runResourceIntegrationSmoke(image, seed, adapter, args.includes("--build"), {
     phase: phase as "preparation" | "baseline" | "integrated",
-    telemetry: telemetry as ResourceTelemetryMode,
     appRoot: option("app-root"),
     expectedSha: option("expected-sha"),
   })

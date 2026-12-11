@@ -22,13 +22,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  extractStatsFromScreenshot as telemetry_extractStatsFromScreenshot,
-  savePlayerStats as telemetry_savePlayerStats,
+  extractStatsFromScreenshot,
+  savePlayerStats,
   getOperatorScoreboardSnapshot,
   getScoreboardEditorState,
   getScoreboardOperationReceipt,
   retryPlayerStatsRefresh,
-  deletePlayerStatsByMap as telemetry_deletePlayerStatsByMap,
+  deletePlayerStatsByMap,
   type PlayerOption,
 } from "@/actions/player-stats";
 import type {
@@ -55,18 +55,6 @@ import {
   mergeScreenshotDrafts,
   type ScoreboardDraft,
 } from "./stats-ocr-drafts";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
-
-const extractStatsFromScreenshot = observeAction(
-  "player-stats.extractStatsFromScreenshot",
-  telemetry_extractStatsFromScreenshot,
-);
-const savePlayerStats = observeAction("player-stats.savePlayerStats", telemetry_savePlayerStats);
-const deletePlayerStatsByMap = observeAction(
-  "player-stats.deletePlayerStatsByMap",
-  telemetry_deletePlayerStatsByMap,
-);
 
 interface Props {
   mapId: string;
@@ -115,7 +103,6 @@ type NumFieldKey = (typeof NUM_FIELDS)[number]["key"];
 
 export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: Props) {
   const router = useRouter();
-  const telemetryTask = useTelemetryTask("score_entry", mapId);
   const fileRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [drafts, setDrafts] = useState<DraftRow[]>(() => savedDrafts(initialRows ?? []));
@@ -382,8 +369,6 @@ export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: P
 
   async function handleExtract() {
     if (activeOperation.current || saving || recovery || readFailed) return;
-    const telemetryToken = telemetryTask.begin("recognize");
-    telemetryTask.step("recognize", telemetryToken);
     const file = selectedFile;
     if (!file) {
       setError("请先选择截图文件");
@@ -442,7 +427,6 @@ export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: P
       setBaseVersion(result.data.snapshot.version);
       setCanonicalDrafts(saved);
       setDrafts(mergeScreenshotDrafts(result.data.drafts, saved));
-      telemetryTask.step("review", telemetryToken);
       setViewMode(false);
       optionsLoaded.current = true;
       setPlayerOptions(result.data.playerOptions);
@@ -460,7 +444,6 @@ export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: P
   }
 
   function handleNumChange(idx: number, field: NumFieldKey, raw: string) {
-    telemetryTask.begin("review");
     const val = raw === "" ? null : Number(raw);
     setDrafts((prev) =>
       prev.map((row, i) =>
@@ -470,19 +453,16 @@ export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: P
   }
 
   function handleUserChange(idx: number, userId: string) {
-    telemetryTask.begin("review");
     const selectedPlayer =
       userId !== "__none__" ? playerOptions.find((p) => p.userId === userId) : null;
     setDrafts((prev) => assignScreenshotPlayer(prev, idx, selectedPlayer ?? null));
   }
 
   function handleDeleteRow(idx: number) {
-    telemetryTask.begin("review");
     setDrafts((prev) => prev.filter((_, i) => i !== idx));
   }
 
   async function handleAddRow() {
-    telemetryTask.begin("edit");
     if (activeOperation.current || saving || recovery || readFailed) return;
     setSaving(true);
     const generation = ++readGeneration.current;
@@ -529,8 +509,6 @@ export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: P
   async function handleSave() {
     if (activeOperation.current || recovery || readFailed || !baseVersion || !actorScope.current)
       return;
-    const telemetryToken = telemetryTask.begin("submit");
-    telemetryTask.step("submit", telemetryToken);
     const command = {
       operationId: crypto.randomUUID(),
       expectedActor: actorScope.current,
@@ -570,7 +548,6 @@ export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: P
       setCanonicalDrafts(saved);
       setDrafts(saved);
       setViewMode(true);
-      telemetryTask.complete(telemetryToken);
       if (!result.data.refreshPending) {
         setRecovery(null);
         clearPendingOperation();
@@ -709,12 +686,7 @@ export function StatsOCRPanel({ mapId, mapName, initialRows, initialVersion }: P
   }
 
   return (
-    <div
-      className="mt-4 space-y-4"
-      onInputCapture={() => telemetryTask.begin()}
-      onPointerDownCapture={telemetryTask.activity}
-      onKeyDownCapture={telemetryTask.activity}
-    >
+    <div className="mt-4 space-y-4">
       {(recovery || readFailed) && (
         <div role="status" className="space-y-2 text-sm">
           <p>

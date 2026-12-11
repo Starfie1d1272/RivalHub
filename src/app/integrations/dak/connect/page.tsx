@@ -1,4 +1,4 @@
-import { ObservedActionForm } from "@/components/telemetry/ObservedActionForm";
+import { PairingForm } from "@/components/integrations/PairingForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -52,11 +52,7 @@ export default async function DakConnectPage({
         状态。
       </p>
       {canAuthorize ? (
-        <ObservedActionForm
-          operation="integrations.dak.authorize"
-          action={authorizeDakPairingAction}
-          className="mt-6 space-y-4"
-        >
+        <PairingForm action={authorizeDakPairingAction} className="mt-6 space-y-4">
           <input type="hidden" name="pairingId" value={pairingId} />
           <button
             type="submit"
@@ -64,7 +60,7 @@ export default async function DakConnectPage({
           >
             授权此 DAK Studio 设备
           </button>
-        </ObservedActionForm>
+        </PairingForm>
       ) : (
         <p className="mt-6 text-[var(--color-danger)]">
           当前账号没有赛事管理员权限，不能建立 DAK 连接。

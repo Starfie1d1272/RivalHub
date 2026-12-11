@@ -3,10 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  createTestMatch as telemetry_createTestMatch,
-  searchTestMatchOperators,
-} from "@/actions/test-matches";
+import { createTestMatch, searchTestMatchOperators } from "@/actions/test-matches";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,9 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { observeAction } from "@/lib/telemetry/client";
-
-const createTestMatch = observeAction("test-matches.createTestMatch", telemetry_createTestMatch);
 
 function Choice({
   label,

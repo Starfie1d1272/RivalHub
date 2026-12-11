@@ -2,26 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import {
-  configureCommunityAward as telemetry_configureCommunityAward,
-  resolveCommunityAward as telemetry_resolveCommunityAward,
-} from "@/actions/community-awards";
+import { configureCommunityAward, resolveCommunityAward } from "@/actions/community-awards";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { CommunityAwardModel } from "@/lib/community-awards/data";
 import type { SeasonAwardCandidate } from "@/lib/community-awards/read-model";
-
-import { observeAction } from "@/lib/telemetry/client";
-
-const configureCommunityAward = observeAction(
-  "community-awards.configureCommunityAward",
-  telemetry_configureCommunityAward,
-);
-const resolveCommunityAward = observeAction(
-  "community-awards.resolveCommunityAward",
-  telemetry_resolveCommunityAward,
-);
 
 const selectClass =
   "w-full min-w-0 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-sm";

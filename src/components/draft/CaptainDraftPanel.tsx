@@ -8,7 +8,7 @@ import { PlayerProfileLink } from "@/components/players/PlayerProfileLink";
 import React, { useId, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, ChevronRight, Clock, Loader2, Search, Zap } from "lucide-react";
-import { pickPlayer as telemetry_pickPlayer } from "@/actions/draft";
+import { pickPlayer } from "@/actions/draft";
 import { Button } from "@/components/ui/button";
 import { DraftCountdown } from "./DraftCountdown";
 import { canPickPosition } from "@/lib/draft/rules";
@@ -21,9 +21,6 @@ import { getPublicDisplayName } from "@/lib/identity/display-name";
 import { sortByRank } from "@/lib/utils/rank";
 import { selectAutoPickCandidate } from "@/lib/draft/auto-pick";
 import type { CaptainDraftPlayer } from "@/lib/draft/data";
-import { observeAction, recordFilter } from "@/lib/telemetry/client";
-
-const pickPlayer = observeAction("draft.pickPlayer", telemetry_pickPlayer);
 
 const FILTER_ALL = "all";
 
@@ -356,7 +353,6 @@ export function CaptainDraftPanel({
               aria-label="搜索选手名"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              onBlur={() => recordFilter("search", search ? "selected" : "")}
               placeholder="搜索选手名..."
               className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-panel-hi)] py-1.5 pl-8 pr-3 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-fg-dim)] focus:border-[var(--color-accent)] focus:outline-none"
             />
@@ -369,7 +365,6 @@ export function CaptainDraftPanel({
               aria-pressed={filter === FILTER_ALL}
               disabled={!interactive}
               onClick={() => {
-                recordFilter("position", FILTER_ALL);
                 setFilter(FILTER_ALL);
               }}
             >
@@ -388,7 +383,6 @@ export function CaptainDraftPanel({
                   disabled={!interactive || count === 0}
                   onClick={() => {
                     const value = filter === position ? FILTER_ALL : position;
-                    recordFilter("position", value);
                     setFilter(value);
                   }}
                 >

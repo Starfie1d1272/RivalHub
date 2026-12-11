@@ -1,4 +1,4 @@
-import { ObservedActionForm } from "@/components/telemetry/ObservedActionForm";
+import { PairingForm } from "@/components/integrations/PairingForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { asc, eq, inArray, sql } from "drizzle-orm";
@@ -85,11 +85,7 @@ export default async function MizarConnectPage({
         读取所选赛事赛程，并提交该赛事的实时制播数据。授权后可在赛事管理页撤销连接。
       </p>
       {allowedSeasons.length ? (
-        <ObservedActionForm
-          operation="integrations.mizar.authorize"
-          action={authorizeMizarPairingAction}
-          className="mt-6 space-y-4"
-        >
+        <PairingForm action={authorizeMizarPairingAction} className="mt-6 space-y-4">
           <input type="hidden" name="pairingId" value={pairingId} />
           <label className="block text-sm font-medium" htmlFor="mizar-competition">
             授权赛事
@@ -118,7 +114,7 @@ export default async function MizarConnectPage({
           >
             授权 Mizar
           </button>
-        </ObservedActionForm>
+        </PairingForm>
       ) : (
         <p className="mt-6 text-[var(--color-danger)]">当前账号没有可授权的赛事管理员权限。</p>
       )}

@@ -22,23 +22,13 @@ import { getDisplayName } from "@/lib/identity/display-name";
 import {
   getMatchRosterReadback,
   retryMatchRosterRefresh,
-  adminSelectMatchRoster as telemetry_adminSelectMatchRoster,
-  confirmMatchRoster as telemetry_confirmMatchRoster,
+  adminSelectMatchRoster,
+  confirmMatchRoster,
 } from "@/actions/matches/roster";
 import { rosterReadbackVersion, type RosterReadback } from "@/lib/matches/operation-readback";
 import { OperationReadbackNotice } from "./OperationReadbackNotice";
 import type { RosterData } from "@/lib/admin/matches/types";
 import type { MatchRosterStatus } from "@/db/schema";
-import { observeAction } from "@/lib/telemetry/client";
-
-const adminSelectMatchRoster = observeAction(
-  "matches.roster.adminSelectMatchRoster",
-  telemetry_adminSelectMatchRoster,
-);
-const confirmMatchRoster = observeAction(
-  "matches.roster.confirmMatchRoster",
-  telemetry_confirmMatchRoster,
-);
 
 // ── Types ───────────────────────────────────────────────────────────────────
 

@@ -3,25 +3,12 @@
 import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  uploadSeasonLogo as telemetry_uploadSeasonLogo,
-  removeSeasonLogo as telemetry_removeSeasonLogo,
-} from "@/actions/season-public-info";
+import { uploadSeasonLogo, removeSeasonLogo } from "@/actions/season-public-info";
 import { EventLogo } from "@/components/season/EventLogo";
 import { Button } from "@/components/ui/button";
 import { FilePicker } from "@/components/rivalhub";
 import { useClientReady } from "@/components/rivalhub/useClientReady";
 import { SUPPORTED_IMAGE_TYPES, LOGO_MAX_BYTES } from "@/lib/config/upload-limits";
-import { observeAction } from "@/lib/telemetry/client";
-
-const uploadSeasonLogo = observeAction(
-  "season-public-info.uploadSeasonLogo",
-  telemetry_uploadSeasonLogo,
-);
-const removeSeasonLogo = observeAction(
-  "season-public-info.removeSeasonLogo",
-  telemetry_removeSeasonLogo,
-);
 
 export function SeasonLogoEditor({
   seasonId,

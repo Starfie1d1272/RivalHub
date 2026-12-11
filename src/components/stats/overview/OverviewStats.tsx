@@ -1,5 +1,4 @@
 "use client";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 
 import { TeamProfileLink } from "@/components/teams/TeamProfileLink";
 import React from "react";
@@ -487,7 +486,6 @@ export function OverviewStats({
           </div>
         </section>
       </div>
-      <ContentReady module="statistics" phase="primary" />
     </>
   );
 }

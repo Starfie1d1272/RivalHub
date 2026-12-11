@@ -16,7 +16,7 @@ async function getCareerAttributes(playerIds: string[]) {
   cacheTag(PUBLIC_STATS_TAG);
   cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
   return observeStatsCacheFill("lineup.style", () =>
-    observePublicStatsFill("stats.lineup", () =>
+    observePublicStatsFill(() =>
       preservePublicStatsDependencyFailure(async () => {
         const [careers, benchmark] = await Promise.all([
           getPlayerCareerPerformances(playerIds),

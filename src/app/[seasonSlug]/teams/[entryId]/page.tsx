@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { parseTeamProfileSection } from "@/lib/teams/profile-view-state";
-import { ContentReady } from "@/components/telemetry/ContentReady";
 import { TeamLineupStyle } from "@/components/teams/TeamLineupStyle";
 import { TeamMapProfile } from "@/components/teams/TeamMapProfile";
 import { TeamWorkspace, TeamRosterMapContext } from "@/components/stats/teams/TeamWorkspace";
@@ -112,7 +111,6 @@ export async function CompetitionEntryDetailPageContent({
           </Suspense>
         }
       />
-      <ContentReady module="team" phase="primary" />
     </PageLayout>
   );
 }
@@ -151,7 +149,7 @@ async function EventMaps({ sections }: { sections: Sections }) {
   ) : null;
 }
 async function EventAdvanced({ sections }: { sections: Sections }) {
-  const [detail, mapProfile, lineup] = await Promise.all([
+  const [detail, mapProfile] = await Promise.all([
     sections.performance,
     sections.mapProfile,
     sections.lineupStyle,
@@ -176,7 +174,6 @@ async function EventAdvanced({ sections }: { sections: Sections }) {
       ) : (
         <p role="status">竞技统计暂时无法加载，请稍后重试。</p>
       )}
-      {detail && mapProfile && lineup !== null && <ContentReady module="team" phase="advanced" />}
       {mapProfile ? (
         <TeamRosterMapContext
           mapProfile={mapProfile}

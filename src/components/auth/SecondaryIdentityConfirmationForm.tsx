@@ -2,18 +2,11 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { confirmSecondaryEmailIdentity as telemetry_confirmSecondaryEmailIdentity } from "@/actions/identity";
+import { confirmSecondaryEmailIdentity } from "@/actions/identity";
 import { Button } from "@/components/ui/button";
 import { ErrorCode } from "@/lib/errors";
 import { withRegistrationReturnPath } from "@/lib/registrations/return-path";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
 import type { ActionError } from "@/types/action";
-
-const confirmSecondaryEmailIdentity = observeAction(
-  "identity.confirmSecondaryEmailIdentity",
-  telemetry_confirmSecondaryEmailIdentity,
-);
 
 export function SecondaryIdentityConfirmationForm({
   token,
@@ -24,12 +17,10 @@ export function SecondaryIdentityConfirmationForm({
   requestId: string;
   returnTo?: string | null;
 }) {
-  const task = useTelemetryTask("account", "confirm-secondary");
   const [pending, startTransition] = useTransition();
   const [failure, setFailure] = useState<ActionError | null>(null);
 
   function confirm() {
-    const taskToken = task.begin("submit");
     startTransition(async () => {
       const result = await confirmSecondaryEmailIdentity({
         token,
@@ -40,7 +31,6 @@ export function SecondaryIdentityConfirmationForm({
         setFailure(result.error);
         return;
       }
-      task.complete(taskToken);
       window.location.assign(result.data.redirectTo);
     });
   }

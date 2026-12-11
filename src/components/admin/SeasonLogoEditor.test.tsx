@@ -12,9 +12,6 @@ vi.mock("@/actions/season-public-info", () => ({
   uploadSeasonLogo: vi.fn().mockResolvedValue({ success: true, data: { logoUrl: "/fixture.png" } }),
   removeSeasonLogo: vi.fn(),
 }));
-vi.mock("@/lib/telemetry/client", () => ({
-  observeAction: (_: string, action: unknown) => action,
-}));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();

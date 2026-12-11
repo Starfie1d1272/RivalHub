@@ -5,7 +5,7 @@ import { useTransition, useState } from "react";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { confirmCaptains as telemetry_confirmCaptains } from "@/actions/captains";
+import { confirmCaptains } from "@/actions/captains";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,10 +23,7 @@ import { CAPTAIN_TEAM_COUNT } from "@/lib/captains/rules";
 import { presentSeasonStatus } from "@/lib/seasons/presentation";
 import { positionLabel } from "@/lib/validators/registration";
 import type { AdminCaptainSeed } from "@/lib/captains/data";
-import { observeAction } from "@/lib/telemetry/client";
 import type { SeasonStatus } from "@/types/season";
-
-const confirmCaptains = observeAction("captains.confirmCaptains", telemetry_confirmCaptains);
 
 interface CaptainConfirmPanelProps {
   seasonId: string;

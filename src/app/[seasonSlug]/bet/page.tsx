@@ -1,4 +1,3 @@
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { io } from "next/cache";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -54,78 +53,76 @@ async function BetContent({
     cursor?: string;
   }>;
 }) {
-  return withDbTrafficSource("bet.page", async () => {
-    await io();
-    const { seasonSlug } = await params;
-    const season = await getPublicOrAuthorizedDraftSeason(seasonSlug);
-    if (!season || season.competitionTemplate !== "major") notFound();
-    const user = await getUserSession();
-    const query = await searchParams;
-    const view = ["open", "mine", "settled", "event", "leaderboard", "records"].includes(
-      query.view ?? "",
-    )
-      ? query.view!
-      : "open";
-    const matchId = query.match ? z.guid().safeParse(query.match) : null;
-    if (matchId && !matchId.success) notFound();
-    const recordsPage = /^\d{1,6}$/.test(query.page ?? "") ? Number(query.page) : 0;
-    const scope = { view, matchId: matchId?.data, recordsPage, recordsCursor: query.cursor };
-    const data = await readBetBoardStages(season, scope, async (publicStats) =>
-      db.transaction(
-        async (tx) => {
-          const rankings =
-            query.view === "leaderboard" ? await readFreeRankingSnapshot(tx, season.id) : undefined;
-          const board = await readUnifiedBetSnapshot(
-            tx,
-            season.id,
-            user?.userId ?? null,
-            scope,
-            publicStats,
-            rankings
-              ? {
-                  facts: rankings.facts,
-                  financialPopulation: rankings.finances.financialPopulation,
-                }
-              : undefined,
-          );
-          const relief = await readBetRelief(tx, season.id, user?.userId ?? null);
-          return { board, rankings, relief };
-        },
-        { accessMode: "read only", isolationLevel: "repeatable read" },
-      ),
-    );
-    const { board, rankings } = await (async () => {
-      const board = projectUnifiedBetBoard(data.board);
-      const rankingData = data.rankings ? projectFreeRankings(data.rankings) : undefined;
-      const rankings = rankingData
-        ? {
-            profit: freeRankingModel(rankingData.profit),
-            hits: freeRankingModel(rankingData.hits),
-            accuracy: freeRankingModel(rankingData.accuracy),
-          }
-        : undefined;
-      return { board, rankings };
-    })();
-    return (
-      <PageLayout variant={query.match ? "standard" : "wide"}>
-        <UnifiedBetBoard
-          initial={board.bet}
-          freeMatches={board.free.matches}
-          reliefModel={data.relief}
-          rankings={rankings}
-          slug={seasonSlug}
-          signedIn={!!user}
-          view={view}
-          recordsPage={recordsPage}
-          matchFilter={query.match ?? null}
-          returnSelection={{
-            market: query.market,
-            option: query.option,
-            prediction: query.prediction,
-            choice: query.choice,
-          }}
-        />
-      </PageLayout>
-    );
-  });
+  await io();
+  const { seasonSlug } = await params;
+  const season = await getPublicOrAuthorizedDraftSeason(seasonSlug);
+  if (!season || season.competitionTemplate !== "major") notFound();
+  const user = await getUserSession();
+  const query = await searchParams;
+  const view = ["open", "mine", "settled", "event", "leaderboard", "records"].includes(
+    query.view ?? "",
+  )
+    ? query.view!
+    : "open";
+  const matchId = query.match ? z.guid().safeParse(query.match) : null;
+  if (matchId && !matchId.success) notFound();
+  const recordsPage = /^\d{1,6}$/.test(query.page ?? "") ? Number(query.page) : 0;
+  const scope = { view, matchId: matchId?.data, recordsPage, recordsCursor: query.cursor };
+  const data = await readBetBoardStages(season, scope, async (publicStats) =>
+    db.transaction(
+      async (tx) => {
+        const rankings =
+          query.view === "leaderboard" ? await readFreeRankingSnapshot(tx, season.id) : undefined;
+        const board = await readUnifiedBetSnapshot(
+          tx,
+          season.id,
+          user?.userId ?? null,
+          scope,
+          publicStats,
+          rankings
+            ? {
+                facts: rankings.facts,
+                financialPopulation: rankings.finances.financialPopulation,
+              }
+            : undefined,
+        );
+        const relief = await readBetRelief(tx, season.id, user?.userId ?? null);
+        return { board, rankings, relief };
+      },
+      { accessMode: "read only", isolationLevel: "repeatable read" },
+    ),
+  );
+  const { board, rankings } = await (async () => {
+    const board = projectUnifiedBetBoard(data.board);
+    const rankingData = data.rankings ? projectFreeRankings(data.rankings) : undefined;
+    const rankings = rankingData
+      ? {
+          profit: freeRankingModel(rankingData.profit),
+          hits: freeRankingModel(rankingData.hits),
+          accuracy: freeRankingModel(rankingData.accuracy),
+        }
+      : undefined;
+    return { board, rankings };
+  })();
+  return (
+    <PageLayout variant={query.match ? "standard" : "wide"}>
+      <UnifiedBetBoard
+        initial={board.bet}
+        freeMatches={board.free.matches}
+        reliefModel={data.relief}
+        rankings={rankings}
+        slug={seasonSlug}
+        signedIn={!!user}
+        view={view}
+        recordsPage={recordsPage}
+        matchFilter={query.match ?? null}
+        returnSelection={{
+          market: query.market,
+          option: query.option,
+          prediction: query.prediction,
+          choice: query.choice,
+        }}
+      />
+    </PageLayout>
+  );
 }

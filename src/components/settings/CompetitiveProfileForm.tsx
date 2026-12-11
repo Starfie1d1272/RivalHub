@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveCompetitiveProfile as telemetry_saveCompetitiveProfile } from "@/actions/competitive-profile";
+import { saveCompetitiveProfile } from "@/actions/competitive-profile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,13 +14,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Panel, StatusBanner } from "@/components/rivalhub";
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-import { observeAction } from "@/lib/telemetry/client";
-
-const saveCompetitiveProfile = observeAction(
-  "competitive-profile.saveCompetitiveProfile",
-  telemetry_saveCompetitiveProfile,
-);
 
 type FactStatus = "ranked" | "unranked" | "unrecorded";
 type Fact = { status: FactStatus; rank: string; rating: string; stars: string };
@@ -77,7 +70,6 @@ export function CompetitiveProfileForm({
   initialTarget?: { platform?: string | null; season?: string | null };
 }) {
   const formId = useId();
-  const task = useTelemetryTask("profile", "competitive");
   const [pending, startTransition] = useTransition();
   const requestedContext = initialTarget?.platform
     ? contexts.find((item) => item.platform === initialTarget.platform)
@@ -169,12 +161,7 @@ export function CompetitiveProfileForm({
   )
     return (
       <Panel label="竞技资料" contentClassName="p-5">
-        <div
-          className="space-y-5"
-          onInputCapture={() => task.begin()}
-          onPointerDownCapture={task.activity}
-          onKeyDownCapture={task.activity}
-        >
+        <div className="space-y-5">
           {platformSelect}
           <StatusBanner
             tone="warn"
@@ -387,12 +374,7 @@ export function CompetitiveProfileForm({
 
   return (
     <Panel label="竞技资料" contentClassName="p-5">
-      <div
-        className="space-y-5"
-        onInputCapture={() => task.begin()}
-        onPointerDownCapture={task.activity}
-        onKeyDownCapture={task.activity}
-      >
+      <div className="space-y-5">
         {platformSelect}
         <StatusBanner
           tone="info"
@@ -531,8 +513,6 @@ export function CompetitiveProfileForm({
           <Button
             disabled={pending}
             onClick={() => {
-              const taskToken = task.begin("submit");
-              task.step("submit", taskToken);
               if (invalidRanked(HISTORICAL_KEY, historical)) {
                 toast.error("历史最高需要填写段位、Rating，以及所选段位要求的星数。");
                 return;
@@ -610,7 +590,6 @@ export function CompetitiveProfileForm({
                   } else toast.success("竞技档案已保存");
                   setSaveError(null);
                   setSaved(true);
-                  task.complete(taskToken);
                 } else {
                   setSaveError(result.error.message);
                   toast.error(result.error.message);

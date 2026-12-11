@@ -1,17 +1,15 @@
 "use client";
 
-import { useTelemetryTask } from "@/components/telemetry/TaskBoundary";
-
 import { useId, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  declareInstitutionalEmailEducation as telemetry_declareInstitutionalEmailEducation,
-  submitAdmissionNoticeEducation as telemetry_submitAdmissionNoticeEducation,
-  submitEducationVerification as telemetry_submitEducationVerification,
+  declareInstitutionalEmailEducation,
+  submitAdmissionNoticeEducation,
+  submitEducationVerification,
   type EducationSubmissionOutcome,
 } from "@/actions/education-verifications";
-import { resendCurrentEmailVerification as telemetry_resendCurrentEmailVerification } from "@/actions/auth";
+import { resendCurrentEmailVerification } from "@/actions/auth";
 import { Checklist, FilePicker, Panel, StatusBanner } from "@/components/rivalhub";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,24 +21,6 @@ import {
   EducationInstitutionSelector,
   type EducationInstitutionOption,
 } from "./EducationInstitutionSelector";
-import { observeAction } from "@/lib/telemetry/client";
-
-const declareInstitutionalEmailEducation = observeAction(
-  "education-verifications.declareInstitutionalEmailEducation",
-  telemetry_declareInstitutionalEmailEducation,
-);
-const submitAdmissionNoticeEducation = observeAction(
-  "education-verifications.submitAdmissionNoticeEducation",
-  telemetry_submitAdmissionNoticeEducation,
-);
-const submitEducationVerification = observeAction(
-  "education-verifications.submitEducationVerification",
-  telemetry_submitEducationVerification,
-);
-const resendCurrentEmailVerification = observeAction(
-  "auth.resendCurrentEmailVerification",
-  telemetry_resendCurrentEmailVerification,
-);
 
 type Verification = {
   id: string;
@@ -85,7 +65,6 @@ export function EducationVerificationPanel({
   verifications: Verification[];
   returnTo?: string | null;
 }) {
-  const task = useTelemetryTask("education");
   const [pending, startTransition] = useTransition();
   const academicStatusGroup = useId();
   const [academicStatus, setAcademicStatus] = useState<"enrolled" | "graduated">("enrolled");
@@ -101,18 +80,11 @@ export function EducationVerificationPanel({
   const [manualFile, setManualFile] = useState<File | null>(null);
   const [manualFileError, setManualFileError] = useState<string | null>(null);
 
-  const run = <T,>(
-    fn: () => Promise<ActionResult<T>>,
-    message: string | ((data: T) => string),
-    track = true,
-  ) =>
+  const run = <T,>(fn: () => Promise<ActionResult<T>>, message: string | ((data: T) => string)) =>
     startTransition(async () => {
-      const token = track ? task.begin("submit") : null;
-      if (track) task.step("submit", token);
       const result = await fn();
       if (result.success) {
         toast.success(typeof message === "function" ? message(result.data) : message);
-        if (track) task.complete(token);
       } else toast.error(result.error.message ?? "操作失败，请稍后重试");
     });
 
@@ -163,12 +135,7 @@ export function EducationVerificationPanel({
     institutionalIdentities.length > 0 ? "3 · 录取通知书人工审核" : "2 · 录取通知书人工审核";
 
   return (
-    <div
-      className="space-y-5"
-      onInputCapture={() => task.begin()}
-      onPointerDownCapture={task.activity}
-      onKeyDownCapture={task.activity}
-    >
+    <div className="space-y-5">
       <Panel label="认证记录" contentClassName="p-0">
         {verifications.length === 0 ? (
           <p className="p-5 text-sm text-[var(--color-fg-mid)]">尚无教育认证记录。</p>
@@ -226,7 +193,6 @@ export function EducationVerificationPanel({
             run(
               () => resendCurrentEmailVerification(returnTo),
               "验证邮件已发送，请打开邮件完成验证",
-              false,
             )
           }
         >

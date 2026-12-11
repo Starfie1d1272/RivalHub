@@ -2,7 +2,6 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { validateCronAuth } from "@/lib/cron-auth";
 import { AppError, ErrorCode } from "@/lib/errors";
-import { withDbTrafficSource } from "@/lib/observability/db-traffic";
 import { captureException } from "@/lib/observability/server";
 import { getSchedulerRoute, type SchedulerJobKey, type SchedulerSource } from "./definitions";
 import {
@@ -49,7 +48,7 @@ function executeScheduledJobCore<T>(
 ): Promise<SchedulerRunnerResult<T>> | null {
   if (runningSchedulerJobs.has(jobKey)) return null;
   runningSchedulerJobs.add(jobKey);
-  return withDbTrafficSource(`scheduler.${jobKey}`, async () => {
+  return (async () => {
     try {
       await markEndpointStarted(jobKey, source);
       const { result, businessTransitions: count } = await runner();
@@ -69,5 +68,5 @@ function executeScheduledJobCore<T>(
     } finally {
       runningSchedulerJobs.delete(jobKey);
     }
-  });
+  })();
 }

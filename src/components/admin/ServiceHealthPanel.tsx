@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Panel, StatusPill } from "@/components/rivalhub";
 import type { HealthItem } from "@/lib/service-health/contract";
 
@@ -9,11 +8,6 @@ export function ServiceHealthPanel({ items }: { items: HealthItem[] }) {
         <h2 id="service-health-title" className="text-base font-semibold">
           服务运行状态
         </h2>
-        <p className="text-xs text-[var(--color-fg-mid)]">
-          <Link className="underline" href="/admin/telemetry">
-            查看产品遥测
-          </Link>
-        </p>
       </div>
       <Panel contentClassName="divide-y divide-[var(--color-border)] p-0">
         {items.map((item) => (

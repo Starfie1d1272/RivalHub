@@ -4,10 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  generateCompetitionQualificationRound as generateAction,
+  generateCompetitionQualificationRound as generateRound,
   previewCompetitionQualificationRound,
 } from "@/actions/competition-qualification";
-import { observeAction } from "@/lib/telemetry/client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,10 +18,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const generateRound = observeAction(
-  "competition-qualification.generateCompetitionQualificationRound",
-  generateAction,
-);
 type Preview = Extract<
   Awaited<ReturnType<typeof previewCompetitionQualificationRound>>,
   { success: true }

@@ -41,8 +41,6 @@
     "test:e2e": "tsx scripts/db/local.ts test-e2e",
     "seed": "tsx scripts/with-node-options.ts tsx scripts/seed.ts",
     "postinstall": "node scripts/prepare-radar-assets.mjs && node scripts/prepare-brackets-assets.mjs",
-    "telemetry:measure": "tsx scripts/telemetry/measure.mjs",
-    "telemetry:query": "tsx scripts/telemetry/query.ts",
     "format": "prettier --write . --ignore-unknown",
     "format:check": "prettier --check . --ignore-unknown",
     "build:migrate": "esbuild scripts/db/self-hosted-migrate.ts --bundle --platform=node --format=cjs --external:pg --outfile=.next/standalone/migrate.cjs"
@@ -108,7 +106,6 @@
     "eslint-config-next": "16.5.0",
     "jsdom": "^31.0.1",
     "knip": "^6.50.0",
-    "miniflare": "4.20260730.0",
     "postcss": "^8.5.34",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",

@@ -21,7 +21,7 @@ cleanup() {
 trap 'cleanup "$?"' EXIT
 
 export RIVALHUB_DOMAIN=localhost
-export RIVALHUB_PULL_POLICY=never RIVALHUB_SCHEDULER_ENABLED=0 PRODUCT_TELEMETRY_ENABLED=0
+export RIVALHUB_PULL_POLICY=never RIVALHUB_SCHEDULER_ENABLED=0
 export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 export RIVALHUB_DB_PASSWORD="$(openssl rand -hex 32)"
 export ADMIN_SESSION_SECRET="$(openssl rand -hex 32)"

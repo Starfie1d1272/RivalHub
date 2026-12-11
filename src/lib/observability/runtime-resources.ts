@@ -2,7 +2,6 @@ import "server-only";
 
 // Fixed process-wide counters, shared by API/RSC graphs. No request data or samples.
 export const RUNTIME_RESOURCE_NAMES = [
-  "telemetry.dashboard.fill",
   "stats.public.fill",
   "profile.public.read",
   "mizar.live",

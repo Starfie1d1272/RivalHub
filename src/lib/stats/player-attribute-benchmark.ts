@@ -16,7 +16,7 @@ async function cachedPlayerAttributeBenchmark() {
   cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
   cacheTag(PUBLIC_STATS_TAG);
   return observeStatsCacheFill("benchmark", () =>
-    observePublicStatsFill("stats.benchmark", () =>
+    observePublicStatsFill(() =>
       preservePublicStatsDependencyFailure(async () => {
         const events = await db
           .select({ id: seasons.id })
