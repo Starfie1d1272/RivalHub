@@ -48,6 +48,7 @@ import { MatchTimeNegotiation } from "@/components/matches/MatchTimeNegotiation"
 import { MatchRosterView } from "@/components/matches/MatchRosterView";
 import { MatchLineupComparison } from "@/components/matches/MatchLineupComparison";
 import { lineupComparisonCutoff, resolveLineup } from "@/lib/matches/lineup-comparison";
+import { MATCH_ID_PATTERN } from "@/lib/matches/match-id";
 import { lineupPopulationRevision } from "@/lib/stats/leaderboard-query";
 import { getLineupCareers } from "@/lib/matches/lineup-comparison-query";
 import { MatchRosterForm } from "@/components/matches/MatchRosterForm";
@@ -94,8 +95,6 @@ interface MatchDetailPageProps {
 
 // Postgres raises 22P02 before any row lookup when a malformed id reaches a uuid column,
 // so malformed ids must resolve as a miss instead of reaching the database.
-const MATCH_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const loadMatch = cache((matchId: string) =>
   withDbTrafficSource("match.page", async () => {
     if (!MATCH_ID_PATTERN.test(matchId)) return undefined;
