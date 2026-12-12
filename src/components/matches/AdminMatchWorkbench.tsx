@@ -160,9 +160,46 @@ export function AdminMatchWorkbench({
         id: member.id,
         userId: member.userId,
         name: getDisplayName(member),
-        selected: roster.gameplaySteamByMember?.[member.id] ?? null,
+        primary: member.steam64,
+        selected:
+          roster.gameplaySteamByMember?.[member.id] === member.steam64
+            ? null
+            : (roster.gameplaySteamByMember?.[member.id] ?? null),
       }));
   });
+  const canEditAccounts = ["scheduled", "in_progress", "finished"].includes(match.status);
+  const difference =
+    operator.review?.lineupDifference ?? operator.review?.evidence?.lineupDifference;
+  const missingPlayers = gameplayPlayers.filter((player) =>
+    difference?.missing.some((missing) => missing.userId === player.userId),
+  );
+  const lineupDetails = (
+    <LineupDifferenceDetails
+      difference={difference}
+      href={
+        match.status === "scheduled"
+          ? "#match-lineup-details"
+          : `#${MATCH_WORKBENCH_TASK_ANCHORS.lineups}`
+      }
+    >
+      {canEditAccounts &&
+        [...new Set(difference?.unexpected.map((row) => row.steam64))].map(
+          (steam64) =>
+            steam64 &&
+            !gameplayPlayers.some(
+              (player) => player.primary === steam64 && !missingPlayers.includes(player),
+            ) && (
+              <MatchGameplayAccounts
+                key={steam64}
+                matchId={match.id}
+                players={missingPlayers}
+                aliases={gameplayAliases}
+                observed={steam64}
+              />
+            ),
+        )}
+    </LineupDifferenceDetails>
+  );
   const requiresPreflight = requiresCompetitionLineupPreflight(match);
   const startBlockers = getAdminMatchStartBlockers({
     requiresPreflight,
@@ -369,16 +406,9 @@ export function AdminMatchWorkbench({
             className="space-y-2 rounded border border-[var(--color-warn)]/60 bg-[var(--color-warn)]/5 p-3 text-sm"
           >
             <p className="font-medium">
-              赛果已自动入库，但上场名单与登记首发存在差异。赛务可按需核对并修正名单或比分。
+              上场名单与登记首发存在差异，请核对选手、账号和已录入的比分。
             </p>
-            <LineupDifferenceDetails
-              difference={operator.review?.evidence?.lineupDifference}
-              href={
-                match.status === "scheduled"
-                  ? "#match-lineup-details"
-                  : `#${MATCH_WORKBENCH_TASK_ANCHORS.lineups}`
-              }
-            />
+            {lineupDetails}
             {finishedMaps.length > 0 && ["in_progress", "finished"].includes(match.status) && (
               <div>
                 <a className="text-[var(--color-accent)] underline" href="#match-score-correction">
@@ -389,7 +419,9 @@ export function AdminMatchWorkbench({
           </div>
         )}
         {operator.review && (
-          <OperatorIssuePanel reasons={operator.workflow.reviewReasons} review={operator.review} />
+          <OperatorIssuePanel reasons={operator.workflow.reviewReasons} review={operator.review}>
+            {lineupDetails}
+          </OperatorIssuePanel>
         )}
         {operator.takeover ? (
           <ManualMapTakeover
@@ -638,6 +670,7 @@ export function AdminMatchWorkbench({
             match.status === "scheduled" ||
             task === "lineups" ||
             task === "scheduling" ||
+            operator.workflow.reviewReasons.includes("lineup_mismatch") ||
             operator.workflow.lineupReviewWarning
           }
         >
@@ -680,7 +713,7 @@ export function AdminMatchWorkbench({
                   roster={teamBRoster}
                 />
               </div>
-              {match.status === "scheduled" && (
+              {canEditAccounts && (
                 <MatchGameplayAccounts
                   matchId={match.id}
                   players={gameplayPlayers}

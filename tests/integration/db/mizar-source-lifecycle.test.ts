@@ -26,7 +26,7 @@ it("publishes a selected account under the same player ID and freezes the lineup
   const { changePrimarySteam64InTx } = await import("@/lib/identity/gameplay-steam");
   const { addMatchGameplayAlternateInTx, persistMatchRosterInTx, selectMatchGameplaySteamInTx } =
     await import("@/lib/match-rosters/service");
-  const { validateObservedLineupInTx } = await import("@/lib/mizar/source");
+  const { resolveObservedLineupInTx } = await import("@/lib/match-rosters/observed");
   const members = await db
     .select({ id: schema.eventRosterMembers.id, userId: schema.eventRosterMembers.userId })
     .from(schema.eventRosterMembers)
@@ -77,10 +77,13 @@ it("publishes a selected account under the same player ID and freezes the lineup
       actorId: userId,
       starterIds: members.map((row) => row.id).reverse(),
     });
-    expect(await validateObservedLineupInTx(tx, match, [alternate, ...f.steam64.slice(1)])).toBe(
-      true,
-    );
-    expect(await validateObservedLineupInTx(tx, match, f.steam64)).toBe(false);
+    expect(
+      (await resolveObservedLineupInTx(tx, match.id, [alternate, ...f.steam64.slice(1)])).valid,
+    ).toBe(true);
+    expect((await resolveObservedLineupInTx(tx, match.id, f.steam64)).valid).toBe(true);
+    expect(
+      (await resolveObservedLineupInTx(tx, match.id, [alternate, ...f.steam64.slice(0, 9)])).valid,
+    ).toBe(false);
   });
   expect(await readPlayers()).toContainEqual(
     expect.objectContaining({ playerId: userId, steam64: alternate }),
@@ -106,9 +109,66 @@ it("publishes a selected account under the same player ID and freezes the lineup
       expect.objectContaining({ playerId: defaultPlayerId, steam64: f.steam64[1] }),
     ]),
   );
-  await expect(
-    db.transaction((tx) => selectMatchGameplaySteamInTx(tx, { ...scope, steam64: null })),
-  ).rejects.toMatchObject({ code: "MATCH_INVALID_TRANSITION" });
+  await db.transaction((tx) => selectMatchGameplaySteamInTx(tx, { ...scope, steam64: null }));
+  expect(await readPlayers()).toContainEqual(
+    expect.objectContaining({ playerId: userId, steam64: f.steam64[0] }),
+  );
+});
+
+it("repairs a live claim by account selection or a fresh complete claim without rearming results", async () => {
+  const f = await seedFixture();
+  const { testSteam64 } = await import("./harness/database");
+  const { loadEffectiveMatchRoster } = await import("@/lib/match-rosters/effective");
+  const { addMatchGameplayAlternateInTx, selectMatchGameplaySteamInTx } =
+    await import("@/lib/match-rosters/service");
+  const alternate = testSteam64(randomUUID());
+  const player = (await loadEffectiveMatchRoster(db, [f.matchId])).find(
+    (row) => row.steam64 === f.steam64[0],
+  )!;
+  const scope = {
+    matchId: f.matchId,
+    seasonId: f.seasonId,
+    memberId: player.eventRosterMemberId,
+    actorId: player.userId,
+  };
+  const claim = async (steam64: string) =>
+    claimMizarSource(f.installationId, f.seasonId, {
+      matchId: f.matchId,
+      producerInstanceId: f.producerInstanceId,
+      liveSessionId: f.liveSessionId,
+      programSourceGeneration: 0,
+      mapEpoch: 1,
+      allowLineupMismatch: true,
+      contextRevision: (await loadMizarMatchDocument(f.matchId, f.seasonId)).revision,
+      lineupSteam64: [steam64, ...f.steam64.slice(1)],
+    });
+  const session = () =>
+    db.query.matchLiveSessions.findFirst({ where: eq(schema.matchLiveSessions.id, f.sessionId) });
+  await claim(alternate);
+  expect(await session()).toMatchObject({
+    lineupHealth: "review_required",
+    observedLineupSteam64: [alternate, ...f.steam64.slice(1)],
+  });
+  await db.transaction((tx) =>
+    addMatchGameplayAlternateInTx(tx, { ...scope, steam64: alternate, reason: "临场核对" }),
+  );
+  await db.transaction((tx) => selectMatchGameplaySteamInTx(tx, { ...scope, steam64: alternate }));
+  expect(await session()).toMatchObject({
+    lineupHealth: "healthy",
+    observedLineupSteam64: null,
+    autoCanonicalizationArmed: false,
+  });
+  await claim(testSteam64(randomUUID()));
+  expect(await session()).toMatchObject({ lineupHealth: "review_required" });
+  await claim(f.steam64[0]!);
+  expect(await session()).toMatchObject({
+    lineupHealth: "healthy",
+    observedLineupSteam64: null,
+    autoCanonicalizationArmed: false,
+  });
+  expect(await loadEffectiveMatchRoster(db, [f.matchId])).toContainEqual(
+    expect.objectContaining({ userId: player.userId, gameplaySteam64: f.steam64[0] }),
+  );
 });
 
 it("reads a consistent receipt summary when the first receipt commits during the report", async () => {

@@ -23,10 +23,12 @@ const steps: Record<ReviewReason, string> = {
 
 export function LineupDifferenceDetails({
   difference,
+  children,
   href = "#match-lineups",
 }: {
   difference: OperatorLineupDifference | null | undefined;
   href?: string;
+  children?: React.ReactNode;
 }) {
   if (!difference) {
     return (
@@ -55,6 +57,7 @@ export function LineupDifferenceDetails({
           <SteamPlayers players={difference.duplicated} />
         </p>
       )}
+      {children}
       <a className="inline-block text-[var(--color-accent)] underline" href={href}>
         查看本场首发
       </a>
@@ -78,13 +81,16 @@ function SteamPlayers({ players }: { players: OperatorLineupPlayer[] }) {
       ) : (
         player.name
       )}
+      {player.steam64 && player.name !== player.steam64 && `（${player.steam64}）`}
     </span>
   ));
 }
 export function OperatorIssuePanel({
   reasons,
   review,
+  children,
 }: {
+  children?: React.ReactNode;
   reasons: ReviewReason[];
   review: {
     expectedTeams: string;
@@ -101,7 +107,6 @@ export function OperatorIssuePanel({
   };
 }) {
   if (!reasons.length) return null;
-  const difference = review.evidence?.lineupDifference;
   return (
     <section
       aria-label="异常核对步骤"
@@ -137,33 +142,8 @@ export function OperatorIssuePanel({
           <p className="mt-1 leading-6 text-[var(--color-fg-mid)]">{steps[reason]}</p>
         </div>
       ))}
-      {difference && (
-        <div className="space-y-2">
-          {difference.missing.length > 0 && (
-            <p>
-              待核对首发：
-              <SteamPlayers players={difference.missing} />
-            </p>
-          )}
-          {difference.unexpected.length > 0 && (
-            <p>
-              采集到的额外玩家：
-              <SteamPlayers players={difference.unexpected} />
-            </p>
-          )}
-          {difference.duplicated.length > 0 && (
-            <p>
-              重复玩家：
-              <SteamPlayers players={difference.duplicated} />
-            </p>
-          )}
-        </div>
-      )}
-      {reasons.includes("lineup_mismatch") && (
-        <a className="text-[var(--color-accent)] underline" href="#match-lineups">
-          查看本场首发
-        </a>
-      )}
+      {reasons.includes("lineup_mismatch") &&
+        (children ?? <LineupDifferenceDetails difference={review.evidence?.lineupDifference} />)}
     </section>
   );
 }

@@ -93,6 +93,7 @@ export const matchLiveSessions = pgTable(
       .default(sql`statement_timestamp() + interval '24 hours'`),
     identityHealth: text("identity_health").notNull().default("unknown"),
     lineupHealth: text("lineup_health").notNull().default("unknown"),
+    observedLineupSteam64: text("observed_lineup_steam64").array(),
     continuityHealth: text("continuity_health").notNull().default("unknown"),
     autoCanonicalizationArmed: boolean("auto_canonicalization_armed").notNull().default(false),
     manualTakeoverMapEpoch: integer("manual_takeover_map_epoch"),

@@ -64,6 +64,7 @@ function transaction(...selectRows: object[][]) {
   writes.set.mockReturnValue(writes);
   const tx = {
     ...writes,
+    query: { matchLiveSessions: { findFirst: async () => undefined } },
     select: () => {
       const rows = selectRows.shift();
       if (!rows) throw new Error("Unexpected select");
@@ -132,9 +133,18 @@ describe("match roster gameplay accounts", () => {
     expect(mocks.recordAlias).not.toHaveBeenCalled();
   });
 
-  it("blocks switching after the lineup freezes", async () => {
+  it.each(["in_progress", "finished"])("freezes a corrected primary during %s", async (status) => {
+    mocks.lockMatch.mockResolvedValue({ ...match, status });
+    const { tx, writes } = transaction([
+      { rosterId: "roster", userId: "player", primary: "76561198000000001" },
+    ]);
+    await selectMatchGameplaySteamInTx(tx, { ...input, steam64: null });
+    expect(writes.set).toHaveBeenCalledWith({ gameplaySteam64: "76561198000000001" });
+  });
+
+  it("blocks switching after cancellation", async () => {
     const { tx, writes } = transaction();
-    mocks.lockMatch.mockResolvedValue({ ...match, status: "in_progress" });
+    mocks.lockMatch.mockResolvedValue({ ...match, status: "cancelled" });
     await expect(
       selectMatchGameplaySteamInTx(tx, { ...input, steam64: null }),
     ).rejects.toMatchObject({

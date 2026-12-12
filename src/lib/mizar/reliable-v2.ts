@@ -18,8 +18,12 @@ import { mizarAuditActorId } from "@/lib/audit/people";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { ErrorCode } from "@/lib/errors";
 import { getDisplayName } from "@/lib/identity/display-name";
-import { resolveGameplayUsersBySteam64InTx } from "@/lib/identity/gameplay-steam";
-import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
+import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
+import {
+  alignObservedAccountsInTx,
+  lineupDifference as describeLineup,
+  resolveObservedLineupInTx,
+} from "@/lib/match-rosters/observed";
 import { applyMatchStatusTransitionInTx } from "@/lib/matches/lifecycle";
 import { withMatchAdmissionGuard } from "@/lib/maintenance/guard";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
@@ -31,7 +35,6 @@ import { assertInstallationInTx, hashCredential } from "./installation";
 import { LINEUP_REVIEW_REQUIRED } from "./lineup-display";
 import { parseReliableEventV2 } from "./protocol-v2";
 import { ReliableRejection } from "./rejection";
-import { matchesObservedLineup } from "./source";
 
 const LATE_SUBMISSION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -53,14 +56,12 @@ type AuthorizedProvisionalPlayer = {
   perfectName: string | null;
 };
 
-/** A substitute can use an active alias, but cannot override a starter's selected account. */
+/** Only ten distinct registered players split five per team qualify for fallback. */
 function resolveAuthorizedRegisteredLineup(
   observed: readonly string[],
-  starters: readonly { userId: string; gameplaySteam64: string | null }[],
   registered: readonly {
     entryId: string;
     userId: string;
-    steam64: string | null;
     displayName: string | null;
     perfectName: string | null;
   }[],
@@ -77,8 +78,6 @@ function resolveAuthorizedRegisteredLineup(
     const team = registered.filter((member) => member.userId === userId);
     if (team.length !== 1) return null;
     const member = team[0]!;
-    const starter = starters.find((player) => player.userId === userId);
-    if (starter && (starter.gameplaySteam64 ?? member.steam64) !== steam64) return null;
     checked.add(userId);
     authorized.set(steam64, {
       userId: member.userId,
@@ -130,6 +129,7 @@ export async function ingestMizarReliableV2(
   try {
     const result = await runMatchAdmission(event.kind, () =>
       db.transaction(async (tx): Promise<ReliableV2Result> => {
+        if (event.payload.lineupSteam64?.length === 10) await lockGameplayIdentityWriteInTx(tx);
         await assertInstallationInTx(tx, installationId, competitionId);
         const match = await lockMatchInTx(tx, event.matchId);
         if (
@@ -237,11 +237,8 @@ export async function ingestMizarReliableV2(
         const now = new Date();
         let outcome: ReliableV2Outcome = "accepted";
         let warning: ReliableV2Warning | undefined;
-        let lineupDifference: {
-          missing: { name: string; userId: string; steam64: string | null }[];
-          unexpected: string[];
-          duplicated: string[];
-        } | null = null;
+        let currentLineup: Awaited<ReturnType<typeof resolveObservedLineupInTx>> | undefined;
+        let lineupDifference: ReturnType<typeof describeLineup> | null = null;
         const updates: Partial<typeof matchLiveSessions.$inferInsert> = {
           lastReliableEventAt: now,
         };
@@ -355,54 +352,21 @@ export async function ingestMizarReliableV2(
               outcome = "needs_attention";
               warning = "manual_takeover";
             } else {
-              const roster = await loadEffectiveMatchRoster(tx, [match.id]);
               const observed = event.payload.lineupSteam64;
-              const hasTenUnique = observed.length === 10 && new Set(observed).size === 10;
-              const lineupValid = matchesObservedLineup(roster, observed);
-              const needsFallback = !lineupValid && hasTenUnique;
+              const lineup = await resolveObservedLineupInTx(tx, match.id, observed);
               const observedPlayers = event.payload.players ?? [];
-
-              let authorizedPlayers: Map<string, AuthorizedProvisionalPlayer> | null = lineupValid
-                ? new Map(
-                    roster
-                      .filter((player) => player.isStarter && player.steam64 !== null)
-                      .map((player) => [
-                        player.steam64!,
-                        {
-                          userId: player.userId,
-                          displayName: player.displayName ?? null,
-                          perfectName: player.perfectName ?? null,
-                        },
-                      ]),
-                  )
+              const currentMap = maps.find((map) => map.id === source.currentMapId);
+              const late = currentMap && currentMap.mapOrder > targetMap.mapOrder;
+              let authorizedPlayers: Map<string, AuthorizedProvisionalPlayer> | null = lineup.valid
+                ? lineup.accounts
                 : null;
-
-              if (!lineupValid) {
-                const expectedPlayers = roster.filter((player) => player.isStarter);
-                lineupDifference = expectedPlayers.length
-                  ? {
-                      missing: expectedPlayers
-                        .filter((player) => !player.steam64 || !observed.includes(player.steam64))
-                        .map((player) => ({
-                          name: getDisplayName(player),
-                          userId: player.userId,
-                          steam64: player.steam64,
-                        })),
-                      unexpected: observed.filter(
-                        (id) => !expectedPlayers.some((player) => player.steam64 === id),
-                      ),
-                      duplicated: [
-                        ...new Set(observed.filter((id, index) => observed.indexOf(id) !== index)),
-                      ],
-                    }
-                  : null;
-
-                if (needsFallback) {
+              if (!lineup.valid) {
+                lineupDifference = describeLineup(lineup.roster, observed);
+                if (lineup.complete) {
                   const registered = await tx
                     .select({
                       entryId: eventRosters.entryId,
                       userId: users.id,
-                      steam64: users.steam64,
                       displayName: users.displayName,
                       perfectName: users.perfectName,
                     })
@@ -415,19 +379,21 @@ export async function ingestMizarReliableV2(
                         eq(eventRosterMembers.isCurrent, true),
                       ),
                     );
-                  const resolutions = await resolveGameplayUsersBySteam64InTx(tx, observed);
                   authorizedPlayers = resolveAuthorizedRegisteredLineup(
                     observed,
-                    expectedPlayers,
                     registered,
-                    resolutions,
+                    lineup.owners,
                     match,
                   );
                 }
               }
 
               if (!authorizedPlayers) {
-                updates.lineupHealth = "conflict";
+                if (!late) {
+                  updates.lineupHealth = "conflict";
+                  updates.observedLineupSteam64 = observed;
+                  updates.autoCanonicalizationArmed = false;
+                }
                 outcome = "needs_attention";
                 warning = "lineup_mismatch";
               } else {
@@ -486,13 +452,10 @@ export async function ingestMizarReliableV2(
                   }
                 }
 
-                if (lineupValid) {
-                  if (source.lineupHealth !== LINEUP_REVIEW_REQUIRED) {
-                    updates.lineupHealth = "healthy";
-                  }
+                if (!late) currentLineup = lineup;
+                if (lineup.valid) {
                   outcome = "canonicalized";
                 } else {
-                  updates.lineupHealth = LINEUP_REVIEW_REQUIRED;
                   outcome = "canonicalized_with_warning";
                   warning = "lineup_mismatch";
                 }
@@ -501,6 +464,30 @@ export async function ingestMizarReliableV2(
           }
         }
 
+        const observed = event.payload.lineupSteam64;
+        if (
+          event.kind !== "map_ended" &&
+          !warning &&
+          observed?.length === 10 &&
+          (event.kind === "map_started" || !source.currentMapId)
+        ) {
+          currentLineup = await resolveObservedLineupInTx(tx, match.id, observed);
+          if (!currentLineup.valid) {
+            lineupDifference = describeLineup(currentLineup.roster, observed);
+            warning = "lineup_mismatch";
+          }
+        }
+        if (currentLineup && observed) {
+          await alignObservedAccountsInTx(
+            tx,
+            currentLineup,
+            competitionId,
+            mizarAuditActorId(installationId),
+          );
+          updates.lineupHealth = currentLineup.valid ? "healthy" : LINEUP_REVIEW_REQUIRED;
+          updates.observedLineupSteam64 = currentLineup.valid ? null : observed;
+          if (!currentLineup.valid) updates.autoCanonicalizationArmed = false;
+        }
         if (updates.currentMapId && updates.currentMapId !== source.currentMapId)
           invalidateLiveSnapshot(match.id, updates.currentMapId);
         if (updates.mapExecutionPhase === "inter_map") invalidateLiveSnapshot(match.id);
@@ -523,6 +510,7 @@ export async function ingestMizarReliableV2(
             outcome,
             ...(warning ? { warning } : {}),
             lineupDifference,
+            mapEpoch: source.mapEpoch,
             sessionId: source.id,
             currentMapId:
               updates.currentMapId === undefined ? source.currentMapId : updates.currentMapId,

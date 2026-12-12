@@ -43,6 +43,13 @@
       "when": 1797062908687,
       "tag": "0005_retire_projection_repair_cursors_and_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797116106865,
+      "tag": "0006_observed_lineup",
+      "breakpoints": true
     }
   ]
 }

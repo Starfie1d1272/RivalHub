@@ -29,6 +29,7 @@ export type OperatorLineupDifference = {
 };
 
 export interface TeamMemberData {
+  steam64?: string | null;
   userId: string;
   id: string;
   entryId: string;
@@ -239,6 +240,7 @@ export interface AdminMatchWorkbenchData {
       };
     } | null;
     review?: {
+      lineupDifference?: OperatorLineupDifference | null;
       expectedTeams: string;
       currentMap: string | null;
       officialScore: string | null;

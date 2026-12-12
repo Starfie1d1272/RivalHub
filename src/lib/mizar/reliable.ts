@@ -19,12 +19,17 @@ import { withMatchAdmissionGuard } from "@/lib/maintenance/guard";
 import { startCanonicalMapInTx } from "@/lib/matches/map-start";
 import { recordCanonicalMapResultInTx } from "@/lib/matches/results";
 import { getDisplayName } from "@/lib/identity/display-name";
+import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
+import {
+  alignObservedAccountsInTx,
+  resolveObservedLineupInTx,
+  lineupDifference as describeLineup,
+} from "@/lib/match-rosters/observed";
 import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
 import { beginRuntimeResource } from "@/lib/observability/runtime-resources";
 import { ErrorCode } from "@/lib/errors";
 import { touchMizarInstallation } from "./heartbeat";
 import { assertInstallationInTx, hashCredential } from "./installation";
-import { validateObservedLineupInTx } from "./source";
 import { parseReliableEventV1 } from "./protocol";
 import { ReliableRejection } from "./rejection";
 
@@ -67,6 +72,11 @@ export async function ingestMizarReliable(
   try {
     const result = await runMatchAdmission(event.kind, () =>
       db.transaction(async (tx) => {
+        if (
+          lineupSteam64.length === 10 &&
+          (event.kind === "match_started" || event.kind === "map_started")
+        )
+          await lockGameplayIdentityWriteInTx(tx);
         await assertInstallationInTx(tx, installationId, competitionId);
         const match = await lockMatchInTx(tx, event.matchId);
         await expireMatchSourceInTx(tx, match.id);
@@ -260,7 +270,8 @@ export async function ingestMizarReliable(
           else updates.lineupHealth = reviewRequired ? LINEUP_REVIEW_REQUIRED : "conflict";
           outcome = "needs_attention";
         } else if (event.kind === "match_started" && match.status === "scheduled") {
-          const lineupValid = await validateObservedLineupInTx(tx, match, lineupSteam64);
+          const lineup = await resolveObservedLineupInTx(tx, match.id, lineupSteam64);
+          const lineupValid = lineup.valid;
           if (!fresh || !lineupValid || reviewRequired) {
             updates.autoCanonicalizationArmed = false;
             updates.identityHealth = event.evidence.identity === "matched" ? "healthy" : "conflict";
@@ -273,6 +284,12 @@ export async function ingestMizarReliable(
               updates.continuityHealth = "stale";
             outcome = "needs_attention";
           } else {
+            await alignObservedAccountsInTx(
+              tx,
+              lineup,
+              competitionId,
+              mizarAuditActorId(installationId),
+            );
             await applyMatchStatusTransitionInTx(tx, {
               matchId: match.id,
               nextStatus: "in_progress",
@@ -340,7 +357,8 @@ export async function ingestMizarReliable(
             map.mapName === event.mapName &&
             (event.mapId === null || map.id === event.mapId),
           );
-          const lineupValid = await validateObservedLineupInTx(tx, match, lineupSteam64);
+          const lineup = await resolveObservedLineupInTx(tx, match.id, lineupSteam64);
+          const lineupValid = lineup.valid;
           const executionConflict = source.continuityHealth === "execution_conflict";
           const historyIncomplete = Boolean(
             map &&
@@ -410,6 +428,12 @@ export async function ingestMizarReliable(
             updates.currentMapId = map!.id;
             if (displayReady) updates.mapExecutionPhase = "gameplay";
             if (mayArm) {
+              await alignObservedAccountsInTx(
+                tx,
+                lineup,
+                competitionId,
+                mizarAuditActorId(installationId),
+              );
               await startCanonicalMapInTx(
                 tx,
                 match.id,
@@ -518,22 +542,18 @@ export async function ingestMizarReliable(
             ? (await loadEffectiveMatchRoster(tx, [match.id])).filter((player) => player.isStarter)
             : [];
         const lineupDifference = expectedPlayers.length
-          ? {
-              missing: expectedPlayers
-                .filter((player) => !player.steam64 || !observed.includes(player.steam64))
-                .map((player) => ({
-                  name: getDisplayName(player),
-                  userId: player.userId,
-                  steam64: player.steam64,
-                })),
-              unexpected: observed.filter(
-                (id) => !expectedPlayers.some((player) => player.steam64 === id),
-              ),
-              duplicated: [
-                ...new Set(observed.filter((id, index) => observed.indexOf(id) !== index)),
-              ],
-            }
+          ? describeLineup(expectedPlayers, observed)
           : null;
+        if (
+          observed.length &&
+          (event.kind === "lineup_mismatch" ||
+            isLineupMismatchOnly(event.evidence) ||
+            updates.lineupHealth === "conflict")
+        ) {
+          updates.observedLineupSteam64 = observed;
+        } else if (updates.lineupHealth === "healthy") {
+          updates.observedLineupSteam64 = null;
+        }
         if (source.continuityHealth === "execution_conflict" && outcome === "armed") {
           await writeAuditInTx(tx, {
             seasonId: competitionId,
