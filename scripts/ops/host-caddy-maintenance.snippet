@@ -5,7 +5,6 @@
 # Replace `/opt/rivalhub` and `/var/lib/rivalhub/maintenance` if you used custom paths.
 
 route {
-	respond /api/cron/* 404
 	respond /api/internal/maintenance/* 404
 
 	@rivalhub_maintenance_status {

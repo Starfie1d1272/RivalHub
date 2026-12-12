@@ -71,7 +71,7 @@ PostgreSQL 在 Compose 内部网络运行。应用的受限角色拥有业务 sc
 ## Secrets
 
 - `SMTP_USER`、`SMTP_PASS`、`ADMIN_SESSION_SECRET` 和 Turnstile secret 只在服务端使用。
-- `/api/cron/<job-key>` 仅接受调度循环生成的进程内 bearer 凭据。超级管理员通过受保护的 Server Action 手动执行，系统记录执行审计。
+- 调度器在应用进程内直接执行关键任务，不暴露专用 HTTP 入口。超级管理员通过受保护的 Server Action 手动执行，系统记录执行审计。
 - `scheduled_job_health` 是 server-only 的有界当前投影，管理员经应用健康视图读取。
 - secret 不进入 `NEXT_PUBLIC_*`、Client props、Issue/PR、fixture 或日志。
 - recovery/signup/token、Cookie、Authorization 和教育证据遵守相同的默认敏感边界。

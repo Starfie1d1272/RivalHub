@@ -1,16 +1,15 @@
 import "server-only";
-import { NextResponse } from "next/server";
-import { validateCronAuth } from "@/lib/cron-auth";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { isMaintenanceLockActive } from "@/lib/maintenance/protocol";
 import { captureException } from "@/lib/observability/server";
-import { getSchedulerRoute, type SchedulerJobKey, type SchedulerSource } from "./definitions";
+import type { SchedulerJobKey, SchedulerSource } from "./definitions";
 import {
   markBusinessTransition,
   markEndpointStarted,
   markJobFailed,
   markJobSucceeded,
 } from "./health";
-import { runningSchedulerJobs } from "./runtime";
+import { runningSchedulerJobs } from "./in-flight";
 
 export interface SchedulerRunnerResult<T> {
   result: T;
@@ -18,24 +17,19 @@ export interface SchedulerRunnerResult<T> {
   businessTransitions: number;
 }
 
-export async function executeScheduledJob<T>(
-  request: Request,
+export async function executeScheduledJobInProcess<T>(
   jobKey: SchedulerJobKey,
   runner: () => Promise<SchedulerRunnerResult<T>>,
-): Promise<SchedulerRunnerResult<T> | Response> {
-  const authError = validateCronAuth(request);
-  if (authError) return authError;
-
-  return (
-    executeScheduledJobCore(jobKey, "in-process", runner) ??
-    NextResponse.json({ error: "Scheduler job is already running" }, { status: 409 })
-  );
+): Promise<SchedulerRunnerResult<T> | null> {
+  return executeScheduledJobCore(jobKey, "in-process", runner);
 }
 
 export async function executeScheduledJobManually<T>(
   jobKey: SchedulerJobKey,
   runner: () => Promise<SchedulerRunnerResult<T>>,
 ): Promise<SchedulerRunnerResult<T>> {
+  if (isMaintenanceLockActive())
+    throw new AppError(ErrorCode.VALIDATION_FAILED, "系统正在维护中，暂不支持手动执行定时任务。");
   const run = executeScheduledJobCore(jobKey, "super-admin-manual", runner);
   if (!run) throw new AppError(ErrorCode.VALIDATION_FAILED, "定时任务正在运行，请稍后再试。");
   return run;
@@ -61,7 +55,6 @@ function executeScheduledJobCore<T>(
       captureException("scheduler.job.failure", error, {
         scope: "scheduler",
         operation: "job.execute",
-        route: getSchedulerRoute(jobKey),
         safeContext: { jobKey, source },
       });
       throw error;

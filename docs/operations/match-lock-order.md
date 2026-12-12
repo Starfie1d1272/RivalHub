@@ -69,7 +69,7 @@ barriers both reproduce `40P01`. No blind replay fixes that compatibility gap.
    [release.md](./release.md): after identity checks it stops the single current
    systemd service and drains actual application-role PostgreSQL transactions,
    including pooler work, twice before environment/current changes and start.
-   The HTTP stop also blocks actions, Mizar and in-process cron HTTP dispatch.
+   The HTTP stop also blocks actions, Mizar and in-process scheduler work.
    Expected failed dispatch during the outage is not successful execution.
    Timeout, invisible/unknown work or drain failure keeps the service stopped;
    no automatic backend termination, credential change or blind command replay.
