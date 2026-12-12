@@ -122,10 +122,7 @@ export async function getPublicSeasonCatalog(): Promise<PublicSeasonWithCompleti
   }));
 }
 
-export async function getPublicSeasonBySlug(slug: string): Promise<PublicSeason | null> {
-  "use cache";
-  cacheLife(PUBLIC_CACHE_LIFE);
-  cacheTag(PUBLIC_SEASON_CATALOG_TAG, publicSeasonTag(slug));
+async function readPublicSeasonBySlug(slug: string): Promise<PublicSeason | null> {
   const [season] = await db
     .select(publicSeasonColumns)
     .from(seasons)
@@ -135,15 +132,23 @@ export async function getPublicSeasonBySlug(slug: string): Promise<PublicSeason 
   return season ?? null;
 }
 
+export async function getPublicSeasonBySlug(slug: string): Promise<PublicSeason | null> {
+  "use cache";
+  cacheLife(PUBLIC_CACHE_LIFE);
+  cacheTag(PUBLIC_SEASON_CATALOG_TAG, publicSeasonTag(slug));
+  return readPublicSeasonBySlug(slug);
+}
+
 /**
- * Public lookup is the fast path. A draft is only looked up uncached and
- * returned after the existing server-side authorization owner approves it.
+ * Stage admission must see the committed season status, so the public lookup
+ * reads PostgreSQL directly instead of the cached presentation reader. A draft
+ * is only returned after the existing server-side authorization owner approves it.
  */
 export async function getPublicOrAuthorizedDraftSeason(
   slug: string,
   requestAuthorization?: Awaited<ReturnType<typeof getCurrentUserAuthorization>>,
 ): Promise<PublicSeason | null> {
-  const publicSeason = await getPublicSeasonBySlug(slug);
+  const publicSeason = await readPublicSeasonBySlug(slug);
   if (publicSeason) return publicSeason;
 
   // Only a fresh authorization from this server request may be supplied.
