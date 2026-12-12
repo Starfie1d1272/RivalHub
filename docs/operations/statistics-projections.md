@@ -98,7 +98,7 @@ Each SQL statement is capped at five seconds (or the remaining start budget). Th
 ordered by map ID, and every rebuild reacquires the existing identity → lineage → season
 locks and revalidates all facts, so concurrent sweeps may select the same window without
 rebuilding a map twice. Each sweep advances an in-process keyset cursor past the last map it traversed and
-wraps back to the start once a window returns fewer rows than its limit, so an ineligible
+wraps back to the start only after a short window has been processed in full, so an ineligible
 or failing prefix cannot starve later maps across sweeps. Ineligible and failed maps stay in
 the window and are retried on the next sweep without consuming the rebuild budget of later
 maps; deterministically invalid sources are quarantined through the existing recheck owner

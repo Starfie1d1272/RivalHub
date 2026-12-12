@@ -473,8 +473,10 @@ export async function reconcileMissingStatisticsProjections(
       report.failed++;
     }
   }
-  // A short window means this sweep reached the tail; the next one starts over.
-  scanCursor = gaps.length < scanLimit ? undefined : (lastScanned ?? afterMapId);
+  // Only a fully processed short window proves the sweep reached the tail; an interrupted
+  // window keeps its position so the next sweep resumes after the last processed map.
+  const reachedTail = gaps.length < scanLimit && report.scanned === gaps.length;
+  scanCursor = reachedTail ? undefined : (lastScanned ?? afterMapId);
   return {
     ...report,
     affectedMatchIds: [...affectedMatchIds],

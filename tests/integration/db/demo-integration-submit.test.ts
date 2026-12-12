@@ -1762,6 +1762,86 @@ describe("DAK evidence submit persistence", () => {
       });
       expect(queryLog.some((query) => /"payload"|"facts"/.test(query))).toBe(false);
 
+      // An interrupted short window keeps its position: the next sweep resumes after the
+      // last processed map instead of restarting at the persistent prefix, and only wraps
+      // once the tail window has been processed in full.
+      resetStatisticsProjectionScanCursorForTests();
+      await deleteCurrentProjections();
+      // This map sorts before both repairable gaps and stays stale, so a lost cursor
+      // would be visible as a re-scanned prefix in the following sweep.
+      const prefixMapId = `00000000-0000-4000-8000-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+      const prefixImportId = randomUUID();
+      await database.insert(schema.matchMaps).values({
+        id: prefixMapId,
+        matchId: ids.match,
+        mapOrder: 2,
+        mapName: "de_mirage",
+        scoreA: 13,
+        scoreB: 7,
+        completedAt: now,
+      });
+      await database.insert(schema.matchDemoImports).values({
+        id: prefixImportId,
+        seasonId: ids.season,
+        matchId: ids.match,
+        matchMapId: prefixMapId,
+        stageKey: "fixture-stage",
+        stageRunId: null,
+        demoSha256: evidence.source.demoSha256,
+        payloadSha256: sha256Json(evidence),
+        contractVersion: evidence.contract.contractVersion,
+        semanticProfile: evidence.contract.semanticProfile,
+        analysisVersion: evidence.contract.analysisVersion,
+        evidenceRevision: "stale-revision",
+        validatedRevision: "stale-revision",
+        status: "confirmed",
+        payload: evidence,
+        submittedByPairingId: ids.pairing,
+        idempotencyKey: "dak-projection-prefix-gap",
+        issues: [],
+        submittedAt: historicalConfirmedAt,
+        confirmedAt: historicalConfirmedAt,
+        createdAt: historicalConfirmedAt,
+      });
+      try {
+        expect(
+          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
+        ).toMatchObject({
+          candidates: 3,
+          scanned: 2,
+          rebuilt: 1,
+          skipped: 1,
+          invalid: 0,
+          failed: 0,
+        });
+        expect(
+          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
+        ).toMatchObject({
+          candidates: 1,
+          scanned: 1,
+          rebuilt: 1,
+          skipped: 0,
+          invalid: 0,
+          failed: 0,
+        });
+        expect(
+          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
+        ).toMatchObject({
+          candidates: 1,
+          scanned: 1,
+          rebuilt: 0,
+          skipped: 1,
+          invalid: 0,
+          failed: 0,
+        });
+      } finally {
+        await database
+          .delete(schema.matchDemoImports)
+          .where(eq(schema.matchDemoImports.id, prefixImportId));
+        await database.delete(schema.matchMaps).where(eq(schema.matchMaps.id, prefixMapId));
+        resetStatisticsProjectionScanCursorForTests();
+      }
+
       queryLog.length = 0;
       queryBindings.length = 0;
       const allTimeCareer = await checkDetailProjection(() =>
