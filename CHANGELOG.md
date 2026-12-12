@@ -5,6 +5,20 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.31.0] - 2026-12-12
+
+### Minor Changes
+
+- SPEC-017 单机单体降熵（017.1）：退役自研 DB 流量遥测、Telemetry Worker 与浏览器产品遥测。移除 `/admin/telemetry`、`/api/product-telemetry` 与全部客户端埋点，`/admin/settings` 高级诊断只保留「定时任务」「完整性」「依赖与备份保障」；自托管 `.env` 与 compose 不再需要 `PRODUCT_TELEMETRY_*`、`DB_TRAFFIC_KEY`、`DB_TRAFFIC_SPOOL_DIRECTORY`，慢查询日志与 `pg_stat_statements` 改为按需开启。`/api/health`、结构化脱敏日志与全部业务功能保持不变。
+- SPEC-017（017.2）：收敛公共缓存架构，删除 `match_veto_invalidations` 缓存投递水位表及其补发、确认与重试链路；缓存统一使用框架标准 `"use cache"` 并声明有界新鲜度，选手名称改为每次直读数据库，昵称与 Steam 资料刷新后立即可见；BP 房间不再显示或轮询「缓存同步未完成」。
+- SPEC-017（017.4）：退役已完成的 BET catalog/ledger 与 BP 申诉分阶段发布契约，低保领取、BO3 三图积分市场与图序总回合盘口按当前语义直接发布，历史竞猜数据读取与账本结算语义不变；BP 申诉开赛自动关闭正式启用，真实开图、赛果写入与 BP reconciliation 在比赛锁内关闭 pending 申诉，保留原超时记录、申诉原因与系统审计，历史人工裁定不被改写；统计投影收敛为单一活跃版本，后台修复改为有界缺口扫描，访客请求仍不会触发投影重建。
+- SPEC-017（017.5）：`postevent/guard.ts` 归入 `seasons/`，公共只读聚合层正式声明为架构契约，领域架构例外由 60 条收敛为 18 条；在线人数只保留进程内实现，移除 `RIVALHUB_PRESENCE_MODE` 环境变量；移除 11 处无效 `.enableRLS()` 声明，并关闭数据库 `public` schema 下全部表的行级安全。
+- **升级提示（不可向后兼容）**：本次升级会删除 `match_veto_invalidations` 与 `statistics_projection_repair_cursors` 两张表，并关闭 `public` schema 下全部表的行级安全（单机单角色表所有者直连下不提供租户隔离）。升级后不支持仅回退旧版镜像；升级失败时需使用升级前的加密备份与离线恢复私钥，按 `docs/operations/disaster-recovery.md` 恢复到隔离空卷。
+
+### Patch Changes
+
+- SPEC-017（017.3）：调度器改为进程内直接执行，移除 `127.0.0.1` 回环调用与 `/api/cron/*` 下 9 个内部路由及专用 Bearer 鉴权，Caddy 不再需要为该前缀配置拦截规则；维护锁、初始化未完成时的暂停与到期补跑行为不变，维护锁生效期间拒绝后台手动执行定时任务。
+
 ## [2.30.2]
 
 ### Patch Changes
