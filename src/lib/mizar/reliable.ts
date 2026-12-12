@@ -19,7 +19,7 @@ import { withMatchAdmissionGuard } from "@/lib/maintenance/guard";
 import { startCanonicalMapInTx } from "@/lib/matches/map-start";
 import { recordCanonicalMapResultInTx } from "@/lib/matches/results";
 import { getDisplayName } from "@/lib/identity/display-name";
-import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
+import { lockGameplayIdentityReadInTx } from "@/lib/identity/write-lock";
 import {
   alignObservedAccountsInTx,
   resolveObservedLineupInTx,
@@ -76,7 +76,7 @@ export async function ingestMizarReliable(
           lineupSteam64.length === 10 &&
           (event.kind === "match_started" || event.kind === "map_started")
         )
-          await lockGameplayIdentityWriteInTx(tx);
+          await lockGameplayIdentityReadInTx(tx);
         await assertInstallationInTx(tx, installationId, competitionId);
         const match = await lockMatchInTx(tx, event.matchId);
         await expireMatchSourceInTx(tx, match.id);

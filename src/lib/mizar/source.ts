@@ -17,7 +17,7 @@ import {
 import { materializeDefaultLineupsInTx } from "@/lib/match-rosters/service";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
 import { alignObservedAccountsInTx, resolveObservedLineupInTx } from "@/lib/match-rosters/observed";
-import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
+import { lockGameplayIdentityReadInTx } from "@/lib/identity/write-lock";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { assertInstallationInTx } from "./installation";
@@ -228,7 +228,7 @@ export async function claimMizarSource(
 ) {
   const input = sourceClaimSchema.parse(rawInput);
   const result = await db.transaction(async (tx) => {
-    if (input.lineupSteam64.length === 10) await lockGameplayIdentityWriteInTx(tx);
+    if (input.lineupSteam64.length === 10) await lockGameplayIdentityReadInTx(tx);
     await assertInstallationInTx(tx, installationId, competitionId);
     const match = await lockMatchInTx(tx, input.matchId);
     if (match.seasonId !== competitionId)

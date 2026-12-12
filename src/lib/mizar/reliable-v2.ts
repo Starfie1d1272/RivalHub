@@ -18,7 +18,7 @@ import { mizarAuditActorId } from "@/lib/audit/people";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { ErrorCode } from "@/lib/errors";
 import { getDisplayName } from "@/lib/identity/display-name";
-import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
+import { lockGameplayIdentityReadInTx } from "@/lib/identity/write-lock";
 import {
   alignObservedAccountsInTx,
   lineupDifference as describeLineup,
@@ -129,7 +129,7 @@ export async function ingestMizarReliableV2(
   try {
     const result = await runMatchAdmission(event.kind, () =>
       db.transaction(async (tx): Promise<ReliableV2Result> => {
-        if (event.payload.lineupSteam64?.length === 10) await lockGameplayIdentityWriteInTx(tx);
+        if (event.payload.lineupSteam64?.length === 10) await lockGameplayIdentityReadInTx(tx);
         await assertInstallationInTx(tx, installationId, competitionId);
         const match = await lockMatchInTx(tx, event.matchId);
         if (
