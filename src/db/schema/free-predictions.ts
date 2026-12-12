@@ -12,7 +12,7 @@ export const freePredictionLocks = pgTable("free_prediction_locks", {
     .references(() => seasons.id),
   resultLockedAt: time("result_locked_at"),
   bpLockedAt: time("bp_locked_at"),
-}).enableRLS();
+});
 export const freePredictionChoices = pgTable(
   "free_prediction_choices",
   {
@@ -35,7 +35,7 @@ export const freePredictionChoices = pgTable(
     unique().on(t.userId, t.matchId, t.kind),
     check("free_prediction_kind", sql`${t.kind} in ('result','bp')`),
   ],
-).enableRLS();
+);
 // Immutable retry receipts also preserve revisions; retry never restores an old choice.
 export const freePredictionRequests = pgTable(
   "free_prediction_requests",
@@ -54,4 +54,4 @@ export const freePredictionRequests = pgTable(
       .default(sql`clock_timestamp()`),
   },
   (t) => [unique().on(t.userId, t.requestId)],
-).enableRLS();
+);

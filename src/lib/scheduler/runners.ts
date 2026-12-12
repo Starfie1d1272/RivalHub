@@ -1,7 +1,6 @@
 import { purgeOrphanedStoredAssets } from "@/lib/assets/storage";
 import "server-only";
 import { purgeExpiredLocalAuth } from "@/lib/auth/email-tokens";
-import { canPublishVetoAppealClosure } from "@/lib/matches/veto-room/lifecycle-publication";
 import { runPredictionReconciliationJob } from "@/lib/predictions/reconciliation";
 
 import { refreshSteamProfiles } from "@/lib/steam-profiles";
@@ -130,7 +129,7 @@ export async function runMatchVetoTimeoutJob() {
             sql`${matches.scheduledAt} <= clock_timestamp() + interval '15 minutes'`,
           ),
         ),
-        sql`${canPublishVetoAppealClosure()} AND EXISTS (SELECT 1 FROM ${matchVetoAppeals} appeal
+        sql`EXISTS (SELECT 1 FROM ${matchVetoAppeals} appeal
         JOIN ${matchVetoTimeoutIncidents} incident ON incident.id = appeal.timeout_incident_id
         WHERE incident.match_id = ${matches.id} AND appeal.status = 'pending')
         AND (${matches.gameplayStartedAt} IS NOT NULL OR EXISTS (

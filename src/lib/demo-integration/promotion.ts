@@ -1,4 +1,4 @@
-import { lockSeasonForTournamentInTx } from "@/lib/postevent/guard";
+import { lockSeasonForTournamentInTx } from "@/lib/seasons/guard";
 import "server-only";
 
 import { and, desc, eq, inArray, sql } from "drizzle-orm";

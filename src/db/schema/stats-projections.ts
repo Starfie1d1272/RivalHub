@@ -61,13 +61,6 @@ export const matchDemoStatProjections = pgTable(
 
 export type MatchDemoStatProjection = typeof matchDemoStatProjections.$inferSelect;
 
-/** One rotating repair cursor per reducer version; not a coverage or completion assertion. */
-export const statisticsProjectionRepairCursors = pgTable("statistics_projection_repair_cursors", {
-  projectionVersion: text("projection_version").primaryKey(),
-  afterMapId: uuid("after_map_id"),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
 /** The revision of the public lineup population, independent of application builds. */
 export const lineupPopulationState = pgTable(
   "lineup_population_state",

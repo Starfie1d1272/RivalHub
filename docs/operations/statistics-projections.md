@@ -2,13 +2,12 @@
 
 Public statistics read versioned per-map sufficient statistics, never immutable
 Evidence. Confirmation and recheck materialize projections in the same transaction
-as the import and scoreboard. The current projection version is owned by
-`src/lib/stats/projection-contract.json`; `projection-version.ts` reads the same
-current/previous values for runtime readers and rollback tracking. Writers only
-materialize `STATISTICS_PROJECTION_VERSION` and leave existing
-`PREVIOUS_STATISTICS_PROJECTION_VERSION` rows untouched so an application rollback
-can continue reading the previous schema directly. Bump the
-current version when the reducer, adapter or canonical serialized facts change.
+as the import and scoreboard. The single active projection version is owned by
+`src/lib/stats/projection-contract.json`; `projection-version.ts` reads the same value for
+runtime readers. Writers only materialize `STATISTICS_PROJECTION_VERSION`; rows written by a
+superseded version stay untouched and are never served as current, so a missing or older
+projection lowers coverage instead of falling back to raw Evidence. Bump the
+version when the reducer, adapter or canonical serialized facts change.
 This is a domain review obligation, not automatic semantic change detection:
 review materialization, adapter, record-fact and `@cs2-toolkit/stats` dependency changes
 against that contract. Running backfill with an unchanged version does not rebuild
@@ -74,12 +73,16 @@ coverage check requires a complete scan with zero missing maps. Operators may ex
 `coverage --scan-limit N --batch-size N --max-duration-ms N` after reviewing the
 workload; partial reports from different snapshots cannot be combined into ready.
 A currently eligible import must have a valid projection. Superseded, rejected, stale-revision and
-non-current-profile imports are not eligible. Older projection versions remain
-untouched in PostgreSQL for rollback. Confirmation, recheck and backfill write only
+non-current-profile imports are not eligible. Superseded projection versions remain
+untouched in PostgreSQL and are never read. Confirmation, recheck and backfill write only
 the current projection version (`STATISTICS_PROJECTION_VERSION`, currently `records/3`).
 The repair job and coverage command track the current version. Before deploying a
 projection-version upgrade, run `pnpm db:stats-projections:backfill --apply` and
 verify `pnpm db:stats-projections:coverage` reports `ready: true` (`missing: 0`).
+A version upgrade that changes the stored `projection_version` is data-incompatible:
+declare it through `backwardCompatibleSince` in `scripts/ops/release-compatibility.json`
+and recover through the `SPEC-003` maintenance-lock and offline restore path instead of an
+image-only rollback.
 
 Use `pnpm db:stats-projections:backfill` and `pnpm db:stats-projections:coverage`
 for backfill and read-back. Set `DATABASE_URL` and `RIVALHUB_DB_TARGET=local`
@@ -88,21 +91,19 @@ for an isolated loopback database. For protected production runs, set
 for inspection. Apply requires `RIVALHUB_PROTECTED_WRITE_TARGET=production` and
 `RIVALHUB_STATS_PROJECTION_WRITE_CONFIRM=I_UNDERSTAND_STATS_PROJECTION_WRITE`.
 The registered repair job checks missing current-version projections periodically,
-including writes made by the previous application during release cutover. Its SQL
-wake-up does not freeze a reducer version; the application owns candidate selection.
-Each invocation claims at most 50 candidate IDs, one at a time, using a persisted,
-version-scoped keyset cursor, attempts at most 10 rebuilds, and stops starting maps
-after 20 seconds. Claiming only the next map prevents an unprocessed batch suffix
-from being skipped repeatedly when early candidates exhaust the rebuild budget.
-Each SQL statement is capped at five seconds (or the remaining start budget).
-Cursor claims commit before identity/lineage locks; concurrent workers claim ordered
-individual maps without holding the cursor lock while rebuilding. The cursor wraps on an
-empty suffix. Stale, failed, unprocessed and interrupted claims are revisited on
-subsequent sweeps, so a stale prefix cannot starve later maps. Progress is a repair
-hint, never a coverage assertion. Reports expose claimed `candidates`, actually
-`scanned`, outcome counters, `afterMapId`, `wrapped`, `durationMs` and `budgetExhausted`; counters
-are per invocation, not whole-database totals. It expires statistics after changes, and quarantines deterministically invalid sources through
-the existing recheck owner. Dependency errors remain retryable failures. This also
+including writes made by the previous application during release cutover. Each invocation
+reads one bounded gap window of at most 50 maps whose latest confirmed import has no
+current projection, attempts at most 10 rebuilds, and stops starting maps after 20 seconds.
+Each SQL statement is capped at five seconds (or the remaining start budget). The window is
+ordered by map ID, and every rebuild reacquires the existing identity → lineage → season
+locks and revalidates all facts, so concurrent sweeps may select the same window without
+rebuilding a map twice. Ineligible and failed maps stay in the window and are retried on the
+next sweep without consuming the rebuild budget of later maps; deterministically invalid
+sources are quarantined through the existing recheck owner and leave the window. Progress is
+a repair hint, never a coverage assertion. Reports expose window `candidates`, actually
+`scanned`, outcome counters, `durationMs` and `budgetExhausted`; counters are per invocation,
+not whole-database totals. Scheduler-only repairs stay stale no longer than each read model's
+bounded `cacheLife`. Dependency errors remain retryable failures. This also
 prevents repeatedly downloading a permanently invalid artifact.
 
 Never bypass the wrapper or run a visitor-triggered rebuild. Production restriction

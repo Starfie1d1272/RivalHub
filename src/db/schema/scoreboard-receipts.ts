@@ -40,4 +40,4 @@ export const operatorScoreboardReceipts = pgTable(
     ),
     check("operator_scoreboard_receipts_count_check", sql`${t.resultCount} >= 0`),
   ],
-).enableRLS();
+);

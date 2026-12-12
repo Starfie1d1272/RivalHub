@@ -1,10 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-// Future immutable producer build; production remains reader1/publisher0.
-vi.mock("@/lib/matches/veto-room/lifecycle-contract.json", () => ({
-  default: { readerVersion: 1, publisherVersion: 1 },
-}));
 vi.mock("@/lib/matches/projection-invalidation/plan", () => ({
   revalidateMatchProjectionPaths: vi.fn(),
 }));
@@ -263,8 +259,8 @@ describe("BP appeal gameplay lifecycle", () => {
   });
 
   it("recovers existing pending records from canonical gameplay facts and leaves no further work for the scheduler", async () => {
-    // A worker can contain earlier reader0 history. Drain it through the real
-    // future producer before asserting this fixture's global due transition.
+    // Other matches can still hold legacy pending history. Drain it through the
+    // real producer before asserting this fixture's global due transition.
     await runMatchVetoTimeoutJob();
     const f = await fixture();
     await submit(f);

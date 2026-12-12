@@ -9,7 +9,6 @@ import {
   matchMaps,
   matches,
   seasons,
-  statisticsProjectionRepairCursors,
 } from "@/db/schema";
 import { demoImportMetadataSelection } from "@/lib/demo-integration/metadata";
 import { lockDemoImportLineageInTx } from "@/lib/demo-integration/promotion";
@@ -410,39 +409,33 @@ export async function reconcileMissingStatisticsProjections(
     skipped: 0,
     invalid: 0,
     failed: 0,
-    afterMapId: null as string | null,
-    wrapped: false,
     budgetExhausted: false,
   };
   const affectedMatchIds = new Set<string>();
-  while (report.scanned < scanLimit) {
-    if (report.rebuilt + report.invalid + report.failed >= limit || Date.now() >= deadline) {
+  let gaps: Awaited<ReturnType<typeof missingProjectionMaps>>;
+  try {
+    gaps = await missingProjectionMaps(database, scanLimit);
+  } catch (error) {
+    captureException("stats.projection_repair.failure", error, {
+      scope: "stats",
+      operation: "projection.repair",
+      safeContext: { phase: "candidate_selection" },
+    });
+    report.failed++;
+    return {
+      ...report,
+      affectedMatchIds: [],
+      budgetExhausted: false,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+  report.candidates = gaps.length;
+  for (const { matchMapId, matchId } of gaps) {
+    // A persistent failure is retried on the next sweep and must not starve later gaps.
+    if (report.rebuilt + report.invalid >= limit || Date.now() >= deadline) {
       report.budgetExhausted = true;
       break;
     }
-    // Claim one map at a time: advancing past an unprocessed batch suffix can
-    // starve it forever when the same early maps repeatedly exhaust the budget.
-    let candidate: Awaited<ReturnType<typeof claimNextProjectionRepairMap>>;
-    try {
-      candidate = await claimNextProjectionRepairMap(database);
-    } catch (error) {
-      captureException("stats.projection_repair.failure", error, {
-        scope: "stats",
-        operation: "projection.repair",
-        safeContext: { phase: "candidate_selection" },
-      });
-      // Preserve prior committed transitions so the scheduler invalidates them
-      // before reporting a later candidate-selection dependency failure.
-      report.failed++;
-      break;
-    }
-    report.afterMapId = candidate?.matchMapId ?? null;
-    if (!candidate) {
-      report.wrapped = true;
-      break;
-    }
-    const { matchMapId, matchId } = candidate;
-    report.candidates++;
     report.scanned++;
     try {
       const outcome = await database.transaction(async (tx) => {
@@ -474,19 +467,10 @@ export async function reconcileMissingStatisticsProjections(
   };
 }
 
-/** Claims commit before identity locks; a lost claim is revisited on wrap. */
-async function claimNextProjectionRepairMap(database: DB) {
+/** One bounded read of maps whose latest confirmed import has no current projection. */
+async function missingProjectionMaps(database: DB, limit: number) {
   return database.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
-    await tx
-      .insert(statisticsProjectionRepairCursors)
-      .values({ projectionVersion: STATISTICS_PROJECTION_VERSION })
-      .onConflictDoNothing();
-    const [cursor] = await tx
-      .select()
-      .from(statisticsProjectionRepairCursors)
-      .where(eq(statisticsProjectionRepairCursors.projectionVersion, STATISTICS_PROJECTION_VERSION))
-      .for("update");
     // Follow the latest confirmed import per map so pending or needs_attention
     // candidates never eclipse an active confirmed artifact (B12).
     const latest = tx
@@ -500,7 +484,6 @@ async function claimNextProjectionRepairMap(database: DB) {
         and(
           eq(matchDemoImports.semanticProfile, CURRENT_DAK_SEMANTIC_PROFILE),
           eq(matchDemoImports.status, "confirmed"),
-          cursor!.afterMapId ? gt(matchDemoImports.matchMapId, cursor!.afterMapId) : undefined,
         ),
       )
       .orderBy(
@@ -509,7 +492,7 @@ async function claimNextProjectionRepairMap(database: DB) {
         desc(matchDemoImports.id),
       )
       .as("current_demo_import");
-    const candidates = await tx
+    return tx
       .select({ matchMapId: latest.matchMapId, matchId: matchMaps.matchId })
       .from(latest)
       .innerJoin(matchMaps, eq(matchMaps.id, latest.matchMapId))
@@ -530,14 +513,6 @@ async function claimNextProjectionRepairMap(database: DB) {
         ),
       )
       .orderBy(asc(latest.matchMapId))
-      .limit(1);
-    const afterMapId = candidates.at(-1)?.matchMapId ?? null;
-    await tx
-      .update(statisticsProjectionRepairCursors)
-      .set({ afterMapId, updatedAt: new Date() })
-      .where(
-        eq(statisticsProjectionRepairCursors.projectionVersion, STATISTICS_PROJECTION_VERSION),
-      );
-    return candidates[0];
+      .limit(limit);
   });
 }

@@ -26,7 +26,7 @@ import {
   loadActiveRestrictionOverridesInTx,
   unresolvedQualificationFindings,
 } from "@/lib/competition-entries/restriction-overrides";
-import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
+import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/seasons/guard";
 import { getStandardMajorDefinition } from "@/lib/major/standard";
 import { getDisplayName } from "@/lib/identity/display-name";
 import {

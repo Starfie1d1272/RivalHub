@@ -1,5 +1,5 @@
 import { invalidateInstallationLiveSnapshots } from "@/lib/runtime/live-snapshots";
-import { lockSeasonForTournamentInTx } from "@/lib/postevent/guard";
+import { lockSeasonForTournamentInTx } from "@/lib/seasons/guard";
 import "server-only";
 import { mizarAuditActorId } from "@/lib/audit/people";
 import { randomBytes } from "node:crypto";

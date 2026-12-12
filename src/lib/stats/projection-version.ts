@@ -1,7 +1,6 @@
 import declaration from "./projection-contract.json";
 import { readStatisticsProjectionContract } from "./projection-contract";
 
-/** Versioned projections coexist during cutover; old readers use their exact version. */
+/** One active version; the stored column remains the algorithm-version and invalidation key. */
 const contract = readStatisticsProjectionContract(declaration);
-export const PREVIOUS_STATISTICS_PROJECTION_VERSION = contract.previous;
-export const STATISTICS_PROJECTION_VERSION = contract.current;
+export const STATISTICS_PROJECTION_VERSION = contract.projectionVersion;

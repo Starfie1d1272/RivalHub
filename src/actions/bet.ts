@@ -14,7 +14,7 @@ import { readBetStakeReceipt } from "@/lib/bet/receipt-read";
 import { joinBetInTx, stakeBetInTx, operateBetInTx, claimBetReliefInTx } from "@/lib/bet/service";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
 import { startCanonicalMapInTx } from "@/lib/matches/map-start";
-import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
+import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/seasons/guard";
 import { readBetPredictionRanking } from "@/lib/bet/free-ranking";
 import { readBetRelief } from "@/lib/bet/relief-data";
 const scope = z.object({ seasonId: z.guid() });

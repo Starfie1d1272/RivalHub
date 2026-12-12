@@ -24,7 +24,7 @@ import {
   eventRosterMembers,
   eventRosters,
 } from "@/db/schema";
-import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
+import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/seasons/guard";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { loadBaseline, officialWinner } from "./baseline";
 import { resolveMarketOptions, type MarketResolutionFact } from "./market-resolution";

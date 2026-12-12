@@ -27,7 +27,7 @@ export const authCredentials = pgTable(
     check("auth_credentials_status", sql`${t.status} in ('active', 'revoked')`),
     index("auth_credentials_user_idx").on(t.userId),
   ],
-).enableRLS();
+);
 
 export const authPendingSignups = pgTable(
   "auth_pending_signups",
@@ -40,7 +40,7 @@ export const authPendingSignups = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("auth_pending_signups_expiry_idx").on(t.expiresAt)],
-).enableRLS();
+);
 
 export const authEmailTokens = pgTable(
   "auth_email_tokens",
@@ -72,4 +72,4 @@ export const authEmailTokens = pgTable(
     index("auth_email_tokens_email_created_idx").on(t.email, t.createdAt),
     index("auth_email_tokens_expiry_idx").on(t.expiresAt),
   ],
-).enableRLS();
+);

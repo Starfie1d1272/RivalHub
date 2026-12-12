@@ -3,7 +3,6 @@ import { and, eq, sql } from "drizzle-orm";
 import type { TxDb } from "@/db/client";
 import { betAccounts, betLedger, betPrograms, seasons, users } from "@/db/schema";
 import { projectBetRelief, type BetReliefDTO } from "./relief";
-import { canPublishBetRelief } from "./ledger-publication";
 /** Call after the program lock for writes: transaction-start time can precede midnight. */
 export async function betReliefDay(tx: TxDb): Promise<string> {
   const result = await tx.execute(
@@ -60,7 +59,7 @@ export async function readBetRelief(
       and(eq(betAccounts.seasonId, seasonId), eq(betAccounts.userId, users.id)),
     )
     .leftJoinLateral(totals, sql`true`);
-  const eligibility = projectBetRelief({
+  return projectBetRelief({
     day: facts!.day,
     loggedIn: !!userId,
     activeVerified: facts!.userStatus === "active" && !!facts!.verifiedAt,
@@ -73,7 +72,4 @@ export async function readBetRelief(
     granted: BigInt(facts!.granted ?? "0"),
     claimedToday: facts!.claimedToday ?? false,
   });
-  return canPublishBetRelief()
-    ? eligibility
-    : { ...eligibility, canClaim: false, amount: "0", reason: "publication_unavailable" };
 }

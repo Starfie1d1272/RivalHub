@@ -13,7 +13,7 @@ import {
 } from "@/db/schema";
 import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
-import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
+import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/seasons/guard";
 import { planSeriesCompletionProgressionInTx } from "@/lib/match-corrections/series-completion";
 import { sha256Json } from "@/lib/demo-integration/revision";
 import { writeAuditInTx } from "@/lib/audit/write";

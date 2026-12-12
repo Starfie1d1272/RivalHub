@@ -26,7 +26,7 @@ import {
 } from "@/lib/revalidation";
 import { revalidateMatchAfterCommit } from "./_shared";
 import { normalizeRegistrationConfig } from "@/lib/seasons/compatibility";
-import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
+import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/seasons/guard";
 import { validateMapScore } from "@/lib/matches/result-rules";
 import { recordManualMapResultInTx } from "@/lib/matches/manual-result";
 import {

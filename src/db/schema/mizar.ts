@@ -120,7 +120,7 @@ export const mizarClaimReceipts = pgTable(
     sourceId: uuid("source_id").references(() => matchLiveSessions.id),
   },
   (t) => [primaryKey({ columns: [t.installationId, t.matchId, t.requestId] })],
-).enableRLS();
+);
 
 export const mizarLegacyClaimFences = pgTable(
   "mizar_legacy_claim_fences",
@@ -140,7 +140,7 @@ export const mizarLegacyClaimFences = pgTable(
       columns: [t.installationId, t.matchId, t.producerInstanceId, t.liveSessionId],
     }),
   ],
-).enableRLS();
+);
 
 export const mizarReliableReceipts = pgTable(
   "mizar_reliable_receipts",
