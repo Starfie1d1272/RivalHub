@@ -17,7 +17,7 @@ REAL_INSTALL="$(command -v install)"
 docker compose version
 
 old_tag=v2.29.0
-export RELEASE_TAG=v2.30.0 GITHUB_REPOSITORY=Starfie1d1272/RivalHub
+export RELEASE_TAG=v2.31.0 GITHUB_REPOSITORY=Starfie1d1272/RivalHub
 printf -v RELEASE_SHA '%040d' 2
 printf -v old_commit '%040d' 1
 printf -v digest '%064d' 3
@@ -55,7 +55,8 @@ publish_manifest() (
 publish_manifest
 jq -e --arg tag "$RELEASE_TAG" --arg commit "$RELEASE_SHA" --arg image "$DIGEST_REF" \
   --arg bundleUrl "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/rivalhub-deploy-$RELEASE_TAG.tar.gz" \
-  '.schemaVersion == 2 and .tag == $tag and .commit == $commit and .image == $image and .deployBundleUrl == $bundleUrl and (.deployBundleSha256 | test("\\A[0-9a-f]{64}\\z")) and .minAutoUpgradeFrom == "v2.29.0" and .backwardCompatibleSince == "v2.31.0" and .upgradeNotice == null' \
+  --arg upgradeNotice "$(jq -r '.upgradeNotice // empty' scripts/ops/release-compatibility.json)" \
+  '.schemaVersion == 2 and .tag == $tag and .commit == $commit and .image == $image and .deployBundleUrl == $bundleUrl and (.deployBundleSha256 | test("\\A[0-9a-f]{64}\\z")) and .minAutoUpgradeFrom == "v2.29.0" and .backwardCompatibleSince == "v2.31.0" and .upgradeNotice == $upgradeNotice and ($upgradeNotice | length > 0)' \
   "$work/manifest.json" >/dev/null
 cp "$work/manifest.json" "$work/manifest.expected"
 for invalid in 'RELEASE_TAG=v2.30' 'RELEASE_SHA=bad' 'DIGEST_REF=ghcr.io/other/image@sha256:bad'; do
@@ -113,9 +114,9 @@ case "$1" in
     cp "$TMPDIR/deploy-bundle.tar.gz" "$out" ;;
   https://api.github.com/repos/Starfie1d1272/RivalHub/releases/latest)
     if [[ "$(cat "$TMPDIR/scenario")" == missing-manifest ]]; then
-      jq -n '{tag_name:"v2.30.0", draft:false, prerelease:false, assets:[]}'
+      jq -n --arg tag "$(jq -r .releaseTag "$TMPDIR/target.json")" '{tag_name:$tag, draft:false, prerelease:false, assets:[]}'
     else
-      jq -n '{tag_name:"v2.30.0", draft:false, prerelease:false, assets:[{name:"release-manifest.json", browser_download_url:"http://fixture/manifest"}]}'
+      jq -n --arg tag "$(jq -r .releaseTag "$TMPDIR/target.json")" '{tag_name:$tag, draft:false, prerelease:false, assets:[{name:"release-manifest.json", browser_download_url:"http://fixture/manifest"}]}'
     fi ;;
   http://fixture/api/health) echo '{"ok":true}' ;;
   http://fixture/api/system/release) cat "$TMPDIR/$(cat "$TMPDIR/running").json" ;;
