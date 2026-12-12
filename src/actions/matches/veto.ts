@@ -9,7 +9,7 @@ import { ok, type ActionResult } from "@/types/action";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { requireSeasonAdmin, auditActorId } from "@/lib/auth/session";
 import { getMatchOrThrow, getSeasonOrThrow, actionError } from "@/lib/action-utils";
-import { deliverMatchProjectionInvalidations } from "@/lib/matches/projection-invalidation/delivery";
+import { revalidateMatchAfterCommit } from "./_shared";
 import { normalizeRegistrationConfig } from "@/lib/seasons/compatibility";
 import type { VetoActionType } from "@/types/match";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
@@ -126,7 +126,7 @@ export async function saveVetoSteps(
       });
     });
 
-    await deliverMatchProjectionInvalidations("action", [matchId]);
+    await revalidateMatchAfterCommit(matchId, "saveVetoSteps");
 
     return ok(undefined);
   } catch (e) {
