@@ -10,18 +10,22 @@
 
 每处保留的缓存都声明有界 `cacheLife`，上界是仅由后台任务写入时的陈旧兜底：
 
-| 读模型                                                            | stale / revalidate / expire（秒）             | 缓存依赖                                                          |
-| ----------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------- |
-| 平台/赛事统计、选手生涯与 benchmark、队伍详情、单场表现、阵容风格 | `PUBLIC_STATS_CACHE_LIFE` = 30 / 60 / 600     | 平台统计 tag；赛事统计 tag 与跨赛事身份 tag；单场表现使用比赛 tag |
-| BET 公共统计、赛事公开赛果                                        | 0 / 60 / 600                                  | 单赛事 BET、公开 season、赛事统计 tag 与跨赛事身份 tag            |
-| 首页                                                              | 60 / 300 / 900                                | 首页 tag 与公开赛事目录 tag                                       |
-| lineup comparison                                                 | 60 / 600 / 3600                               | key 含事务内推进的公开总体 revision                               |
-| 赛前分析                                                          | 0 / 60 / 120                                  | 对应比赛                                                          |
-| 公告、赛季公开信息、公开选手列表                                  | `minutes` = 300 / 3600 / 108000               | 公告、赛季信息与 public player tag                                |
-| Public Data API v1                                                | `seconds` = 0 / 1 / 60；Dataset 0 / 300 / 300 | 对应公开读模型 tag；ETag 与条件请求契约不变                       |
-| 竞赛目录                                                          | 60 / 3600 / 86400                             | 公开竞赛目录 tag                                                  |
-| 公开赛季列表                                                      | `seconds`                                     | 公开赛季目录 tag                                                  |
-| 生产 Bilibili 接口                                                | 0 / 300 / 301 与 0 / 60 / 61                  | 无 tag                                                            |
+| 读模型                                                            | stale / revalidate / expire（秒）              | 缓存依赖                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| 平台/赛事统计、选手生涯与 benchmark、队伍详情、单场表现、阵容风格 | `PUBLIC_STATS_CACHE_LIFE` = 30 / 60 / 600      | 平台统计 tag；赛事统计 tag 与跨赛事身份 tag；单场表现使用比赛 tag |
+| BET 公共统计、赛事公开赛果                                        | 0 / 60 / 600                                   | 单赛事 BET、公开 season、赛事统计 tag 与跨赛事身份 tag            |
+| 首页                                                              | 60 / 300 / 900                                 | 首页 tag 与公开赛事目录 tag                                       |
+| lineup comparison                                                 | 60 / 600 / 3600                                | key 含事务内推进的公开总体 revision                               |
+| 赛前分析                                                          | 0 / 60 / 120                                   | 对应比赛                                                          |
+| 公告、赛季公开信息、公开选手列表                                  | `minutes` = 300 / 60 / 3600                    | 公告、赛季信息与 public player tag                                |
+| Public Data API v1                                                | `seconds` = 30 / 1 / 60；Dataset 0 / 300 / 300 | 对应公开读模型 tag；ETag 与条件请求契约不变                       |
+| 竞赛目录                                                          | 60 / 3600 / 86400                              | 公开竞赛目录 tag                                                  |
+| 公开赛季列表                                                      | `seconds` = 30 / 1 / 60                        | 公开赛季目录 tag                                                  |
+| 生产 Bilibili 接口                                                | 0 / 300 / 301 与 0 / 60 / 61                   | 无 tag                                                            |
+
+预设数值以锁定的 Next 16.5.0 为准（`node_modules/next/dist/server/config-shared.js` 的 `cacheLife` profile）。
+
+Public API 外层 `"use cache"` 响应（`readDataset`、`readMatch`、`readPlayerStats`）中的选手展示名称在填充时按 UUID 直读 PostgreSQL，随后随该响应的 `cacheLife` 窗口有界陈旧。昵称或身份变化不为此重算整份 Dataset，也不重新引入高基数名称 tag。`src/app/rules/page.tsx` 使用框架默认 `"use cache"` 而不声明 `cacheLife`，属于随镜像发布的不可变内容例外。
 
 前台写入在提交后立即失效对应 tag：Server Action 用 `updateTag`，Route Handler 用 `revalidateTag(tag, { expire: 0 })` 或 `"max"`。调度器及其下层服务不调用任何需要 Next 请求上下文的缓存 API；MVP 结算、统计投影补建、BP 超时、自动判负、选秀/报名截止和 Steam 资料刷新等后台写入产生的陈旧，由上表的上界约束。
 
