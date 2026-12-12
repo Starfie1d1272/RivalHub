@@ -54,7 +54,7 @@ export function startScheduler(startupDelayMs = 3_000): void {
 }
 
 async function runScheduler(startupDelayMs: number): Promise<void> {
-  // Let Next.js finish opening its HTTP listener before the first dispatch.
+  // Allow startup initialization to settle before the first in-process tick.
   await new Promise<void>((resolve) => setTimeout(resolve, startupDelayMs).unref());
   const byKey = new Map((await readAllSchedulerHealth()).map((record) => [record.jobKey, record]));
   const retriesRemaining = new Map<SchedulerJobKey, number>();

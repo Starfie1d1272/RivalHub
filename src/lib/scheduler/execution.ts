@@ -1,5 +1,6 @@
 import "server-only";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { isMaintenanceLockActive } from "@/lib/maintenance/protocol";
 import { captureException } from "@/lib/observability/server";
 import type { SchedulerJobKey, SchedulerSource } from "./definitions";
 import {
@@ -27,6 +28,8 @@ export async function executeScheduledJobManually<T>(
   jobKey: SchedulerJobKey,
   runner: () => Promise<SchedulerRunnerResult<T>>,
 ): Promise<SchedulerRunnerResult<T>> {
+  if (isMaintenanceLockActive())
+    throw new AppError(ErrorCode.VALIDATION_FAILED, "系统正在维护中，暂不支持手动执行定时任务。");
   const run = executeScheduledJobCore(jobKey, "super-admin-manual", runner);
   if (!run) throw new AppError(ErrorCode.VALIDATION_FAILED, "定时任务正在运行，请稍后再试。");
   return run;

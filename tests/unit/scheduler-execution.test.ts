@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const health = vi.hoisted(() => ({
   readAllSchedulerHealth: vi.fn(),
@@ -7,8 +7,12 @@ const health = vi.hoisted(() => ({
   markBusinessTransition: vi.fn(),
   markJobFailed: vi.fn(),
 }));
+const maintenance = vi.hoisted(() => ({ isMaintenanceLockActive: vi.fn() }));
 vi.mock("@/lib/scheduler/health", () => health);
 vi.mock("@/lib/scheduler/runners", () => ({ runSchedulerJobByKey: vi.fn() }));
+vi.mock("@/lib/maintenance/protocol", () => ({
+  isMaintenanceLockActive: maintenance.isMaintenanceLockActive,
+}));
 vi.mock("@/lib/observability/server", () => ({
   captureException: vi.fn(),
   logEvent: vi.fn(),
@@ -21,6 +25,10 @@ import {
   executeScheduledJobManually,
 } from "@/lib/scheduler/execution";
 import { readSchedulerInFlightJobKeys } from "@/lib/scheduler/runtime";
+
+beforeEach(() => {
+  maintenance.isMaintenanceLockActive.mockReturnValue(false);
+});
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -83,5 +91,17 @@ describe("in-process scheduled execution", () => {
     // Health owns source scoping: only the in-process start is recorded as a row.
     expect(health.markEndpointStarted).toHaveBeenNthCalledWith(1, jobKey, "in-process");
     expect(health.markEndpointStarted).toHaveBeenNthCalledWith(2, jobKey, "super-admin-manual");
+  });
+
+  it("rejects manual execution while the maintenance lock is active", async () => {
+    maintenance.isMaintenanceLockActive.mockReturnValue(true);
+    const runner = vi.fn(async () => ({ result: {}, businessTransitions: 1 }));
+
+    await expect(executeScheduledJobManually("draft-timeout", runner)).rejects.toMatchObject({
+      code: ErrorCode.VALIDATION_FAILED,
+      message: "系统正在维护中，暂不支持手动执行定时任务。",
+    });
+    expect(runner).not.toHaveBeenCalled();
+    expect(readSchedulerInFlightJobKeys()).toEqual([]);
   });
 });

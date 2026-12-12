@@ -161,6 +161,48 @@ check_disabled() {
   fi
 }
 
+check_scheduler() {
+  local status=""
+  for _ in $(seq 1 30); do
+    status="$(sql 'SELECT count(*) FILTER (WHERE last_primary_endpoint_succeeded_at IS NOT NULL), count(*) FILTER (WHERE last_failure_at IS NOT NULL) FROM public.scheduled_job_health')"
+    if [[ "$status" = "9|0" ]]; then
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$status" != "9|0" ]]; then
+    echo "In-process scheduler did not succeed all 9 jobs: $status" >&2
+    sql 'SELECT job_key, last_primary_endpoint_succeeded_at, last_failure_at, last_failure_code FROM public.scheduled_job_health ORDER BY job_key' >&2 || true
+    exit 1
+  fi
+
+  if docker compose logs rivalhub 2>&1 |
+    grep -Eq 'headers\(\)|cookies\(\)|revalidatePath|outside a request scope'; then
+    echo "Scheduler logs expose a missing Next.js request-context failure" >&2
+    exit 1
+  fi
+
+  local drained=""
+  for _ in $(seq 1 10); do
+    if docker compose exec -T rivalhub node -e '
+      fetch("http://127.0.0.1:3000/api/internal/maintenance/readiness", {
+        headers: { authorization: "Bearer " + process.env.RIVALHUB_MAINTENANCE_TOKEN },
+      })
+        .then(async (response) => {
+          if (response.status !== 200) process.exit(1);
+          const body = await response.json();
+          process.exit(body.ready === true && body.drained === true ? 0 : 1);
+        })
+        .catch(() => process.exit(1));
+    '; then
+      drained=true
+      break
+    fi
+    sleep 1
+  done
+  test "$drained" = true
+}
+
 docker compose up -d --wait --wait-timeout 60 postgres
 docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs
 test "$(sql "SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb) FROM pg_roles WHERE rolname = current_user")" = t
@@ -170,6 +212,13 @@ expected_ledger="$(sql 'SELECT hash FROM drizzle.__drizzle_migrations ORDER BY c
 test -n "$expected_ledger"
 sql "INSERT INTO public.seasons (slug, name, kind, status) VALUES ('smoke-public-season', 'Smoke Public Season', 'league', 'playing')" >/dev/null
 check_http
+
+# Prove the shipped image runs all nine jobs inside the process (no loopback
+# HTTP) and leaves a fully succeeded, drained scheduler projection behind.
+export RIVALHUB_SCHEDULER_ENABLED=1
+docker compose up -d --no-build --force-recreate --wait --wait-timeout 120 rivalhub
+check_scheduler
+export RIVALHUB_SCHEDULER_ENABLED=0
 
 RIVALHUB_PUBLIC_API_ENABLED=0 docker compose up -d --no-build --force-recreate --wait --wait-timeout 120 rivalhub
 check_disabled
