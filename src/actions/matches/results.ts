@@ -24,7 +24,7 @@ import {
   revalidateSeasonPaths,
   updatePublicSeasonTags,
 } from "@/lib/revalidation";
-import { deliverMatchProjectionInvalidations } from "@/lib/matches/projection-invalidation/delivery";
+import { revalidateMatchAfterCommit } from "./_shared";
 import { normalizeRegistrationConfig } from "@/lib/seasons/compatibility";
 import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
 import { validateMapScore } from "@/lib/matches/result-rules";
@@ -146,7 +146,7 @@ export async function recordMapResult(
       finishedSlug = result.finishedSlug;
     });
 
-    await deliverMatchProjectionInvalidations("action", [matchId]);
+    await revalidateMatchAfterCommit(matchId, "recordMapResult");
     if (finishedSlug) {
       updatePublicSeasonTags(finishedSlug, match.seasonId);
       revalidatePath(`/${finishedSlug}`);
@@ -379,7 +379,7 @@ export async function updateMatchCompletedAt(
       });
     });
 
-    await deliverMatchProjectionInvalidations("action", [matchId]);
+    await revalidateMatchAfterCommit(matchId, "updateMatchCompletedAt");
     return ok(undefined);
   } catch (e) {
     return actionError("updateMatchCompletedAt", e);
@@ -412,7 +412,7 @@ export async function correctMapScore(
         actorId: auditActorId(session),
       }),
     );
-    await deliverMatchProjectionInvalidations("action", [match.id]);
+    await revalidateMatchAfterCommit(match.id, "correctMapScore");
     return ok(undefined);
   } catch (error) {
     return actionError("correctMapScore", error);
@@ -483,7 +483,7 @@ export async function forfeitMatch(
       });
     });
 
-    await deliverMatchProjectionInvalidations("action", [matchId]);
+    await revalidateMatchAfterCommit(matchId, "forfeitMatch");
     if (finishedSlug) {
       updatePublicSeasonTags(finishedSlug, match.seasonId);
       revalidatePath(`/${finishedSlug}`);

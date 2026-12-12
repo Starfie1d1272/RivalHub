@@ -5,7 +5,7 @@ import { ok } from "@/types/action";
 import type { ActionResult } from "@/types/action";
 import { requireSeasonAdmin, auditActorId } from "@/lib/auth/session";
 import { getMatchOrThrow, actionError } from "@/lib/action-utils";
-import { deliverMatchProjectionInvalidations } from "@/lib/matches/projection-invalidation/delivery";
+import { revalidateMatchAfterCommit } from "./_shared";
 import {
   applyResultCorrectionInTx,
   planResultCorrectionInTx,
@@ -70,7 +70,7 @@ export async function applyMatchResultCorrection(
       }),
     );
 
-    await deliverMatchProjectionInvalidations("action", [matchId]);
+    await revalidateMatchAfterCommit(matchId, "applyMatchResultCorrection");
 
     return ok({
       alreadyApplied: applied.alreadyApplied,
