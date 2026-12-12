@@ -1,7 +1,3 @@
-import {
-  deliverExistingFixtureVetoInvalidations,
-  flushProjectionAcknowledgements,
-} from "./harness/veto-delivery";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
@@ -9,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/matches/veto-room/lifecycle-contract.json", () => ({
   default: { readerVersion: 1, publisherVersion: 1 },
 }));
-vi.mock("@/lib/matches/projection-invalidation/next-adapter", () => ({
+vi.mock("@/lib/matches/projection-invalidation/plan", () => ({
   revalidateMatchProjectionPaths: vi.fn(),
 }));
 vi.mock("@/lib/revalidation", () => ({
@@ -34,7 +30,7 @@ import {
 import { projectVetoRoomView } from "@/lib/matches/veto-room/read-model";
 import { VETO_APPEAL_CLOSURE_NOTE } from "@/lib/matches/veto-room/appeal-lifecycle";
 import { seedFixture, NOW } from "./harness/mizar";
-import { runMatchVetoScheduledJob } from "@/lib/scheduler/runners";
+import { runMatchVetoTimeoutJob } from "@/lib/scheduler/runners";
 
 // Real match locks, enum/check constraints, scheduled runner and outbox behavior
 // cannot be proven by a resolver mock or a UI test.
@@ -269,23 +265,20 @@ describe("BP appeal gameplay lifecycle", () => {
   it("recovers existing pending records from canonical gameplay facts and leaves no further work for the scheduler", async () => {
     // A worker can contain earlier reader0 history. Drain it through the real
     // future producer before asserting this fixture's global due transition.
-    await runMatchVetoScheduledJob();
-    await flushProjectionAcknowledgements();
+    await runMatchVetoTimeoutJob();
     const f = await fixture();
     await submit(f);
-    await deliverExistingFixtureVetoInvalidations();
     await db
       .update(schema.matchMaps)
       .set({ startedAt: NOW })
       .where(eq(schema.matchMaps.id, f.mapOneId));
-    expect(await runMatchVetoScheduledJob()).toMatchObject({
+    expect(await runMatchVetoTimeoutJob()).toMatchObject({
       result: { changed: 1 },
       businessTransitions: 1,
     });
-    await flushProjectionAcknowledgements();
     expect(await reconcileVetoRoom(f.matchId)).toBe("idempotent");
     expect((await appeals(f))[0]!.status).toBe("closed");
-    expect(await runMatchVetoScheduledJob()).toMatchObject({ result: { changed: 0 } });
+    expect(await runMatchVetoTimeoutJob()).toMatchObject({ result: { changed: 0 } });
   });
 
   it("serializes concurrent submission and actual start so no pending appeal survives", async () => {

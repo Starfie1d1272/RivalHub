@@ -110,7 +110,7 @@ recovery and billing quota are separate from code deployment.
 
 ## Cache and invalidation
 
-`use cache: remote` uses Next.js's process-local handler on the current Linux
+`"use cache"` uses Next.js's process-local handler on the current Linux
 production service. Entries and tag invalidation are not shared across instances;
 restart clears the cache. See [Compose deployment](../deployment.md). Fresh public event membership is read outside the cache and enters normalized platform/event keys; archived public events remain eligible and withdrawn drafts cannot reuse the previous aggregate. Statistics and compiled historical
 benchmarks use the platform statistics tag. Event statistics also have a per-event tag and a tag for cross-event identity or policy changes. Match delivery expires the affected match, event and platform results together. Fresh public-event membership still gates visibility. Authorized draft queries and
@@ -136,7 +136,7 @@ verified results without fetching historical statistics. Relevant official resul
 current Demo/roster changes, visibility changes and identity binding changes advance
 the revision transactionally. Edits to display names, avatars and scheduling details
 leave it unchanged. A future completion timestamp crossing the rolling cutoff may
-be reflected when the population next changes or is evicted. Match result, map, lineup, Demo import, confirmed scoreboard and projection changes enqueue a match delivery generation in the same transaction. This includes same-version CLI backfills. A failed post-commit delivery remains pending for the bounded scheduler dispatcher. The dispatcher acknowledges the captured generation only after successful expiration. See [match projection delivery](./locking.md#match-projection-postcommit-delivery). Operator-triggered Steam profile cache misses can leave a cached record-event label stale until an identity refresh. The cache does not replace persisted
+be reflected when the population next changes or is evicted. Match result, map, lineup, Demo import, confirmed scoreboard and projection changes advance the revision in the same transaction; this includes same-version CLI backfills. Foreground writers expire the affected cache tags after commit, and scheduler-only writes stay stale no longer than each read model's bounded `cacheLife`; see [public cache invalidation](./cache-invalidation.md). Player labels in statistics and record-event pages are read directly from PostgreSQL, so Steam profile refreshes and renames are visible on the next request. The cache does not replace persisted
 projections and keys change on deploy; self-hosted process-local entries are lost
 on restart and do not share invalidations across instances.
 

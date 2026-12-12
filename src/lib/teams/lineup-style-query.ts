@@ -5,6 +5,7 @@ import "server-only";
 
 import { cacheLife, cacheTag } from "next/cache";
 import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { getPlayerCareerPerformances } from "@/lib/stats/tournament-query";
 import { getPlayerAttributeBenchmark } from "@/lib/stats/player-attribute-benchmark";
 import { projectPlayerAttributeProfile } from "@/lib/stats/player-attributes";
@@ -12,9 +13,9 @@ import type { PublicPlayerIdentity } from "@/lib/identity/public-player";
 import type { LineupStyleMember } from "./lineup-style";
 
 async function getCareerAttributes(playerIds: string[]) {
-  "use cache: remote";
+  "use cache";
   cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   return observeStatsCacheFill("lineup.style", () =>
     observePublicStatsFill(() =>
       preservePublicStatsDependencyFailure(async () => {

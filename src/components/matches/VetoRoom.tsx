@@ -48,7 +48,7 @@ type MutationData = {
   room: VetoRoomView | null;
   refreshFailed?: boolean;
   receipt?: { committedRevision: number | null };
-  postCommit?: { invalidation: "complete" | "pending"; projection: "complete" | "pending" };
+  postCommit?: { projection: "complete" | "pending" };
 };
 type MutationResult = ActionResult<MutationData>;
 type MutationAction = (input: unknown) => Promise<MutationResult>;
@@ -108,9 +108,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
   const search = useSearchParams();
   const [room, setRoom] = useState(initialRoom);
   const [pending, setPending] = useState(false);
-  const [invalidationPending, setInvalidationPending] = useState(
-    Boolean(initialRoom.pendingInvalidation),
-  );
   const [clockSynchronized, setClockSynchronized] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -169,7 +166,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
       setError("");
       setNotice("操作状态已核对，BP 信息已更新。");
     }
-    setInvalidationPending(Boolean(next.pendingInvalidation));
     setClockSynchronized(true);
     latestRoom.current = next;
     setRoom(next);
@@ -244,8 +240,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
           setError(result.error.message);
           return false;
         }
-        if (result.data.postCommit)
-          setInvalidationPending(result.data.postCommit.invalidation === "pending");
         if (!result.data.room) {
           setNotice("BP 处理已确认，房间投影暂未同步，正在重读。");
           void refresh();
@@ -253,11 +247,7 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
         }
         const accepted = applyRoom(result.data.room);
         if (accepted && result.data.outcome === "applied") setNotice("BP 进度已更新。");
-        return (
-          accepted &&
-          result.data.postCommit?.invalidation !== "pending" &&
-          new Date(result.data.room.session.serverNow).getTime() >= boundaryMs
-        );
+        return accepted && new Date(result.data.room.session.serverNow).getTime() >= boundaryMs;
       } catch {
         if (generation === readGeneration.current) setError("BP 同步暂未完成，正在重试。");
         return false;
@@ -280,8 +270,7 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
     pending ? null : quietRoom ? 60_000 : room.session.startedAt ? 2_000 : 5_000,
   );
 
-  // A quiet room only needs a clock while retrying durable invalidation.
-  // Restart the active cadence when a fresh snapshot changes the anchor.
+  // A quiet room needs no clock; restart the active cadence when the anchor changes.
   useGuardedVisiblePolling(
     () => {
       const now = clockAnchor.serverNowMs + (performance.now() - clockAnchor.performanceNowMs);
@@ -291,7 +280,7 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
         : null;
       setRemainingMs(deadline === null ? 0 : deadline - now);
     },
-    !quietRoom || invalidationPending ? 250 : null,
+    !quietRoom ? 250 : null,
     `${clockAnchor.performanceNowMs}:${room.session.turnDeadlineAt}`,
   );
 
@@ -316,8 +305,7 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
   }, [refresh]);
 
   useEffect(() => {
-    if (pending || (quietRoom && !invalidationPending) || document.visibilityState === "hidden")
-      return;
+    if (pending || quietRoom || document.visibilityState === "hidden") return;
     const {
       currentTurnKey,
       turnDeadlineAt,
@@ -328,15 +316,7 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
     } = room.session;
     let key: string;
     let boundaryMs: number;
-    if (invalidationPending) {
-      key = `invalidation:${revision}`;
-      boundaryMs = 0;
-    } else if (
-      room.match.statusKey === "in_progress" &&
-      startedAt &&
-      currentTurnKey &&
-      turnDeadlineAt
-    ) {
+    if (room.match.statusKey === "in_progress" && startedAt && currentTurnKey && turnDeadlineAt) {
       boundaryMs = new Date(turnDeadlineAt).getTime() + 2_000;
       key = `turn:${currentTurnKey}:${boundaryMs}`;
     } else if (room.match.statusKey === "scheduled" && !startedAt && !previousMatchBlocker) {
@@ -370,15 +350,7 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
       });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [
-    serverNowMs,
-    pending,
-    quietRoom,
-    invalidationPending,
-    room,
-    clockAnchor,
-    reconcileRoomBoundary,
-  ]);
+  }, [serverNowMs, pending, quietRoom, room, clockAnchor, reconcileRoomBoundary]);
 
   const mutate = useCallback(
     async (action: MutationAction, input: unknown, successMessage = "已保存。") => {
@@ -404,8 +376,6 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
           setError(result.error.message);
           return;
         }
-        if (result.data.postCommit)
-          setInvalidationPending(result.data.postCommit.invalidation === "pending");
         if (!result.data.room) {
           uncertainCommand.current = {
             revision: result.data.receipt?.committedRevision ?? latestRoom.current.session.revision,
@@ -574,13 +544,13 @@ export function VetoRoom({ initialRoom }: { initialRoom: VetoRoomView }) {
         </div>
       </header>
 
-      {(notice || error || invalidationPending) && (
+      {(notice || error) && (
         <div
           role={error ? "alert" : "status"}
           aria-live="polite"
           className={`rounded border px-4 py-3 text-sm ${error ? "border-[var(--color-danger-edge)] text-[var(--color-danger)]" : "border-[var(--color-ok-edge)] text-[var(--color-ok)]"}`}
         >
-          {error || (invalidationPending ? "关联页面缓存同步未完成，正在重试。" : notice)}
+          {error || notice}
         </div>
       )}
 

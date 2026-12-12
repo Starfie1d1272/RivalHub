@@ -31,7 +31,7 @@ vi.mock("@/lib/revalidation", () => ({ revalidateMatchPaths: vi.fn() }));
 import { runSchedulerJobManually } from "@/actions/scheduler";
 import { revalidateMatchPaths } from "@/lib/revalidation";
 
-it("distinguishes legitimate waiting, PG failure, manual recovery and repeated runs without rewriting confirmed facts", async () => {
+it("distinguishes waiting, PG failure and manual recovery without rewriting facts or touching request-scoped caches", async () => {
   const fixture = await seedFixture({ matchStatus: "scheduled" });
   auth.userId = (await db.query.competitionEntries.findFirst({
     where: eq(schema.competitionEntries.id, fixture.entryAId),
@@ -126,9 +126,7 @@ it("distinguishes legitimate waiting, PG failure, manual recovery and repeated r
     triggerInstalled = false;
     const restored = await runSchedulerJobManually({ jobKey: "match-time-auto-award" });
     expect(restored).toMatchObject({ success: true, data: { businessTransitions: 2 } });
-    expect(revalidateMatchPaths).toHaveBeenCalledWith(fixture.seasonId, match.id, {
-      mode: "route",
-    });
+    expect(revalidateMatchPaths).not.toHaveBeenCalled();
     const page = await loadAdminMatchWorkbench({ seasonSlug: fixture.seasonId, matchId: match.id });
     expect(page?.teamARoster?.starters).toHaveLength(5);
     expect(page?.teamBRoster?.starters).toHaveLength(5);
@@ -258,7 +256,7 @@ it("leaves an incomplete declared default lineup waiting without inventing a fif
   }
 });
 
-it("refreshes committed lineups despite a real later proposal SELECT failure, then preserves confirmed lineups on recovery", async () => {
+it("commits lineups despite a later proposal SELECT failure, then preserves them on recovery", async () => {
   const fixture = await seedFixture({ matchStatus: "scheduled", freezeEventRoster: true });
   auth.userId = (await db.query.competitionEntries.findFirst({
     where: eq(schema.competitionEntries.id, fixture.entryAId),
@@ -309,9 +307,7 @@ it("refreshes committed lineups despite a real later proposal SELECT failure, th
       safeContext: { phase: "proposal_read_after_lineups" },
     });
     expect(JSON.stringify(logged)).not.toMatch(/match_time_proposals|SELECT|params/);
-    expect(revalidateMatchPaths).toHaveBeenCalledWith(fixture.seasonId, match.id, {
-      mode: "route",
-    });
+    expect(revalidateMatchPaths).not.toHaveBeenCalled();
     const rosters = await db
       .select()
       .from(schema.matchRosters)

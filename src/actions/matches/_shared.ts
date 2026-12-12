@@ -2,6 +2,20 @@ import { eq, and, or } from "drizzle-orm";
 import { db } from "@/db/client";
 import { competitionEntries } from "@/db/schema";
 import { getMatchOrThrow } from "@/lib/action-utils";
+import { deliverMatchProjectionInvalidations } from "@/lib/matches/projection-invalidation/delivery";
+import { captureException } from "@/lib/observability/server";
+
+/** The committed result stays committed when presentation invalidation fails. */
+export async function revalidateMatchAfterCommit(
+  matchId: string,
+  operation: string,
+): Promise<void> {
+  try {
+    await deliverMatchProjectionInvalidations("action", [matchId]);
+  } catch (error) {
+    captureException("action.match_refresh_failure", error, { scope: "action", operation });
+  }
+}
 
 /**
  * 获取队长所属的队伍 ID（用于 roster 提交和 scheduling 的队长身份校验）。

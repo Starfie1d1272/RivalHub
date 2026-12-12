@@ -79,7 +79,7 @@ export async function runResourceIntegrationSmoke(
   if (!/^sha256:[0-9a-f]{64}$/.test(image) || !/^[a-z0-9-]{1,48}$/.test(seed))
     throw new Error("INVALID_LOCAL_SMOKE_ARGUMENTS");
   process.umask(0o077);
-  const { assertBaselineReadiness } = await import("./resource-baseline.mjs");
+  const { assertBaselineReadiness, nextCliPath } = await import("./resource-baseline.mjs");
   const root = process.cwd();
   const appRoot = resolve(options.appRoot ?? root);
   const sha = execute("git", ["rev-parse", "HEAD"], undefined, appRoot);
@@ -492,7 +492,7 @@ export async function runResourceIntegrationSmoke(
       "--entrypoint",
       realpathSync(resolve(appRoot, "node_modules/.bin/node")),
       image,
-      resolve(appRoot, "node_modules/next/dist/bin/next"),
+      nextCliPath(appRoot),
       "start",
       "-p",
       "3107",

@@ -38,7 +38,7 @@ function shortLink(url: URL): boolean {
 
 /** Cache only the public short code; never forward query strings, cookies or credentials. */
 async function resolveShortLink(code: string): Promise<string | null> {
-  "use cache: remote";
+  "use cache";
   cacheLife({ stale: 0, revalidate: 300, expire: 301 });
   let url = new URL(`https://b23.tv/${code}`);
   const signal = AbortSignal.timeout(2500);
@@ -72,7 +72,7 @@ async function resolveShortLink(code: string): Promise<string | null> {
 async function readCachedRoomStatus(
   room: string,
 ): Promise<{ status: BroadcastStatus; checkedAt: number }> {
-  "use cache: remote";
+  "use cache";
   cacheLife({ stale: 0, revalidate: 60, expire: 61 });
   let status: BroadcastStatus = "unknown";
   try {

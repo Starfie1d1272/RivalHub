@@ -55,7 +55,7 @@ export async function readMatchMvpPanelResults(matchId: string, viewerUserId: st
 export async function settleExpiredMatchMvpVotes(now = new Date(), database: DB = db) {
   const cutoff = new Date(now.getTime() - MVP_DEADLINE_MS);
   const candidates = await database
-    .select({ matchId: matches.id, seasonId: seasons.id, seasonSlug: seasons.slug })
+    .select({ matchId: matches.id, seasonId: seasons.id })
     .from(matches)
     .innerJoin(seasons, eq(seasons.id, matches.seasonId))
     .where(
@@ -76,7 +76,7 @@ export async function settleExpiredMatchMvpVotes(now = new Date(), database: DB 
     .orderBy(asc(matches.completedAt), asc(matches.id))
     .limit(100);
 
-  const affectedMatches: Array<{ matchId: string; seasonSlug: string }> = [];
+  let settledCount = 0;
   const failures: unknown[] = [];
   for (const candidate of candidates) {
     try {
@@ -127,16 +127,14 @@ export async function settleExpiredMatchMvpVotes(now = new Date(), database: DB 
         });
         return true;
       });
-      if (settled)
-        affectedMatches.push({ matchId: candidate.matchId, seasonSlug: candidate.seasonSlug });
+      if (settled) settledCount += 1;
     } catch (error) {
       failures.push(error);
     }
   }
   return {
     processed: candidates.length,
-    settled: affectedMatches.length,
-    affectedMatches,
+    settled: settledCount,
     failures,
   };
 }

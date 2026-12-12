@@ -1,5 +1,5 @@
 {
   "minAutoUpgradeFrom": "v2.29.0",
-  "backwardCompatibleSince": "v2.30.0",
-  "upgradeNotice": null
+  "backwardCompatibleSince": "v2.31.0",
+  "upgradeNotice": "本次升级包含不可向后兼容的数据库清理。升级后不支持仅回退旧版镜像；升级失败时需使用升级前加密备份及离线恢复私钥。"
 }

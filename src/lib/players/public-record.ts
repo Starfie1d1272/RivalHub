@@ -6,6 +6,7 @@ import type { SelectedFields } from "drizzle-orm/pg-core";
 import { db, type DB, type TxDb } from "@/db/client";
 import { cacheLife, cacheTag } from "next/cache";
 import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import {
   matchRosters,
   matchRosterPlayers,
@@ -128,9 +129,9 @@ async function loadPublicPlayerRecords(userId: string, database: DB | TxDb = db)
 
 /** Only public profiles call the default read after their live identity check. */
 async function cachedPublicPlayerRecords(userId: string) {
-  "use cache: remote";
+  "use cache";
   cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   return loadPublicPlayerRecords(userId);
 }
 

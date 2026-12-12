@@ -9,8 +9,6 @@ const reconcileRoomMock = vi.hoisted(() => vi.fn());
 const seasonMock = vi.hoisted(() => vi.fn());
 const submitAppealMock = vi.hoisted(() => vi.fn());
 const resolveAppealMock = vi.hoisted(() => vi.fn());
-const deliveryState = vi.hoisted(() => ({ pending: true }));
-const updateMock = vi.hoisted(() => vi.fn());
 const cacheMock = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
@@ -18,11 +16,6 @@ const cacheMock = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => cacheMock);
-vi.mock("@/lib/matches/projection-invalidation/next-adapter", async (original) => ({
-  ...(await original<typeof import("@/lib/matches/projection-invalidation/next-adapter")>()),
-  observeHardExpiry: async (_tags: string[], settle: (confirmed: boolean) => Promise<void>) =>
-    settle(true),
-}));
 vi.mock("@/lib/auth/session", async (original) => ({
   ...(await original<typeof import("@/lib/auth/session")>()),
   getCurrentUserAuthorization: authorizationMock,
@@ -39,7 +32,6 @@ vi.mock("@/lib/auth/session", async (original) => ({
 vi.mock("@/db/client", () => ({
   db: {
     select: selectMock,
-    update: updateMock,
     query: { seasons: { findFirst: seasonMock } },
   },
 }));
@@ -86,7 +78,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   authorizationMock.mockResolvedValue(null);
   matchMock.mockResolvedValue({ id: "match-1", seasonId: "season-1" });
-  deliveryState.pending = true;
   let selectedTable = "";
   const chain = {
     from: vi.fn(),
@@ -99,44 +90,33 @@ beforeEach(() => {
     selectedTable = String(table[Symbol.for("drizzle:Name")]);
     return chain;
   });
-  chain.innerJoin.mockReturnValue(chain);
+  chain.innerJoin.mockImplementation(() => {
+    selectedTable = "delivery";
+    return chain;
+  });
   chain.leftJoin.mockReturnValue(chain);
   chain.where.mockImplementation(() =>
-    selectedTable === "match_veto_invalidations" ? chain.limit() : chain,
-  );
-  chain.limit.mockImplementation(async () =>
-    selectedTable === "match_veto_invalidations"
-      ? deliveryState.pending
-        ? [
-            {
-              matchId,
-              generation: BigInt(7),
-              slug: "draft-season",
-              seasonId: "season-1",
-              matchStatus: "finished",
-              affectedFacts: ["veto"],
-            },
-          ]
-        : []
-      : [
+    selectedTable === "delivery"
+      ? [
           {
-            id: "season-1",
+            matchId,
             slug: "draft-season",
             seasonId: "season-1",
-            entryAId: "entry-a",
-            entryBId: "entry-b",
-            stage: "stage",
+            matchStatus: "finished",
           },
-        ],
+        ]
+      : chain,
   );
-  const updateChain = { set: vi.fn(), where: vi.fn() };
-  updateChain.set.mockImplementation((patch) => {
-    updateChain.where.mockImplementation(async () => {
-      if ("publishedGeneration" in patch) deliveryState.pending = false;
-    });
-    return updateChain;
-  });
-  updateMock.mockReturnValue(updateChain);
+  chain.limit.mockImplementation(async () => [
+    {
+      id: "season-1",
+      slug: "draft-season",
+      seasonId: "season-1",
+      entryAId: "entry-a",
+      entryBId: "entry-b",
+      stage: "stage",
+    },
+  ]);
   selectMock.mockReturnValue(chain);
   publicSeasonMock.mockResolvedValue(null);
   readViewMock.mockResolvedValue({ seasonSlug: "draft-season", match: { id: "match-1" } });
@@ -183,7 +163,6 @@ describe("Veto Room action read authorization", () => {
     "returns the latest room without invalidating caches for %s reconciliation",
     async (outcome) => {
       publicSeasonMock.mockResolvedValue({ id: "season-1", slug: "draft-season" });
-      deliveryState.pending = false;
       const receipt = { outcome, changed: false, committedRevision: 7, affectedFacts: [] };
       reconcileRoomMock.mockResolvedValue(receipt);
       const room = { seasonSlug: "draft-season", match: { id: matchId }, session: { revision: 7 } };
@@ -196,7 +175,7 @@ describe("Veto Room action read authorization", () => {
           room,
           receipt,
           refreshFailed: false,
-          postCommit: { invalidation: "complete", projection: "complete" },
+          postCommit: { projection: "complete" },
         },
       });
       expect(readViewMock).toHaveBeenCalledWith(matchId, null, "season-1");
@@ -224,7 +203,7 @@ describe("Veto Room action read authorization", () => {
         room: null,
         refreshFailed: true,
         receipt: { changed: true },
-        postCommit: { invalidation: "complete", projection: "pending" },
+        postCommit: { projection: "pending" },
       });
       expect(cacheMock.revalidateTag).toHaveBeenCalledWith(PUBLIC_STATS_TAG, { expire: 0 });
     },
@@ -239,7 +218,7 @@ describe("Veto Room action read authorization", () => {
       room: null,
       refreshFailed: true,
       receipt: { changed: true },
-      postCommit: { invalidation: "complete", projection: "pending" },
+      postCommit: { projection: "pending" },
     });
     expect(cacheMock.revalidateTag).toHaveBeenCalledWith(PUBLIC_STATS_TAG, { expire: 0 });
     expect(cacheMock.updateTag).not.toHaveBeenCalled();
@@ -257,7 +236,6 @@ describe("Veto Room action read authorization", () => {
 });
 
 it("preserves a committed appeal submission when its response projection fails", async () => {
-  deliveryState.pending = true;
   submitAppealMock.mockResolvedValueOnce(undefined);
   readViewMock.mockRejectedValueOnce(new Error("projection unavailable"));
   const result = await submitVetoRoomAppeal({
@@ -273,7 +251,6 @@ it("preserves a committed appeal submission when its response projection fails",
 });
 
 it("preserves a committed rejection when its response projection fails", async () => {
-  deliveryState.pending = true;
   resolveAppealMock.mockResolvedValueOnce(undefined);
   readViewMock.mockRejectedValueOnce(new Error("projection unavailable"));
   const result = await resolveVetoRoomAppeal({
@@ -289,35 +266,31 @@ it("preserves a committed rejection when its response projection fails", async (
   expect(resolveAppealMock).toHaveBeenCalledTimes(1);
 });
 
-it("retains failed invalidation and retries it on a later no-change reconcile without replaying the command", async () => {
-  deliveryState.pending = true;
+it("keeps a committed reconciliation when its cache invalidation fails, and the next committed change retries", async () => {
   publicSeasonMock.mockResolvedValue({ id: "season-1", slug: "draft-season" });
-  reconcileRoomMock.mockResolvedValueOnce({
-    outcome: "applied",
-    changed: true,
-    committedRevision: 8,
-    affectedFacts: ["veto"],
-  });
-  let first = true;
+  let fail = true;
   cacheMock.revalidateTag.mockImplementation((tag: string) => {
-    if (tag === PUBLIC_STATS_TAG && first) {
-      first = false;
+    if (tag === PUBLIC_STATS_TAG && fail) {
+      fail = false;
       throw new Error("invalidate unavailable");
     }
   });
-  const firstResult = await runVetoInteraction({ operation: "reconcile", matchId }, "route");
-  expect(firstResult.postCommit.invalidation).toBe("pending");
-  expect(deliveryState.pending).toBe(true);
+  await expect(
+    runVetoInteraction({ operation: "reconcile", matchId }, "route"),
+  ).resolves.toMatchObject({
+    receipt: { changed: true },
+    refreshFailed: false,
+    postCommit: { projection: "complete" },
+  });
   reconcileRoomMock.mockResolvedValueOnce({
     outcome: "idempotent",
     changed: false,
     committedRevision: 8,
     affectedFacts: [],
   });
-  const restored = await runVetoInteraction({ operation: "reconcile", matchId }, "route");
-  expect(restored.postCommit.invalidation).toBe("complete");
-  expect(deliveryState.pending).toBe(false);
-  expect(
-    cacheMock.revalidateTag.mock.calls.filter((call) => call[0] === PUBLIC_STATS_TAG),
-  ).toHaveLength(2);
+  cacheMock.revalidateTag.mockClear();
+  await runVetoInteraction({ operation: "reconcile", matchId }, "route");
+  expect(cacheMock.revalidateTag).not.toHaveBeenCalled();
+  await runVetoInteraction({ operation: "reconcile", matchId }, "route");
+  expect(cacheMock.revalidateTag).toHaveBeenCalledWith(PUBLIC_STATS_TAG, { expire: 0 });
 });

@@ -1,9 +1,15 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import type { LoginForm as LoginFormType } from "@/components/auth/LoginForm";
 let LoginForm: typeof LoginFormType;
+
+class DeploymentUpdateRejected extends Error {}
+
+vi.mock("@/lib/auth/login-update-draft", async (original) => ({
+  ...(await original<typeof import("@/lib/auth/login-update-draft")>()),
+  isDeploymentUpdateRequired: (error: unknown) => error instanceof DeploymentUpdateRejected,
+}));
 
 const actions = vi.hoisted(() => ({
   login: vi.fn(),
@@ -42,7 +48,7 @@ afterEach(() => {
 });
 
 it("requires an explicit update, preserves only email and never replays the rejected login", async () => {
-  actions.login.mockRejectedValue(new UnrecognizedActionError("fixture"));
+  actions.login.mockRejectedValue(new DeploymentUpdateRejected("fixture"));
   const user = userEvent.setup();
   const view = render(<LoginForm />);
   await user.type(screen.getByLabelText("邮箱地址"), "local@example.test");
@@ -79,7 +85,7 @@ it("requires an explicit update, preserves only email and never replays the reje
 });
 
 it("clears both registration passwords and does not preserve a provider token on version mismatch", async () => {
-  actions.register.mockRejectedValue(new UnrecognizedActionError("fixture"));
+  actions.register.mockRejectedValue(new DeploymentUpdateRejected("fixture"));
   const user = userEvent.setup();
   render(<LoginForm initialMode="register" />);
   await user.type(screen.getByLabelText("邮箱地址"), "local@example.test");
@@ -98,7 +104,7 @@ it("clears both registration passwords and does not preserve a provider token on
 it("offers the same explicit recovery for a missing resend action without resending", async () => {
   actions.cooldown = 0;
   actions.register.mockResolvedValue({ success: true, data: { email: "local@example.test" } });
-  actions.resend.mockRejectedValue(new UnrecognizedActionError("fixture"));
+  actions.resend.mockRejectedValue(new DeploymentUpdateRejected("fixture"));
   const user = userEvent.setup();
   render(<LoginForm initialMode="register" />);
   await user.type(screen.getByLabelText("邮箱地址"), "local@example.test");
@@ -127,7 +133,7 @@ it("keeps a transport error distinct and does not offer version recovery or repl
 });
 
 it("keeps the page and email usable when explicit update cannot preserve the email", async () => {
-  actions.login.mockRejectedValue(new UnrecognizedActionError("fixture"));
+  actions.login.mockRejectedValue(new DeploymentUpdateRejected("fixture"));
   const user = userEvent.setup();
   render(<LoginForm />);
   await user.type(screen.getByLabelText("邮箱地址"), "local@example.test");
@@ -162,7 +168,7 @@ it("uses email recovery when a background action detects the update", async () =
   await user.type(screen.getByLabelText("密码", { exact: true }), "PrivatePassword123!");
   const { reportDeploymentUpdate } = await import("@/lib/deployment-update");
   act(() => {
-    reportDeploymentUpdate(new UnrecognizedActionError("fixture"));
+    reportDeploymentUpdate(new DeploymentUpdateRejected("fixture"));
   });
   expect(screen.getByLabelText("密码", { exact: true })).toHaveValue("");
   expect(screen.getByLabelText("邮箱地址")).toHaveValue("local@example.test");

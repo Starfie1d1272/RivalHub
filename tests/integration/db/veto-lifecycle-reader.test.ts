@@ -1,11 +1,7 @@
-import {
-  deliverExistingFixtureVetoInvalidations,
-  flushProjectionAcknowledgements,
-} from "./harness/veto-delivery";
 import { randomUUID } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-vi.mock("@/lib/matches/projection-invalidation/next-adapter", () => ({
+vi.mock("@/lib/matches/projection-invalidation/plan", () => ({
   revalidateMatchProjectionPaths: vi.fn(),
 }));
 vi.mock("@/lib/revalidation", () => ({
@@ -36,7 +32,7 @@ import {
   rewindVetoRoom,
   submitVetoAppeal,
 } from "@/lib/matches/veto-room/service";
-import { runMatchVetoScheduledJob } from "@/lib/scheduler/runners";
+import { runMatchVetoTimeoutJob } from "@/lib/scheduler/runners";
 import { seedFixture, NOW } from "./harness/mizar";
 
 // Real default build + PG locks/facts: publication cannot authorize recovery,
@@ -108,45 +104,10 @@ describe("veto lifecycle shipped reader1/publisher0", () => {
     expect(maps.find((m) => m.id === f.mapOneId)!.startedAt).not.toBeNull();
     await readVetoRoomCore(f.matchId);
     await reconcileVetoRoom(f.matchId);
-    // A delivery-only invocation may drain durable cache work, without
-    // publishing the independently disabled appeal-closure transition.
-    // Reproduce the CI worker queue: earlier specs can leave more than the
-    // production scheduler's 50-delivery batch. These are real session facts,
-    // not manually acknowledged outbox rows.
-    const previousRooms = Array.from({ length: 55 }, () => randomUUID());
-    await db.insert(schema.matches).values(
-      previousRooms.map((id) => ({
-        id,
-        seasonId: f.seasonId,
-        entryAId: f.entryAId,
-        entryBId: f.entryBId,
-        stage: "fixture-stage",
-        format: "bo3" as const,
-        status: "cancelled" as const,
-      })),
-    );
-    await db.insert(schema.matchVetoSessions).values(previousRooms.map((matchId) => ({ matchId })));
-    expect(
-      (
-        await db
-          .select()
-          .from(schema.matchVetoInvalidations)
-          .where(
-            gt(
-              schema.matchVetoInvalidations.generation,
-              schema.matchVetoInvalidations.publishedGeneration,
-            ),
-          )
-      ).length,
-    ).toBeGreaterThan(50);
-    await deliverExistingFixtureVetoInvalidations();
     // The worker may still contain other matches with legitimate scheduled work.
     const reconcile = vi.spyOn(vetoRoom, "reconcileVetoRoom");
     try {
-      await runMatchVetoScheduledJob();
-      await flushProjectionAcknowledgements();
-      await runMatchVetoScheduledJob();
-      await flushProjectionAcknowledgements();
+      await runMatchVetoTimeoutJob();
       expect(reconcile).not.toHaveBeenCalledWith(f.matchId);
     } finally {
       reconcile.mockRestore();

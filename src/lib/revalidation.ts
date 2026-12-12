@@ -9,7 +9,6 @@ import {
   PUBLIC_HOME_TAG,
   PUBLIC_SEASON_CATALOG_TAG,
   PUBLIC_STATS_TAG,
-  PUBLIC_STATS_PLAYER_NAMES_TAG,
   ALL_EVENT_STATS_TAG,
   eventStatsTag,
   matchStatsTag,
@@ -19,7 +18,6 @@ import {
   publicSeasonInfoTag,
   seasonMatchesTag,
   seasonParticipantsTag,
-  seasonStandingsTag,
 } from "@/lib/cache/tags";
 
 const seasonPages = {
@@ -44,7 +42,6 @@ type RevalidationOptions = {
   mode?: RevalidationMode;
   statistics?: StatisticsScope;
   statisticsReason?: StatsInvalidationReason;
-  seenTags?: Map<string, boolean>;
 };
 
 /** Server Action semantics: invalidate immediately for read-your-own-writes. */
@@ -54,14 +51,13 @@ export function updatePublicSeasonTags(
   options: RevalidationOptions = {},
 ): void {
   if (options.statistics)
-    expirePublicStatsTags(options.statistics, "action", options.statisticsReason, options.seenTags);
-  expirePublicTag(PUBLIC_SEASON_CATALOG_TAG, "action", options.seenTags);
-  expirePublicTag(publicSeasonTag(slug), "action", options.seenTags);
-  expirePublicTag(PUBLIC_HOME_TAG, "action", options.seenTags);
+    expirePublicStatsTags(options.statistics, "action", options.statisticsReason);
+  expirePublicTag(PUBLIC_SEASON_CATALOG_TAG, "action");
+  expirePublicTag(publicSeasonTag(slug), "action");
+  expirePublicTag(PUBLIC_HOME_TAG, "action");
   if (seasonId) {
-    expirePublicTag(seasonParticipantsTag(seasonId), "action", options.seenTags);
-    expirePublicTag(seasonMatchesTag(seasonId), "action", options.seenTags);
-    expirePublicTag(seasonStandingsTag(seasonId), "action", options.seenTags);
+    expirePublicTag(seasonParticipantsTag(seasonId), "action");
+    expirePublicTag(seasonMatchesTag(seasonId), "action");
   }
 }
 
@@ -72,19 +68,14 @@ export function revalidatePublicSeasonTags(
   options: RevalidationOptions = {},
 ): void {
   if (options.statistics)
-    expirePublicStatsTags(options.statistics, "route", options.statisticsReason, options.seenTags);
-  expirePublicTag(PUBLIC_SEASON_CATALOG_TAG, "route", options.seenTags);
-  expirePublicTag(publicSeasonTag(slug), "route", options.seenTags, "max");
-  expirePublicTag(PUBLIC_HOME_TAG, "route", options.seenTags);
+    expirePublicStatsTags(options.statistics, "route", options.statisticsReason);
+  expirePublicTag(PUBLIC_SEASON_CATALOG_TAG, "route");
+  expirePublicTag(publicSeasonTag(slug), "route", "max");
+  expirePublicTag(PUBLIC_HOME_TAG, "route");
   if (seasonId) {
-    expirePublicTag(seasonParticipantsTag(seasonId), "route", options.seenTags, "max");
-    expirePublicTag(seasonMatchesTag(seasonId), "route", options.seenTags, "max");
-    expirePublicTag(seasonStandingsTag(seasonId), "route", options.seenTags, "max");
+    expirePublicTag(seasonParticipantsTag(seasonId), "route", "max");
+    expirePublicTag(seasonMatchesTag(seasonId), "route", "max");
   }
-}
-
-export function revalidatePublicHomeTag(): void {
-  revalidateTag(PUBLIC_HOME_TAG, { expire: 0 });
 }
 
 export function updatePublicHomeTag(): void {
@@ -100,43 +91,21 @@ export function updatePublicSeasonInfoTag(seasonId: string): void {
   updateTag(publicSeasonInfoTag(seasonId));
 }
 
-export function revalidatePublicPlayerTags(userIds: readonly string[], namesChanged = false): void {
-  if (!userIds.length) return;
-  for (const userId of userIds) revalidateTag(publicPlayerTag(userId), "max");
-  revalidatePublicHomeTag();
-  if (namesChanged) revalidatePublicStatsPlayerNames();
-}
-
 export function updatePublicPlayerTag(userId: string): void {
   updateTag(publicPlayerTag(userId));
   updatePublicHomeTag();
 }
 
-export function revalidatePublicStatsPlayerNames(): void {
-  revalidateTag(PUBLIC_STATS_PLAYER_NAMES_TAG, { expire: 0 });
-}
-
-export function updatePublicStatsPlayerNames(): void {
-  updateTag(PUBLIC_STATS_PLAYER_NAMES_TAG);
-}
-
-export function expirePublicTag(
-  tag: string,
-  mode: RevalidationMode,
-  seen?: Map<string, boolean>,
-  profile?: "max",
-): void {
-  if (seen?.has(tag)) return;
+/** Server Actions expire immediately; route handlers hard-expire, or revalidate in the background for "max". */
+export function expirePublicTag(tag: string, mode: RevalidationMode, profile?: "max"): void {
   if (mode === "action") updateTag(tag);
   else revalidateTag(tag, profile ?? { expire: 0 });
-  seen?.set(tag, mode === "action" || !profile);
 }
 
 function expirePublicStatsTags(
   scope: StatisticsScope,
   mode: RevalidationMode,
   reason: StatsInvalidationReason = "season_or_other",
-  seen?: Map<string, boolean>,
 ): void {
   const tags = [PUBLIC_STATS_TAG];
   if (scope === "all") tags.push(ALL_EVENT_STATS_TAG);
@@ -145,10 +114,9 @@ function expirePublicStatsTags(
     tags.push(eventStatsTag(scope.seasonId));
     if (scope.matchId) tags.push(matchStatsTag(scope.matchId));
   }
-  if (tags.every((tag) => seen?.has(tag))) return;
   recordStatsInvalidation(reason, "attempted");
   try {
-    for (const tag of tags) expirePublicTag(tag, mode, seen);
+    for (const tag of tags) expirePublicTag(tag, mode);
     recordStatsInvalidation(reason, "completed");
   } catch (error) {
     recordStatsInvalidation(reason, "failed");

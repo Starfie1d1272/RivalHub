@@ -16,7 +16,6 @@ import {
 } from "@/db/schema";
 import {
   PUBLIC_SEASON_CATALOG_TAG,
-  PUBLIC_STATS_PLAYER_NAMES_TAG,
   publicSeasonTag,
   seasonMatchesTag,
   seasonParticipantsTag,
@@ -81,7 +80,7 @@ export async function readSeasons() {
 }
 
 export async function readSeason(seasonId: string, slug: string) {
-  "use cache: remote";
+  "use cache";
   cacheLife("seconds");
   cacheTag(PUBLIC_SEASON_CATALOG_TAG, publicSeasonTag(slug), seasonMatchesTag(seasonId));
   const season = await getPublicSeasonBySlug(slug);
@@ -91,9 +90,9 @@ export async function readSeason(seasonId: string, slug: string) {
 }
 
 export async function readTeams(seasonId: string, slug: string) {
-  "use cache: remote";
+  "use cache";
   cacheLife("seconds");
-  cacheTag(publicSeasonTag(slug), seasonParticipantsTag(seasonId), PUBLIC_STATS_PLAYER_NAMES_TAG);
+  cacheTag(publicSeasonTag(slug), seasonParticipantsTag(seasonId));
   const season = await getPublicSeasonBySlug(slug);
   if (season?.id !== seasonId) return null;
   if (season.competitionTemplate === "major") {
@@ -282,7 +281,7 @@ export function matchDto(
 type MatchQuery = z.output<typeof matchQuery>;
 
 export async function readMatches(seasonId: string, slug: string, query?: MatchQuery) {
-  "use cache: remote";
+  "use cache";
   cacheLife("seconds");
   cacheTag(publicSeasonTag(slug), seasonMatchesTag(seasonId), seasonParticipantsTag(seasonId));
   const condition = and(

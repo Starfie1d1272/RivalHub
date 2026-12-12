@@ -12,11 +12,7 @@ import {
   selectSelfServiceMergePair,
 } from "@/lib/identity/self-service";
 import { fail, ok, type ActionResult } from "@/types/action";
-import {
-  updatePublicPlayerTag,
-  updatePublicStatsPlayerNames,
-  updatePublicStatsTag,
-} from "@/lib/revalidation";
+import { updatePublicPlayerTag, updatePublicStatsTag } from "@/lib/revalidation";
 import { safeRegistrationReturnPath } from "@/lib/registrations/return-path";
 
 const selfServiceMergeSchema = z.object({
@@ -54,7 +50,6 @@ export async function executeSelfServiceUserMerge(
     await destroyUserSession();
     updatePublicPlayerTag(pair.canonicalUserId);
     updatePublicPlayerTag(pair.mergedUserId);
-    updatePublicStatsPlayerNames();
     updatePublicStatsTag("identity", "all");
     revalidatePath("/settings/security");
     revalidatePath("/settings/education");

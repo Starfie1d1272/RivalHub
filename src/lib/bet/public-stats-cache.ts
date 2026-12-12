@@ -10,6 +10,7 @@ import {
   publicSeasonTag,
   publicBetTag,
 } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { preserveBetPublicFillFailure } from "./public-stats-failure";
 import type { UnifiedBoardScope } from "./board-read";
 import {
@@ -19,9 +20,13 @@ import {
 } from "./public-stats-read";
 
 async function cachedStats(seasonId: string, slug: string, scope: BetPublicStatsScope) {
-  "use cache: remote";
-  // Public aggregates stay warm until their domain tags are invalidated.
-  cacheLife({ stale: 0, revalidate: Infinity, expire: Infinity });
+  "use cache";
+  // Domain tags expire on every foreground market write; the bound covers scheduler settlement.
+  cacheLife({
+    stale: 0,
+    revalidate: PUBLIC_STATS_CACHE_LIFE.revalidate,
+    expire: PUBLIC_STATS_CACHE_LIFE.expire,
+  });
   cacheTag(
     publicBetTag(seasonId),
     publicSeasonTag(slug),

@@ -6,7 +6,6 @@ import { runPredictionReconciliationJob } from "@/lib/predictions/reconciliation
 
 import { refreshSteamProfiles } from "@/lib/steam-profiles";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import {
   matchVetoSessions,
@@ -19,19 +18,10 @@ import {
 import { maybeAdvanceFromRegistration } from "@/lib/seasons/transitions";
 import { runDraftTimeoutCron } from "@/lib/draft/operations";
 import { runMatchTimeAutoAwardCron } from "@/lib/matches/time-auto-award";
-import {
-  CommittedDefaultLineupsError,
-  DefaultLineupMaterializationError,
-} from "@/lib/matches/default-lineup-error";
+import { DefaultLineupMaterializationError } from "@/lib/matches/default-lineup-error";
 import { purgeExpiredEducationEvidence } from "@/lib/education/retention";
 import { ensureRegistrationOpenForParticipantInTx } from "@/lib/seasons/registration-recovery";
-import {
-  revalidateMatchPaths,
-  revalidatePublicSeasonTags,
-  revalidateSeasonPaths,
-} from "@/lib/revalidation";
 import { reconcileVetoRoom } from "@/lib/matches/veto-room/service";
-import { deliverMatchProjectionInvalidations } from "@/lib/matches/projection-invalidation/delivery";
 import { settleExpiredMatchMvpVotes } from "@/lib/matches/mvp";
 import { reconcileMissingStatisticsProjections } from "@/lib/stats/projection-backfill";
 import type { SchedulerJobKey } from "./definitions";
@@ -54,25 +44,11 @@ export async function runRegistrationDeadlineJob(): Promise<
   let opened = 0;
 
   for (const season of activeSeasons) {
-    let advancedSlug: string | null = null;
-    let openedSlug: string | null = null;
     await db.transaction(async (tx) => {
       const openResult = await ensureRegistrationOpenForParticipantInTx(tx, season.id);
-      if (openResult.opened) {
-        opened += 1;
-        openedSlug = openResult.season.slug;
-      }
-      advancedSlug = await maybeAdvanceFromRegistration(tx, season.id);
-      if (advancedSlug) advanced += 1;
+      if (openResult.opened) opened += 1;
+      if (await maybeAdvanceFromRegistration(tx, season.id)) advanced += 1;
     });
-    const changedSlug = advancedSlug ?? openedSlug;
-    if (changedSlug) {
-      revalidatePublicSeasonTags(changedSlug, season.id);
-    }
-    if (advancedSlug) {
-      revalidatePath(`/${advancedSlug}`);
-      revalidatePath(`/admin/${advancedSlug}/registrations`);
-    }
   }
 
   return {
@@ -87,11 +63,7 @@ export async function runRegistrationDeadlineJob(): Promise<
 }
 
 export async function runDraftTimeoutJob() {
-  const result = await runDraftTimeoutCron((slug) => {
-    revalidateSeasonPaths(slug, ["draft", "draftCaptain", "teams", "adminDraft"], {
-      mode: "route",
-    });
-  });
+  const result = await runDraftTimeoutCron();
   return {
     result: {
       processed: result.picked + result.skipped,
@@ -107,19 +79,8 @@ export async function runDraftTimeoutJob() {
 }
 
 export async function runMatchTimeAutoAwardJob() {
-  const result = await runMatchTimeAutoAwardCron().catch((error) => {
-    if (error instanceof CommittedDefaultLineupsError) {
-      for (const { seasonSlug, matchId } of error.affectedMatches) {
-        revalidateMatchPaths(seasonSlug, matchId, { mode: "route" });
-      }
-    }
-    throw error;
-  });
-  const { affectedMatches, lineupFailures, lineupRequestId, ...summary } = result;
-  for (const { seasonSlug, matchId } of affectedMatches) {
-    revalidateMatchPaths(seasonSlug, matchId, { mode: "route" });
-  }
-  // Refresh every committed success before surfacing a partial batch failure.
+  const result = await runMatchTimeAutoAwardCron();
+  const { lineupFailures, lineupRequestId, ...summary } = result;
   if (lineupFailures.length)
     throw new DefaultLineupMaterializationError(lineupFailures[0], lineupRequestId);
   return {
@@ -143,8 +104,6 @@ export async function runMatchVetoTimeoutJob() {
   const candidates = await db
     .select({
       matchId: matchVetoSessions.matchId,
-      revision: matchVetoSessions.revision,
-      seasonSlug: seasons.slug,
     })
     .from(matchVetoSessions)
     .innerJoin(matches, eq(matches.id, matchVetoSessions.matchId))
@@ -193,31 +152,6 @@ export async function runMatchVetoTimeoutJob() {
   return { result: { processed: candidates.length, changed }, businessTransitions: changed };
 }
 
-/** One physical schedule, independent domain transition and committed projection delivery. */
-export async function runMatchVetoScheduledJob() {
-  let lifecycle: Awaited<ReturnType<typeof runMatchVetoTimeoutJob>> | undefined;
-  let firstFailure: unknown;
-  try {
-    lifecycle = await runMatchVetoTimeoutJob();
-  } catch (error) {
-    firstFailure = error;
-  }
-  let delivery: Awaited<ReturnType<typeof deliverMatchProjectionInvalidations>> | undefined;
-  try {
-    delivery = await deliverMatchProjectionInvalidations("route");
-  } catch (error) {
-    firstFailure ??= error;
-  }
-  if (firstFailure) throw firstFailure;
-  return {
-    result: {
-      ...lifecycle!.result,
-      deliveryProcessed: delivery!.processed,
-    },
-    businessTransitions: lifecycle!.businessTransitions,
-  };
-}
-
 export async function runSchedulerJobByKey(
   key: SchedulerJobKey,
 ): Promise<SchedulerRunnerResult<unknown>> {
@@ -231,7 +165,7 @@ export async function runSchedulerJobByKey(
     case "refresh-steam-profiles":
       return runSteamProfileRefreshJob();
     case "resolve-match-veto-timeouts":
-      return runMatchVetoScheduledJob();
+      return runMatchVetoTimeoutJob();
     case "draft-timeout":
       return runDraftTimeoutJob();
     case "check-registration-deadline":
@@ -244,13 +178,8 @@ export async function runSchedulerJobByKey(
 }
 
 export async function runMatchMvpSettlementJob() {
-  const { affectedMatches, failures, ...result } = await settleExpiredMatchMvpVotes();
-  await deliverMatchProjectionInvalidations(
-    "route",
-    affectedMatches.map(({ matchId }) => matchId),
-  );
-  // Invalidate committed successes even when another match failed. Pending
-  // matches remain due, and scheduler health must report the failed batch.
+  const { failures, ...result } = await settleExpiredMatchMvpVotes();
+  // Pending matches remain due, and scheduler health must report the failed batch.
   if (failures.length > 0) throw new AggregateError(failures, "MVP settlement failed");
   return { result, businessTransitions: result.settled } satisfies SchedulerRunnerResult<
     typeof result
@@ -258,9 +187,8 @@ export async function runMatchMvpSettlementJob() {
 }
 
 export async function runStatisticsProjectionRebuildJob() {
-  const { affectedMatchIds, ...result } = await reconcileMissingStatisticsProjections(db);
+  const result = await reconcileMissingStatisticsProjections(db);
   const transitions = result.rebuilt + result.invalid;
-  await deliverMatchProjectionInvalidations("route", affectedMatchIds);
   if (result.failed > 0)
     throw new Error(`Failed to rebuild ${result.failed} statistics projections`);
   return { result, businessTransitions: transitions } satisfies SchedulerRunnerResult<

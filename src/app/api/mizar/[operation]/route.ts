@@ -31,7 +31,7 @@ import { revalidateMatchPaths } from "@/lib/revalidation";
 import { db } from "@/db/client";
 import { eq } from "drizzle-orm";
 import { seasons } from "@/db/schema";
-import { recordLiveIngestStage } from "@/lib/observability/server";
+import { recordLiveIngestStage, captureException } from "@/lib/observability/server";
 
 type Context = { params: Promise<{ operation: string }> };
 export async function GET(request: Request, context: Context) {
@@ -152,27 +152,38 @@ export async function POST(request: Request, context: Context) {
         input,
       );
       diagnostics.phase = "revalidation";
+      // A duplicate replay commits nothing, so it must not flush presentation caches.
+      if (outcome.duplicate) return Response.json(outcome);
       const { matchId } = z.object({ matchId: z.uuid() }).parse(input);
       const shouldInvalidate = [
         "canonicalized",
         "canonicalized_with_warning",
         "needs_attention",
       ].includes(outcome.outcome);
-      const delivery = shouldInvalidate
-        ? await deliverMatchProjectionInvalidations("route", [matchId])
-        : undefined;
-      if (!outcome.duplicate && !delivery?.processed) {
-        const [season] = await db
-          .select({ slug: seasons.slug })
-          .from(seasons)
-          .where(eq(seasons.id, installation.competitionId));
-        if (season) {
-          if (shouldInvalidate) revalidateMatchPaths(season.slug, matchId, { mode: "route" });
-          else {
-            revalidatePath(`/admin/${season.slug}/matches/${matchId}`);
-            revalidatePath(`/${season.slug}/matches/${matchId}`);
+      try {
+        const delivery = shouldInvalidate
+          ? await deliverMatchProjectionInvalidations("route", [matchId])
+          : undefined;
+        if (!delivery?.processed) {
+          const [season] = await db
+            .select({ slug: seasons.slug })
+            .from(seasons)
+            .where(eq(seasons.id, installation.competitionId));
+          if (season) {
+            if (shouldInvalidate) revalidateMatchPaths(season.slug, matchId, { mode: "route" });
+            else {
+              revalidatePath(`/admin/${season.slug}/matches/${matchId}`);
+              revalidatePath(`/${season.slug}/matches/${matchId}`);
+            }
           }
         }
+      } catch (error) {
+        // The canonical receipt is already committed; bounded cache lifetimes heal a missed fan-out.
+        captureException("mizar.reliable.invalidation_failed", error, {
+          scope: "mizar",
+          operation: "reliable.invalidate",
+          retryable: true,
+        });
       }
       return Response.json(outcome);
     }
@@ -233,26 +244,37 @@ export async function POST(request: Request, context: Context) {
         envelope.lineupSteam64,
       );
       const event = reliableEventV1Schema.parse(envelope.event);
-      if (!outcome.duplicate) invalidateLiveBeforeBoundary(event, revision, outcome.outcome);
+      // A duplicate replay commits nothing, so it must not flush presentation caches.
+      if (outcome.duplicate) return Response.json(outcome);
+      invalidateLiveBeforeBoundary(event, revision, outcome.outcome);
       diagnostics.phase = "revalidation";
       const { matchId } = z.object({ matchId: z.uuid() }).parse(envelope.event);
-      const delivery =
-        outcome.outcome === "canonicalized"
-          ? await deliverMatchProjectionInvalidations("route", [matchId])
-          : undefined;
-      if (!outcome.duplicate && !delivery?.processed) {
-        const [season] = await db
-          .select({ slug: seasons.slug })
-          .from(seasons)
-          .where(eq(seasons.id, installation.competitionId));
-        if (season) {
-          if (outcome.outcome === "canonicalized")
-            revalidateMatchPaths(season.slug, matchId, { mode: "route" });
-          else {
-            revalidatePath(`/admin/${season.slug}/matches/${matchId}`);
-            revalidatePath(`/${season.slug}/matches/${matchId}`);
+      try {
+        const delivery =
+          outcome.outcome === "canonicalized"
+            ? await deliverMatchProjectionInvalidations("route", [matchId])
+            : undefined;
+        if (!delivery?.processed) {
+          const [season] = await db
+            .select({ slug: seasons.slug })
+            .from(seasons)
+            .where(eq(seasons.id, installation.competitionId));
+          if (season) {
+            if (outcome.outcome === "canonicalized")
+              revalidateMatchPaths(season.slug, matchId, { mode: "route" });
+            else {
+              revalidatePath(`/admin/${season.slug}/matches/${matchId}`);
+              revalidatePath(`/${season.slug}/matches/${matchId}`);
+            }
           }
         }
+      } catch (error) {
+        // The canonical receipt is already committed; bounded cache lifetimes heal a missed fan-out.
+        captureException("mizar.reliable.invalidation_failed", error, {
+          scope: "mizar",
+          operation: "reliable.invalidate",
+          retryable: true,
+        });
       }
       return Response.json(outcome);
     }

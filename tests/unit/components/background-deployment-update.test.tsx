@@ -1,7 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 
+class DeploymentUpdateRejected extends Error {}
+
+vi.mock("@/lib/auth/login-update-draft", async (original) => ({
+  ...(await original<typeof import("@/lib/auth/login-update-draft")>()),
+  isDeploymentUpdateRequired: (error: unknown) => error instanceof DeploymentUpdateRejected,
+}));
 const mocks = vi.hoisted(() => ({
   heartbeat: vi.fn(),
   match: vi.fn(),
@@ -42,7 +47,7 @@ it("pauses both automatic actions and preserves a draft until an explicit confir
   let visible: DocumentVisibilityState = "visible";
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visible);
   vi.spyOn(document, "hidden", "get").mockImplementation(() => visible === "hidden");
-  mocks.heartbeat.mockRejectedValueOnce(new UnrecognizedActionError("fixture"));
+  mocks.heartbeat.mockRejectedValueOnce(new DeploymentUpdateRejected("fixture"));
   mocks.match.mockResolvedValue({ success: true, data: "ok" });
   const reload = vi.fn();
   const originalWindow = window;
@@ -115,7 +120,7 @@ it("keeps ordinary network failure recovery and does not signal an update", asyn
 it("stops the match action after its own version error without refreshing the route", async () => {
   const { MatchContextRefresh } = await import("@/components/matches/MatchContextRefresh");
   const { DeploymentUpdateNotice } = await import("@/components/layout/DeploymentUpdateNotice");
-  mocks.match.mockRejectedValueOnce(new UnrecognizedActionError("fixture"));
+  mocks.match.mockRejectedValueOnce(new DeploymentUpdateRejected("fixture"));
   render(
     <>
       <DeploymentUpdateNotice />

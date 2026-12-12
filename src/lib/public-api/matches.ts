@@ -12,7 +12,6 @@ import {
 } from "@/db/schema";
 import {
   ALL_EVENT_STATS_TAG,
-  PUBLIC_STATS_PLAYER_NAMES_TAG,
   eventStatsTag,
   matchStatsTag,
   publicSeasonTag,
@@ -69,7 +68,6 @@ function matchTags(matchId: string, seasonId: string, slug: string) {
     matchStatsTag(matchId),
     eventStatsTag(seasonId),
     ALL_EVENT_STATS_TAG,
-    PUBLIC_STATS_PLAYER_NAMES_TAG,
   );
 }
 
@@ -90,7 +88,7 @@ function sanitizeFilenameToken(value: string) {
 }
 
 export async function readMatch(matchId: string, seasonId: string, slug: string) {
-  "use cache: remote";
+  "use cache";
   cacheLife("seconds");
   matchTags(matchId, seasonId, slug);
   const match = await db.query.matches.findFirst({
@@ -319,7 +317,7 @@ async function mapSnapshot(
 }
 
 export async function readMapData(mapId: string, matchId: string, seasonId: string, slug: string) {
-  "use cache: remote";
+  "use cache";
   cacheLife("seconds");
   matchTags(matchId, seasonId, slug);
   return db.transaction((tx) => mapSnapshot(tx, mapId, matchId, seasonId, slug), {

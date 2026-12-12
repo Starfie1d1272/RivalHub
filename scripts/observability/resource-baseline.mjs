@@ -1,10 +1,16 @@
 // Controlled loopback-only production-build fixture; never targets a deployment.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { assertReleaseIdentity } from "../../src/lib/release/identity.ts";
+
+/** The `next` executable as declared by the installed package's own bin field. */
+export function nextCliPath(root) {
+  const manifest = resolve(root, "node_modules/next/package.json");
+  return resolve(dirname(manifest), JSON.parse(readFileSync(manifest, "utf8")).bin.next);
+}
 
 export async function assertBaselineReadiness(response, expected) {
   if (!response.ok) throw new Error(`Readiness HTTP ${response.status}`);
@@ -54,7 +60,7 @@ async function main() {
   if (env.RIVALHUB_DB_TARGET !== "local") throw new Error("Local target required");
   const root = process.cwd();
   const node = realpathSync("node_modules/.bin/node");
-  const next = resolve("node_modules/next/dist/bin/next");
+  const next = nextCliPath(process.cwd());
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const expectedIdentity = assertReleaseIdentity(
     { releaseTag: env.RIVALHUB_RELEASE_TAG, releaseCommit: env.RIVALHUB_RELEASE_COMMIT },

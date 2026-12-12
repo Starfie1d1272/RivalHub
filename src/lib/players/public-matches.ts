@@ -13,6 +13,7 @@ import {
   seasons,
 } from "@/db/schema";
 import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { preservePublicStatsDependencyFailure } from "@/lib/stats/availability";
 import { loadCurrentProjectionRefs, loadStatsContext } from "@/lib/stats/tournament-scope";
 import { publicPlayerAppearancesQuery } from "./public-record";
@@ -280,9 +281,9 @@ async function loadPersonalMaps(tx: TxDb, userId: string, candidates: Candidate[
 
 /** Identity has been checked live by the public profile/record entrypoint. */
 export async function getRecentPublicPlayerMatches(userId: string) {
-  "use cache: remote";
+  "use cache";
   cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   return preservePublicStatsDependencyFailure(async () =>
     (
       await candidateMatches(
@@ -296,9 +297,9 @@ export async function getRecentPublicPlayerMatches(userId: string) {
 }
 
 export async function getPublicPlayerMatchFilters(userId: string) {
-  "use cache: remote";
+  "use cache";
   cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   return preservePublicStatsDependencyFailure(async () =>
     (
       await publicPlayerAppearancesQuery(db, userId, {
@@ -311,9 +312,9 @@ export async function getPublicPlayerMatchFilters(userId: string) {
 }
 
 export async function getPublicPlayerMatches(userId: string, query: PlayerMatchesQuery) {
-  "use cache: remote";
+  "use cache";
   cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   return preservePublicStatsDependencyFailure(() =>
     db.transaction(
       async (tx) => {

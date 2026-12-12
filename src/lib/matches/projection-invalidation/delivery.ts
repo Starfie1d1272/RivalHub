@@ -1,93 +1,36 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
-import { db, type DB } from "@/db/client";
-import { matchVetoInvalidations, matches, seasons } from "@/db/schema";
-import { captureException } from "@/lib/observability/server";
-import { observeHardExpiry, revalidateMatchProjectionPaths } from "./next-adapter";
+import { eq, inArray } from "drizzle-orm";
+import { db } from "@/db/client";
+import { matches, seasons } from "@/db/schema";
+import { revalidateMatchProjectionPaths } from "./plan";
 
-/** The foreground path and scheduler use the same committed watermark and delivery plan. */
+/** Post-commit fan-out for the matches a writer changed; a failed batch throws for the caller to surface. */
 export async function deliverMatchProjectionInvalidations(
   mode: "action" | "route",
-  matchIds?: readonly string[],
-  database: DB = db,
+  matchIds: readonly string[],
+  affectedFacts?: readonly string[],
 ) {
-  if (matchIds?.length === 0) return { processed: 0 };
-  const pending = database
+  if (!matchIds.length) return { processed: 0 };
+  const rows = await db
     .select({
-      matchId: matchVetoInvalidations.matchId,
-      generation: matchVetoInvalidations.generation,
-      affectedFacts: matchVetoInvalidations.affectedFacts,
+      matchId: matches.id,
       slug: seasons.slug,
       seasonId: seasons.id,
       matchStatus: matches.status,
     })
-    .from(matchVetoInvalidations)
-    .innerJoin(matches, eq(matches.id, matchVetoInvalidations.matchId))
+    .from(matches)
     .innerJoin(seasons, eq(seasons.id, matches.seasonId))
-    .where(
-      and(
-        gt(matchVetoInvalidations.generation, matchVetoInvalidations.publishedGeneration),
-        matchIds ? inArray(matchVetoInvalidations.matchId, [...matchIds]) : undefined,
-      ),
-    );
-  const rows = await (matchIds
-    ? pending
-    : pending.orderBy(asc(matchVetoInvalidations.updatedAt)).limit(50));
-  if (!rows.length) return { processed: 0 };
-
-  const seenTags = new Map<string, boolean>();
-  const delivered: typeof rows = [];
-  const failures: typeof rows = [];
+    .where(inArray(matches.id, [...matchIds]));
   let firstFailure: unknown;
+  let failed = false;
   for (const row of rows) {
     try {
-      revalidateMatchProjectionPaths(
-        row,
-        { changed: true, affectedFacts: row.affectedFacts },
-        { mode, seenTags },
-      );
-      delivered.push(row);
+      revalidateMatchProjectionPaths(row, { changed: true, affectedFacts }, { mode });
     } catch (error) {
-      failures.push(row);
       firstFailure ??= error;
+      failed = true;
     }
   }
-
-  const captured = (batch: typeof rows) =>
-    and(
-      gt(matchVetoInvalidations.generation, matchVetoInvalidations.publishedGeneration),
-      sql`(${matchVetoInvalidations.matchId}, ${matchVetoInvalidations.generation}) IN (${sql.join(
-        batch.map(({ matchId, generation }) => sql`(${matchId}::uuid, ${generation}::bigint)`),
-        sql`, `,
-      )})`,
-    );
-  if (delivered.length) {
-    const hardTags = [...seenTags].filter(([, hard]) => hard).map(([tag]) => tag);
-    await observeHardExpiry(hardTags, async (confirmed) => {
-      try {
-        await database
-          .update(matchVetoInvalidations)
-          .set(
-            confirmed
-              ? { publishedGeneration: sql`${matchVetoInvalidations.generation}` }
-              : { updatedAt: sql`clock_timestamp()` },
-          )
-          .where(captured(delivered));
-      } catch (error) {
-        captureException("match.projection_invalidation.settle_failed", error, {
-          scope: "match",
-          operation: "projection-invalidation.settle",
-          retryable: true,
-        });
-      }
-    });
-  }
-  if (failures.length) {
-    await database
-      .update(matchVetoInvalidations)
-      .set({ updatedAt: sql`clock_timestamp()` })
-      .where(captured(failures));
-    throw firstFailure;
-  }
+  if (failed) throw firstFailure;
   return { processed: rows.length };
 }

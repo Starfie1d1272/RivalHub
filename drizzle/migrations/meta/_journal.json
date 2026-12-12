@@ -29,6 +29,13 @@
       "when": 1796758159267,
       "tag": "0003_self-hosting-settings",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797028840478,
+      "tag": "0004_retire_veto_invalidation_watermark",
+      "breakpoints": true
     }
   ]
 }

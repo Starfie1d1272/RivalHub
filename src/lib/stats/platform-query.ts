@@ -15,6 +15,7 @@ import {
   PUBLIC_STATS_TAG,
   eventStatsTag,
 } from "@/lib/cache/tags";
+import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { AppError, ErrorCode, isAppErrorCode } from "@/lib/errors";
 import { getPublicSeasonStagePresentation } from "@/lib/seasons/public-stage";
 import { STATISTICS_PROJECTION_VERSION } from "./projection-version";
@@ -59,17 +60,17 @@ export async function getOfficialStatsMapCatalog(seasonIds: string[]) {
     );
 }
 async function cachedOfficialStatsMapCatalog(seasonIds: string[]) {
-  "use cache: remote";
+  "use cache";
   // Veto-only updates invalidate the season catalog without invalidating statistics.
   cacheTag(PUBLIC_STATS_TAG, PUBLIC_SEASON_CATALOG_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   return getOfficialStatsMapCatalog(seasonIds);
 }
 async function cachedPlatformStats(scope: PlatformStatsScope, versions: string) {
-  "use cache: remote";
+  "use cache";
   if (scope.seasonId) cacheTag(ALL_EVENT_STATS_TAG, eventStatsTag(scope.seasonId));
   else cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   void versions;
   return observeStatsCacheFill("platform", () =>
     observePublicStatsFill(() =>
@@ -85,10 +86,10 @@ async function cachedPublicRecordEvents(
   filter: Parameters<typeof getTournamentRecordEvents>[1],
   version: string,
 ) {
-  "use cache: remote";
+  "use cache";
   if (scope.seasonId) cacheTag(ALL_EVENT_STATS_TAG, eventStatsTag(scope.seasonId));
   else cacheTag(PUBLIC_STATS_TAG);
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  cacheLife(PUBLIC_STATS_CACHE_LIFE);
   void version;
   return preservePublicStatsDependencyFailure(async () => {
     try {

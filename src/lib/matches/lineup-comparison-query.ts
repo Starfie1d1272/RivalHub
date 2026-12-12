@@ -67,8 +67,8 @@ async function getLineupPopulation(
   cutoff: string | null,
   revision: string,
 ) {
-  "use cache: remote";
-  cacheLife({ stale: 60, revalidate: Infinity, expire: Infinity });
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 600, expire: 3600 });
   const keyFor = (value: string) =>
     JSON.stringify([POPULATION_VERSION, value, cutoff, excludeMatchId]);
   return preservePublicStatsDependencyFailure(() =>
