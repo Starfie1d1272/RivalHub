@@ -1,4 +1,4 @@
-import { lockSeasonForTournamentInTx } from "./guard";
+import { lockSeasonForTournamentInTx } from "@/lib/seasons/guard";
 import { officialMatchCondition } from "@/lib/matches/scope";
 import { and, eq } from "drizzle-orm";
 import { writeAuditInTx } from "@/lib/audit/write";

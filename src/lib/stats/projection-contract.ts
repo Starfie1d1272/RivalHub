@@ -1,7 +1,6 @@
-/** Statistics owns the versioned facts written by its current and rollback producers. */
+/** Statistics owns the versioned facts written by its single active producer. */
 export interface StatisticsProjectionContract {
-  current: string;
-  previous: string;
+  projectionVersion: string;
 }
 
 export function readStatisticsProjectionContract(value: unknown): StatisticsProjectionContract {
@@ -9,15 +8,11 @@ export function readStatisticsProjectionContract(value: unknown): StatisticsProj
     throw new Error("Invalid statistics projection contract");
   const contract = value as Record<string, unknown>;
   if (
-    Object.keys(contract).length !== 2 ||
-    typeof contract.current !== "string" ||
-    !contract.current.trim() ||
-    typeof contract.previous !== "string" ||
-    !contract.previous.trim() ||
-    contract.current !== contract.current.trim() ||
-    contract.previous !== contract.previous.trim() ||
-    contract.current === contract.previous
+    Object.keys(contract).length !== 1 ||
+    typeof contract.projectionVersion !== "string" ||
+    !contract.projectionVersion.trim() ||
+    contract.projectionVersion !== contract.projectionVersion.trim()
   )
     throw new Error("Invalid statistics projection contract");
-  return { current: contract.current, previous: contract.previous };
+  return { projectionVersion: contract.projectionVersion };
 }

@@ -74,14 +74,12 @@ import {
 import { partitionRankingPopulation } from "../../../src/lib/stats/ranking";
 import { getStatsLeaderboard } from "../../../src/lib/stats/leaderboard-query";
 import { getVerifiedPlayerStatsBySeason } from "../../../src/lib/stats/public-query";
-import {
-  PREVIOUS_STATISTICS_PROJECTION_VERSION,
-  STATISTICS_PROJECTION_VERSION,
-} from "../../../src/lib/stats/projection-version";
+import { STATISTICS_PROJECTION_VERSION } from "../../../src/lib/stats/projection-version";
 import {
   backfillStatisticsProjectionForMapInTx,
   inspectStatisticsProjectionCoverage,
   reconcileMissingStatisticsProjections,
+  resetStatisticsProjectionScanCursorForTests,
 } from "../../../src/lib/stats/projection-backfill";
 import { invalidateConfirmedDemoIdentityInTx } from "../../../src/lib/identity/statistics-invalidation";
 import { createLocalPool } from "./harness/database";
@@ -102,6 +100,10 @@ async function waitForAdvisoryWait(observer: PoolClient, pid: number): Promise<v
 }
 
 describe("DAK evidence submit persistence", () => {
+  // A superseded reducer version keeps its rows; readers never serve them as current.
+  const RETIRED_STATISTICS_PROJECTION_VERSION =
+    "dak-tournament/1.1.1:performance/1:adapter/2:records/3";
+
   it("serializes mutable Demo workflows on the same map before row locks", async () => {
     const pool = createLocalPool();
     const first = await pool.connect();
@@ -672,7 +674,7 @@ describe("DAK evidence submit persistence", () => {
       } as unknown as typeof currentProjection.facts;
       const previousProjectionSeed = {
         ...currentProjection,
-        projectionVersion: PREVIOUS_STATISTICS_PROJECTION_VERSION,
+        projectionVersion: RETIRED_STATISTICS_PROJECTION_VERSION,
         facts: legacyFacts,
         createdAt: new Date(now.getTime() - 1_000),
       };
@@ -685,7 +687,7 @@ describe("DAK evidence submit persistence", () => {
             eq(schema.matchDemoStatProjections.importId, importId),
             eq(
               schema.matchDemoStatProjections.projectionVersion,
-              PREVIOUS_STATISTICS_PROJECTION_VERSION,
+              RETIRED_STATISTICS_PROJECTION_VERSION,
             ),
           ),
         );
@@ -1646,7 +1648,6 @@ describe("DAK evidence submit persistence", () => {
       expect(truncated).toMatchObject({ complete: false, ready: false, scanned: 1, missing: 0 });
 
       // Old app writes during cutover are repaired independently of page reads.
-      // A stale first candidate must not starve a later valid map with limit=1.
       const orderedCandidates = [
         { mapId: ids.map, importId, revision: evidence.target.evidenceRevision },
         {
@@ -1655,24 +1656,33 @@ describe("DAK evidence submit persistence", () => {
           revision: secondEventEvidence.target.evidenceRevision,
         },
       ].sort((a, b) => a.mapId.localeCompare(b.mapId));
-      await database.delete(schema.matchDemoStatProjections).where(
-        and(
+      const deleteCurrentProjections = () =>
+        database.delete(schema.matchDemoStatProjections).where(
+          and(
+            inArray(
+              schema.matchDemoStatProjections.importId,
+              orderedCandidates.map((row) => row.importId),
+            ),
+            eq(schema.matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
+          ),
+        );
+      const deleteAllProjections = () =>
+        database.delete(schema.matchDemoStatProjections).where(
           inArray(
             schema.matchDemoStatProjections.importId,
             orderedCandidates.map((row) => row.importId),
           ),
-          eq(schema.matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
-        ),
-      );
+        );
+      resetStatisticsProjectionScanCursorForTests();
+      await deleteCurrentProjections();
       await database
         .update(schema.matchDemoImports)
         .set({ validatedRevision: "stale-revision" })
         .where(eq(schema.matchDemoImports.id, orderedCandidates[0]!.importId));
-      await database.delete(schema.statisticsProjectionRepairCursors);
+      // A one-ID window stops at the ineligible prefix; the next sweep resumes after it.
       expect(
         await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 1 }),
       ).toMatchObject({ candidates: 1, scanned: 1, rebuilt: 0, skipped: 1, invalid: 0, failed: 0 });
-      // A new invocation resumes after the stale prefix, even with a one-ID budget.
       expect(
         await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 1 }),
       ).toMatchObject({ candidates: 1, scanned: 1, rebuilt: 1, invalid: 0, failed: 0 });
@@ -1680,43 +1690,28 @@ describe("DAK evidence submit persistence", () => {
         .update(schema.matchDemoImports)
         .set({ validatedRevision: orderedCandidates[0]!.revision })
         .where(eq(schema.matchDemoImports.id, orderedCandidates[0]!.importId));
+      // The window reached the tail, so the cursor wraps and revisits the earlier map.
       expect(
         await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 1 }),
-      ).toMatchObject({ wrapped: true, scanned: 0 });
+      ).toMatchObject({ candidates: 0, scanned: 0 });
       expect(
         await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 1 }),
       ).toMatchObject({ rebuilt: 1, invalid: 0, failed: 0 });
-      // Simulate a worker lost after claiming a range: the persisted cursor is
-      // past still-missing work. Wrap must revisit it, including concurrent runs.
-      await database.delete(schema.matchDemoStatProjections).where(
-        inArray(
-          schema.matchDemoStatProjections.importId,
-          orderedCandidates.map((row) => row.importId),
-        ),
-      );
-      await database
-        .update(schema.statisticsProjectionRepairCursors)
-        .set({ afterMapId: orderedCandidates[1]!.mapId });
-      expect(await reconcileMissingStatisticsProjections(database, { scanLimit: 1 })).toMatchObject(
-        { wrapped: true, scanned: 0 },
-      );
+      // Concurrent sweeps may select the same gap window; lineage locks keep every map single-rebuilt.
+      resetStatisticsProjectionScanCursorForTests();
+      await deleteAllProjections();
       const concurrentDatabase = drizzle(pool, { schema });
       const concurrentRepair = await Promise.all([
-        reconcileMissingStatisticsProjections(concurrentDatabase, { limit: 1, scanLimit: 1 }),
-        reconcileMissingStatisticsProjections(concurrentDatabase, { limit: 1, scanLimit: 1 }),
+        reconcileMissingStatisticsProjections(concurrentDatabase, { limit: 1, scanLimit: 50 }),
+        reconcileMissingStatisticsProjections(concurrentDatabase, { limit: 1, scanLimit: 50 }),
       ]);
       expect(concurrentRepair.map((report) => report.rebuilt)).toEqual([1, 1]);
-      expect(new Set(concurrentRepair.map((report) => report.afterMapId)).size).toBe(2);
+      expect(concurrentRepair.map((report) => report.failed)).toEqual([0, 0]);
       // A persistent PostgreSQL failure in the first map must not consume the
-      // next map's cursor. Inject the failure after real validation, at INSERT.
+      // next map's repair. Inject the failure after real validation, at INSERT.
+      resetStatisticsProjectionScanCursorForTests();
       const failRepair = `fail_repair_${randomUUID().replaceAll("-", "")}`;
-      await database.delete(schema.matchDemoStatProjections).where(
-        inArray(
-          schema.matchDemoStatProjections.importId,
-          orderedCandidates.map((row) => row.importId),
-        ),
-      );
-      await database.update(schema.statisticsProjectionRepairCursors).set({ afterMapId: null });
+      await deleteAllProjections();
       await client.query(`CREATE FUNCTION ${failRepair}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN IF NEW.import_id = '${orderedCandidates[0]!.importId}'::uuid THEN
           RAISE EXCEPTION 'repair failure fixture'; END IF; RETURN NEW; END $$`);
@@ -1727,14 +1722,13 @@ describe("DAK evidence submit persistence", () => {
         queryLog.length = 0;
         const failedScan = await reconcileMissingStatisticsProjections(observedDatabase, {
           limit: 1,
-          scanLimit: 50,
+          scanLimit: 1,
         });
         expect(failedScan).toMatchObject({
           candidates: 1,
           scanned: 1,
           failed: 1,
           rebuilt: 0,
-          budgetExhausted: true,
         });
         console.info(
           JSON.stringify({
@@ -1744,20 +1738,21 @@ describe("DAK evidence submit persistence", () => {
             durationMs: failedScan.durationMs,
           }),
         );
+        // The next sweep crosses the failing prefix and repairs the later map.
         expect(
-          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
+          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 1 }),
         ).toMatchObject({ scanned: 1, rebuilt: 1, failed: 0 });
       } finally {
         await client.query(`DROP TRIGGER IF EXISTS ${failRepair} ON match_demo_stat_projections`);
         await client.query(`DROP FUNCTION ${failRepair}()`);
       }
-      expect(await reconcileMissingStatisticsProjections(database)).toMatchObject({
-        wrapped: true,
-        scanned: 0,
-      });
-      expect(await reconcileMissingStatisticsProjections(database, { limit: 1 })).toMatchObject({
-        rebuilt: 1,
-      });
+      expect(
+        await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 1 }),
+      ).toMatchObject({ candidates: 0, scanned: 0 });
+      expect(
+        await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 1 }),
+      ).toMatchObject({ rebuilt: 1, failed: 0 });
+      resetStatisticsProjectionScanCursorForTests();
       queryLog.length = 0;
       queryBindings.length = 0;
       expect(await reconcileMissingStatisticsProjections(observedDatabase)).toMatchObject({
@@ -1766,6 +1761,86 @@ describe("DAK evidence submit persistence", () => {
         rebuilt: 0,
       });
       expect(queryLog.some((query) => /"payload"|"facts"/.test(query))).toBe(false);
+
+      // An interrupted short window keeps its position: the next sweep resumes after the
+      // last processed map instead of restarting at the persistent prefix, and only wraps
+      // once the tail window has been processed in full.
+      resetStatisticsProjectionScanCursorForTests();
+      await deleteCurrentProjections();
+      // This map sorts before both repairable gaps and stays stale, so a lost cursor
+      // would be visible as a re-scanned prefix in the following sweep.
+      const prefixMapId = `00000000-0000-4000-8000-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+      const prefixImportId = randomUUID();
+      await database.insert(schema.matchMaps).values({
+        id: prefixMapId,
+        matchId: ids.match,
+        mapOrder: 2,
+        mapName: "de_mirage",
+        scoreA: 13,
+        scoreB: 7,
+        completedAt: now,
+      });
+      await database.insert(schema.matchDemoImports).values({
+        id: prefixImportId,
+        seasonId: ids.season,
+        matchId: ids.match,
+        matchMapId: prefixMapId,
+        stageKey: "fixture-stage",
+        stageRunId: null,
+        demoSha256: evidence.source.demoSha256,
+        payloadSha256: sha256Json(evidence),
+        contractVersion: evidence.contract.contractVersion,
+        semanticProfile: evidence.contract.semanticProfile,
+        analysisVersion: evidence.contract.analysisVersion,
+        evidenceRevision: "stale-revision",
+        validatedRevision: "stale-revision",
+        status: "confirmed",
+        payload: evidence,
+        submittedByPairingId: ids.pairing,
+        idempotencyKey: "dak-projection-prefix-gap",
+        issues: [],
+        submittedAt: historicalConfirmedAt,
+        confirmedAt: historicalConfirmedAt,
+        createdAt: historicalConfirmedAt,
+      });
+      try {
+        expect(
+          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
+        ).toMatchObject({
+          candidates: 3,
+          scanned: 2,
+          rebuilt: 1,
+          skipped: 1,
+          invalid: 0,
+          failed: 0,
+        });
+        expect(
+          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
+        ).toMatchObject({
+          candidates: 1,
+          scanned: 1,
+          rebuilt: 1,
+          skipped: 0,
+          invalid: 0,
+          failed: 0,
+        });
+        expect(
+          await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
+        ).toMatchObject({
+          candidates: 1,
+          scanned: 1,
+          rebuilt: 0,
+          skipped: 1,
+          invalid: 0,
+          failed: 0,
+        });
+      } finally {
+        await database
+          .delete(schema.matchDemoImports)
+          .where(eq(schema.matchDemoImports.id, prefixImportId));
+        await database.delete(schema.matchMaps).where(eq(schema.matchMaps.id, prefixMapId));
+        resetStatisticsProjectionScanCursorForTests();
+      }
 
       queryLog.length = 0;
       queryBindings.length = 0;

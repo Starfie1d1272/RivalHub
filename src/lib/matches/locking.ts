@@ -7,7 +7,7 @@ import { AppError, ErrorCode } from "@/lib/errors";
 import {
   assertSeasonAllowsTournamentMutationInTx,
   lockSeasonForTournamentInTx,
-} from "@/lib/postevent/guard";
+} from "@/lib/seasons/guard";
 
 /** Discover scope without a row lock, then lock season before its match.
  * Recheck the association under lock so discovery cannot authorize a new scope.

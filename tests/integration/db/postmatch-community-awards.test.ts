@@ -58,8 +58,8 @@ describe("postmatch PostgreSQL invariants", () => {
          FROM pg_class c WHERE c.relname IN ('community_awards', 'community_award_evidence', 'match_commentators', 'post_match_reports') ORDER BY c.relname`,
       );
       expect(
-        rls.rows.length === 4 && rls.rows.every((row) => row.rls && !row.public_can_select),
-        "社区奖与赛后事实必须由 server-only owner 读写。",
+        rls.rows.length === 4 && rls.rows.every((row) => !row.rls && !row.public_can_select),
+        "社区奖与赛后事实必须保持关闭 RLS 且 PUBLIC 默认无权读取。",
       ).toBe(true);
       await pool.query(
         "INSERT INTO seasons (id,slug,name,kind,status,registration_mode,has_captain_voting,has_draft) VALUES ($1,$2,'Postmatch','Major','playing','team',false,false)",

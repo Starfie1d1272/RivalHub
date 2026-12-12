@@ -7,7 +7,7 @@ import type { TxDb } from "@/db/client";
 import { majorStageEntrants, majorStageRuns, matches } from "@/db/schema";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { validateSeriesScore } from "@/lib/matches/result-rules";
-import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
+import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/seasons/guard";
 import { directSeedRange, seedMajorLaterStageEntrants } from "@/lib/major/seeding";
 import { makeMajorRunSnapshotV4, parseMajorRunSnapshot } from "@/lib/major/run-snapshot";
 import {

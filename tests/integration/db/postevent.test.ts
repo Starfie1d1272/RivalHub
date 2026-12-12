@@ -226,8 +226,8 @@ async function main(): Promise<void> {
        FROM pg_class c WHERE c.relname IN ('post_event_adjudications', 'tournament_honors') ORDER BY c.relname`,
     );
     expect(
-      rls.rows.length === 2 && rls.rows.every((row) => row.rls && !row.public_can_select),
-      "H2 RLS 必须启用且 PUBLIC 默认无权读取赛后事实。",
+      rls.rows.length === 2 && rls.rows.every((row) => !row.rls && !row.public_can_select),
+      "赛后事实必须保持关闭 RLS 且 PUBLIC 默认无权读取。",
     ).toBe(true);
 
     // 1–2: pending → confirmed; repeated confirmation produces no duplicate audit.

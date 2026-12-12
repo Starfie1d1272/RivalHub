@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { finalizeMajorPlayoffRoundInTransaction } from "./playoff-runtime";
 import type { TxDb } from "@/db/client";
-vi.mock("@/lib/postevent/guard", () => ({ assertSeasonAllowsTournamentMutationInTx: vi.fn() }));
+vi.mock("@/lib/seasons/guard", () => ({ assertSeasonAllowsTournamentMutationInTx: vi.fn() }));
 vi.mock("@/lib/audit/write", () => ({ writeAuditInTx: vi.fn() }));
 vi.mock("@/lib/major/run-entrants", () => ({
   loadMajorStageEntrantsInTx: vi.fn(async () =>

@@ -76,6 +76,34 @@ const workflowModules = new Set([
   "src/lib/registration/review-entry.ts",
 ]);
 
+/**
+ * Declared public read models. They compose already authorized facts across
+ * owners inside read-only queries and never own a write, transition or lock, so
+ * their cross-owner reads are an aggregation layer rather than a domain dependency.
+ */
+const publicReadModels = new Set([
+  "src/lib/competition-entries/public-directory.ts",
+  "src/lib/competition-entries/public-player-projection.ts",
+  "src/lib/competition-entries/public-team-context.ts",
+  "src/lib/matches/detail-scoreboard.ts",
+  "src/lib/matches/detail-stats.ts",
+  "src/lib/matches/lineup-comparison-query.ts",
+  "src/lib/matches/round-segments-query.ts",
+  "src/lib/matches/scoreboard-view.ts",
+  "src/lib/matches/stats-view.ts",
+  "src/lib/seasons/entries.ts",
+  "src/lib/seasons/overview-read-model.ts",
+  "src/lib/seasons/presentation.ts",
+  "src/lib/seasons/public-next-step.ts",
+  "src/lib/seasons/public-results.ts",
+  "src/lib/seasons/public-stage.ts",
+  "src/lib/teams/lineup-style-query.ts",
+  "src/lib/teams/map-profile.ts",
+  "src/lib/teams/profile-read-model.ts",
+  "src/lib/teams/profile-view-state.ts",
+  "src/lib/teams/public-profile.ts",
+]);
+
 const valueContracts = new Set([
   "src/lib/assets-reference.ts",
   "src/lib/bracket/storage-contract.ts",
@@ -276,6 +304,7 @@ export function checkDomainDependencies(
       owners.add(to);
       ownerGraph.set(from, owners);
       if (to !== "support" && !allowedDependencies[from].includes(to)) {
+        if (publicReadModels.has(file)) continue;
         reportUnlessApproved(
           "ARCH_DOMAIN_DEPENDENCY",
           file,

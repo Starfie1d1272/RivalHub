@@ -189,7 +189,7 @@ export const matchDemoArchives = pgTable(
     ),
     check("match_demo_archives_byte_size_check", sql`${t.byteSize} BETWEEN 1 AND 10485760`),
   ],
-).enableRLS();
+);
 
 /** Relational projection of confirmed source rounds; semantic per-player facts remain in the artifact for V1. */
 export const matchRoundFacts = pgTable(

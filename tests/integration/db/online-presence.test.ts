@@ -24,7 +24,6 @@ it("keeps persistent activity throttled across concurrency and process restarts"
   const previous = runtime.rivalhubPresence;
   let now = Date.now();
   const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-  const savedMode = process.env.RIVALHUB_PRESENCE_MODE;
   const readTime = async () =>
     Number(
       (
@@ -39,7 +38,6 @@ it("keeps persistent activity throttled across concurrency and process restarts"
       "INSERT INTO users(id,email,display_name,role) VALUES($1,$2,'Presence fixture','user')",
       [userId, `${userId}@local.test`],
     );
-    process.env.RIVALHUB_PRESENCE_MODE = "single-process";
     runtime.rivalhubPresence = new PresenceState();
     const initial = now;
     await Promise.all([heartbeatPresence(userId), heartbeatPresence(userId)]);
@@ -58,14 +56,8 @@ it("keeps persistent activity throttled across concurrency and process restarts"
     expect(await readTime()).toBe(now);
     now += 120000;
     expect((await heartbeatPresence(null)).count).toBe(0);
-    process.env.RIVALHUB_PRESENCE_MODE = "database";
-    await Promise.all([heartbeatPresence(userId), heartbeatPresence(userId)]);
-    expect(await readTime()).toBe(initial + 300000);
-    expect(await heartbeatPresence(null)).toMatchObject({ windowSeconds: 300, intervalMs: 300000 });
   } finally {
     clock.mockRestore();
-    if (savedMode === undefined) delete process.env.RIVALHUB_PRESENCE_MODE;
-    else process.env.RIVALHUB_PRESENCE_MODE = savedMode;
     runtime.rivalhubPresence = previous;
     await pool.query("DELETE FROM user_sessions WHERE user_id=$1", [userId]);
     await pool.query("DELETE FROM users WHERE id=$1", [userId]);

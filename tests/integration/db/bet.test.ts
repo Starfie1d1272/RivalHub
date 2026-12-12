@@ -1339,4 +1339,207 @@ describe("BET transactional admission and settlement", () => {
           .voidedAt,
       ).toBeNull();
     }));
+
+  it("outbox closes the unplayed slot at committed 2-0, keeps funds pending through correction and refunds only at finalization", async () =>
+    fixture(async (f) => {
+      const market = (await f.db.select().from(schema.betMarkets)).find(
+        (m) =>
+          m.matchId === f.matchId &&
+          m.type === "total_rounds" &&
+          m.subject.kind === "map_slot" &&
+          m.subject.mapOrder === 3,
+      )!;
+      const options = await f.db
+        .select()
+        .from(schema.betOptions)
+        .where(eq(schema.betOptions.marketId, market.id))
+        .orderBy(schema.betOptions.position);
+      const reconcile = () =>
+        f.db.transaction(async (tx) => {
+          await lockBetProgram(tx, f.seasonId);
+          await reconcileBetInTx(tx, f.seasonId);
+        });
+      await f.db.transaction((tx) =>
+        stakeBetInTx(tx, {
+          seasonId: f.seasonId,
+          userId: f.userId,
+          marketId: market.id,
+          optionId: options[0]!.id,
+          amount: "100",
+          requestId: randomUUID(),
+        }),
+      );
+      await f.db
+        .update(schema.matches)
+        .set({ status: "in_progress", gameplayStartedAt: new Date() })
+        .where(eq(schema.matches.id, f.matchId));
+      const maps = await f.db
+        .insert(schema.matchMaps)
+        .values(
+          [1, 2].map((mapOrder) => ({
+            matchId: f.matchId,
+            mapOrder,
+            mapName: mapOrder === 1 ? "de_nuke" : "de_inferno",
+            startedAt: new Date(),
+            completedAt: new Date(),
+            scoreA: 13,
+            scoreB: 7,
+          })),
+        )
+        .returning();
+      // No worker is needed to close admission, and official terminal status is absent.
+      const locked = await f.db.query.betMarkets.findFirst({
+        where: eq(schema.betMarkets.id, market.id),
+      });
+      expect(locked!.lockedAt).not.toBeNull();
+      expect(locked!.voidedAt).toBeNull();
+      expect(
+        (await read(f.db, f.seasonId, f.userId)).markets.find((m) => m.id === market.id),
+      ).toMatchObject({ state: "locked", canStake: false, mine: { payout: null } });
+      await expect(
+        f.db.transaction((tx) =>
+          stakeBetInTx(tx, {
+            seasonId: f.seasonId,
+            userId: f.otherId,
+            marketId: market.id,
+            optionId: options[1]!.id,
+            amount: "50",
+            requestId: randomUUID(),
+          }),
+        ),
+      ).rejects.toThrow(/锁定/);
+      await reconcile();
+      expect((await read(f.db, f.seasonId, f.userId)).balance).toBe("900");
+      expect(
+        await f.db.query.betSettlements.findFirst({
+          where: eq(schema.betSettlements.marketId, market.id),
+        }),
+      ).toMatchObject({ state: "pending" });
+      await f.db
+        .update(schema.matchMaps)
+        .set({ scoreA: 7, scoreB: 13 })
+        .where(eq(schema.matchMaps.id, maps[1]!.id));
+      await reconcile();
+      expect(
+        (await f.db.query.betMarkets.findFirst({ where: eq(schema.betMarkets.id, market.id) }))!
+          .lockedAt,
+      ).toEqual(locked!.lockedAt);
+      expect(
+        (await read(f.db, f.seasonId, f.userId)).markets.find((m) => m.id === market.id),
+      ).toMatchObject({ state: "locked", mine: { payout: null } });
+      await f.db
+        .update(schema.matchMaps)
+        .set({ scoreA: 13, scoreB: 7 })
+        .where(eq(schema.matchMaps.id, maps[1]!.id));
+      await f.db
+        .update(schema.matches)
+        .set({ status: "finished", scoreA: 2, scoreB: 0 })
+        .where(eq(schema.matches.id, f.matchId));
+      await reconcile();
+      await reconcile();
+      expect(
+        (await read(f.db, f.seasonId, f.userId)).markets.find((m) => m.id === market.id),
+      ).toMatchObject({ state: "refunded", mine: { payout: "100" } });
+      expect((await read(f.db, f.seasonId, f.userId)).balance).toBe("1000");
+      const account = await f.db.query.betAccounts.findFirst({
+        where: and(
+          eq(schema.betAccounts.seasonId, f.seasonId),
+          eq(schema.betAccounts.userId, f.userId),
+        ),
+      });
+      expect(
+        (
+          await f.db.execute(
+            sql`select count(*)::int as count from bet_ledger where account_id=${account!.id} and kind='settlement'`,
+          )
+        ).rows[0]?.count,
+      ).toBe(1);
+    }));
+
+  it("a concurrent stake waits for the official clinch transaction and rejects after commit", async () =>
+    fixture(async (f) => {
+      const market = (await f.db.select().from(schema.betMarkets)).find(
+        (m) =>
+          m.matchId === f.matchId &&
+          m.type === "total_rounds" &&
+          m.subject.kind === "map_slot" &&
+          m.subject.mapOrder === 3,
+      )!;
+      const [option] = await f.db
+        .select()
+        .from(schema.betOptions)
+        .where(eq(schema.betOptions.marketId, market.id))
+        .orderBy(schema.betOptions.position);
+      const maps = await f.db
+        .insert(schema.matchMaps)
+        .values([
+          {
+            matchId: f.matchId,
+            mapOrder: 1,
+            mapName: "de_nuke",
+            completedAt: new Date(),
+            scoreA: 13,
+            scoreB: 7,
+          },
+          { matchId: f.matchId, mapOrder: 2, mapName: "de_inferno" },
+        ])
+        .returning();
+      let ready!: () => void, release!: () => void, reportPid!: (pid: number) => void;
+      const written = new Promise<void>((resolve) => {
+        ready = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const pidReady = new Promise<number>((resolve) => {
+        reportPid = resolve;
+      });
+      const official = f.db.transaction(async (tx) => {
+        await tx.execute(sql`select id from matches where id=${f.matchId} for update`);
+        await tx
+          .update(schema.matchMaps)
+          .set({ completedAt: new Date(), scoreA: 13, scoreB: 7 })
+          .where(eq(schema.matchMaps.id, maps[1]!.id));
+        ready();
+        await gate;
+      });
+      let stake: Promise<unknown> | undefined;
+      try {
+        await written;
+        stake = f.db
+          .transaction(async (tx) => {
+            const result = await tx.execute(sql`select pg_backend_pid() as pid`);
+            reportPid(Number(result.rows[0]!.pid));
+            return stakeBetInTx(tx, {
+              seasonId: f.seasonId,
+              userId: f.userId,
+              marketId: market.id,
+              optionId: option!.id,
+              amount: "100",
+              requestId: randomUUID(),
+            });
+          })
+          .then(
+            () => null,
+            (error) => error,
+          );
+        const pid = await pidReady;
+        await expect
+          .poll(async () => {
+            const result = await f.db.execute(
+              sql`select cardinality(pg_blocking_pids(${pid})) > 0 as blocked`,
+            );
+            return result.rows[0]!.blocked;
+          })
+          .toBe(true);
+      } finally {
+        release();
+        await official;
+      }
+      expect(await stake).toMatchObject({ message: expect.stringMatching(/锁定/) });
+      expect(
+        await f.db.select().from(schema.betStakes).where(eq(schema.betStakes.marketId, market.id)),
+      ).toHaveLength(0);
+      expect((await read(f.db, f.seasonId, f.userId)).balance).toBe("1000");
+    }));
 });

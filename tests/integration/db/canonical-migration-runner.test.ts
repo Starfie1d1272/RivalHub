@@ -101,5 +101,15 @@ it("waits on the PostgreSQL session lock before inspecting or replaying the ledg
       (await client.query("SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations"))
         .rows[0].count,
     ).toBe(readMigrationLedger("drizzle/migrations").length);
+    expect(
+      (
+        await client.query(`
+          SELECT count(*)::int AS count
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relrowsecurity
+        `)
+      ).rows[0].count,
+    ).toBe(0);
   });
 }, 30_000);

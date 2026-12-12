@@ -24,18 +24,16 @@ import { betRosterRestriction } from "./admission";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { captureException } from "@/lib/observability/server";
 import { writeAuditInTx } from "@/lib/audit/write";
-import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/postevent/guard";
+import { assertSeasonAllowsTournamentMutationInTx } from "@/lib/seasons/guard";
 import { distributePool } from "./pool";
 import { resolveMarketOptions } from "./resolution";
 import { loadBetFacts, type BetFacts } from "./facts";
 import { marketIsLocked, resolveBetFact, subjectMatches } from "./domain";
 import { normalizeRegistrationConfig } from "@/lib/seasons/compatibility";
-import catalogContract from "./catalog-contract.json";
 import { BET_CATALOG_VERSION, BET_POLICY, roundLineTwice, seriesLineTwice } from "./policy";
 import type { BetSubject, MarketType } from "./types";
 import type { BetReliefClaimDTO } from "./relief";
 import { betReliefDay, readBetRelief } from "./relief-data";
-import { canPublishBetRelief } from "./ledger-publication";
 function invalid(message: string): never {
   throw new AppError(ErrorCode.VALIDATION_FAILED, message);
 }
@@ -116,16 +114,8 @@ async function publishMarkets(tx: TxDb, f: BetFacts) {
     planned.push({ row: { seasonId, matchId, type, subject, line, marketKey }, choices });
   }
   const bpMarkets = catalog.filter((m) => m.type.startsWith("veto_"));
-  const publishesPresence =
-    (catalogContract.capabilities?.bo3BpPresence?.publisherVersion ?? 0) >= 1;
   const existing = catalog.filter((m) => m.type === "total_rounds");
-  const earlyEventPublication =
-    (catalogContract.capabilities?.eventBeforeSeeds?.publisherVersion ?? 0) >= 1;
-  if (
-    !f.event.started &&
-    f.eventPublication.entrantsReady &&
-    (earlyEventPublication || f.eventPublication.seedsConfirmed)
-  ) {
+  if (!f.event.started && f.eventPublication.entrantsReady) {
     const subject: BetSubject = {
       kind: "event",
       entryIds: f.event.entryIds,
@@ -223,7 +213,7 @@ async function publishMarkets(tx: TxDb, f: BetFacts) {
           key: name,
           label: mapLabel(name),
         }));
-        if (m.format === "bo3" && publishesPresence) {
+        if (m.format === "bo3") {
           // Never convert or supplement an old BP pool, even after identity corrections.
           if (
             pool.length === 7 &&
@@ -247,79 +237,78 @@ async function publishMarkets(tx: TxDb, f: BetFacts) {
     const history = f.maps
       .filter((x) => x.completedAt && x.scoreA !== null && x.scoreB !== null)
       .sort((a, b) => b.completedAt!.getTime() - a.completedAt!.getTime());
-    if (catalogContract.publisherVersion >= 2)
-      for (let mapOrder = 1; mapOrder <= Number(m.format.slice(2)); mapOrder++) {
-        const slot: BetSubject = {
-          kind: "map_slot",
-          entryIds: subject.entryIds,
-          runId: subject.runId,
-          format: m.format,
-          mapOrder,
-        };
-        const input = {
-          type: "total_rounds" as const,
-          subject: slot,
-          line: null,
-          voidedAt: null,
-          match: m,
-          maps,
-          veto,
-          event: f.event,
-        };
-        if (marketIsLocked(input) || (legacyStart && mapOrder === 1)) continue;
-        // Preserve every legacy pool (including terminal history) for this match/slot.
-        // A map name/ID correction does not authorize replacing its invested terms.
-        if (
-          existing.some(
-            (market) =>
-              market.matchId === m.id &&
-              market.subject.kind === "map" &&
-              market.subject.mapOrder === mapOrder &&
-              subjectMatches(
-                {
-                  kind: "map_slot",
-                  entryIds: market.subject.entryIds,
-                  runId: market.subject.runId,
-                  format: market.subject.format,
-                  mapOrder: market.subject.mapOrder,
-                },
-                m,
-                maps,
-                veto,
-              ),
-          )
+    for (let mapOrder = 1; mapOrder <= Number(m.format.slice(2)); mapOrder++) {
+      const slot: BetSubject = {
+        kind: "map_slot",
+        entryIds: subject.entryIds,
+        runId: subject.runId,
+        format: m.format,
+        mapOrder,
+      };
+      const input = {
+        type: "total_rounds" as const,
+        subject: slot,
+        line: null,
+        voidedAt: null,
+        match: m,
+        maps,
+        veto,
+        event: f.event,
+      };
+      if (marketIsLocked(input) || (legacyStart && mapOrder === 1)) continue;
+      // Preserve every legacy pool (including terminal history) for this match/slot.
+      // A map name/ID correction does not authorize replacing its invested terms.
+      if (
+        existing.some(
+          (market) =>
+            market.matchId === m.id &&
+            market.subject.kind === "map" &&
+            market.subject.mapOrder === mapOrder &&
+            subjectMatches(
+              {
+                kind: "map_slot",
+                entryIds: market.subject.entryIds,
+                runId: market.subject.runId,
+                format: market.subject.format,
+                mapOrder: market.subject.mapOrder,
+              },
+              m,
+              maps,
+              veto,
+            ),
         )
-          continue;
-        const map = maps.find((x) => x.mapOrder === mapOrder);
-        const recent = map
-          ? history
-              .filter(
-                (x) =>
-                  x.id !== map.id &&
-                  x.mapName === map.mapName &&
-                  f.official.some(
-                    (match) =>
-                      match.id === x.matchId &&
-                      [match.entryAId, match.entryBId].some((id) => subject.entryIds.includes(id)),
-                  ),
-              )
-              .slice(0, 20)
-          : [];
-        planMarket(
-          seasonId,
-          m.id,
-          "total_rounds",
-          slot,
-          [
-            { key: "over", label: "大" },
-            { key: "under", label: "小" },
-          ],
-          roundLineTwice(
-            recent.map((x) => x.scoreA! + x.scoreB!),
-            history.slice(0, 60).map((x) => x.scoreA! + x.scoreB!),
-          ),
-        );
-      }
+      )
+        continue;
+      const map = maps.find((x) => x.mapOrder === mapOrder);
+      const recent = map
+        ? history
+            .filter(
+              (x) =>
+                x.id !== map.id &&
+                x.mapName === map.mapName &&
+                f.official.some(
+                  (match) =>
+                    match.id === x.matchId &&
+                    [match.entryAId, match.entryBId].some((id) => subject.entryIds.includes(id)),
+                ),
+            )
+            .slice(0, 20)
+        : [];
+      planMarket(
+        seasonId,
+        m.id,
+        "total_rounds",
+        slot,
+        [
+          { key: "over", label: "大" },
+          { key: "under", label: "小" },
+        ],
+        roundLineTwice(
+          recent.map((x) => x.scoreA! + x.scoreB!),
+          history.slice(0, 60).map((x) => x.scoreA! + x.scoreB!),
+        ),
+      );
+    }
     if (!veto?.completedAt || veto.pendingAppeal) continue;
     const map = maps.find((x) => !x.completedAt);
     if (
@@ -346,46 +335,6 @@ async function publishMarkets(tx: TxDb, f: BetFacts) {
       mapName: map.mapName,
     };
     if (m.format !== "bo1") planMarket(seasonId, m.id, "map_winner", mapSubject, teams);
-    if (catalogContract.publisherVersion >= 2) continue;
-    const legacyHistory = f.maps
-      .filter((x) => x.completedAt && x.scoreA !== null && x.scoreB !== null && x.id !== map.id)
-      .sort((a, b) => b.completedAt!.getTime() - a.completedAt!.getTime());
-    const recent = legacyHistory
-      .filter(
-        (x) =>
-          x.mapName === map.mapName &&
-          f.official.some(
-            (match) =>
-              match.id === x.matchId &&
-              [match.entryAId, match.entryBId].some((id) => subject.entryIds.includes(id)),
-          ),
-      )
-      .slice(0, 20);
-    // A compatible older publisher must never duplicate a newer slot pool.
-    if (
-      existing.some(
-        (market) =>
-          market.matchId === m.id &&
-          market.subject.kind === "map_slot" &&
-          market.subject.mapOrder === map.mapOrder &&
-          subjectMatches(market.subject, m, maps, veto),
-      )
-    )
-      continue;
-    planMarket(
-      seasonId,
-      m.id,
-      "total_rounds",
-      mapSubject,
-      [
-        { key: "over", label: "大" },
-        { key: "under", label: "小" },
-      ],
-      roundLineTwice(
-        recent.map((x) => x.scoreA! + x.scoreB!),
-        legacyHistory.slice(0, 60).map((x) => x.scoreA! + x.scoreB!),
-      ),
-    );
   }
   if (planned.length) {
     // Batch sizes bound SQL parameter counts while preserving the program transaction.
@@ -610,7 +559,6 @@ export async function claimBetReliefInTx(
   tx: TxDb,
   input: { seasonId: string; userId: string; day: string },
 ): Promise<BetReliefClaimDTO> {
-  if (!canPublishBetRelief()) invalid("低保领取尚未开放");
   await activeUser(tx, input.userId);
   await assertSeasonAllowsTournamentMutationInTx(tx, input.seasonId);
   const program = await lockBetProgram(tx, input.seasonId);
