@@ -1665,6 +1665,13 @@ describe("DAK evidence submit persistence", () => {
             eq(schema.matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
           ),
         );
+      const deleteAllProjections = () =>
+        database.delete(schema.matchDemoStatProjections).where(
+          inArray(
+            schema.matchDemoStatProjections.importId,
+            orderedCandidates.map((row) => row.importId),
+          ),
+        );
       await deleteCurrentProjections();
       await database
         .update(schema.matchDemoImports)
@@ -1682,7 +1689,7 @@ describe("DAK evidence submit persistence", () => {
         await reconcileMissingStatisticsProjections(database, { limit: 1, scanLimit: 50 }),
       ).toMatchObject({ candidates: 1, scanned: 1, rebuilt: 1, invalid: 0, failed: 0 });
       // Concurrent sweeps may select the same gap window; lineage locks keep every map single-rebuilt.
-      await deleteCurrentProjections();
+      await deleteAllProjections();
       const concurrentDatabase = drizzle(pool, { schema });
       const concurrentRepair = await Promise.all([
         reconcileMissingStatisticsProjections(concurrentDatabase, { limit: 1, scanLimit: 50 }),
@@ -1693,7 +1700,7 @@ describe("DAK evidence submit persistence", () => {
       // A persistent PostgreSQL failure in the first map must not consume the
       // next map's repair. Inject the failure after real validation, at INSERT.
       const failRepair = `fail_repair_${randomUUID().replaceAll("-", "")}`;
-      await deleteCurrentProjections();
+      await deleteAllProjections();
       await client.query(`CREATE FUNCTION ${failRepair}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN IF NEW.import_id = '${orderedCandidates[0]!.importId}'::uuid THEN
           RAISE EXCEPTION 'repair failure fixture'; END IF; RETURN NEW; END $$`);
