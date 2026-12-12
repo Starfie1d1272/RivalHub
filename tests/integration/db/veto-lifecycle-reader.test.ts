@@ -32,7 +32,7 @@ import {
   rewindVetoRoom,
   submitVetoAppeal,
 } from "@/lib/matches/veto-room/service";
-import { runMatchVetoScheduledJob } from "@/lib/scheduler/runners";
+import { runMatchVetoTimeoutJob } from "@/lib/scheduler/runners";
 import { seedFixture, NOW } from "./harness/mizar";
 
 // Real default build + PG locks/facts: publication cannot authorize recovery,
@@ -107,7 +107,7 @@ describe("veto lifecycle shipped reader1/publisher0", () => {
     // The worker may still contain other matches with legitimate scheduled work.
     const reconcile = vi.spyOn(vetoRoom, "reconcileVetoRoom");
     try {
-      await runMatchVetoScheduledJob();
+      await runMatchVetoTimeoutJob();
       expect(reconcile).not.toHaveBeenCalledWith(f.matchId);
     } finally {
       reconcile.mockRestore();

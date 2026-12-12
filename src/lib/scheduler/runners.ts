@@ -81,7 +81,6 @@ export async function runDraftTimeoutJob() {
 export async function runMatchTimeAutoAwardJob() {
   const result = await runMatchTimeAutoAwardCron();
   const { lineupFailures, lineupRequestId, ...summary } = result;
-  // Refresh every committed success before surfacing a partial batch failure.
   if (lineupFailures.length)
     throw new DefaultLineupMaterializationError(lineupFailures[0], lineupRequestId);
   return {
@@ -105,8 +104,6 @@ export async function runMatchVetoTimeoutJob() {
   const candidates = await db
     .select({
       matchId: matchVetoSessions.matchId,
-      revision: matchVetoSessions.revision,
-      seasonSlug: seasons.slug,
     })
     .from(matchVetoSessions)
     .innerJoin(matches, eq(matches.id, matchVetoSessions.matchId))
@@ -155,10 +152,6 @@ export async function runMatchVetoTimeoutJob() {
   return { result: { processed: candidates.length, changed }, businessTransitions: changed };
 }
 
-export async function runMatchVetoScheduledJob() {
-  return runMatchVetoTimeoutJob();
-}
-
 export async function runSchedulerJobByKey(
   key: SchedulerJobKey,
 ): Promise<SchedulerRunnerResult<unknown>> {
@@ -172,7 +165,7 @@ export async function runSchedulerJobByKey(
     case "refresh-steam-profiles":
       return runSteamProfileRefreshJob();
     case "resolve-match-veto-timeouts":
-      return runMatchVetoScheduledJob();
+      return runMatchVetoTimeoutJob();
     case "draft-timeout":
       return runDraftTimeoutJob();
     case "check-registration-deadline":
