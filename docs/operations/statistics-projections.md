@@ -97,9 +97,12 @@ current projection, attempts at most 10 rebuilds, and stops starting maps after 
 Each SQL statement is capped at five seconds (or the remaining start budget). The window is
 ordered by map ID, and every rebuild reacquires the existing identity → lineage → season
 locks and revalidates all facts, so concurrent sweeps may select the same window without
-rebuilding a map twice. Ineligible and failed maps stay in the window and are retried on the
-next sweep without consuming the rebuild budget of later maps; deterministically invalid
-sources are quarantined through the existing recheck owner and leave the window. Progress is
+rebuilding a map twice. Each sweep advances an in-process keyset cursor past the last map it traversed and
+wraps back to the start once a window returns fewer rows than its limit, so an ineligible
+or failing prefix cannot starve later maps across sweeps. Ineligible and failed maps stay in
+the window and are retried on the next sweep without consuming the rebuild budget of later
+maps; deterministically invalid sources are quarantined through the existing recheck owner
+and leave the window. Progress is
 a repair hint, never a coverage assertion. Reports expose window `candidates`, actually
 `scanned`, outcome counters, `durationMs` and `budgetExhausted`; counters are per invocation,
 not whole-database totals. Scheduler-only repairs stay stale no longer than each read model's
@@ -119,8 +122,10 @@ viewer membership/invitation state bypass public caches. Mutations expire the ta
 immediately: Server Actions use `updateTag`, HTTP entrypoints use
 `revalidateTag(tag, { expire: 0 })`. General metadata may retain its existing SWR
 policy. Public tournament, match, career, benchmark and lineup-style results,
-platform aggregates, public record-event pages and the official map catalog do not refresh on a timer;
-fixed-cutoff and rolling lineup comparisons use the committed public population revision.
+platform aggregates, public record-event pages and the official map catalog use bounded `"use cache"`
+lifetimes and are actively invalidated by the writes that change them; a missed invalidation
+self-heals at the declared `cacheLife` bound.
+Fixed-cutoff and rolling lineup comparisons use the committed public population revision.
 The match page reads that scalar in the same statement as the match. Scheduled,
 unstarted matches share one rolling population. Fixed cutoffs retain the exact
 series exclusion. The bounded revision history allows a fixed-cutoff result to

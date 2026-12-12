@@ -392,6 +392,17 @@ function positiveInteger(value: number, name: string): number {
   return value;
 }
 
+/**
+ * In-process keyset cursor. A sweep that reaches the tail of the gap window wraps
+ * back to the start, so an ineligible or failing prefix cannot starve later maps.
+ */
+let scanCursor: string | undefined;
+
+/** Test-only reset so independent sweeps never inherit another case's window. */
+export function resetStatisticsProjectionScanCursorForTests(): void {
+  scanCursor = undefined;
+}
+
 /** Only the scheduler/release path may repair old-writer gaps; page reads never do. */
 export async function reconcileMissingStatisticsProjections(
   database: DB,
@@ -412,9 +423,10 @@ export async function reconcileMissingStatisticsProjections(
     budgetExhausted: false,
   };
   const affectedMatchIds = new Set<string>();
+  const afterMapId = scanCursor;
   let gaps: Awaited<ReturnType<typeof missingProjectionMaps>>;
   try {
-    gaps = await missingProjectionMaps(database, scanLimit);
+    gaps = await missingProjectionMaps(database, scanLimit, afterMapId);
   } catch (error) {
     captureException("stats.projection_repair.failure", error, {
       scope: "stats",
@@ -430,6 +442,7 @@ export async function reconcileMissingStatisticsProjections(
     };
   }
   report.candidates = gaps.length;
+  let lastScanned: string | undefined;
   for (const { matchMapId, matchId } of gaps) {
     // A persistent failure is retried on the next sweep and must not starve later gaps.
     if (report.rebuilt + report.invalid >= limit || Date.now() >= deadline) {
@@ -437,6 +450,7 @@ export async function reconcileMissingStatisticsProjections(
       break;
     }
     report.scanned++;
+    lastScanned = matchMapId;
     try {
       const outcome = await database.transaction(async (tx) => {
         await tx.execute(
@@ -459,6 +473,8 @@ export async function reconcileMissingStatisticsProjections(
       report.failed++;
     }
   }
+  // A short window means this sweep reached the tail; the next one starts over.
+  scanCursor = gaps.length < scanLimit ? undefined : (lastScanned ?? afterMapId);
   return {
     ...report,
     affectedMatchIds: [...affectedMatchIds],
@@ -468,7 +484,7 @@ export async function reconcileMissingStatisticsProjections(
 }
 
 /** One bounded read of maps whose latest confirmed import has no current projection. */
-async function missingProjectionMaps(database: DB, limit: number) {
+async function missingProjectionMaps(database: DB, limit: number, afterMapId?: string) {
   return database.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
     // Follow the latest confirmed import per map so pending or needs_attention
@@ -484,6 +500,7 @@ async function missingProjectionMaps(database: DB, limit: number) {
         and(
           eq(matchDemoImports.semanticProfile, CURRENT_DAK_SEMANTIC_PROFILE),
           eq(matchDemoImports.status, "confirmed"),
+          afterMapId ? gt(matchDemoImports.matchMapId, afterMapId) : undefined,
         ),
       )
       .orderBy(

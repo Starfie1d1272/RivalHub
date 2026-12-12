@@ -68,12 +68,8 @@ export interface CaptureExceptionOptions extends ErrorClassificationOverrides {
 function buildStructuredEvent(input: LogEventInput, now = new Date()): StructuredEvent {
   const requestContext = getObservabilityContext();
   const runtimeEnv = typeof process === "undefined" ? undefined : process.env;
-  const environment = runtimeEnv?.VERCEL_ENV ?? runtimeEnv?.NODE_ENV ?? "unknown";
-  const release =
-    runtimeEnv?.VERCEL_GIT_COMMIT_SHA?.trim() ||
-    runtimeEnv?.GIT_COMMIT_SHA?.trim() ||
-    runtimeEnv?.VERCEL_DEPLOYMENT_ID?.trim();
-  const deployment = runtimeEnv?.VERCEL_DEPLOYMENT_ID?.trim();
+  const environment = runtimeEnv?.NODE_ENV ?? "development";
+  const release = runtimeEnv?.RIVALHUB_RELEASE_COMMIT?.trim() || runtimeEnv?.GIT_COMMIT_SHA?.trim();
 
   const event: StructuredEvent = {
     timestamp: now.toISOString(),
@@ -89,7 +85,6 @@ function buildStructuredEvent(input: LogEventInput, now = new Date()): Structure
   if (route) event.route = route;
   if (requestId) event.requestId = requestId;
   if (release) event.release = safeIdentifier(release, "unknown");
-  if (deployment) event.deployment = safeIdentifier(deployment, "unknown");
   if (input.errorClass) event.errorClass = input.errorClass;
   if (input.errorCode) event.errorCode = safeIdentifier(input.errorCode, "unknown");
   if (input.retryable !== undefined) event.retryable = input.retryable;
