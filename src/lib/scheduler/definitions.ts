@@ -72,7 +72,3 @@ export const SCHEDULER_JOB_DEFINITIONS = [
 
 export type SchedulerJobKey = (typeof SCHEDULER_JOB_DEFINITIONS)[number]["key"];
 export type SchedulerJobDefinition = (typeof SCHEDULER_JOB_DEFINITIONS)[number];
-
-export function getSchedulerRoute(key: SchedulerJobKey): string {
-  return `/api/cron/${key}`;
-}

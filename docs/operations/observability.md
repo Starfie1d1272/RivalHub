@@ -5,7 +5,7 @@ RivalHub 的 runtime observability 由 `src/lib/observability/` 统一拥有，�
 ## 目标与边界
 
 ```text
-Next request / Server Action / Cron route
+Next request / Server Action
         │ requestId + route（Node AsyncLocalStorage）
         ▼
 canonical event ──► stdout / stderr ──► systemd journal
@@ -95,7 +95,7 @@ Steam 与教育材料/赛事公开图片 Storage 的失败事件保留有界 HTT
 
 - password、old/new password、Authorization、Cookie、Set-Cookie、session、JWT、Bearer token；
 - signup/reset/invite/token_hash、Turnstile token、教育材料、education verification code；
-- secret、apiKey、`CRON_SECRET`、原始 `FormData`/request body；
+- secret、apiKey、原始 `FormData`/request body；
 - SQL 文本、参数数组、raw provider response、完整 Drizzle error；
 - 无界 `JSON.stringify()`、循环对象和会触发 getter 的任意异常对象。
 

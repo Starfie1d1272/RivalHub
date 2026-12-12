@@ -1,16 +1,14 @@
 import "server-only";
-import { NextResponse } from "next/server";
-import { validateCronAuth } from "@/lib/cron-auth";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { captureException } from "@/lib/observability/server";
-import { getSchedulerRoute, type SchedulerJobKey, type SchedulerSource } from "./definitions";
+import type { SchedulerJobKey, SchedulerSource } from "./definitions";
 import {
   markBusinessTransition,
   markEndpointStarted,
   markJobFailed,
   markJobSucceeded,
 } from "./health";
-import { runningSchedulerJobs } from "./runtime";
+import { runningSchedulerJobs } from "./in-flight";
 
 export interface SchedulerRunnerResult<T> {
   result: T;
@@ -18,18 +16,11 @@ export interface SchedulerRunnerResult<T> {
   businessTransitions: number;
 }
 
-export async function executeScheduledJob<T>(
-  request: Request,
+export async function executeScheduledJobInProcess<T>(
   jobKey: SchedulerJobKey,
   runner: () => Promise<SchedulerRunnerResult<T>>,
-): Promise<SchedulerRunnerResult<T> | Response> {
-  const authError = validateCronAuth(request);
-  if (authError) return authError;
-
-  return (
-    executeScheduledJobCore(jobKey, "in-process", runner) ??
-    NextResponse.json({ error: "Scheduler job is already running" }, { status: 409 })
-  );
+): Promise<SchedulerRunnerResult<T> | null> {
+  return executeScheduledJobCore(jobKey, "in-process", runner);
 }
 
 export async function executeScheduledJobManually<T>(
@@ -61,7 +52,6 @@ function executeScheduledJobCore<T>(
       captureException("scheduler.job.failure", error, {
         scope: "scheduler",
         operation: "job.execute",
-        route: getSchedulerRoute(jobKey),
         safeContext: { jobKey, source },
       });
       throw error;
