@@ -13,11 +13,11 @@ import {
   mizarLegacyClaimFences,
   matches,
   users,
-  type Match,
 } from "@/db/schema";
 import { materializeDefaultLineupsInTx } from "@/lib/match-rosters/service";
 import { lockCompetitionMatchInTx as lockMatchInTx } from "@/lib/matches/locking";
-import { loadEffectiveMatchRoster } from "@/lib/match-rosters/effective";
+import { alignObservedAccountsInTx, resolveObservedLineupInTx } from "@/lib/match-rosters/observed";
+import { lockGameplayIdentityReadInTx } from "@/lib/identity/write-lock";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { assertInstallationInTx } from "./installation";
@@ -221,29 +221,6 @@ export async function readMizarSourceStatus(
   });
 }
 
-export async function validateObservedLineupInTx(
-  tx: TxDb,
-  match: Match,
-  steam64s: readonly string[],
-) {
-  return matchesObservedLineup(await loadEffectiveMatchRoster(tx, [match.id]), steam64s);
-}
-
-export function matchesObservedLineup(
-  players: readonly { isStarter: boolean; steam64: string | null }[],
-  steam64s: readonly string[],
-) {
-  const starters = players.filter((player) => player.isStarter);
-  const expected = new Set(starters.map((player) => player.steam64));
-  return (
-    starters.length === 10 &&
-    expected.size === 10 &&
-    steam64s.length === 10 &&
-    new Set(steam64s).size === 10 &&
-    steam64s.every((id) => expected.has(id))
-  );
-}
-
 export async function claimMizarSource(
   installationId: string,
   competitionId: string,
@@ -251,6 +228,7 @@ export async function claimMizarSource(
 ) {
   const input = sourceClaimSchema.parse(rawInput);
   const result = await db.transaction(async (tx) => {
+    if (input.lineupSteam64.length === 10) await lockGameplayIdentityReadInTx(tx);
     await assertInstallationInTx(tx, installationId, competitionId);
     const match = await lockMatchInTx(tx, input.matchId);
     if (match.seasonId !== competitionId)
@@ -292,13 +270,12 @@ export async function claimMizarSource(
     const context = await loadMizarMatchDocumentInTx(tx, match.id, competitionId);
     if (input.contextRevision !== context.revision)
       throw new AppError(ErrorCode.VALIDATION_FAILED, "比赛资料已变化，请刷新后重试。");
-    const lineupValid =
-      input.lineupSteam64.length === 10 &&
-      (await validateObservedLineupInTx(tx, match, input.lineupSteam64));
-    const observedLineup =
-      input.allowLineupMismatch &&
-      input.lineupSteam64.length === 10 &&
-      new Set(input.lineupSteam64).size === 10;
+    const lineup =
+      input.lineupSteam64.length === 10
+        ? await resolveObservedLineupInTx(tx, match.id, input.lineupSteam64)
+        : null;
+    const lineupValid = lineup?.valid;
+    const observedLineup = input.allowLineupMismatch && lineup?.complete;
     if (input.lineupSteam64.length > 0 && !lineupValid && !observedLineup)
       throw new AppError(ErrorCode.VALIDATION_FAILED, "实际首发不匹配，请核对后重试。");
     const [active] = await tx
@@ -311,11 +288,27 @@ export async function claimMizarSource(
       active.producerInstanceId === input.producerInstanceId &&
       active.liveSessionId === input.liveSessionId
     ) {
-      if (observedLineup && !lineupValid)
+      if (lineup) {
+        await alignObservedAccountsInTx(
+          tx,
+          lineup,
+          competitionId,
+          mizarAuditActorId(installationId),
+        );
         await tx
           .update(matchLiveSessions)
-          .set({ lineupHealth: LINEUP_REVIEW_REQUIRED, autoCanonicalizationArmed: false })
+          .set(
+            lineupValid
+              ? { lineupHealth: "healthy", observedLineupSteam64: null }
+              : {
+                  lineupHealth: LINEUP_REVIEW_REQUIRED,
+                  observedLineupSteam64: input.lineupSteam64,
+                  autoCanonicalizationArmed: false,
+                },
+          )
           .where(eq(matchLiveSessions.id, active.id));
+        if (lineupValid && active.lineupHealth !== "healthy") invalidateLiveSnapshot(match.id);
+      }
       if (active.contextRevision !== input.contextRevision)
         await tx
           .update(matchLiveSessions)
@@ -354,6 +347,8 @@ export async function claimMizarSource(
         .update(matchLiveSessions)
         .set({ closedAt: now, closeReason: "handover", autoCanonicalizationArmed: false })
         .where(eq(matchLiveSessions.id, active.id));
+    if (lineup)
+      await alignObservedAccountsInTx(tx, lineup, competitionId, mizarAuditActorId(installationId));
     if (!active) await expireMatchSourceInTx(tx, match.id);
     const [binding] = await tx
       .insert(matchLiveSessions)
@@ -370,6 +365,7 @@ export async function claimMizarSource(
           ? renewedSourceDeadline
           : sql`statement_timestamp() + interval '24 hours'`,
         identityHealth: "unknown",
+        observedLineupSteam64: observedLineup && !lineupValid ? input.lineupSteam64 : null,
         lineupHealth: lineupValid ? "healthy" : observedLineup ? LINEUP_REVIEW_REQUIRED : "unknown",
         continuityHealth: "unknown",
         autoCanonicalizationArmed: false,

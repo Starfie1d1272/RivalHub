@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { recheckPendingLineupInTx, setRosterAccountInTx } from "./observed";
 import { writeAuditInTx } from "@/lib/audit/write";
 
 import type { TxDb } from "@/db/client";
@@ -671,7 +672,7 @@ export interface PersistedRosterSummary {
 }
 
 /** Both writes take the identity gate before the match lock, as Demo review does. */
-async function lockPreMatchGameplayPlayerInTx(
+async function lockGameplayPlayerInTx(
   tx: TxDb,
   input: { matchId: string; seasonId: string; memberId: string },
 ) {
@@ -679,16 +680,22 @@ async function lockPreMatchGameplayPlayerInTx(
   const match = await lockMatchInTx(tx, input.matchId);
   if (match.seasonId !== input.seasonId)
     throw new AppError(ErrorCode.FORBIDDEN, "比赛不属于当前赛事。");
-  assertScheduledOrThrow(match);
+  if (!["scheduled", "in_progress", "finished"].includes(match.status))
+    throw new AppError(ErrorCode.MATCH_INVALID_TRANSITION, "比赛已取消，不能调整本场账号。");
 
   const [player] = await tx
-    .select({ rosterId: matchRosters.id, userId: eventRosterMembers.userId })
+    .select({
+      rosterId: matchRosters.id,
+      userId: eventRosterMembers.userId,
+      primary: users.steam64,
+    })
     .from(matchRosterPlayers)
     .innerJoin(matchRosters, eq(matchRosters.id, matchRosterPlayers.rosterId))
     .innerJoin(
       eventRosterMembers,
       eq(eventRosterMembers.id, matchRosterPlayers.eventRosterMemberId),
     )
+    .innerJoin(users, eq(users.id, eventRosterMembers.userId))
     .where(
       and(
         eq(matchRosters.matchId, match.id),
@@ -697,7 +704,7 @@ async function lockPreMatchGameplayPlayerInTx(
       ),
     );
   if (!player) throw new AppError(ErrorCode.NOT_FOUND, "选手不在本场名单中。");
-  return player;
+  return { ...player, started: match.status !== "scheduled" };
 }
 
 export async function addMatchGameplayAlternateInTx(
@@ -711,7 +718,7 @@ export async function addMatchGameplayAlternateInTx(
     reason: string;
   },
 ) {
-  const player = await lockPreMatchGameplayPlayerInTx(tx, input);
+  const player = await lockGameplayPlayerInTx(tx, input);
   const identity = await recordGameplaySteamIdentityInTx(tx, {
     userId: player.userId,
     steam64: input.steam64,
@@ -741,28 +748,22 @@ export async function selectMatchGameplaySteamInTx(
     steam64: string | null;
   },
 ) {
-  const player = await lockPreMatchGameplayPlayerInTx(tx, input);
+  const player = await lockGameplayPlayerInTx(tx, input);
   if (input.steam64 !== null) {
     const owner = (await resolveGameplayUsersBySteam64InTx(tx, [input.steam64])).get(input.steam64);
     if (owner?.userId !== player.userId || owner.source !== "gameplay_alias")
       throw new AppError(ErrorCode.VALIDATION_FAILED, "请选择该选手已确认的替代账号。");
   }
-  await tx
-    .update(matchRosterPlayers)
-    .set({ gameplaySteam64: input.steam64 })
-    .where(
-      and(
-        eq(matchRosterPlayers.rosterId, player.rosterId),
-        eq(matchRosterPlayers.eventRosterMemberId, input.memberId),
-      ),
-    );
-  await writeAuditInTx(tx, {
-    seasonId: input.seasonId,
-    actorId: input.actorId,
-    action: "match.roster.gameplay_steam.select",
-    targetId: player.rosterId,
-    meta: { matchId: input.matchId, userId: player.userId, gameplaySteam64: input.steam64 },
+  const steam64 = input.steam64 ?? (player.started ? player.primary : null);
+  if (player.started && !steam64)
+    throw new AppError(ErrorCode.VALIDATION_FAILED, "该选手没有可用的主账号。");
+  await setRosterAccountInTx(tx, {
+    ...input,
+    rosterId: player.rosterId,
+    userId: player.userId,
+    steam64,
   });
+  await recheckPendingLineupInTx(tx, input.matchId);
 }
 
 /**
@@ -908,6 +909,7 @@ export async function persistMatchRosterInTx(
     })),
   ]);
 
+  if (allowPostStartAdmin) await recheckPendingLineupInTx(tx, args.match.id);
   return {
     rosterId,
     matchId: args.match.id,

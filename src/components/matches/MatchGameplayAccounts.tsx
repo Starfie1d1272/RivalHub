@@ -15,13 +15,16 @@ interface GameplayAccountPlayer {
   userId: string;
   name: string;
   selected: string | null;
+  primary?: string | null;
 }
 
 export function MatchGameplayAccounts({
   matchId,
   players,
   aliases,
+  observed,
 }: {
+  observed?: string;
   matchId: string;
   players: GameplayAccountPlayer[];
   aliases: AdminGameplayAlias[];
@@ -30,14 +33,14 @@ export function MatchGameplayAccounts({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [memberId, setMemberId] = useState("");
-  const [steam64, setSteam64] = useState("");
+  const [steam64, setSteam64] = useState(observed ?? "");
   const [reason, setReason] = useState("");
   const player = players.find((row) => row.id === memberId);
   if (!players.length) return null;
 
-  function saveAccount(steam64: string | null) {
+  function saveAccount(steam64: string | null, target = memberId) {
     startTransition(async () => {
-      const result = await selectMatchGameplaySteam({ matchId, memberId, steam64 });
+      const result = await selectMatchGameplaySteam({ matchId, memberId: target, steam64 });
       if (!result.success) {
         toast.error(result.error.message);
         return;
@@ -48,9 +51,29 @@ export function MatchGameplayAccounts({
     });
   }
 
+  if (observed) {
+    const alias = aliases.find((row) => row.steam64 === observed);
+    const owner = players.find((row) => row.primary === observed || row.userId === alias?.userId);
+    if (owner)
+      return (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-auto max-w-full whitespace-normal break-all"
+          disabled={pending}
+          onClick={() => saveAccount(owner.primary === observed ? null : observed, owner.id)}
+        >
+          {owner.name} · {observed} 切换为本场账号
+        </Button>
+      );
+    if (alias) return null;
+  }
   return (
     <details className="space-y-3 rounded border border-[var(--color-border)] p-3 text-sm">
-      <summary className="cursor-pointer font-medium">本场 Steam 账号</summary>
+      <summary className="cursor-pointer font-medium">
+        {observed ? `绑定替代账号 ${observed}` : "本场 Steam 账号"}
+      </summary>
       <fieldset disabled={pending} className="space-y-3">
         <label className="flex flex-wrap items-center gap-2">
           选手
@@ -109,9 +132,13 @@ export function MatchGameplayAccounts({
                     toast.error(result.error.message);
                     return;
                   }
-                  setSteam64("");
+                  if (!observed) setSteam64("");
                   setReason("");
-                  toast.success("替代账号已确认，可在「本场使用」中选择。");
+                  toast.success(
+                    observed
+                      ? "替代账号已确认，请切换为本场账号。"
+                      : "替代账号已确认，可在「本场使用」中选择。",
+                  );
                   router.refresh();
                 });
               }}
@@ -119,6 +146,7 @@ export function MatchGameplayAccounts({
               <label htmlFor={id}>新替代账号 Steam64</label>
               <Input
                 id={id}
+                readOnly={Boolean(observed)}
                 value={steam64}
                 onChange={(e) => setSteam64(e.target.value)}
                 inputMode="numeric"

@@ -1,0 +1,1 @@
+ALTER TABLE "match_live_sessions" ADD COLUMN "observed_lineup_steam64" text[];

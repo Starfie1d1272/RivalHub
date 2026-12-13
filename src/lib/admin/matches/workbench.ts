@@ -79,6 +79,7 @@ function projectRoster(roster: MatchRosterWithPlayers | undefined): RosterData |
 }
 
 function projectTeamMember(row: {
+  steam64: string | null;
   userId: string;
   id: string;
   entryId: string;
@@ -90,6 +91,7 @@ function projectTeamMember(row: {
 }): TeamMemberData {
   return {
     id: row.id,
+    steam64: row.steam64,
     userId: row.userId,
     entryId: row.entryId,
     personaName: row.personaName ?? null,
@@ -143,6 +145,7 @@ export async function loadAdminMatchWorkbench({
     db
       .select({
         id: eventRosterMembers.id,
+        steam64: users.steam64,
         userId: users.id,
         entryId: eventRosters.entryId,
         eventRosterStatus: eventRosters.status,
@@ -260,9 +263,6 @@ export async function loadAdminMatchWorkbench({
             and(
               inArray(userGameplaySteamIds.userId, rosterUserIds),
               eq(userGameplaySteamIds.status, "active"),
-              match.status === "scheduled"
-                ? undefined
-                : eq(userGameplaySteamIds.provenance, "admin_confirmed_alternate"),
             ),
           )
           .orderBy(asc(userGameplaySteamIds.steam64))

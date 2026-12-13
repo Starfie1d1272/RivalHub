@@ -19,6 +19,8 @@ import { resolveGameplayMapId } from "@/lib/matches/presentation-phase";
 import { canTakeOverReportedMap } from "@/lib/mizar/manual-takeover";
 import { mapLabel } from "@/lib/maps";
 import { projectOperatorMaps } from "./operator-maps";
+import { lineupDifference } from "@/lib/match-rosters/observed";
+import { steamProfileDiagnosticUrl } from "@/lib/steam-profiles";
 import { loadOperatorEvidence } from "./operator-evidence";
 import { buildPerfectRoomGuide, projectOperatorWorkflow } from "./operator-workflow";
 
@@ -71,6 +73,7 @@ export async function loadOperatorContext(input: {
         manualTakeoverMapEpoch: true,
         identityHealth: true,
         lineupHealth: true,
+        observedLineupSteam64: true,
         continuityHealth: true,
         autoCanonicalizationArmed: true,
       },
@@ -88,7 +91,7 @@ export async function loadOperatorContext(input: {
     !liveSession && match.status === "finished"
       ? await db.query.matchLiveSessions.findFirst({
           where: eq(matchLiveSessions.matchId, match.id),
-          orderBy: [desc(matchLiveSessions.openedAt)],
+          orderBy: [desc(matchLiveSessions.authorityRevision)],
           columns: {
             id: true,
             authorityRevision: true,
@@ -100,6 +103,7 @@ export async function loadOperatorContext(input: {
             manualTakeoverMapEpoch: true,
             identityHealth: true,
             lineupHealth: true,
+            observedLineupSteam64: true,
             continuityHealth: true,
             autoCanonicalizationArmed: true,
           },
@@ -107,7 +111,10 @@ export async function loadOperatorContext(input: {
       : null;
   const workflowSource =
     liveSession ??
-    (latestClosedSession?.lineupHealth === "review_required" ? latestClosedSession : null);
+    (latestClosedSession &&
+    ["conflict", "review_required"].includes(latestClosedSession.lineupHealth)
+      ? latestClosedSession
+      : null);
   const qualification = run?.id === match.qualificationRunId ? run : null;
   const operatorMaps = projectOperatorMaps({
     match,
@@ -175,6 +182,14 @@ export async function loadOperatorContext(input: {
             : undefined,
         )
       : null;
+  const difference = workflowSource?.observedLineupSteam64
+    ? lineupDifference(roster, workflowSource.observedLineupSteam64)
+    : null;
+  const observedPlayer = (steam64: string) => ({
+    name: steam64,
+    steam64,
+    profileUrl: steamProfileDiagnosticUrl(steam64),
+  });
   const reportedMap = maps.find((map) => map.id === evidence?.mapId);
   const mapBinding = !evidence?.mapId
     ? "未提供地图绑定"
@@ -216,6 +231,16 @@ export async function loadOperatorContext(input: {
           }
         : null,
     review: {
+      lineupDifference: difference
+        ? {
+            missing: difference.missing.map((player) => ({
+              ...player,
+              profileUrl: player.steam64 ? steamProfileDiagnosticUrl(player.steam64) : null,
+            })),
+            unexpected: difference.unexpected.map(observedPlayer),
+            duplicated: difference.duplicated.map(observedPlayer),
+          }
+        : evidence?.lineupDifference,
       evidence: evidence
         ? {
             at: evidence.at,
