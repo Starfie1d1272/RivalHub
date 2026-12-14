@@ -1893,7 +1893,9 @@ describe("DAK evidence submit persistence", () => {
         (query) => /from "match_demo_stat_projections"/i.test(query) && query.includes('"facts"'),
       );
       expect(evidenceProjectionQuery).toBeDefined();
-      const selectedImportIds = queryBindings[queryLog.indexOf(evidenceProjectionQuery!)];
+      const selectedImportIds = queryBindings[queryLog.indexOf(evidenceProjectionQuery!)].filter(
+        (value) => value !== userIds[0],
+      );
       expect(selectedImportIds).toHaveLength(3);
       expect(selectedImportIds).toContain(STATISTICS_PROJECTION_VERSION);
       expect(selectedImportIds).not.toContain(ids.legacyImport);
