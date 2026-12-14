@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ career: vi.fn(), benchmark: vi.fn(), records: vi.fn() }));
+const mocks = vi.hoisted(() => ({ career: vi.fn(), records: vi.fn() }));
 vi.mock("@/db/client", () => ({
   db: {
     select: () => {
@@ -19,12 +19,6 @@ vi.mock("@/lib/seasons/public-results", () => ({
   getPublicSeasonResultsBatch: async () => new Map(),
 }));
 vi.mock("@/lib/stats/cached-query", () => ({ getPublicPlayerCareerDetail: mocks.career }));
-vi.mock("@/lib/stats/player-attribute-benchmark", () => ({
-  getPlayerAttributeBenchmark: mocks.benchmark,
-}));
-vi.mock("@/lib/stats/player-attributes", () => ({
-  projectPlayerAttributeProfile: () => ({ attributes: [] }),
-}));
 vi.mock("@/lib/players/public-record", () => ({ getPublicPlayerRecords: mocks.records }));
 vi.mock("@/lib/competitive/public-catalog", () => ({
   getPublicCompetitiveCatalog: async () => [],
@@ -43,6 +37,7 @@ const detail = (rating: number, performance: object | null = {}) => ({
   scoreboard: [{ avgRating: rating }],
   summary: { maps: 2 },
   performance,
+  prism: performance ? { maps: 2, rounds: 40 } : null,
 });
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -59,10 +54,8 @@ beforeEach(() => {
 it("streams basic facts before slow career/history, shares unfiltered performance and lazily shares attributes", async () => {
   const career = deferred<ReturnType<typeof detail>>();
   const history = deferred<Map<string, never>>();
-  const benchmark = deferred<object>();
   mocks.career.mockReturnValue(career.promise);
   mocks.records.mockReturnValue(history.promise);
-  mocks.benchmark.mockReturnValue(benchmark.promise);
   const resource = () =>
     getRuntimeResourceSnapshot().find((value) => value.name === "profile.public.read")!;
   const before = resource();
@@ -74,16 +67,15 @@ it("streams basic facts before slow career/history, shares unfiltered performanc
     publicEducationIdentities: [],
   });
   expect(mocks.career).toHaveBeenCalledExactlyOnceWith({ playerId: "player" });
-  expect(mocks.benchmark).not.toHaveBeenCalled();
   career.resolve(detail(1.2));
   expect((await sections.overview).careerOverview.rating).toBe(1.2);
   expect((await sections.performance).career?.performance).toEqual({});
-  expect(mocks.benchmark).not.toHaveBeenCalled();
   const first = sections.attributes();
   expect(sections.attributes()).toBe(first);
-  benchmark.resolve({});
-  expect(await first).toMatchObject({ benchmarkUnavailable: false });
-  expect(mocks.benchmark).toHaveBeenCalledTimes(1);
+  expect(await first).toMatchObject({
+    NJU: { reference: "NJU", smallSample: true },
+    PRO: { reference: "PRO", rounds: 40 },
+  });
   history.resolve(new Map<string, never>());
   expect(await sections.history).toEqual({ careerHistory: [], registrationSnapshots: [] });
   await vi.waitFor(() =>
@@ -91,7 +83,7 @@ it("streams basic facts before slow career/history, shares unfiltered performanc
   );
 });
 
-it("keeps scoped performance separate from lifetime and skips benchmark for no performance", async () => {
+it("keeps scoped performance separate from lifetime and skips attributes for no performance", async () => {
   mocks.career.mockImplementation((scope: { eventSlug?: string }) =>
     Promise.resolve(detail(scope.eventSlug ? 2 : 1, null)),
   );
@@ -106,25 +98,17 @@ it("keeps scoped performance separate from lifetime and skips benchmark for no p
     eventSlug: "event",
     mapFilter: "de_mirage",
   });
-  expect(await sections.attributes()).toEqual({ attributes: null, benchmarkUnavailable: false });
-  expect(mocks.benchmark).not.toHaveBeenCalled();
+  expect(await sections.attributes()).toBeNull();
   await sections.history;
 });
 
-it("preserves identity when statistics fail and reports benchmark failure separately", async () => {
+it("preserves identity when statistics fail", async () => {
   const offline = Object.assign(new Error("offline"), { code: "ECONNRESET" });
   mocks.career.mockRejectedValue(offline);
   const unavailable = createPublicPlayerProfileSections(known);
   expect((await unavailable.basic).user).toBe(known.user);
   expect(await unavailable.performance).toEqual({ career: null, statsUnavailable: true });
   expect((await unavailable.overview).careerOverview.maps).toBeNull();
-  expect(await unavailable.attributes()).toEqual({ attributes: null, benchmarkUnavailable: false });
+  expect(await unavailable.attributes()).toBeNull();
   await unavailable.history;
-
-  mocks.career.mockResolvedValue(detail(1));
-  mocks.benchmark.mockRejectedValue(offline);
-  const sections = createPublicPlayerProfileSections(known);
-  expect((await sections.performance).statsUnavailable).toBe(false);
-  expect(await sections.attributes()).toEqual({ attributes: null, benchmarkUnavailable: true });
-  await Promise.all([sections.basic, sections.history, sections.overview]);
 });

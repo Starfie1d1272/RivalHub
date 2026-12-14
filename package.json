@@ -61,6 +61,7 @@
     "@radix-ui/react-separator": "^1.2.0",
     "@radix-ui/react-slot": "^1.5.0",
     "@radix-ui/react-tabs": "^1.2.1",
+    "@rivalhub/prism": "0.1.0",
     "bcryptjs": "^3.0.3",
     "brackets-manager": "^1.11.1",
     "brackets-memory-db": "^1.0.6",

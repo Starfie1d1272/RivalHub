@@ -11,6 +11,10 @@ const members: LineupStyleMember[] = Array.from({ length: 3 }, (_, i) => ({
   avatarUrl: null,
   maps: 10 - i,
   rounds: 240 - i,
+  proAttributes: [
+    { key: "firepower", score: 79, status: "qualified" },
+    { key: "utility", score: 65, status: "qualified" },
+  ],
   attributes: [
     { key: "firepower", score: 50, status: "qualified" },
     { key: "utility", score: 50, status: i === 2 ? "limited" : "qualified" },
@@ -20,7 +24,10 @@ const members: LineupStyleMember[] = Array.from({ length: 3 }, (_, i) => ({
 it("opens touch-safe details, selects coincident members and exposes a separate profile link", async () => {
   const user = userEvent.setup();
   render(<TeamLineupStyle members={members} />);
-  expect(screen.getAllByRole("group")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "NJU" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: "PRO" }));
+  expect(screen.getByRole("button", { name: /中文完整昵称，Firepower 79/ })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "NJU" }));
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const plot = screen.getByRole("group", { name: "Star Chart" });
@@ -47,7 +54,7 @@ it("opens touch-safe details, selects coincident members and exposes a separate 
 
 it("does not render empty coordinate systems when all pairs have fewer than three points", () => {
   render(<TeamLineupStyle members={members.slice(0, 2)} />);
-  expect(screen.queryByRole("group")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Star Chart" })).not.toBeInTheDocument();
   expect(screen.getByText("暂无可用阵容画像。")).toBeInTheDocument();
 });
 
@@ -67,6 +74,9 @@ it("closes the floating card on an outside click and reopens it on keyboard focu
   await user.click(screen.getByRole("button", { name: "页面其它操作" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await user.tab();
+  expect(screen.getByRole("button", { name: "NJU" })).toHaveFocus();
+  await user.tab();
+  await user.tab();
   expect(screen.getByRole("button", { name: "Star Chart 说明" })).toHaveFocus();
   await user.tab();
   expect(point).toHaveFocus();
@@ -77,6 +87,7 @@ it("routes keyboard focus into the portal, activates the profile link and return
   const user = userEvent.setup();
   render(<TeamLineupStyle members={members} />);
   const points = within(screen.getByRole("group", { name: "Star Chart" })).getAllByRole("button");
+  screen.getByRole("button", { name: "PRO" }).focus();
   await user.tab();
   await user.tab();
   expect(points[0]).toHaveFocus();
@@ -107,6 +118,7 @@ it("returns focus after the last card control without trapping the next Tab in t
   const user = userEvent.setup();
   render(<TeamLineupStyle members={members} />);
   const points = within(screen.getByRole("group", { name: "Star Chart" })).getAllByRole("button");
+  screen.getByRole("button", { name: "PRO" }).focus();
   await user.tab();
   await user.tab();
   await user.keyboard(" ");

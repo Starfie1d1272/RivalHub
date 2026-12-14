@@ -700,6 +700,7 @@ async function loadTournamentPlayerSnapshot(
       effectiveRoster: options.effectiveRoster,
     },
     sql<PlayerDetailFacts>`jsonb_build_object(
+      'prism', jsonb_build_object(${scope.playerId}::text, ${matchDemoStatProjections.facts}->'prism'->(${scope.playerId}::text)),
     'tournament', jsonb_build_object(
       'mapKey', ${matchDemoStatProjections.facts}->'tournament'->'mapKey',
       'matchKey', ${matchDemoStatProjections.facts}->'tournament'->'matchKey',
@@ -795,74 +796,6 @@ function computeTournamentPlayerDetail({
       rounds,
     },
   };
-}
-
-async function loadPerformanceEvidence(tx: TxDb, scope: PlatformStatsScope) {
-  return await loadStatsEvidenceSelection(
-    tx,
-    scope,
-    {},
-    sql<{
-      tournament: ProjectionTargets["tournament"];
-      performance: typeof matchDemoStatProjections.$inferSelect.facts.performance;
-    }>`jsonb_build_object(
-      'tournament', jsonb_build_object(
-        'mapKey', ${matchDemoStatProjections.facts}->'tournament'->'mapKey',
-        'matchKey', ${matchDemoStatProjections.facts}->'tournament'->'matchKey'
-      )
-    )`,
-    true,
-  );
-}
-
-export async function getTournamentPerformancePlayers(
-  scope: TournamentStatsScope,
-  database: DB = db,
-) {
-  const loaded = await database.transaction(
-    async (tx) => {
-      // The benchmark consumes performance only; retain both target checks without
-      // transferring tournament weapon facts or records for every public event.
-      const loaded = await loadPerformanceEvidence(tx, scope);
-      return loaded;
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" },
-  );
-  return buildPerformanceAnalytics(
-    loaded.selected.map((row) => row.facts.performance),
-    { labels: loaded.labels },
-  ).players;
-}
-
-/** Bounded benchmark batches preserve one observation per player per public event. */
-export async function getTournamentPerformancePopulations(
-  eventIds: readonly string[],
-  database: DB = db,
-) {
-  if (!eventIds.length) return [];
-  const { events, loaded } = await database.transaction(
-    async (tx) => {
-      const events = await tx
-        .select({ id: seasons.id })
-        .from(seasons)
-        .where(and(inArray(seasons.id, [...eventIds]), ne(seasons.status, "draft")));
-      const loaded = await loadPerformanceEvidence(tx, {
-        seasonIds: events.map((event) => event.id),
-      });
-      return { events, loaded };
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" },
-  );
-  const eventByMap = new Map(loaded.currentRefs.map(({ map, match }) => [map.id, match.seasonId]));
-  return events.map(
-    (event) =>
-      buildPerformanceAnalytics(
-        loaded.selected
-          .filter((row) => eventByMap.get(row.facts.performance.mapKey) === event.id)
-          .map((row) => row.facts.performance),
-        { labels: loaded.labels },
-      ).players,
-  );
 }
 
 export async function getTournamentPlayerDetail(
@@ -980,8 +913,10 @@ export async function getPlayerCareerDetail(
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+  const { playerPrismFacts } = await import("./player-attributes");
   return {
     ...computeTournamentPlayerDetail(snapshot.detail),
+    prism: playerPrismFacts(snapshot.detail.loaded.selected, scope.playerId),
     events: snapshot.events,
     selectedEvent: snapshot.selectedEvent,
     mapFilter: snapshot.mapFilter,
@@ -998,19 +933,23 @@ export async function getPlayerCareerPerformances(playerIds: readonly string[], 
         tx,
         {},
         { matchIds, effectiveRoster: scopes.values().next().value?.effectiveRoster },
-        sql<PlayerDetailFacts>`jsonb_build_object(
-      'tournament', jsonb_build_object(
-        'mapKey', ${matchDemoStatProjections.facts}->'tournament'->'mapKey',
-        'matchKey', ${matchDemoStatProjections.facts}->'tournament'->'matchKey',
-        'mapName', ${matchDemoStatProjections.facts}->'tournament'->'mapName'
-      )
-    )`,
-        true,
+        sql<ProjectionTargets & Pick<PlayerDetailFacts, "prism">>`jsonb_build_object(
+          'prism', ${matchDemoStatProjections.facts}->'prism',
+          'tournament', jsonb_build_object(
+            'mapKey', ${matchDemoStatProjections.facts}->'tournament'->'mapKey',
+            'matchKey', ${matchDemoStatProjections.facts}->'tournament'->'matchKey'
+          ),
+          'performance', jsonb_build_object(
+            'mapKey', ${matchDemoStatProjections.facts}->'performance'->'mapKey',
+            'matchKey', ${matchDemoStatProjections.facts}->'performance'->'matchKey'
+          )
+        )`,
       );
       return { scopes, loaded };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+  const { playerPrismFacts } = await import("./player-attributes");
   return [...scopes].map(([playerId, scope]) => {
     const appearances = new Set(scope.matchIds);
     const maps = loaded.scopedMaps.filter(
@@ -1021,18 +960,14 @@ export async function getPlayerCareerPerformances(playerIds: readonly string[], 
         map.scoreB !== null,
     );
     const mapIds = new Set(maps.map((map) => map.id));
-    const performance =
-      buildPerformanceAnalytics(
-        loaded.selected
-          .filter((row) => mapIds.has(row.facts.tournament.mapKey))
-          .map((row) => row.facts.performance),
-        { labels: loaded.labels },
-      ).players.find((row) => row.player.entityKey === playerId) ?? null;
     return {
       playerId,
+      prism: playerPrismFacts(
+        loaded.selected.filter((row) => mapIds.has(row.facts.tournament.mapKey)),
+        playerId,
+      ),
       maps: maps.length,
       rounds: maps.reduce((sum, map) => sum + map.scoreA! + map.scoreB!, 0),
-      performance,
     };
   });
 }
@@ -1452,6 +1387,7 @@ export async function getTournamentTeamDetailsInTx(
     loaded.roster,
     tx,
   );
+  const { playerPrismFacts } = await import("./player-attributes");
   const details = [];
   for (const { teamId, matchIds: ids, selected } of selections) {
     const teamMatches = loaded.matches.filter((match) => ids.has(match.id));
@@ -1485,12 +1421,19 @@ export async function getTournamentTeamDetailsInTx(
       matches,
       vetoRows,
     );
-    details.push(
-      projectTournamentTeamDetail(
-        { ...scope, teamId },
-        { loaded: teamLoaded, veto, scoreboard: scoreboard.filter((row) => row.teamId === teamId) },
-      ),
+    const detail = projectTournamentTeamDetail(
+      { ...scope, teamId },
+      { loaded: teamLoaded, veto, scoreboard: scoreboard.filter((row) => row.teamId === teamId) },
     );
+    details.push({
+      ...detail,
+      prismByUser: Object.fromEntries(
+        detail.detailedPlayers.map(({ player }) => [
+          player.entityKey,
+          playerPrismFacts(selected, player.entityKey, teamId),
+        ]),
+      ),
+    });
   }
   return details;
 }

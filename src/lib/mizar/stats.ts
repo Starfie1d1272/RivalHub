@@ -7,8 +7,7 @@ import { competitionEntries } from "@/db/schema";
 import { readMatchSupport } from "@/lib/bet/match-support";
 import { openingDeathTraded } from "@/lib/stats/derived-metrics";
 import { getTournamentTeamDetailsInTx } from "@/lib/stats/tournament-query";
-import { getPlayerAttributeBenchmark } from "@/lib/stats/player-attribute-benchmark";
-import { projectPlayerAttributeProfile } from "@/lib/stats/player-attributes";
+import { playerScores } from "@/lib/stats/player-attributes";
 import { broadcastMatchSupport } from "./stats-support";
 import { playerStatsAvailable } from "./stats-scope";
 import { documentRevision, loadMizarMatchDocumentInTx } from "./context";
@@ -69,9 +68,6 @@ export async function loadBroadcastStats(
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
   const opponentById = new Map(opponents.map((row) => [row.id, row]));
-  const benchmark = details.some((detail) => detail.detailedPlayers.length)
-    ? await getPlayerAttributeBenchmark()
-    : null;
   const ratioValid = (value: RatioSample | undefined) =>
     !!value && value.denominator > 0 && value.value !== null && Number.isFinite(value.value);
   const entrants: BroadcastStatsEntrant[] = entries.map((entry, index) => {
@@ -138,12 +134,13 @@ export async function loadBroadcastStats(
         const performance = detail.detailedPlayers.find(
           (row) => row.player.entityKey === starter.userId,
         );
-        const values =
-          performance && benchmark
-            ? projectPlayerAttributeProfile(performance, benchmark).attributes.map(
-                ({ key, score, status }) => ({ key, score, status }),
-              )
-            : [];
+        // Mizar v1 validates both the legacy axis name and the benchmark literal.
+        const values = playerScores(detail.prismByUser[starter.userId] ?? null).map(
+          ({ key, ...value }) => ({
+            ...value,
+            key: key === "closing" ? ("clutching" as const) : key,
+          }),
+        );
         return {
           userId: starter.userId,
           available: playerStatsAvailable(row),

@@ -4,7 +4,8 @@ import type { PlayerAttributeKey, PlayerAttributeProjection } from "@/lib/stats/
 export interface LineupStyleMember extends PublicPlayerIdentity {
   maps: number;
   rounds: number;
-  attributes: Pick<PlayerAttributeProjection, "key" | "score" | "status">[];
+  attributes: PlayerAttributeProjection[];
+  proAttributes: PlayerAttributeProjection[];
 }
 
 export const LINEUP_STYLE_CHARTS = [
@@ -18,12 +19,12 @@ export const LINEUP_STYLE_CHARTS = [
     corners: ["Support", "Both", "Neither", "Star"],
   },
   {
-    key: "opening-clutching",
+    key: "opening-closing",
     title: "Aggression Chart",
     x: "opening",
-    y: "clutching",
+    y: "closing",
     xLabel: "Opening",
-    yLabel: "Clutching",
+    yLabel: "Closing",
     corners: ["Passive", "Both", "Neither", "Aggro"],
   },
   {

@@ -70,7 +70,6 @@ export const STATS_CACHE_FAMILIES = [
   "lineup.realtime",
   "lineup.style",
   "platform",
-  "benchmark",
 ] as const;
 export type StatsCacheFamily = (typeof STATS_CACHE_FAMILIES)[number];
 export const STATS_INVALIDATION_REASONS = [

@@ -8,6 +8,7 @@ import type { RivalHubEvidenceSubmission } from "@/lib/demo-integration/contract
 import { getValidatedDemoRevision } from "@/lib/demo-integration/revision";
 import type { CanonicalTarget } from "@/lib/demo-integration/validation";
 import type { GameplayUserResolution } from "@/lib/identity/gameplay-steam";
+import { collectPrismFacts } from "./prism-facts";
 import { collectRecordFacts } from "./record-facts";
 import { adaptStatsEvidence } from "./evidence-adapter";
 import { STATISTICS_PROJECTION_VERSION } from "./projection-version";
@@ -56,6 +57,7 @@ export async function materializeStatisticsProjectionInTx(
       tournament: adapted.tournament,
       performance,
       records,
+      prism: await collectPrismFacts(input.evidence, bindings),
     },
   };
   // Rechecking an identity is allowed to rebuild the derived projection; the

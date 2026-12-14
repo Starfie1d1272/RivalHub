@@ -621,18 +621,13 @@ async function PlayerAttributeSection({
   compact = false,
 }: SectionProps & { compact?: boolean }) {
   const profile = await sections.attributes();
-  if (!profile.attributes && !profile.benchmarkUnavailable)
+  if (!profile)
     return compact ? (
       <p className="py-4 text-sm text-[var(--color-fg-mid)]">当前范围暂无可用画像。</p>
     ) : null;
   return (
     <div data-profile-section="attributes">
-      {profile.attributes && <PlayerAttributes profile={profile.attributes} compact={compact} />}
-      {profile.benchmarkUnavailable && (
-        <p role="status" className="text-sm text-[var(--color-fg-mid)]">
-          选手属性暂时无法加载，请稍后重试。
-        </p>
-      )}
+      <PlayerAttributes profile={profile} compact={compact} />
     </div>
   );
 }

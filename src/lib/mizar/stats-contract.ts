@@ -1,6 +1,5 @@
 /** Broadcast-only, bounded statistics. Values use the website’s current competition statistics at generation time.
- * Seven-dimensional scores use that same player scope with an independently
- * identified all-time benchmark, not an all-time player sample. */
+ * Competition samples use PRISM 2.0 NJU. v1 fixes the legacy benchmark token and clutching key. */
 export interface BroadcastStatsBundle {
   schemaVersion: "rivalhub.broadcast-stats.v1";
   revision: string;

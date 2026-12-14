@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 const reads = vi.hoisted(() => ({
   tournament: vi.fn(),
   careers: vi.fn(),
-  benchmark: vi.fn(),
+
   selection: vi.fn(),
   lineup: vi.fn(),
 }));
@@ -21,9 +21,6 @@ vi.mock("@/lib/stats/tournament-query", () => ({
 }));
 vi.mock("@/lib/stats/tournament-scope", () => ({ getCurrentStatsSelectionInTx: reads.selection }));
 vi.mock("@/lib/stats/leaderboard-query", () => ({ getLineupStatsPopulation: reads.lineup }));
-vi.mock("@/lib/stats/player-attribute-benchmark", () => ({
-  getPlayerAttributeBenchmark: reads.benchmark,
-}));
 vi.mock("@/lib/stats/public-view", () => ({ publicStatsView: (data: unknown) => data }));
 import { getPlatformStatsPage } from "@/lib/stats/platform-query";
 import { getPublicLineupStyle } from "@/lib/teams/lineup-style-query";
@@ -64,7 +61,6 @@ it.each([
           fail = reject;
         }),
     );
-    reads.benchmark.mockResolvedValue({});
     const pending = read();
     await vi.waitFor(() => expect(resource().inFlight).toBe(before.inFlight + 1));
     const failure = new Error("fixture dependency failed");

@@ -5,7 +5,6 @@ import {
   getPublicTeamProfileCore,
   getPublicTeamProfileLink,
 } from "@/lib/teams/public-profile";
-import { compilePlayerAttributeBenchmark } from "@/lib/stats/player-attributes";
 import { publicStatsView } from "@/lib/stats/public-view";
 import { parseStatsQuery, STATS_TABS } from "@/lib/stats/view-state";
 import { readFileSync } from "node:fs";
@@ -55,13 +54,11 @@ import { recordGameplaySteamIdentityInTx } from "../../../src/lib/identity/gamep
 import { getCurrentStatsSelectionInTx } from "../../../src/lib/stats/tournament-scope";
 import {
   getMatchMvpSummary,
-  getTournamentPerformancePopulations,
   getLongTeamCareerDetail,
   getPlayerCareerDetail,
   getPlayerCareerPerformances,
   getTournamentTeamDetail,
   getTournamentMapDetail,
-  getTournamentPerformancePlayers,
   getTournamentPlayerDetail,
   getTournamentStats,
 } from "../../../src/lib/stats/tournament-query";
@@ -712,7 +709,8 @@ describe("DAK evidence submit persistence", () => {
         await getTournamentRecordEvents({ seasonId: ids.season }, {}, observedDatabase),
       ).toMatchObject({ maps: 0, total: 0, rows: [] });
       expect(
-        await getTournamentPerformancePlayers({ seasonId: ids.season }, observedDatabase),
+        (await getTournamentStats({ seasonId: ids.season, view: "players" }, observedDatabase))
+          .performance.players,
       ).toEqual([]);
       expect(await getMatchMvpSummary(ids.match, userIds[0]!, observedDatabase)).toBeNull();
       expect(
@@ -730,7 +728,8 @@ describe("DAK evidence submit persistence", () => {
           .detailedMaps,
       ).toBe(0);
       expect(
-        await getTournamentPerformancePlayers({ seasonId: ids.season }, observedDatabase),
+        (await getTournamentStats({ seasonId: ids.season, view: "players" }, observedDatabase))
+          .performance.players,
       ).toEqual([]);
       expect(
         queryLog.some(
@@ -1023,9 +1022,7 @@ describe("DAK evidence submit persistence", () => {
         if (tab !== "records") expect(scoped.recordTies).toBeUndefined();
         if (tab !== "overview") expect(scoped.insights).toBeUndefined();
       }
-      expect(await getTournamentPerformancePopulations([ids.season], observedDatabase)).toEqual([
-        stats.performance.players,
-      ]);
+
       const winner = stats.performance.players[0]!;
       queryLog.length = 0;
       const mvp = await getMatchMvpSummary(ids.match, winner.player.entityKey, observedDatabase);
@@ -1042,7 +1039,8 @@ describe("DAK evidence submit persistence", () => {
       queryLog.length = 0;
       queryBindings.length = 0;
       expect(
-        await getTournamentPerformancePlayers({ seasonId: ids.season }, observedDatabase),
+        (await getTournamentStats({ seasonId: ids.season, view: "players" }, observedDatabase))
+          .performance.players,
       ).toEqual(stats.performance.players);
       expect(
         queryLog.some(
@@ -1060,7 +1058,7 @@ describe("DAK evidence submit persistence", () => {
         .where(eq(schema.matchDemoStatProjections.importId, importId));
       try {
         await expect(
-          getTournamentPerformancePlayers({ seasonId: ids.season }, observedDatabase),
+          getTournamentStats({ seasonId: ids.season, view: "players" }, observedDatabase),
         ).rejects.toThrow("Statistics projection target mismatch");
       } finally {
         await database
@@ -1361,34 +1359,6 @@ describe("DAK evidence submit persistence", () => {
       expect(
         platformStats.leaderboard.find((row) => row.userId === userIds[0])?.teamIds?.sort(),
       ).toEqual([ids.entryA, ids.careerEntryA].sort());
-      queryLog.length = 0;
-      const perEventPopulations = [];
-      for (const seasonId of platformScope.seasonIds)
-        perEventPopulations.push(
-          await getTournamentPerformancePlayers({ seasonId }, observedDatabase),
-        );
-      const perEventQueries = queryLog.length;
-      queryLog.length = 0;
-      const benchmarkPopulations = await getTournamentPerformancePopulations(
-        platformScope.seasonIds,
-        observedDatabase,
-      );
-      const batchQueries = queryLog.length;
-      expect(batchQueries).toBeLessThan(perEventQueries);
-      expect(compilePlayerAttributeBenchmark(benchmarkPopulations.flat())).toEqual(
-        compilePlayerAttributeBenchmark(perEventPopulations.flat()),
-      );
-      console.log(
-        JSON.stringify({
-          scenario: "benchmark-two-event-batch",
-          events: 2,
-          perEventQueries,
-          batchQueries,
-          observations: benchmarkPopulations.flat().length,
-          boundary: "isolated PostgreSQL; not remote cache or production",
-        }),
-      );
-      expect(benchmarkPopulations).toHaveLength(2);
       const publicEventStats = await getTournamentStats(
         { seasonId: ids.season, publicOnly: true },
         database,
@@ -1618,9 +1588,7 @@ describe("DAK evidence submit persistence", () => {
       await expect(
         getTournamentStats({ seasonId: ids.careerSeason, publicOnly: true }, observedDatabase),
       ).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
-      expect(
-        await getTournamentPerformancePopulations([ids.careerSeason], observedDatabase),
-      ).toEqual([]);
+
       expect(
         (
           await loadLineupCareers(
@@ -1915,7 +1883,10 @@ describe("DAK evidence submit persistence", () => {
       ).toBe(false);
       for (const career of rosterCareers) {
         const individual = await getPlayerCareerDetail({ playerId: career.playerId }, database);
-        expect(stableNumbers(career.performance)).toEqual(stableNumbers(individual.performance));
+        expect(career.prism).toEqual(individual.prism);
+        expect(career.prism?.rounds ?? 0).toBe(
+          individual.performance?.slices.overall.sample.rounds ?? 0,
+        );
         expect({ maps: career.maps, rounds: career.rounds }).toEqual({
           maps: individual.summary.maps,
           rounds: individual.summary.rounds,

@@ -1,5 +1,7 @@
 "use client";
 
+import { PrismReferenceSwitch } from "@/components/players/PrismReferenceSwitch";
+import type { Reference } from "@rivalhub/prism";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { usePortalTheme } from "@/components/ui/portal-theme";
 import { createPortal } from "react-dom";
@@ -19,15 +21,23 @@ type Chart = (typeof LINEUP_STYLE_CHARTS)[number] & { points: LineupStylePoint[]
 
 export function TeamLineupStyle({ members }: { members?: readonly LineupStyleMember[] | null }) {
   const [selection, setSelection] = useState<Selection>(null);
+  const [reference, setReference] = useState<Reference>("NJU");
+  const roster = (members ?? []).map((member) => ({
+    ...member,
+    attributes: reference === "NJU" ? member.attributes : member.proAttributes,
+  }));
   const charts = LINEUP_STYLE_CHARTS.map((chart) => ({
     ...chart,
-    points: selectLineupStylePoints(members ?? [], chart.x, chart.y),
+    points: selectLineupStylePoints(roster, chart.x, chart.y),
   })).filter((chart) => chart.points.length > 0);
   return (
     <section className="space-y-4" aria-label="阵容打法">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">Player Styles</h2>
-        <p className="text-xs text-[var(--color-fg-mid)]">成员个人生涯 · 全站历史基准</p>
+        <div className="flex items-center gap-2 text-xs text-[var(--color-fg-mid)]">
+          成员个人生涯 · PRISM 2.0{" "}
+          <PrismReferenceSwitch reference={reference} setReference={setReference} />
+        </div>
       </div>
       {charts.length ? (
         <div className="grid min-w-0 gap-4 lg:grid-cols-3">
@@ -162,7 +172,7 @@ function StyleChart({
             label={`${chart.title} 说明`}
             content={
               <>
-                <p>坐标轴自动缩放，象限表示当前成员间的相对风格；分数采用全站历史基准。</p>
+                <p>坐标轴自动缩放，象限表示当前成员间的相对风格；分数采用所选 PRISM 2.0 基准。</p>
                 {chart.key === "entrying-trading" && (
                   <p className="mt-1">
                     Crow 补枪多、被补少；Pack 双向较多；Loner 双向较少；Lamb 被补多、补枪少。

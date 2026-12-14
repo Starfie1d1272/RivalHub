@@ -8,7 +8,8 @@ function member(index: number, qualified = true, maps = 100 - index): LineupStyl
     avatarUrl: null,
     maps,
     rounds: maps * 24,
-    attributes: ["firepower", "utility", "opening", "clutching"].map((key) => ({
+    proAttributes: [],
+    attributes: ["firepower", "utility", "opening", "closing"].map((key) => ({
       key: key as "firepower",
       score: index,
       status: qualified ? "qualified" : "limited",
@@ -74,7 +75,7 @@ describe("lineup chart candidate rules", () => {
       xLimited: false,
       yLimited: true,
     });
-    expect(selectLineupStylePoints(members, "opening", "clutching")).toHaveLength(6);
+    expect(selectLineupStylePoints(members, "opening", "closing")).toHaveLength(6);
     members[0].attributes[0].score = Infinity;
     expect(select(members)).toEqual([]);
   });
