@@ -6,6 +6,9 @@ import { z } from "zod";
 
 import { db, type TxDb } from "@/db/client";
 import { matchDemoArchives, matchDemoImports } from "@/db/schema";
+import { attachLatePrismArchive } from "@/lib/stats/prism-archive";
+import { expirePublicTag } from "@/lib/revalidation";
+import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
 import { writeAuditInTx } from "@/lib/audit/write";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { BoundedBodyError, readBoundedRequestBytes } from "@/lib/integrations/http-body";
@@ -71,7 +74,7 @@ export async function storeDemoArchive(
   if (!z.guid().safeParse(importId).success)
     throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const pairing = await requireCurrentDakPairingInTx(tx, pairingId);
     const [row] = await tx
       .select({
@@ -81,7 +84,7 @@ export async function storeDemoArchive(
       })
       .from(matchDemoImports)
       .where(eq(matchDemoImports.id, importId))
-      .for("key share");
+      .for("no key update");
     if (!row) throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
     assertEvidenceSeasonInPairingScope(pairing, row.seasonId);
     if (row.demoSha256 !== archive.demoSha256)
@@ -105,7 +108,8 @@ export async function storeDemoArchive(
         targetId: importId,
         meta: { archiveSha256: stored.archiveSha256, byteSize: stored.byteSize },
       });
-      return { status: "stored" as const, ...stored };
+      const updated = await attachLatePrismArchive(tx, importId, archive);
+      return { updated, receipt: { status: "stored" as const, ...stored } };
     }
 
     const [existing] = await tx
@@ -114,8 +118,10 @@ export async function storeDemoArchive(
       .where(eq(matchDemoArchives.importId, importId));
     if (existing?.archiveSha256 !== archive.archiveSha256)
       throw new DemoArchiveError(409, "该 Demo 导入已保存不同的 Research ZIP。");
-    return { status: "already_stored" as const, ...existing };
+    return { updated: false, receipt: { status: "already_stored" as const, ...existing } };
   });
+  if (result.updated) expirePublicTag(PUBLIC_STATS_TAG, "route");
+  return result.receipt;
 }
 
 /** Batch existence lookup for already-selected confirmed imports; never reads match_demo_archives.bytes. */

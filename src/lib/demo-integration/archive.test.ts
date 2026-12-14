@@ -11,6 +11,7 @@ const { tx, selectImport, selectArchive, insertArchive, audit, pairing } = vi.ho
   pairing: vi.fn(),
 }));
 
+vi.mock("@/lib/stats/prism-archive", () => ({ attachLatePrismArchive: vi.fn() }));
 vi.mock("@/db/client", () => ({
   db: { transaction: (run: (transaction: typeof tx) => unknown) => run(tx) },
 }));

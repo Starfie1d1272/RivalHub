@@ -3,7 +3,7 @@ import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import type { StatsPlayerBinding } from "./evidence-adapter";
 
 const snipers = new Set(["awp", "ssg08", "scar20", "g3sg1"]);
-const guns = new Set([
+export const guns = new Set([
   ...snipers,
   ..."hkp2000 p2000 usp_silencer usp_silencer_off glock elite fiveseven deagle cz75a p250 tec9 revolver".split(
     " ",

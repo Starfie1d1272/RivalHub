@@ -8,7 +8,8 @@ import {
 import { publicStatsView } from "@/lib/stats/public-view";
 import { parseStatsQuery, STATS_TABS } from "@/lib/stats/view-state";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { attachLatePrismArchive } from "@/lib/stats/prism-archive";
+import { createHash, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { Client, type PoolClient } from "pg";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -617,6 +618,45 @@ describe("DAK evidence submit persistence", () => {
       expect(projectionsAfterPromotion[0]?.facts.performance).not.toHaveProperty("playerRounds");
 
       const currentProjection = projectionsAfterPromotion[0]!;
+      // Synthetic archive uses the normal map roster, with a two-victim flash and one response.
+      const bytes = readFileSync(
+        resolve(process.cwd(), "tests/fixtures/demo-evidence/prism-synthetic.zip"),
+      );
+      const archive = {
+        bytes,
+        importId,
+        matchMapId: ids.map,
+        byteSize: bytes.length,
+        archiveSha256: createHash("sha256").update(bytes).digest("hex"),
+        demoSha256: evidence.source.demoSha256,
+        schemaVersion: "cs2-demo-format/3.1",
+        exporterVersion: "cs2df/5.0.1",
+      };
+      await database.transaction(async (tx) => {
+        await tx.insert(schema.matchDemoArchives).values(archive);
+        expect(await attachLatePrismArchive(tx, importId, archive)).toBe(true);
+      });
+      const [enriched] = await database
+        .select()
+        .from(schema.matchDemoStatProjections)
+        .where(
+          and(
+            eq(schema.matchDemoStatProjections.importId, importId),
+            eq(schema.matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
+          ),
+        );
+      expect(enriched!.facts.prism![userIds[0]!]!.zip).toMatchObject({
+        rounds: 22,
+        gunDamage: 32,
+        effectiveFlashes: 1,
+        responses: 1,
+        contactSeconds: 1,
+        lateDamageRounds: 1,
+        sniperHeldRounds: 22,
+      });
+      for (const [id, core] of Object.entries(currentProjection.facts.prism!)) {
+        expect(enriched!.facts.prism![id]).toEqual({ ...core, zip: expect.any(Object) });
+      }
       const legacyTeamMaps = Object.fromEntries(
         evidence.summaries.teamMaps.map(({ teamKey, ...facts }) => [teamKey, facts]),
       );
@@ -763,7 +803,7 @@ describe("DAK evidence submit persistence", () => {
             eq(schema.matchDemoStatProjections.projectionVersion, STATISTICS_PROJECTION_VERSION),
           ),
         );
-      expect(rebuiltProjection?.facts).toEqual(projectionsAfterPromotion[0]?.facts);
+      expect(rebuiltProjection?.facts).toEqual(enriched!.facts);
       await expect(
         database.transaction(async (tx) => {
           await tx
