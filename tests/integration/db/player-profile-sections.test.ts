@@ -104,7 +104,7 @@ it("keeps fresh education/entry withdrawal and multi-event history in independen
       { seasonSlug: "event-0", teamName: "Entry 0", record: { played: 0 } },
     ]);
     expect(before.performance.statsUnavailable).toBe(true);
-    expect(before.attributes).toEqual({ attributes: null, benchmarkUnavailable: false });
+    expect(before.attributes).toBeNull();
     expect(queries.filter((query) => query.includes('from "event_roster_members"'))).toHaveLength(
       1,
     );

@@ -25,8 +25,7 @@ import { getPublicSeasonBySlug } from "@/lib/data/public-seasons";
 import { getPublicSeasonResultsBatch } from "@/lib/seasons/public-results";
 import type { PlayerStatsEventOption } from "@/lib/stats/types";
 import { getPublicPlayerCareerDetail } from "@/lib/stats/cached-query";
-import { getPlayerAttributeBenchmark } from "@/lib/stats/player-attribute-benchmark";
-import { projectPlayerAttributeProfile } from "@/lib/stats/player-attributes";
+import { playerProfiles } from "@/lib/stats/player-attributes";
 import { readOptionalPublicStats } from "@/lib/stats/availability";
 import { getPublicPlayerRecords } from "./public-record";
 import { getPublicCompetitiveCatalog } from "@/lib/competitive/public-catalog";
@@ -65,8 +64,6 @@ export function createPublicPlayerProfileSections(
   let completion: Promise<unknown> | undefined;
   try {
     const sections = startPublicPlayerProfileSections({ user, sanctions }, scope);
-    // These are the eager request reads. Optional attributes have their own
-    // public statistics fill observation when their cache callback executes.
     completion = Promise.allSettled([
       sections.basic,
       sections.overview,
@@ -339,16 +336,7 @@ function startPublicPlayerProfileSections(
   let attributesPromise: ReturnType<typeof readAttributes> | undefined;
   async function readAttributes() {
     const career = await performancePromise;
-    const benchmark = career?.performance
-      ? await readOptionalPublicStats("player_benchmark", getPlayerAttributeBenchmark)
-      : null;
-    return {
-      attributes:
-        career?.performance && benchmark
-          ? projectPlayerAttributeProfile(career.performance, benchmark)
-          : null,
-      benchmarkUnavailable: Boolean(career?.performance && !benchmark),
-    };
+    return career?.prism ? playerProfiles(career.prism) : null;
   }
   return {
     basic,

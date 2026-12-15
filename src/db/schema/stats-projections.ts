@@ -1,3 +1,4 @@
+import type { PrismFacts } from "@rivalhub/prism";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -20,6 +21,7 @@ export interface StatisticsProjectionBinding {
   entryId: string;
 }
 export interface StatisticsProjectionFacts {
+  prism?: Record<string, PrismFacts>;
   records?: CompactRecordFacts;
   tournament: MapRoundFacts;
   performance: PerformanceProjection;

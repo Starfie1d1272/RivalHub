@@ -65,14 +65,18 @@ export async function loadStatsDetailEvidence(
     scope,
     options,
     sql<
-      Pick<typeof matchDemoStatProjections.$inferSelect.facts, "tournament" | "performance">
-    >`'{}'::jsonb`,
+      Pick<
+        typeof matchDemoStatProjections.$inferSelect.facts,
+        "tournament" | "performance" | "prism"
+      >
+    >`${options.teamIds ? sql`jsonb_build_object('prism', ${matchDemoStatProjections.facts}->'prism')` : sql`'{}'::jsonb`}`,
     true,
     true,
   );
 }
 
 export type PlayerDetailFacts = {
+  prism?: typeof matchDemoStatProjections.$inferSelect.facts.prism;
   tournament: Pick<
     typeof matchDemoStatProjections.$inferSelect.facts.tournament,
     "mapKey" | "matchKey" | "mapName"

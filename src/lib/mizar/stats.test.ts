@@ -5,7 +5,6 @@ const mock = vi.hoisted(() => ({
   detail: vi.fn(),
   document: vi.fn(),
   support: vi.fn(),
-  benchmark: vi.fn(),
   opponents: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
@@ -17,12 +16,6 @@ vi.mock("@/db/client", () => ({
 }));
 vi.mock("@/lib/stats/tournament-query", () => ({ getTournamentTeamDetailsInTx: mock.detail }));
 vi.mock("@/lib/bet/match-support", () => ({ readMatchSupport: mock.support }));
-vi.mock("@/lib/stats/player-attribute-benchmark", () => ({
-  getPlayerAttributeBenchmark: mock.benchmark,
-}));
-vi.mock("@/lib/stats/player-attributes", () => ({
-  projectPlayerAttributeProfile: () => ({ attributes: [] }),
-}));
 vi.mock("./context", () => ({
   loadMizarMatchDocumentInTx: mock.document,
   documentRevision: () => "revision",
@@ -54,7 +47,7 @@ it("shares one team detail per side and preserves canonical samples, missing dat
   mock.opponents.mockResolvedValue(
     sides.map((side) => ({ id: side.entryId, name: side.name, logoUrl: null })),
   );
-  mock.benchmark.mockResolvedValue({});
+
   mock.support.mockResolvedValue([
     { entryId: sides[0].entryId, amount: "2" },
     { entryId: sides[1].entryId, amount: "0" },
@@ -183,6 +176,15 @@ it("shares one team detail per side and preserves canonical samples, missing dat
         },
       },
     ],
+    prismByUser: {
+      [sides[0].starters[0].userId]: {
+        maps: 1,
+        rounds: 10,
+        sniperKills: 0,
+        sniperFirstKills: 0,
+        sniperMultiRounds: 0,
+      },
+    },
     detailedPlayers: [
       {
         player: { entityKey: sides[0].starters[0].userId },
@@ -298,7 +300,18 @@ it("shares one team detail per side and preserves canonical samples, missing dat
     twoKillRounds: 2,
     clutch: { attempts: 10, wins: 3, byOpponentCount: { "5": value } },
   });
-  expect(mock.benchmark).toHaveBeenCalledTimes(1);
+  const attributes = a.playerPerformance.players[0].attributes;
+  expect(attributes.available).toBe(false);
+  expect(attributes.values.map((value) => value.key)).toEqual([
+    "firepower",
+    "entrying",
+    "trading",
+    "opening",
+    "clutching",
+    "sniping",
+    "utility",
+  ]);
+  expect(attributes.values).toContainEqual({ key: "sniping", score: 0, status: "limited" });
   mock.detail.mockResolvedValueOnce([
     { ...common, performance: { ...common.performance, weapons: [] } },
     { ...common, performance: null },

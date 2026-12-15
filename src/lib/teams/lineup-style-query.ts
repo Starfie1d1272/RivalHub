@@ -7,8 +7,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
 import { PUBLIC_STATS_CACHE_LIFE } from "@/lib/cache/life";
 import { getPlayerCareerPerformances } from "@/lib/stats/tournament-query";
-import { getPlayerAttributeBenchmark } from "@/lib/stats/player-attribute-benchmark";
-import { projectPlayerAttributeProfile } from "@/lib/stats/player-attributes";
+import { playerScores } from "@/lib/stats/player-attributes";
 import type { PublicPlayerIdentity } from "@/lib/identity/public-player";
 import type { LineupStyleMember } from "./lineup-style";
 
@@ -19,19 +18,13 @@ async function getCareerAttributes(playerIds: string[]) {
   return observeStatsCacheFill("lineup.style", () =>
     observePublicStatsFill(() =>
       preservePublicStatsDependencyFailure(async () => {
-        const [careers, benchmark] = await Promise.all([
-          getPlayerCareerPerformances(playerIds),
-          getPlayerAttributeBenchmark(),
-        ]);
-        return careers.map(({ playerId, maps, rounds, performance }) => ({
+        const careers = await getPlayerCareerPerformances(playerIds);
+        return careers.map(({ playerId, prism }) => ({
           userId: playerId,
-          maps,
-          rounds,
-          attributes: performance
-            ? projectPlayerAttributeProfile(performance, benchmark).attributes.map(
-                ({ key, score, status }) => ({ key, score, status }),
-              )
-            : [],
+          maps: prism?.maps ?? 0,
+          rounds: prism?.rounds ?? 0,
+          attributes: playerScores(prism),
+          proAttributes: playerScores(prism, "PRO"),
         }));
       }),
     ),

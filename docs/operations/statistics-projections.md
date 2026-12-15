@@ -9,10 +9,11 @@ superseded version stay untouched and are never served as current, so a missing 
 projection lowers coverage instead of falling back to raw Evidence. Bump the
 version when the reducer, adapter or canonical serialized facts change.
 This is a domain review obligation, not automatic semantic change detection:
-review materialization, adapter, record-fact and `@cs2-toolkit/stats` dependency changes
+review materialization, adapter, record-fact, `@cs2-toolkit/stats`,
+`@cs2-toolkit/game-data` and `@rivalhub/prism` dependency changes
 against that contract. Running backfill with an unchanged version does not rebuild
 otherwise current rows, and must not be used to overwrite old-reader semantics.
-Formulas remain in `@cs2-toolkit/stats`.
+Box scores use `@cs2-toolkit/stats`. Seven-axis profiles use `@rivalhub/prism`.
 Compact record candidates retain all local maxima/ties and round provenance;
 map sufficient statistics also support deterministic flash leave-one-map-out.
 Equipment candidates require all ten known values and verified freeze-end exporter
@@ -28,9 +29,15 @@ revision, target and identity checks and select at most 25 occurrences per page
 with SQL type/weapon filters. Full events never enter the aggregate remote cache.
 The public serializer sends only selected-view summaries and bounded record ties
 or event pages. Missing event projections lower coverage rather than imply zero.
-Attribute benchmarks select only performance projections and the tournament target
-keys needed for validation. They share current-import, identity-binding and target
-validation with full statistics reads, within the same read-only snapshot.
+Adapter 5 adds `facts.prism` alongside the performance projection and extracts
+optional Research ZIP detail counts during materialization, backfill and late
+archive uploads (never on public reads). Rebuild from confirmed Evidence with
+the versioned backfill below before switching readers. Check coverage against
+the candidate version and retain the previous rows for rollback. Both reference
+pools use the same counts, including maps without a research ZIP; missing or
+unusable archives degrade optional details without affecting the seven main
+axes. Profile reads use the same current-import, identity-binding and target
+checks as performance.
 
 Match map score segments use the current confirmed import and evidence revision
 for that match, then read its relational round facts in one bounded batch. They
@@ -75,7 +82,7 @@ workload; partial reports from different snapshots cannot be combined into ready
 A currently eligible import must have a valid projection. Superseded, rejected, stale-revision and
 non-current-profile imports are not eligible. Superseded projection versions remain
 untouched in PostgreSQL and are never read. Confirmation, recheck and backfill write only
-the current projection version (`STATISTICS_PROJECTION_VERSION`, currently `records/3`).
+the current projection version (`STATISTICS_PROJECTION_VERSION`, currently `adapter/5:records/3`).
 The repair job and coverage command track the current version. Before deploying a
 projection-version upgrade, run `pnpm db:stats-projections:backfill --apply` and
 verify `pnpm db:stats-projections:coverage` reports `ready: true` (`missing: 0`).
@@ -116,12 +123,11 @@ recovery and billing quota are separate from code deployment.
 
 `"use cache"` uses Next.js's process-local handler on the current Linux
 production service. Entries and tag invalidation are not shared across instances;
-restart clears the cache. See [Compose deployment](../deployment.md). Fresh public event membership is read outside the cache and enters normalized platform/event keys; archived public events remain eligible and withdrawn drafts cannot reuse the previous aggregate. Statistics and compiled historical
-benchmarks use the platform statistics tag. Event statistics also have a per-event tag and a tag for cross-event identity or policy changes. Match delivery expires the affected match, event and platform results together. Fresh public-event membership still gates visibility. Authorized draft queries and
+restart clears the cache. See [Compose deployment](../deployment.md). Fresh public event membership is read outside the cache and enters normalized platform/event keys; archived public events remain eligible and withdrawn drafts cannot reuse the previous aggregate. Statistics use the platform statistics tag. Event statistics also have a per-event tag and a tag for cross-event identity or policy changes. Match delivery expires the affected match, event and platform results together. Fresh public-event membership still gates visibility. Authorized draft queries and
 viewer membership/invitation state bypass public caches. Mutations expire the tag
 immediately: Server Actions use `updateTag`, HTTP entrypoints use
 `revalidateTag(tag, { expire: 0 })`. General metadata may retain its existing SWR
-policy. Public tournament, match, career, benchmark and lineup-style results,
+policy. Public tournament, match, career and lineup-style results,
 platform aggregates, public record-event pages and the official map catalog use bounded `"use cache"`
 lifetimes and are actively invalidated by the writes that change them; a missed invalidation
 self-heals at the declared `cacheLife` bound.
@@ -164,8 +170,7 @@ source payloads, identities and SQL parameters must never be logged.
 
 Required scenarios:
 
-- Repeated event/player/long-Team/event-Team reads share results, and different
-  players share a compiled benchmark within the same process. Verify cold-cache
+- Repeated event/player/long-Team/event-Team reads share results. PRISM scores must not trigger a global population query. Verify cold-cache
   behavior separately after restart.
 - Cold caches, new deployments and missing projections never read raw Evidence
   through public statistics. Missing projections produce incomplete coverage.

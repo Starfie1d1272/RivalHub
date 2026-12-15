@@ -5,12 +5,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Pool } from "pg";
 import { afterEach, expect, it, vi } from "vitest";
 
-type Phase = "auth" | "main" | "benchmark";
+type Phase = "auth" | "main";
 const observation = vi.hoisted(() => ({
   queries: [] as string[],
   phase: null as Phase | null,
-  phaseQueries: { auth: [] as string[], main: [] as string[], benchmark: [] as string[] },
-  inbound: { auth: 0, main: 0, benchmark: 0 },
+  phaseQueries: { auth: [] as string[], main: [] as string[] },
+  inbound: { auth: 0, main: 0 },
 }));
 vi.mock("@/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/db/client")>();
@@ -38,22 +38,6 @@ vi.mock("@/db/client", async (importOriginal) => {
     },
   });
   return { ...actual, db };
-});
-// Vitest does not apply Next's remote cache transform: this measures a cold fill only.
-vi.mock("@/lib/stats/player-attribute-benchmark", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/stats/player-attribute-benchmark")>();
-  return {
-    ...actual,
-    getPlayerAttributeBenchmark: async () => {
-      const previous = observation.phase;
-      if (previous) observation.phase = "benchmark";
-      try {
-        return await actual.getPlayerAttributeBenchmark();
-      } finally {
-        observation.phase = previous;
-      }
-    },
-  };
 });
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
@@ -549,7 +533,7 @@ it("authorizes the stats route and projects canonical team samples", async () =>
   );
 });
 
-it("measures PostgreSQL inbound bytes and SELECTs for the main snapshot and uncached benchmark separately", async () => {
+it("measures PostgreSQL inbound bytes and SELECTs for the main snapshot without a global benchmark query", async () => {
   expect(countSelects(["SELECT 1", "\n  SELECT 2", "BEGIN"])).toBe(2);
   const f = await authenticatedFixture();
   const history = await seedMizarStatsHistory(f);
@@ -571,8 +555,8 @@ it("measures PostgreSQL inbound bytes and SELECTs for the main snapshot and unca
   };
   pool._clients.forEach(attach);
   pool.on("connect", attach);
-  observation.phaseQueries = { auth: [], main: [], benchmark: [] };
-  observation.inbound = { auth: 0, main: 0, benchmark: 0 };
+  observation.phaseQueries = { auth: [], main: [] };
+  observation.inbound = { auth: 0, main: 0 };
   try {
     observation.phase = "auth";
     const response = await GET(
@@ -616,16 +600,14 @@ it("measures PostgreSQL inbound bytes and SELECTs for the main snapshot and unca
     );
     expect(selects.auth).toBe(1);
     expect(selects.main).toBeGreaterThan(0);
-    expect(selects.benchmark).toBeGreaterThan(0);
     expect(observation.inbound.main).toBeGreaterThan(0);
-    expect(observation.inbound.benchmark).toBeGreaterThan(0);
     console.info(
       "MIZAR_STATS_COLD_DB_WIRE",
       JSON.stringify({
         selects,
         postgresInboundBytes: observation.inbound,
         httpBodyBytes: Buffer.byteLength(text),
-        note: "local synthetic fixture and all public test seasons, benchmark uncached; protocol bytes include transaction overhead, no production cache claim",
+        note: "local synthetic fixture, frozen NJU reference; protocol bytes include transaction overhead, no production cache claim",
       }),
     );
   } finally {

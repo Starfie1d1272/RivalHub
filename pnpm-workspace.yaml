@@ -1,6 +1,7 @@
 minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
+  - "@rivalhub/prism@0.1.0"
   - "@cs2-toolkit/*"
 trustPolicy: no-downgrade
 trustPolicyExcludePrune: true
