@@ -1,17 +1,30 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
 import { readDemoArchive, storeDemoArchive } from "./archive";
 
-const { tx, selectImport, selectArchive, insertArchive, audit, pairing } = vi.hoisted(() => ({
+const {
+  tx,
+  selectImport,
+  selectArchive,
+  insertArchive,
+  audit,
+  pairing,
+  attachLatePrismArchive,
+  expirePublicTag,
+} = vi.hoisted(() => ({
   tx: { select: vi.fn(), insert: vi.fn() },
   selectImport: vi.fn(),
   selectArchive: vi.fn(),
   insertArchive: vi.fn(),
   audit: vi.fn(),
   pairing: vi.fn(),
+  attachLatePrismArchive: vi.fn(),
+  expirePublicTag: vi.fn(),
 }));
 
-vi.mock("@/lib/stats/prism-archive", () => ({ attachLatePrismArchive: vi.fn() }));
+vi.mock("@/lib/stats/prism-archive", () => ({ attachLatePrismArchive }));
+vi.mock("@/lib/revalidation", () => ({ expirePublicTag }));
 vi.mock("@/db/client", () => ({
   db: { transaction: (run: (transaction: typeof tx) => unknown) => run(tx) },
 }));
@@ -138,11 +151,18 @@ describe("Research ZIP storage", () => {
     return storeDemoArchive(importId, "pairing", await readDemoArchive(upload()));
   }
 
-  it("audits only the first successful insert", async () => {
+  it("audits the first insert and expires stats cache only when PRISM projection updates", async () => {
     insertArchive.mockResolvedValue([receipt]);
+    attachLatePrismArchive.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
     await expect(store()).resolves.toEqual({ status: "stored", ...receipt });
     expect(audit).toHaveBeenCalledOnce();
+    expect(attachLatePrismArchive).toHaveBeenCalledOnce();
+    expect(expirePublicTag).toHaveBeenCalledWith(PUBLIC_STATS_TAG, "route");
     expect(selectArchive).not.toHaveBeenCalled();
+
+    await expect(store()).resolves.toEqual({ status: "stored", ...receipt });
+    expect(expirePublicTag).toHaveBeenCalledTimes(1);
   });
 
   it.each([archiveSha256, "b".repeat(64)])(
@@ -156,6 +176,8 @@ describe("Research ZIP storage", () => {
         await expect(store()).rejects.toMatchObject({ status: 409 });
       }
       expect(audit).not.toHaveBeenCalled();
+      expect(attachLatePrismArchive).not.toHaveBeenCalled();
+      expect(expirePublicTag).not.toHaveBeenCalled();
     },
   );
 

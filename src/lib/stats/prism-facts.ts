@@ -1,18 +1,49 @@
+import {
+  getItem,
+  getItemDisplayName,
+  getLatestSnapshot,
+  type ItemCategory,
+} from "@cs2-toolkit/game-data";
 import type { Condition, PrismFacts } from "@rivalhub/prism";
 import type { RivalHubDemoEvidenceV1 } from "@/lib/demo-evidence/contract";
 import type { StatsPlayerBinding } from "./evidence-adapter";
 
-const snipers = new Set(["awp", "ssg08", "scar20", "g3sg1"]);
-export const guns = new Set([
-  ...snipers,
-  ..."hkp2000 p2000 usp_silencer usp_silencer_off glock elite fiveseven deagle cz75a p250 tec9 revolver".split(
-    " ",
-  ),
-  ..."ak47 m4a1 m4a1_silencer m4a1_silencer_off galilar famas aug sg556".split(" "),
-  ..."bizon mac10 mp9 mp7 mp5sd ump45 p90 nova mag7 xm1014 sawedoff m249 negev".split(" "),
+const gameData = getLatestSnapshot();
+const firearmCategories = new Set<ItemCategory>([
+  "pistol",
+  "smg",
+  "shotgun",
+  "machinegun",
+  "rifle",
+  "sniper_rifle",
 ]);
+const sniperDisplayNames = new Set(
+  Object.values(gameData.items.items)
+    .filter((item) => item.category === "sniper_rifle")
+    .map((item) => getItemDisplayName(gameData, item.id, undefined, "en"))
+    .filter((name): name is string => name !== null),
+);
+
+export function isFirearmWeapon(weapon: string) {
+  const item = getItem(gameData, weapon);
+  return item !== null && firearmCategories.has(item.category);
+}
+
+export function isSniperWeapon(weapon: string) {
+  return getItem(gameData, weapon)?.category === "sniper_rifle" || sniperDisplayNames.has(weapon);
+}
 
 type Kill = RivalHubDemoEvidenceV1["sourceFacts"]["kills"][number];
+
+function groupByRound<T extends { roundSeq: number }>(rows: readonly T[]) {
+  const groups = new Map<number, T[]>();
+  for (const row of rows) {
+    const bucket = groups.get(row.roundSeq);
+    if (bucket) bucket.push(row);
+    else groups.set(row.roundSeq, [row]);
+  }
+  return groups;
+}
 
 export async function collectPrismFacts(
   evidence: RivalHubDemoEvidenceV1,
@@ -22,21 +53,18 @@ export async function collectPrismFacts(
   const { mergePrismFacts } = await import("@rivalhub/prism");
   const capabilities = evidence.quality.capabilities;
   const { rounds, kills, objectives } = evidence.sourceFacts;
+  const playersByRound = groupByRound(evidence.semanticFacts.playerRounds);
+  const killsByRound = groupByRound(kills);
+  const objectivesByRound = groupByRound(objectives);
   const byPlayer = new Map<string, PrismFacts[]>();
   const teams = new Map(evidence.participants.map((p) => [p.steamId64, p.observedTeamKey]));
   for (const round of rounds) {
-    const players = evidence.semanticFacts.playerRounds.filter(
-      (p) => p.roundSeq === round.roundSeq,
-    );
-    const events = kills
-      .filter((k) => k.roundSeq === round.roundSeq)
-      .sort((a, b) => a.tick - b.tick);
+    const players = playersByRound.get(round.roundSeq) ?? [];
+    const events = (killsByRound.get(round.roundSeq) ?? []).toSorted((a, b) => a.tick - b.tick);
     const plant = Math.min(
       Infinity,
-      ...objectives
-        .filter(
-          (o) => o.roundSeq === round.roundSeq && o.type === "planted" && o.tick <= round.endTick,
-        )
+      ...(objectivesByRound.get(round.roundSeq) ?? [])
+        .filter((o) => o.type === "planted" && o.tick <= round.endTick)
         .map((o) => o.tick),
     );
     const deaths = new Map<string, number>();
@@ -61,7 +89,7 @@ export async function collectPrismFacts(
       if (!first.has(killer)) first.set(killer, tick);
       if (!first.has(victim)) first.set(victim, tick);
     }
-    const liveGuns = hostile.filter((k) => k.tick <= round.endTick && guns.has(k.weapon));
+    const liveGuns = hostile.filter((k) => k.tick <= round.endTick && isFirearmWeapon(k.weapon));
     for (const p of players) {
       const id = p.steamId64;
       const userId = bindings.get(id)!.userId;
@@ -70,7 +98,7 @@ export async function collectPrismFacts(
       const contact = first.get(id);
       const gunKills = liveGuns.filter((k) => k.killerSteamId64 === id).length;
       const sniperKills = hostile.filter(
-        (k) => k.killerSteamId64 === id && snipers.has(k.weapon),
+        (k) => k.killerSteamId64 === id && isSniperWeapon(k.weapon),
       ).length;
       const tradedDeaths = hostile.filter((k) => k.victimSteamId64 === id && traded.has(k)).length;
       const t = p.side === "t";
@@ -145,7 +173,7 @@ export async function collectPrismFacts(
           : {}),
         sniperKills,
         sniperFirstKills: Number(
-          hostile[0]?.killerSteamId64 === id && snipers.has(hostile[0].weapon),
+          hostile[0]?.killerSteamId64 === id && isSniperWeapon(hostile[0].weapon),
         ),
         sniperKillRounds: Number(sniperKills > 0),
         sniperMultiRounds: Number(sniperKills >= 2),

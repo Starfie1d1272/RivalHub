@@ -26,16 +26,19 @@ async function attachArchive(
       const core = facts[userId];
       const zip = bySteam.get(steam64);
       if (!core || !zip || zip.rounds !== core.rounds || zip.tRounds !== core.tRounds)
-        throw new Error();
+        throw new Error("PRISM archive sample mismatch");
       result[userId] = { ...core, zip };
     }
     return result;
-  } catch {
-    captureException(
-      "stats.prism.archive_invalid",
-      new Error("Invalid PRISM archive or mismatched sample"),
-      { scope: "stats", operation: "prism.archive" },
-    );
+  } catch (error) {
+    const reason =
+      error instanceof Error && error.message && error.name !== "ZodError"
+        ? error.message
+        : "Invalid PRISM archive or mismatched sample";
+    captureException("stats.prism.archive_invalid", new Error(reason), {
+      scope: "stats",
+      operation: "prism.archive",
+    });
     return null;
   }
 }

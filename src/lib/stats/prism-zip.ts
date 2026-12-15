@@ -3,7 +3,7 @@ import { crc32 } from "node:zlib";
 import type { ZipFacts } from "@rivalhub/prism";
 import { fromBufferPromise } from "yauzl";
 import { z } from "zod";
-import { guns } from "./prism-facts";
+import { isFirearmWeapon, isSniperWeapon } from "./prism-facts";
 
 const count = z.int().nonnegative();
 const player = count.max(9);
@@ -104,7 +104,21 @@ async function readTables(bytes: Buffer) {
   return parse;
 }
 
-const sniperNames = new Set(["AWP", "SSG 08", "SCAR-20", "G3SG1"]);
+function hasTickInRange(
+  ticks: readonly number[] | undefined,
+  afterExclusive: number,
+  untilInclusive: number,
+) {
+  if (!ticks || ticks.length === 0 || afterExclusive >= untilInclusive) return false;
+  let lo = 0;
+  let hi = ticks.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (ticks[mid]! <= afterExclusive) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < ticks.length && ticks[lo]! <= untilInclusive;
+}
 
 export async function extractPrismZip(archive: PrismArchive) {
   if (createHash("sha256").update(archive.bytes).digest("hex") !== archive.archiveSha256)
@@ -165,7 +179,7 @@ export async function extractPrismZip(archive: PrismArchive) {
     )
       throw new Error("Incomplete ZIP round");
     for (const e of equipment)
-      if (e.primaryWeapon && sniperNames.has(e.primaryWeapon))
+      if (e.primaryWeapon && isSniperWeapon(e.primaryWeapon))
         facts[e.playerIndex]!.sniperHeldRounds++;
     const effective = new Set<string>();
     for (const b of blinds.get(n) ?? []) {
@@ -191,7 +205,8 @@ export async function extractPrismZip(archive: PrismArchive) {
     );
     const live = (kills.get(n) ?? []).filter((k) => k.tick <= end);
     for (const k of live) death[k.victimIndex] = Math.min(death[k.victimIndex]!, k.tick);
-    const hits: { a: number; b: number; tick: number }[] = [];
+    const hitsByAttacker: number[][] = players.map(() => []);
+    const hitsByPair = new Map<number, number[]>();
     for (const { attackerIndex: a, victimIndex: b, tick, weapon, healthDamage } of damages.get(n) ??
       []) {
       if (
@@ -199,7 +214,7 @@ export async function extractPrismZip(archive: PrismArchive) {
         b === null ||
         team(a) === team(b) ||
         !healthDamage ||
-        !guns.has(weapon) ||
+        !isFirearmWeapon(weapon) ||
         tick > end
       )
         continue;
@@ -207,8 +222,14 @@ export async function extractPrismZip(archive: PrismArchive) {
       first[b] = Math.min(first[b]!, tick);
       facts[a]!.gunDamage += healthDamage;
       facts[b]!.gunDamageTaken += healthDamage;
-      hits.push({ a, b, tick });
+      hitsByAttacker[a]!.push(tick);
+      const pairKey = a * 10 + b;
+      const pairTicks = hitsByPair.get(pairKey);
+      if (pairTicks) pairTicks.push(tick);
+      else hitsByPair.set(pairKey, [tick]);
     }
+    for (const ticks of hitsByAttacker) ticks.sort((x, y) => x - y);
+    for (const ticks of hitsByPair.values()) ticks.sort((x, y) => x - y);
     for (const [i, f] of facts.entries()) {
       const peers = players.flatMap((p, j) => (i !== j && p.teamKey === team(i) ? [j] : []));
       const t = (team(i) === "teamA" ? round.teamASide : round.teamBSide) === "t";
@@ -220,13 +241,12 @@ export async function extractPrismZip(archive: PrismArchive) {
         if (t && peers.filter((j) => first[j]! < contact).length < 2) f.tEarlyContacts++;
       }
       const late = Math.min(plant, peers.map((j) => death[j]!).sort((a, b) => a - b)[2]!);
-      if (hits.some((h) => h.a === i && h.tick > late && h.tick <= death[i]!)) f.lateDamageRounds++;
+      if (hasTickInRange(hitsByAttacker[i], late, death[i]!)) f.lateDamageRounds++;
       const responses = new Set<number>();
       for (const { killerIndex: k, victimIndex: v, tick } of live) {
         if (k === null || team(k) === team(i) || !peers.includes(v) || death[i]! <= tick) continue;
         const until = Math.min(tick + 6 * manifest.tickrate, death[i]!, death[k]!);
-        if (hits.some((h) => h.a === i && h.b === k && h.tick > tick && h.tick <= until))
-          responses.add(k);
+        if (hasTickInRange(hitsByPair.get(i * 10 + k), tick, until)) responses.add(k);
       }
       f.responses += responses.size;
     }

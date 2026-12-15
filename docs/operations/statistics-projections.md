@@ -28,12 +28,15 @@ revision, target and identity checks and select at most 25 occurrences per page
 with SQL type/weapon filters. Full events never enter the aggregate remote cache.
 The public serializer sends only selected-view summaries and bounded record ties
 or event pages. Missing event projections lower coverage rather than imply zero.
-Adapter 4 adds `facts.prism` alongside the performance projection. Rebuild from
-confirmed Evidence with the versioned backfill below before switching readers.
-Check coverage against the candidate version and retain the previous rows for rollback.
-Both reference pools use the same counts, including maps without a research ZIP.
-A stored archive alone supplies no optional detail counts. Profile reads use
-the same current-import, identity-binding and target checks as performance.
+Adapter 5 adds `facts.prism` alongside the performance projection and extracts
+optional Research ZIP detail counts during materialization, backfill and late
+archive uploads (never on public reads). Rebuild from confirmed Evidence with
+the versioned backfill below before switching readers. Check coverage against
+the candidate version and retain the previous rows for rollback. Both reference
+pools use the same counts, including maps without a research ZIP; missing or
+unusable archives degrade optional details without affecting the seven main
+axes. Profile reads use the same current-import, identity-binding and target
+checks as performance.
 
 Match map score segments use the current confirmed import and evidence revision
 for that match, then read its relational round facts in one bounded batch. They
@@ -78,7 +81,7 @@ workload; partial reports from different snapshots cannot be combined into ready
 A currently eligible import must have a valid projection. Superseded, rejected, stale-revision and
 non-current-profile imports are not eligible. Superseded projection versions remain
 untouched in PostgreSQL and are never read. Confirmation, recheck and backfill write only
-the current projection version (`STATISTICS_PROJECTION_VERSION`, currently `records/3`).
+the current projection version (`STATISTICS_PROJECTION_VERSION`, currently `adapter/5:records/3`).
 The repair job and coverage command track the current version. Before deploying a
 projection-version upgrade, run `pnpm db:stats-projections:backfill --apply` and
 verify `pnpm db:stats-projections:coverage` reports `ready: true` (`missing: 0`).
