@@ -5,6 +5,16 @@ All notable changes to RivalHub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.32.0] - 2026-12-15
+
+### Minor Changes
+
+- 选手画像和阵容打法图采用 PRISM 2.0，默认对照高校赛，可切换职业赛基准。画像标明统计范围和小样本，转播沿用现有接口展示高校赛基准分数。
+
+### Patch Changes
+
+- Mizar 可识别首发选手已确认的替代账号。赛务可在赛中和赛后查看采集差异、修正本场 Steam 账号，名单核对通过后自动解除提示。
+
 ## [2.31.0] - 2026-12-12
 
 ### Minor Changes
