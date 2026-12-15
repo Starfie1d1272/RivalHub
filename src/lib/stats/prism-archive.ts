@@ -8,7 +8,7 @@ import {
   type StatisticsProjectionBinding,
 } from "@/db/schema";
 import { captureException } from "@/lib/observability/server";
-import { extractPrismZip, type PrismArchive } from "./prism-zip";
+import { extractPrismZip, PrismArchiveError, type PrismArchive } from "./prism-zip";
 import { STATISTICS_PROJECTION_VERSION } from "./projection-version";
 
 type MapFacts = Record<string, PrismFacts>;
@@ -26,13 +26,13 @@ async function attachArchive(
       const core = facts[userId];
       const zip = bySteam.get(steam64);
       if (!core || !zip || zip.rounds !== core.rounds || zip.tRounds !== core.tRounds)
-        throw new Error("PRISM archive sample mismatch");
+        throw new PrismArchiveError("PRISM archive sample mismatch");
       result[userId] = { ...core, zip };
     }
     return result;
   } catch (error) {
     const reason =
-      error instanceof Error && error.message && error.name !== "ZodError"
+      error instanceof PrismArchiveError
         ? error.message
         : "Invalid PRISM archive or mismatched sample";
     captureException("stats.prism.archive_invalid", new Error(reason), {

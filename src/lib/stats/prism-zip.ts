@@ -59,6 +59,10 @@ const tables = {
   ),
 };
 
+export class PrismArchiveError extends Error {
+  override name = "PrismArchiveError";
+}
+
 export interface PrismArchive {
   bytes: Buffer;
   demoSha256: string;
@@ -71,7 +75,7 @@ async function readTables(bytes: Buffer) {
   const zip = await fromBufferPromise(bytes);
   const files = new Map<string, unknown>();
   try {
-    if (zip.entryCount > 128) throw new Error("Too many ZIP entries");
+    if (zip.entryCount > 128) throw new PrismArchiveError("Too many ZIP entries");
     let remaining = 12 * 1024 * 1024;
     for await (const entry of zip.eachEntry()) {
       const name = entry.fileName.replace(/\.json$/, "");
@@ -81,18 +85,19 @@ async function readTables(bytes: Buffer) {
         entry.uncompressedSize > remaining ||
         entry.uncompressedSize > 4 * 1024 * 1024
       )
-        throw new Error("Invalid ZIP table size or duplicate");
+        throw new PrismArchiveError("Invalid ZIP table size or duplicate");
       const stream = await zip.openReadStreamPromise(entry);
       const chunks: Buffer[] = [];
       for await (const chunk of stream) {
         remaining -= chunk.length;
-        if (remaining < 0) throw new Error("ZIP limit exceeded");
+        if (remaining < 0) throw new PrismArchiveError("ZIP limit exceeded");
         chunks.push(chunk);
       }
       const data = Buffer.concat(chunks);
-      if (crc32(data) !== entry.crc32) throw new Error("ZIP checksum mismatch");
+      if (crc32(data) !== entry.crc32) throw new PrismArchiveError("ZIP checksum mismatch");
       const raw: unknown = JSON.parse(data.toString("utf8"));
-      if (Array.isArray(raw) && raw.length > 25000) throw new Error("Too many ZIP rows");
+      if (Array.isArray(raw) && raw.length > 25000)
+        throw new PrismArchiveError("Too many ZIP rows");
       files.set(name, raw);
     }
   } finally {
@@ -122,11 +127,11 @@ function hasTickInRange(
 
 export async function extractPrismZip(archive: PrismArchive) {
   if (createHash("sha256").update(archive.bytes).digest("hex") !== archive.archiveSha256)
-    throw new Error("Archive digest mismatch");
+    throw new PrismArchiveError("Archive digest mismatch");
   const read = await readTables(archive.bytes);
   const manifest = read("manifest");
   if (manifest.demo.hash !== archive.demoSha256 || manifest.schemaVersion !== archive.schemaVersion)
-    throw new Error("Archive demo mismatch");
+    throw new PrismArchiveError("Archive demo mismatch");
   const players = read("players");
   const rounds = read("rounds");
   const roundIds = new Set(rounds.map((r) => r.roundNumber));
@@ -135,7 +140,7 @@ export async function extractPrismZip(archive: PrismArchive) {
     new Set(players.map((p) => p.steamId64)).size !== 10 ||
     players.filter((p) => p.teamKey === "teamA").length !== 5
   )
-    throw new Error("Invalid ZIP roster or rounds");
+    throw new PrismArchiveError("Invalid ZIP roster or rounds");
   const team = (index: number) => players[index]!.teamKey;
   const facts: ZipFacts[] = players.map(() => ({
     maps: 1,
@@ -155,7 +160,7 @@ export async function extractPrismZip(archive: PrismArchive) {
   function group<T extends { roundNumber: number }>(rows: T[]) {
     const groups = new Map<number, T[]>();
     for (const row of rows) {
-      if (!roundIds.has(row.roundNumber)) throw new Error("Unknown ZIP round");
+      if (!roundIds.has(row.roundNumber)) throw new PrismArchiveError("Unknown ZIP round");
       const bucket = groups.get(row.roundNumber) ?? [];
       bucket.push(row);
       groups.set(row.roundNumber, bucket);
@@ -177,7 +182,7 @@ export async function extractPrismZip(archive: PrismArchive) {
       equipment.length !== 10 ||
       new Set(equipment.map((e) => e.playerIndex)).size !== 10
     )
-      throw new Error("Incomplete ZIP round");
+      throw new PrismArchiveError("Incomplete ZIP round");
     for (const e of equipment)
       if (e.primaryWeapon && isSniperWeapon(e.primaryWeapon))
         facts[e.playerIndex]!.sniperHeldRounds++;

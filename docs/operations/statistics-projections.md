@@ -9,7 +9,8 @@ superseded version stay untouched and are never served as current, so a missing 
 projection lowers coverage instead of falling back to raw Evidence. Bump the
 version when the reducer, adapter or canonical serialized facts change.
 This is a domain review obligation, not automatic semantic change detection:
-review materialization, adapter, record-fact and `@cs2-toolkit/stats` dependency changes
+review materialization, adapter, record-fact, `@cs2-toolkit/stats`,
+`@cs2-toolkit/game-data` and `@rivalhub/prism` dependency changes
 against that contract. Running backfill with an unchanged version does not rebuild
 otherwise current rows, and must not be used to overwrite old-reader semantics.
 Box scores use `@cs2-toolkit/stats`. Seven-axis profiles use `@rivalhub/prism`.
