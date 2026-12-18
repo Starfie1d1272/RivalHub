@@ -43,7 +43,7 @@ export function withIntegrationRequest(
 
 const ALLOWED_METHODS = "GET, POST, PUT, DELETE, OPTIONS";
 const ALLOWED_HEADERS =
-  "Authorization, Content-Type, Idempotency-Key, X-Demo-Sha256, X-Archive-Sha256, X-Schema-Version, X-Exporter-Version";
+  "Authorization, Content-Type, Idempotency-Key, X-Demo-Sha256, X-Archive-Sha256, X-Schema-Version, X-Exporter-Version, X-Uploader-Version";
 
 function isAllowedOrigin(origin: string): boolean {
   const configured = process.env.DAK_ALLOWED_ORIGINS?.split(",")
@@ -97,9 +97,11 @@ export function integrationError(
         ? 403
         : appError?.code === ErrorCode.NOT_FOUND
           ? 404
-          : appError?.code === ErrorCode.VALIDATION_FAILED
-            ? 422
-            : 500;
+          : appError?.code === ErrorCode.CLIENT_UPDATE_REQUIRED
+            ? 409
+            : appError?.code === ErrorCode.VALIDATION_FAILED
+              ? 422
+              : 500;
   if (status < 500) {
     return integrationJson(
       request,

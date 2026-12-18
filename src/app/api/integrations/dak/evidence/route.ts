@@ -1,3 +1,4 @@
+import { checkUploaderVersionGate } from "@/lib/demo-integration/client-version";
 import { authenticateDakRequest } from "@/lib/demo-integration/pairing";
 import { submitRivalHubEvidence } from "@/lib/demo-integration/submit";
 import {
@@ -23,6 +24,9 @@ export async function POST(request: Request): Promise<Response> {
     "evidence.submit",
     async (diagnostics) => {
       const principal = await authenticateDakRequest(request, "demo:submit");
+      diagnostics.phase = "validate";
+      const updateRequired = await checkUploaderVersionGate(request, diagnostics);
+      if (updateRequired) return updateRequired;
       diagnostics.phase = "read";
       let input: unknown;
       try {
