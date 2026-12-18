@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { PageLayout } from "@/components/rivalhub";
@@ -12,6 +13,18 @@ import { UnifiedBetBoard } from "@/components/bet/UnifiedBetBoard";
 import { freeRankingModel } from "@/components/bet/free-prediction-presentation";
 import { readBetRelief } from "@/lib/bet/relief-data";
 import { readFreeRankingSnapshot, projectFreeRankings } from "@/lib/bet/free-ranking";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ seasonSlug: string }>;
+}): Promise<Metadata> {
+  const { seasonSlug } = await params;
+  return {
+    alternates: { canonical: `/${encodeURIComponent(seasonSlug)}/bet` },
+  };
+}
+
 export default function BetPage(props: {
   params: Promise<{ seasonSlug: string }>;
   searchParams: Promise<{
