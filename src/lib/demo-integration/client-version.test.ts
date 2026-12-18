@@ -19,11 +19,7 @@ vi.mock("@/lib/production/uploader", () => ({
 
 import { AppError, ErrorCode } from "@/lib/errors";
 import { integrationError, integrationHeaders } from "./http";
-import {
-  checkUploaderVersionGate,
-  compareClientSemver,
-  parseClientSemver,
-} from "./client-version";
+import { checkUploaderVersionGate, compareClientSemver, parseClientSemver } from "./client-version";
 
 const diagnostics = {
   operation: "evidence.submit",
