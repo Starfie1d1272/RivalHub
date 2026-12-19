@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { logEventMock, readUploaderDownloadsMock } = vi.hoisted(() => ({
+const { logEventMock } = vi.hoisted(() => ({
   logEventMock: vi.fn(),
-  readUploaderDownloadsMock: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -14,72 +13,54 @@ vi.mock("@/lib/production/uploader", () => ({
   UPLOADER_PRODUCT_ID: "rivalhub-demo-uploader",
   UPLOADER_FALLBACK_INSTALL_URL:
     "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest",
-  readUploaderDownloads: readUploaderDownloadsMock,
 }));
 
-import { AppError, ErrorCode } from "@/lib/errors";
+import { ErrorCode } from "@/lib/errors";
 import { integrationError, integrationHeaders } from "./http";
-import { checkUploaderVersionGate, compareClientSemver, parseClientSemver } from "./client-version";
+import {
+  compareClientVersion,
+  evaluateUploaderVersionGate,
+  parseClientVersion,
+} from "./client-version";
 
 const diagnostics = {
   operation: "evidence.submit",
-  phase: "validate",
   requestId: "req-test-1",
   route: "/api/integrations/dak/evidence",
 };
 
-function makeRequest(headers: Record<string, string> = {}) {
+function makeRequest() {
   return new Request("https://match.example.org/api/integrations/dak/evidence", {
     method: "POST",
-    headers: {
-      Authorization: "Bearer super-secret-token",
-      ...headers,
-    },
+    headers: { Authorization: "Bearer super-secret-token" },
   });
 }
 
-describe("client-version SemVer helpers", () => {
-  it("parses valid SemVer and rejects malformed values", () => {
-    expect(parseClientSemver("0.8.14")).toEqual({
-      major: 0,
-      minor: 8,
-      patch: 14,
-      prerelease: [],
-    });
-    expect(parseClientSemver("1.2.3-rc.1")).toEqual({
-      major: 1,
-      minor: 2,
-      patch: 3,
-      prerelease: ["rc", "1"],
-    });
-    expect(parseClientSemver("v1.0.0")).toBeNull();
-    expect(parseClientSemver("01.0.0")).toBeNull();
-    expect(parseClientSemver("1.2")).toBeNull();
-    expect(parseClientSemver("abc")).toBeNull();
-    expect(parseClientSemver("")).toBeNull();
+describe("client-version X.Y.Z helpers", () => {
+  it("parses valid X.Y.Z versions and rejects malformed values", () => {
+    expect(parseClientVersion("0.8.14")).toEqual([0, 8, 14]);
+    expect(parseClientVersion("1.2.3-rc.1")).toBeNull();
+    expect(parseClientVersion("v1.0.0")).toBeNull();
+    expect(parseClientVersion("01.0.0")).toBeNull();
+    expect(parseClientVersion("1.2")).toBeNull();
+    expect(parseClientVersion("abc")).toBeNull();
+    expect(parseClientVersion("")).toBeNull();
   });
 
-  it("orders versions according to SemVer precedence", () => {
-    const p = (v: string) => parseClientSemver(v)!;
-    expect(compareClientSemver(p("0.8.14"), p("0.9.0"))).toBe(-1);
-    expect(compareClientSemver(p("0.8.14"), p("0.8.14"))).toBe(0);
-    expect(compareClientSemver(p("0.8.15"), p("0.8.14"))).toBe(1);
-    expect(compareClientSemver(p("0.9.0-rc.1"), p("0.9.0"))).toBe(-1);
-    expect(compareClientSemver(p("0.9.0-rc.2"), p("0.9.0-rc.10"))).toBe(-1);
+  it("orders versions numerically", () => {
+    expect(compareClientVersion([0, 8, 14], [0, 9, 0])).toBe(-1);
+    expect(compareClientVersion([0, 8, 14], [0, 8, 14])).toBe(0);
+    expect(compareClientVersion([0, 8, 15], [0, 8, 14])).toBe(1);
+    expect(compareClientVersion([0, 9, 2], [0, 9, 10])).toBe(-1);
   });
 });
 
-describe("checkUploaderVersionGate", () => {
+describe("evaluateUploaderVersionGate", () => {
   const originalEnv = process.env.DAK_UPLOADER_MIN_VERSION;
 
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.DAK_UPLOADER_MIN_VERSION;
-    readUploaderDownloadsMock.mockResolvedValue({
-      windows:
-        "https://dakupdate.starfie1d.top/releases/v0.9.0/RivalHub-Demo-Uploader-Setup-0.9.0.exe",
-      macos: "https://dakupdate.starfie1d.top/releases/v0.9.0/rivalhub-demo-uploader-0.9.0.dmg",
-    });
   });
 
   afterEach(() => {
@@ -87,51 +68,40 @@ describe("checkUploaderVersionGate", () => {
     else process.env.DAK_UPLOADER_MIN_VERSION = originalEnv;
   });
 
-  it("is disabled by default when DAK_UPLOADER_MIN_VERSION is unset or blank", async () => {
-    expect(
-      await checkUploaderVersionGate(makeRequest({ "X-Uploader-Version": "0.1.0" }), diagnostics),
-    ).toBeNull();
+  it("is disabled by default when DAK_UPLOADER_MIN_VERSION is unset or blank", () => {
+    expect(evaluateUploaderVersionGate("0.1.0", diagnostics)).toBeNull();
     process.env.DAK_UPLOADER_MIN_VERSION = "   ";
-    expect(
-      await checkUploaderVersionGate(makeRequest({ "X-Uploader-Version": "0.1.0" }), diagnostics),
-    ).toBeNull();
-    expect(readUploaderDownloadsMock).not.toHaveBeenCalled();
+    expect(evaluateUploaderVersionGate("0.1.0", diagnostics)).toBeNull();
     expect(logEventMock).not.toHaveBeenCalled();
   });
 
-  it("allows requests without X-Uploader-Version when gating is enabled", async () => {
+  it("allows requests without X-Uploader-Version when gating is enabled", () => {
     process.env.DAK_UPLOADER_MIN_VERSION = "0.9.0";
-    expect(await checkUploaderVersionGate(makeRequest(), diagnostics)).toBeNull();
-    expect(readUploaderDownloadsMock).not.toHaveBeenCalled();
+    expect(evaluateUploaderVersionGate(null, diagnostics)).toBeNull();
+    expect(evaluateUploaderVersionGate("  ", diagnostics)).toBeNull();
   });
 
-  it("allows clients at or above the minimum version", async () => {
+  it("allows clients at or above the minimum version", () => {
     process.env.DAK_UPLOADER_MIN_VERSION = "0.9.0";
-    expect(
-      await checkUploaderVersionGate(makeRequest({ "X-Uploader-Version": "0.9.0" }), diagnostics),
-    ).toBeNull();
-    expect(
-      await checkUploaderVersionGate(makeRequest({ "X-Uploader-Version": "1.0.0" }), diagnostics),
-    ).toBeNull();
-    expect(readUploaderDownloadsMock).not.toHaveBeenCalled();
+    expect(evaluateUploaderVersionGate("0.9.0", diagnostics)).toBeNull();
+    expect(evaluateUploaderVersionGate("1.0.0", diagnostics)).toBeNull();
   });
 
-  it("rejects older official Uploader clients with HTTP 409 CLIENT_UPDATE_REQUIRED", async () => {
+  it("returns structured CLIENT_UPDATE_REQUIRED error with stable release URL and safe logs", async () => {
     process.env.DAK_UPLOADER_MIN_VERSION = "0.9.0";
-    const response = await checkUploaderVersionGate(
-      makeRequest({ "X-Uploader-Version": "0.8.14" }),
-      diagnostics,
-    );
-    expect(response).not.toBeNull();
-    expect(response!.status).toBe(409);
-    const body = (await response!.json()) as { error: Record<string, unknown> };
+    const err = evaluateUploaderVersionGate("0.8.14", diagnostics);
+    expect(err).not.toBeNull();
+    expect(err!.code).toBe(ErrorCode.CLIENT_UPDATE_REQUIRED);
+
+    const response = integrationError(makeRequest(), err);
+    expect(response.status).toBe(409);
+    const body = (await response.json()) as { error: Record<string, unknown> };
     expect(body.error).toMatchObject({
       code: "CLIENT_UPDATE_REQUIRED",
       product: "rivalhub-demo-uploader",
       currentVersion: "0.8.14",
       minimumVersion: "0.9.0",
-      installUrl:
-        "https://dakupdate.starfie1d.top/releases/v0.9.0/RivalHub-Demo-Uploader-Setup-0.9.0.exe",
+      installUrl: "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest",
     });
 
     expect(logEventMock).toHaveBeenCalledOnce();
@@ -152,43 +122,17 @@ describe("checkUploaderVersionGate", () => {
     expect(JSON.stringify(logged)).not.toContain("super-secret-token");
   });
 
-  it("falls back to GitHub latest release URL when manifest fetch returns null", async () => {
-    process.env.DAK_UPLOADER_MIN_VERSION = "0.9.0";
-    readUploaderDownloadsMock.mockResolvedValueOnce(null);
-    const response = await checkUploaderVersionGate(
-      makeRequest({ "X-Uploader-Version": "0.8.14" }),
-      diagnostics,
-    );
-    expect(response!.status).toBe(409);
-    const body = (await response!.json()) as { error: Record<string, unknown> };
-    expect(body.error.installUrl).toBe(
-      "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest",
-    );
-  });
-
-  it("fails safe without blocking when header or config is malformed", async () => {
-    process.env.DAK_UPLOADER_MIN_VERSION = "not-semver";
-    expect(
-      await checkUploaderVersionGate(makeRequest({ "X-Uploader-Version": "0.1.0" }), diagnostics),
-    ).toBeNull();
+  it("fails safe without blocking when header or config is malformed", () => {
+    process.env.DAK_UPLOADER_MIN_VERSION = "not-version";
+    expect(evaluateUploaderVersionGate("0.1.0", diagnostics)).toBeNull();
 
     process.env.DAK_UPLOADER_MIN_VERSION = "0.9.0";
-    expect(
-      await checkUploaderVersionGate(
-        makeRequest({ "X-Uploader-Version": "secret-token-value" }),
-        diagnostics,
-      ),
-    ).toBeNull();
+    expect(evaluateUploaderVersionGate("secret-token-value", diagnostics)).toBeNull();
     expect(JSON.stringify(logEventMock.mock.calls)).not.toContain("secret-token-value");
   });
 
-  it("allows X-Uploader-Version in CORS headers and maps CLIENT_UPDATE_REQUIRED to 409", () => {
+  it("allows X-Uploader-Version in CORS headers", () => {
     const headers = integrationHeaders(makeRequest());
     expect(headers.get("Access-Control-Allow-Headers")).toContain("X-Uploader-Version");
-    const response = integrationError(
-      makeRequest(),
-      new AppError(ErrorCode.CLIENT_UPDATE_REQUIRED, "请更新客户端"),
-    );
-    expect(response.status).toBe(409);
   });
 });

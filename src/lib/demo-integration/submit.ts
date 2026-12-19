@@ -13,6 +13,7 @@ import type {
   EvidenceSubmissionResponse,
   RivalHubEvidenceSubmission,
 } from "./contracts";
+import { evaluateUploaderVersionGate, type VersionGateDiagnostics } from "./client-version";
 import { pairingCanReadSeason, requireCurrentDakPairingInTx } from "./pairing";
 import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
 import { demoImportMetadataSelection, type DemoImportMetadata } from "./metadata";
@@ -35,6 +36,8 @@ export interface SubmitEvidenceArgs {
   pairingId: string;
   pairingScope: Pick<DakPairing, "seasonIds">;
   idempotencyKey?: string | null;
+  clientVersion?: string | null;
+  versionGateDiagnostics?: VersionGateDiagnostics;
 }
 
 function statusOf(row: DemoImportMetadata): EvidenceSubmissionResponse["status"] {
@@ -193,6 +196,12 @@ export async function submitRivalHubEvidence(
         await tx.update(matchDemoImports).set({ issues }).where(eq(matchDemoImports.id, same.id));
       return receipt(responseFor(same, issues));
     }
+
+    const updateRequired = evaluateUploaderVersionGate(
+      args.clientVersion,
+      args.versionGateDiagnostics,
+    );
+    if (updateRequired) throw updateRequired;
 
     const now = new Date();
     const status = issues.length > 0 ? "needs_attention" : "confirmed";

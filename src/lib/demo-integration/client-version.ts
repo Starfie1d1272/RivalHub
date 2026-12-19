@@ -1,92 +1,53 @@
 import "server-only";
 
-import { ErrorCode } from "@/lib/errors";
-import { integrationJson } from "@/lib/demo-integration/http";
+import { AppError, ErrorCode } from "@/lib/errors";
 import { logEvent } from "@/lib/observability/server";
-import {
-  readUploaderDownloads,
-  UPLOADER_FALLBACK_INSTALL_URL,
-  UPLOADER_PRODUCT_ID,
-} from "@/lib/production/uploader";
+import { UPLOADER_FALLBACK_INSTALL_URL, UPLOADER_PRODUCT_ID } from "@/lib/production/uploader";
 
 export const UPLOADER_VERSION_HEADER = "x-uploader-version";
 
-const SEMVER_PATTERN =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
-interface ParsedSemver {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: string[];
-}
+type VersionTuple = readonly [number, number, number];
 
-interface VersionGateDiagnostics {
+export interface VersionGateDiagnostics {
   operation: string;
-  phase: string;
-  requestId: string;
-  route: string;
+  requestId?: string;
+  route?: string;
 }
 
-export function parseClientSemver(raw: string): ParsedSemver | null {
-  if (raw.length === 0 || raw.length > 64) return null;
-  const match = SEMVER_PATTERN.exec(raw);
+export function parseClientVersion(raw: string): VersionTuple | null {
+  if (raw.length === 0 || raw.length > 32) return null;
+  const match = VERSION_PATTERN.exec(raw);
   if (!match) return null;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  const patch = Number(match[3]);
-  if (![major, minor, patch].every(Number.isSafeInteger)) return null;
-  const prerelease = match[4] ? match[4].split(".") : [];
-  return { major, minor, patch, prerelease };
+  const tuple = [Number(match[1]), Number(match[2]), Number(match[3])] as const;
+  return tuple.every(Number.isSafeInteger) ? tuple : null;
 }
 
-function compareIdentifiers(a: string, b: string): number {
-  const aNumeric = /^\d+$/.test(a);
-  const bNumeric = /^\d+$/.test(b);
-  if (aNumeric && bNumeric) {
-    const aNum = Number(a);
-    const bNum = Number(b);
-    return aNum === bNum ? 0 : aNum < bNum ? -1 : 1;
-  }
-  if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
-  return a === b ? 0 : a < b ? -1 : 1;
-}
-
-export function compareClientSemver(a: ParsedSemver, b: ParsedSemver): number {
-  if (a.major !== b.major) return a.major < b.major ? -1 : 1;
-  if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
-  if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
-  if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0;
-  if (a.prerelease.length === 0) return 1;
-  if (b.prerelease.length === 0) return -1;
-  const len = Math.max(a.prerelease.length, b.prerelease.length);
-  for (let i = 0; i < len; i++) {
-    const left = a.prerelease[i];
-    const right = b.prerelease[i];
-    if (left === undefined) return -1;
-    if (right === undefined) return 1;
-    const diff = compareIdentifiers(left, right);
-    if (diff !== 0) return diff;
+export function compareClientVersion(a: VersionTuple, b: VersionTuple): number {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i]! < b[i]! ? -1 : 1;
   }
   return 0;
 }
 
 /**
- * Optional online minimum version admission for official managed Uploader
- * clients. Disabled by default when DAK_UPLOADER_MIN_VERSION is unset/blank.
+ * Optional online minimum version admission for NEW Evidence submissions from
+ * clients reporting X-Uploader-Version. Disabled by default when
+ * DAK_UPLOADER_MIN_VERSION is unset/blank.
  *
- * Requests without X-Uploader-Version remain allowed so legacy clients and
- * third-party API consumers are never rejected solely for lacking the header.
- * The header is compatibility metadata only, never an auth or export proof.
+ * Called only after idempotency/receipt lookup so exact retries and already
+ * accepted imports keep working. Missing headers remain allowed so legacy and
+ * third-party API clients are never blocked solely for lacking the header.
  */
-export async function checkUploaderVersionGate(
-  request: Request,
-  diagnostics: VersionGateDiagnostics,
-): Promise<Response | null> {
+export function evaluateUploaderVersionGate(
+  rawHeader: string | null | undefined,
+  diagnostics: VersionGateDiagnostics = { operation: "evidence.submit" },
+): AppError | null {
   const minRaw = process.env.DAK_UPLOADER_MIN_VERSION?.trim() ?? "";
   if (!minRaw) return null;
 
-  const minVersion = parseClientSemver(minRaw);
+  const minVersion = parseClientVersion(minRaw);
   if (!minVersion) {
     logEvent({
       level: "warn",
@@ -105,10 +66,10 @@ export async function checkUploaderVersionGate(
     return null;
   }
 
-  const clientRaw = request.headers.get(UPLOADER_VERSION_HEADER)?.trim() ?? "";
+  const clientRaw = rawHeader?.trim() ?? "";
   if (!clientRaw) return null;
 
-  const clientVersion = parseClientSemver(clientRaw);
+  const clientVersion = parseClientVersion(clientRaw);
   if (!clientVersion) {
     logEvent({
       level: "warn",
@@ -129,10 +90,7 @@ export async function checkUploaderVersionGate(
     return null;
   }
 
-  if (compareClientSemver(clientVersion, minVersion) >= 0) return null;
-
-  const downloads = await readUploaderDownloads();
-  const installUrl = downloads?.windows ?? UPLOADER_FALLBACK_INSTALL_URL;
+  if (compareClientVersion(clientVersion, minVersion) >= 0) return null;
 
   logEvent({
     level: "warn",
@@ -152,18 +110,14 @@ export async function checkUploaderVersionGate(
     },
   });
 
-  return integrationJson(
-    request,
+  return new AppError(
+    ErrorCode.CLIENT_UPDATE_REQUIRED,
+    `当前 RivalHub Demo Uploader 版本（${clientRaw}）低于最低支持版本（${minRaw}），请更新后继续提交。`,
     {
-      error: {
-        code: ErrorCode.CLIENT_UPDATE_REQUIRED,
-        message: `当前 RivalHub Demo Uploader 版本（${clientRaw}）低于最低支持版本（${minRaw}），请更新后继续提交。`,
-        product: UPLOADER_PRODUCT_ID,
-        currentVersion: clientRaw,
-        minimumVersion: minRaw,
-        installUrl,
-      },
+      product: UPLOADER_PRODUCT_ID,
+      currentVersion: clientRaw,
+      minimumVersion: minRaw,
+      installUrl: UPLOADER_FALLBACK_INSTALL_URL,
     },
-    { status: 409 },
   );
 }

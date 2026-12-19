@@ -103,12 +103,14 @@ export function integrationError(
               ? 422
               : 500;
   if (status < 500) {
+    const extra = appError?.code === ErrorCode.CLIENT_UPDATE_REQUIRED ? appError.meta : undefined;
     return integrationJson(
       request,
       {
         error: {
           code: appError!.code,
           message: appError!.presentation?.message ?? appError!.message,
+          ...(extra ?? {}),
         },
       },
       { status },
