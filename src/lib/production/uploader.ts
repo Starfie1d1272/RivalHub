@@ -1,5 +1,8 @@
 import "server-only";
 import { z } from "zod";
+export const UPLOADER_PRODUCT_ID = "rivalhub-demo-uploader";
+export const UPLOADER_FALLBACK_INSTALL_URL =
+  "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest";
 const asset = z.object({ urls: z.array(z.string().url()).min(1) });
 const manifest = z.object({
   schemaVersion: z.literal("cs2-demo-analysis-kit/uploader-distribution-1"),

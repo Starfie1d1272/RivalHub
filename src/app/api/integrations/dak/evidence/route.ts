@@ -1,3 +1,4 @@
+import { UPLOADER_VERSION_HEADER } from "@/lib/demo-integration/client-version";
 import { authenticateDakRequest } from "@/lib/demo-integration/pairing";
 import { submitRivalHubEvidence } from "@/lib/demo-integration/submit";
 import {
@@ -49,6 +50,8 @@ export async function POST(request: Request): Promise<Response> {
         pairingId: principal.pairing.id,
         pairingScope: principal.pairing,
         idempotencyKey: request.headers.get("idempotency-key"),
+        clientVersion: request.headers.get(UPLOADER_VERSION_HEADER),
+        versionGateDiagnostics: diagnostics,
       });
       diagnostics.phase = "revalidation";
       if (pendingMatchId) {
