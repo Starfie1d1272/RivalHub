@@ -47,7 +47,7 @@ export function MatchDownloads({ downloads }: { downloads: Downloads }) {
           ) : (
             <a
               className={linkClass}
-              href="https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest"
+              href="https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases?q=uploader-v"
               target="_blank"
               rel="noreferrer"
             >

@@ -13,7 +13,7 @@ vi.mock("@/lib/observability/server", () => ({
 vi.mock("@/lib/production/uploader", () => ({
   UPLOADER_PRODUCT_ID: "rivalhub-demo-uploader",
   UPLOADER_FALLBACK_INSTALL_URL:
-    "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest",
+    "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases?q=uploader-v",
   readUploaderVersionPolicy: readUploaderVersionPolicyMock,
 }));
 
@@ -123,7 +123,7 @@ describe("evaluateUploaderVersionGate", () => {
       product: "rivalhub-demo-uploader",
       currentVersion: "0.8.14",
       minimumVersion: "0.9.0",
-      installUrl: "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest",
+      installUrl: "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases?q=uploader-v",
     });
 
     expect(logEventMock).toHaveBeenCalledOnce();
