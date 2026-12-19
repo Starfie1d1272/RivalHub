@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { logEventMock } = vi.hoisted(() => ({
+const { logEventMock, readUploaderVersionPolicyMock } = vi.hoisted(() => ({
   logEventMock: vi.fn(),
+  readUploaderVersionPolicyMock: vi.fn<() => Promise<string | null>>(async () => null),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -13,6 +14,7 @@ vi.mock("@/lib/production/uploader", () => ({
   UPLOADER_PRODUCT_ID: "rivalhub-demo-uploader",
   UPLOADER_FALLBACK_INSTALL_URL:
     "https://github.com/Starfie1d1272/cs2-demo-analysis-kit/releases/latest",
+  readUploaderVersionPolicy: readUploaderVersionPolicyMock,
 }));
 
 import { ErrorCode } from "@/lib/errors";
@@ -21,6 +23,7 @@ import {
   compareClientVersion,
   evaluateUploaderVersionGate,
   parseClientVersion,
+  resolveUploaderMinVersion,
 } from "./client-version";
 
 const diagnostics = {
@@ -73,6 +76,25 @@ describe("evaluateUploaderVersionGate", () => {
     process.env.DAK_UPLOADER_MIN_VERSION = "   ";
     expect(evaluateUploaderVersionGate("0.1.0", diagnostics)).toBeNull();
     expect(logEventMock).not.toHaveBeenCalled();
+  });
+
+  it("prefers explicit DAK_UPLOADER_MIN_VERSION over remote manifest", async () => {
+    process.env.DAK_UPLOADER_MIN_VERSION = "1.2.0";
+    readUploaderVersionPolicyMock.mockResolvedValue("1.0.0");
+    await expect(resolveUploaderMinVersion(diagnostics)).resolves.toBe("1.2.0");
+    expect(readUploaderVersionPolicyMock).not.toHaveBeenCalled();
+    readUploaderVersionPolicyMock.mockResolvedValue(null);
+  });
+
+  it("falls back to remote uploader manifest policy and fails open when null", async () => {
+    readUploaderVersionPolicyMock.mockResolvedValueOnce("1.0.1");
+    await expect(resolveUploaderMinVersion(diagnostics)).resolves.toBe("1.0.1");
+    const err = evaluateUploaderVersionGate("1.0.0", diagnostics, "1.0.1");
+    expect(err?.code).toBe(ErrorCode.CLIENT_UPDATE_REQUIRED);
+
+    readUploaderVersionPolicyMock.mockResolvedValueOnce(null);
+    await expect(resolveUploaderMinVersion(diagnostics)).resolves.toBeNull();
+    expect(evaluateUploaderVersionGate("0.8.14", diagnostics, null)).toBeNull();
   });
 
   it("allows requests without X-Uploader-Version when gating is enabled", () => {

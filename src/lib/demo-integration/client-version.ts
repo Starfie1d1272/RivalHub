@@ -2,7 +2,11 @@ import "server-only";
 
 import { AppError, ErrorCode } from "@/lib/errors";
 import { logEvent } from "@/lib/observability/server";
-import { UPLOADER_FALLBACK_INSTALL_URL, UPLOADER_PRODUCT_ID } from "@/lib/production/uploader";
+import {
+  readUploaderVersionPolicy,
+  UPLOADER_FALLBACK_INSTALL_URL,
+  UPLOADER_PRODUCT_ID,
+} from "@/lib/production/uploader";
 
 export const UPLOADER_VERSION_HEADER = "x-uploader-version";
 
@@ -32,9 +36,41 @@ export function compareClientVersion(a: VersionTuple, b: VersionTuple): number {
 }
 
 /**
- * Optional online minimum version admission for NEW Evidence submissions from
- * clients reporting X-Uploader-Version. Disabled by default when
- * DAK_UPLOADER_MIN_VERSION is unset/blank.
+ * Resolves the effective minimum Uploader version before entering a DB transaction.
+ * Explicit DAK_UPLOADER_MIN_VERSION overrides the remote manifest (for offline/pinned
+ * deployments). When unset, reads the public Uploader latest.json policy (cached and
+ * fail-open) so multi-school deployments stay aligned without editing .env files.
+ */
+export async function resolveUploaderMinVersion(
+  diagnostics: VersionGateDiagnostics = { operation: "evidence.submit" },
+): Promise<string | null> {
+  const overrideRaw = process.env.DAK_UPLOADER_MIN_VERSION?.trim() ?? "";
+  if (overrideRaw) {
+    if (!parseClientVersion(overrideRaw)) {
+      logEvent({
+        level: "warn",
+        event: "dak.uploader.invalid_min_version_config",
+        scope: "dak",
+        operation: diagnostics.operation,
+        requestId: diagnostics.requestId,
+        route: diagnostics.route,
+        errorClass: "expected",
+        safeContext: {
+          phase: "validate",
+          reason: "invalid_min_version_config",
+          clientProduct: UPLOADER_PRODUCT_ID,
+        },
+      });
+      return null;
+    }
+    return overrideRaw;
+  }
+  return readUploaderVersionPolicy();
+}
+
+/**
+ * Online minimum version admission for NEW Evidence submissions from clients
+ * reporting X-Uploader-Version.
  *
  * Called only after idempotency/receipt lookup so exact retries and already
  * accepted imports keep working. Missing headers remain allowed so legacy and
@@ -43,8 +79,12 @@ export function compareClientVersion(a: VersionTuple, b: VersionTuple): number {
 export function evaluateUploaderVersionGate(
   rawHeader: string | null | undefined,
   diagnostics: VersionGateDiagnostics = { operation: "evidence.submit" },
+  resolvedMinVersion?: string | null,
 ): AppError | null {
-  const minRaw = process.env.DAK_UPLOADER_MIN_VERSION?.trim() ?? "";
+  const minRaw =
+    resolvedMinVersion !== undefined
+      ? (resolvedMinVersion?.trim() ?? "")
+      : (process.env.DAK_UPLOADER_MIN_VERSION?.trim() ?? "");
   if (!minRaw) return null;
 
   const minVersion = parseClientVersion(minRaw);
