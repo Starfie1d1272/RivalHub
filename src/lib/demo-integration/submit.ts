@@ -13,7 +13,11 @@ import type {
   EvidenceSubmissionResponse,
   RivalHubEvidenceSubmission,
 } from "./contracts";
-import { evaluateUploaderVersionGate, type VersionGateDiagnostics } from "./client-version";
+import {
+  evaluateUploaderVersionGate,
+  resolveUploaderMinVersion,
+  type VersionGateDiagnostics,
+} from "./client-version";
 import { pairingCanReadSeason, requireCurrentDakPairingInTx } from "./pairing";
 import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
 import { demoImportMetadataSelection, type DemoImportMetadata } from "./metadata";
@@ -104,6 +108,9 @@ export async function submitRivalHubEvidence(
     throw new AppError(ErrorCode.VALIDATION_FAILED, "Idempotency-Key 长度不合法。");
   }
   const payloadSha256 = sha256Json(evidence);
+  const resolvedMinVersion = args.clientVersion?.trim()
+    ? await resolveUploaderMinVersion(args.versionGateDiagnostics)
+    : null;
 
   return db.transaction(async (tx) => {
     await lockGameplayIdentityWriteInTx(tx);
@@ -200,6 +207,7 @@ export async function submitRivalHubEvidence(
     const updateRequired = evaluateUploaderVersionGate(
       args.clientVersion,
       args.versionGateDiagnostics,
+      resolvedMinVersion,
     );
     if (updateRequired) throw updateRequired;
 
