@@ -42,4 +42,4 @@ overrides:
   # dist 与类型引用，运行时不加载安装树中的 i18next；应用只注入静态 locale bundle，
   # 不向 i18next 传入外部翻译资源，advisory 的 deepExtend 路径不可达。
   # 退出条件：brackets-viewer 升级其 i18next 范围到 >= 26.3.4 后移除此 override。
-  "brackets-viewer@1.9.1>i18next": 26.3.4
+  "brackets-viewer@1.9.1>i18next": 27.2.15
