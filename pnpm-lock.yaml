@@ -187,7 +187,7 @@ overrides:
   miniflare@4.20260730.0>ws: 8.23.1
   uuid@9.0.1: 11.1.1
   esbuild@0.18.20: 0.28.2
-  brackets-viewer@1.9.1>i18next: 26.3.4
+  brackets-viewer@1.9.1>i18next: 27.2.15
 
 importers:
 
@@ -3471,10 +3471,11 @@ packages:
   i18next-browser-languagedetector@6.1.8:
     resolution: {integrity: sha512-Svm+MduCElO0Meqpj1kJAriTC6OhI41VhlT/A0UPjGoPZBhAHIaGE5EfsHlTpgdH09UVX7rcc72pSDDBeKSQQA==}
 
-  i18next@26.3.4:
-    resolution: {integrity: sha512-pa7m0d7pBDqGHZxljT+WPFeyFgQ7P7SciPPo1tTqYuO0z4sqADYhwnBESmmGp/wEof1inwdls/k8ZgTg8rxFHA==}
+  i18next@27.2.15:
+    resolution: {integrity: sha512-DugSlmNSb3gaEa7Hm+DZgAJGx8D6U35fadkAbVHTwxL6JGOPX3yS7QfkAFwxzThl2xOoVk1CSRdaLazQ7wm+Ww==}
+    engines: {node: '>=22'}
     peerDependencies:
-      typescript: ^5 || ^6
+      typescript: ^5 || ^6 || ^7
     peerDependenciesMeta:
       typescript:
         optional: true
@@ -6966,7 +6967,7 @@ snapshots:
       brackets-manager: 1.11.1
       brackets-memory-db: 1.0.6(brackets-model@1.7.0)
       brackets-model: 1.7.0
-      i18next: 26.3.4(@typescript/typescript6@6.0.2)
+      i18next: 27.2.15(@typescript/typescript6@6.0.2)
       i18next-browser-languagedetector: 6.1.8
       path-browserify: 1.0.1
       process: 0.11.10
@@ -7763,7 +7764,7 @@ snapshots:
     dependencies:
       '@babel/runtime': 7.29.16
 
-  i18next@26.3.4(@typescript/typescript6@6.0.2):
+  i18next@27.2.15(@typescript/typescript6@6.0.2):
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
 
