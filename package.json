@@ -49,7 +49,7 @@
     "@cs2-toolkit/assets": "0.1.2",
     "@cs2-toolkit/game-data": "0.2.2",
     "@cs2-toolkit/radar": "0.2.3",
-    "@cs2-toolkit/stats": "0.1.1",
+    "@cs2-toolkit/stats": "0.2.0",
     "@fontsource-variable/noto-sans-sc": "5.3.1",
     "@hookform/resolvers": "^7.0.10",
     "@radix-ui/react-alert-dialog": "^1.2.1",

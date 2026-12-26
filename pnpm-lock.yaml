@@ -203,8 +203,8 @@ importers:
         specifier: 0.2.3
         version: 0.2.3(react@19.3.1)
       '@cs2-toolkit/stats':
-        specifier: 0.1.1
-        version: 0.1.1
+        specifier: 0.2.0
+        version: 0.2.0
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -572,8 +572,8 @@ packages:
       react:
         optional: true
 
-  '@cs2-toolkit/stats@0.1.1':
-    resolution: {integrity: sha512-EynJ8BeVeo23KIqovZfQ1pLajBVLZxLmuZ/0sX4h8DYdIfPSgb0fXP0s7cUp+FMqbqwRuolWtKltYZL8hRPvBA==}
+  '@cs2-toolkit/stats@0.2.0':
+    resolution: {integrity: sha512-WVFnC32uZ9U2RIksd4/jQirFaPUErmGGpKi1U0bznKDFPYSuknKS4gvMispwhONrQH+EOcndSCbafzbzeW/PLA==}
     engines: {node: '>=22.0.0'}
 
   '@dimforge/rapier3d-compat@0.12.0':
@@ -5293,7 +5293,7 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@cs2-toolkit/stats@0.1.1': {}
+  '@cs2-toolkit/stats@0.2.0': {}
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 
