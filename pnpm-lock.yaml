@@ -194,17 +194,17 @@ importers:
   .:
     dependencies:
       '@cs2-toolkit/assets':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: 1.0.0
+        version: 1.0.0
       '@cs2-toolkit/game-data':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 1.0.0
+        version: 1.0.0
       '@cs2-toolkit/radar':
-        specifier: 0.2.3
-        version: 0.2.3(react@19.3.1)
+        specifier: 1.0.0
+        version: 1.0.0(react@19.3.1)
       '@cs2-toolkit/stats':
-        specifier: 0.1.1
-        version: 0.1.1
+        specifier: 1.0.0
+        version: 1.0.0
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -554,17 +554,17 @@ packages:
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
     engines: {node: '>= 20.12.0'}
 
-  '@cs2-toolkit/assets@0.1.2':
-    resolution: {integrity: sha512-yjmhpg9TWtagJ2c8VIUw3/CNWomwNK8wmBfWCL5FPCUwva1BxKqKB3v2srSBPNpWwCxETiFVdxTo0LjvWAIRMQ==}
+  '@cs2-toolkit/assets@1.0.0':
+    resolution: {integrity: sha512-S7z13XwHTX4KgpXM6gYZj50EWO4HVzOtPZTqQKf65YGPFj0eROyHkbuXNVZnsqc9DRJ/UWI2PSkgpyF0O2Qveg==}
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@cs2-toolkit/game-data@0.2.2':
-    resolution: {integrity: sha512-gLKJ834ranupQyhnbf0z5YRdeBmLAmER6cCb3QwcMR3kCosg8hovwgEUNzwg/exQIh0mHR2ALYTKnKMtX0JAFQ==}
+  '@cs2-toolkit/game-data@1.0.0':
+    resolution: {integrity: sha512-TISh2eb5c0ItdnenAL+3TDGUvTWOITLqra3jSAFKnKcprsaYxvs44nMDz9GRznmcUFUkbrVfxQA8IXVph20d8Q==}
     engines: {node: '>=22.0.0'}
 
-  '@cs2-toolkit/radar@0.2.3':
-    resolution: {integrity: sha512-++YoIqDHsfMO8IZotM6FDTkB2lDGjhu9tYSo7MZldNrZsUnedaMSyQ1vB3SBdm3al9rej9aBs1w9BQfoexK+zA==}
+  '@cs2-toolkit/radar@1.0.0':
+    resolution: {integrity: sha512-DY2ndoWGihr0Piuh2FMSXRtpSPyM1y1wgnkqdgFGRqu2Duj2j8xnv3EfVYAvguKuBlN+vE8cXekB2U/bkCz8vg==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       react: '>=18.0.0'
@@ -572,8 +572,8 @@ packages:
       react:
         optional: true
 
-  '@cs2-toolkit/stats@0.1.1':
-    resolution: {integrity: sha512-EynJ8BeVeo23KIqovZfQ1pLajBVLZxLmuZ/0sX4h8DYdIfPSgb0fXP0s7cUp+FMqbqwRuolWtKltYZL8hRPvBA==}
+  '@cs2-toolkit/stats@1.0.0':
+    resolution: {integrity: sha512-C5OdmgptubziQlKcqgayKenENzBPuPZmHS+k4S+mWrwV3k0CPWIKjz8rgTbNnMJnKqNSGgVOfSKgsRv3YjwvoQ==}
     engines: {node: '>=22.0.0'}
 
   '@dimforge/rapier3d-compat@0.12.0':
@@ -5281,19 +5281,19 @@ snapshots:
       fast-wrap-ansi: 0.2.2
       sisteransi: 2.0.1
 
-  '@cs2-toolkit/assets@0.1.2':
+  '@cs2-toolkit/assets@1.0.0':
     dependencies:
-      '@cs2-toolkit/game-data': 0.2.2
+      '@cs2-toolkit/game-data': 1.0.0
 
-  '@cs2-toolkit/game-data@0.2.2': {}
+  '@cs2-toolkit/game-data@1.0.0': {}
 
-  '@cs2-toolkit/radar@0.2.3(react@19.3.1)':
+  '@cs2-toolkit/radar@1.0.0(react@19.3.1)':
     dependencies:
-      '@cs2-toolkit/game-data': 0.2.2
+      '@cs2-toolkit/game-data': 1.0.0
     optionalDependencies:
       react: 19.3.1
 
-  '@cs2-toolkit/stats@0.1.1': {}
+  '@cs2-toolkit/stats@1.0.0': {}
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 

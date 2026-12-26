@@ -11,7 +11,11 @@ version when the reducer, adapter or canonical serialized facts change.
 This is a domain review obligation, not automatic semantic change detection:
 review materialization, adapter, record-fact, `@cs2-toolkit/stats`,
 `@cs2-toolkit/game-data` and `@rivalhub/prism` dependency changes
-against that contract. Running backfill with an unchanged version does not rebuild
+against that contract. SPEC-018 G7 compared all 246 current production projections
+in an anonymized local PostgreSQL 17 benchmark and retained performance/1.
+Toolkit 1.0.0 keeps the same projection contract, so the dependency upgrade
+requires no backfill. See the [G7 evidence](https://github.com/Starfie1d1272/cs2-toolkit/blob/496a7d7b7c9898d08797dc50e06d2c198ac993c6/docs/evidence/stats-g7-2026-12-26.md).
+Running backfill with an unchanged version does not rebuild
 otherwise current rows, and must not be used to overwrite old-reader semantics.
 Box scores use `@cs2-toolkit/stats`. Seven-axis profiles use `@rivalhub/prism`.
 Compact record candidates retain all local maxima/ties and round provenance;
