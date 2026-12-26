@@ -1,0 +1,3 @@
+ALTER TABLE "match_demo_archives" DROP CONSTRAINT "match_demo_archives_schema_version_check";--> statement-breakpoint
+-- rivalhub:migration-risk: locking-reviewed 升级窗口内持有 ACCESS EXCLUSIVE 锁扫描归档的 schema_version。新 CHECK 覆盖历史值，不改写 ZIP 内容。
+ALTER TABLE "match_demo_archives" ADD CONSTRAINT "match_demo_archives_schema_version_check" CHECK ("match_demo_archives"."schema_version" IN ('cs2-demo-format/3.0', 'cs2-demo-format/3.1', 'cs2-demo-format/3.2'));

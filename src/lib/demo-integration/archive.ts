@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { researchZipVersion } from "@/lib/demo-evidence/archive-format";
 
 import { db, type TxDb } from "@/db/client";
 import { matchDemoArchives, matchDemoImports } from "@/db/schema";
@@ -21,7 +22,7 @@ const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const archiveHeaders = z.object({
   demoSha256: sha256,
   archiveSha256: sha256,
-  schemaVersion: z.enum(["cs2-demo-format/3.0", "cs2-demo-format/3.1"]),
+  schemaVersion: researchZipVersion,
   exporterVersion: z.string().min(1).max(64),
 });
 
