@@ -57,7 +57,7 @@ function upload(body: Uint8Array<ArrayBuffer> | ReadableStream = zip, overrides 
 }
 
 describe("Research ZIP request", () => {
-  it.each(["cs2-demo-format/3.0", "cs2-demo-format/3.1"])(
+  it.each(["cs2-demo-format/3.0", "cs2-demo-format/3.1", "cs2-demo-format/3.2"])(
     "accepts %s with a matching ZIP body",
     async (schemaVersion) => {
       const body = new ReadableStream({
@@ -84,6 +84,7 @@ describe("Research ZIP request", () => {
     { "Content-Type": "application/json" },
     { "X-Demo-Sha256": "A".repeat(64) },
     { "X-Archive-Sha256": "bad" },
+    { "X-Schema-Version": "cs2-demo-format/3.99" },
     { "X-Schema-Version": "cs2-demo-format/4.0" },
     { "X-Exporter-Version": " " },
     { "X-Exporter-Version": "a".repeat(65) },

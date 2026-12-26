@@ -3,6 +3,7 @@ import { crc32 } from "node:zlib";
 import type { ZipFacts } from "@rivalhub/prism";
 import { fromBufferPromise } from "yauzl";
 import { z } from "zod";
+import { researchZipVersion } from "@/lib/demo-evidence/archive-format";
 import { isFirearmWeapon, isSniperWeapon } from "./prism-facts";
 
 const count = z.int().nonnegative();
@@ -12,7 +13,7 @@ const event = { roundNumber: count };
 const timed = { ...event, tick: count };
 const tables = {
   manifest: z.object({
-    schemaVersion: z.enum(["cs2-demo-format/3.0", "cs2-demo-format/3.1"]),
+    schemaVersion: researchZipVersion,
     demo: z.object({ hash: z.string() }),
     tickrate: z.int().positive(),
   }),

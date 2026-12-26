@@ -18,7 +18,8 @@ Compact record candidates retain all local maxima/ties and round provenance;
 map sufficient statistics also support deterministic flash leave-one-map-out.
 Equipment candidates require all ten known values and verified freeze-end exporter
 semantics. Records/3 recognizes schemas `cs2-demo-format/3.0` and `cs2-demo-format/3.1`
-with versioned `cs2df` exporters on majors 3, 4, and 5. Unverified sources lower
+with versioned `cs2df` exporters on majors 3, 4, and 5. Research ZIP acceptance
+does not establish equipment sampling eligibility. Unverified sources lower
 economy coverage without supplying zero. Record projections also retain every 4K/Ace and classified kill occurrence, per-map event
 counts and every player's multi-kill counts. Only exact four/five enemy kills from
 Stable/3 playerRounds qualify; TK, suicide and C4/world deaths remain separate.
@@ -31,7 +32,9 @@ The public serializer sends only selected-view summaries and bounded record ties
 or event pages. Missing event projections lower coverage rather than imply zero.
 Adapter 5 adds `facts.prism` alongside the performance projection and extracts
 optional Research ZIP detail counts during materialization, backfill and late
-archive uploads (never on public reads). Rebuild from confirmed Evidence with
+archive uploads (never on public reads). The upload endpoint and PRISM reader
+share a closed list of verified Research ZIP versions in `src/lib/demo-evidence/archive-format.ts`.
+Extend the archive database constraint before enabling a new writer. Rebuild from confirmed Evidence with
 the versioned backfill below before switching readers. Check coverage against
 the candidate version and retain the previous rows for rollback. Both reference
 pools use the same counts, including maps without a research ZIP; missing or

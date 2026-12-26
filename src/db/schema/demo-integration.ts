@@ -185,7 +185,7 @@ export const matchDemoArchives = pgTable(
     ),
     check(
       "match_demo_archives_schema_version_check",
-      sql`${t.schemaVersion} IN ('cs2-demo-format/3.0', 'cs2-demo-format/3.1')`,
+      sql`${t.schemaVersion} IN ('cs2-demo-format/3.0', 'cs2-demo-format/3.1', 'cs2-demo-format/3.2')`,
     ),
     check("match_demo_archives_byte_size_check", sql`${t.byteSize} BETWEEN 1 AND 10485760`),
   ],
