@@ -48,7 +48,7 @@
   "dependencies": {
     "@cs2-toolkit/assets": "1.0.0",
     "@cs2-toolkit/game-data": "1.0.0",
-    "@cs2-toolkit/radar": "1.0.0",
+    "@cs2-toolkit/radar": "1.1.0",
     "@cs2-toolkit/stats": "1.0.0",
     "@fontsource-variable/noto-sans-sc": "5.3.1",
     "@hookform/resolvers": "^7.0.10",
