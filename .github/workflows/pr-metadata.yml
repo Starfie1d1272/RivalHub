@@ -9,21 +9,21 @@ concurrency:
   group: pr-metadata-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   pr-title:
     name: pr-title
     runs-on: ubuntu-24.04
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
       - name: Validate pull request title
-        run: node scripts/ci/validate-pr-title.mjs
+        shell: bash
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|refactor|perf|docs|test|build|ci|chore|release|revert)(\([^()[:space:]]+\))?:[[:space:]]+[^[:space:]].*$'
+          if [[ "$PR_TITLE" == *$'\n'* || "$PR_TITLE" == *$'\r'* || ! "$PR_TITLE" =~ $pattern ]]; then
+            echo "::error::PR title must match type(scope): summary with an allowed type and non-empty summary."
+            exit 1
+          fi
