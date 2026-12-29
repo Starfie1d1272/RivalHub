@@ -13,6 +13,10 @@ on:
       ref:
         type: string
         required: true
+      image_build_follows:
+        description: The OCI release will perform the production build and smoke checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,7 +46,8 @@ jobs:
         name: Decide affected jobs
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          RELEASE_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
 
@@ -53,8 +58,19 @@ jobs:
             echo "lint_full=$4" >> "$GITHUB_OUTPUT"
           }
 
-          # Every non-PR event runs the full code and database gates.
+          oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/ci/build-oci-image\.sh|scripts/ci/test-ops-update\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|scripts/prepare-radar-assets\.mjs|\.env\.example|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
+          oci_prefix='^(drizzle/migrations/|scripts/ops/|patches/)'
+
+          # The release builds/smokes its exact image later. A main push keeps
+          # full source validation and adds OCI smoke for deployment changes.
           if [[ "$EVENT_NAME" != pull_request ]]; then
+            if [[ "$EVENT_NAME" == push && -z "$RELEASE_REF" ]]; then
+              changed="$(git diff --no-renames --name-only "$BASE_SHA" HEAD 2>/dev/null)" || changed=""
+              if [[ -z "$changed" ]] || grep -Eq "$oci_exact|$oci_prefix" <<< "$changed"; then
+                emit true true true true
+                exit 0
+              fi
+            fi
             emit true true false true
             exit 0
           fi
@@ -70,8 +86,6 @@ jobs:
             exit 0
           fi
 
-          oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/ci/test-ops-update\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|scripts/prepare-radar-assets\.mjs|\.env\.example|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
-          oci_prefix='^(drizzle/migrations/|scripts/ops/|patches/)'
           docs='^(docs/|public/|README\.md$|CHANGELOG\.md$|\.changeset/|LICENSE$|\.gitignore$|\.editorconfig$|\.github/.*\.md$)'
           pg_exact='^(scripts/seed\.ts|scripts/mizar-contract-check\.mjs|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|vitest\.integration\.config\.ts|\.github/workflows/ci\.yml|tsconfig.*\.json)$'
           pg_prefix='^(src/db/|drizzle/|src/lib/|src/app/|src/actions/|tests/integration/|tests/fixtures/|tests/mocks/|scripts/db/|patches/)'
@@ -215,7 +229,7 @@ jobs:
 
   build:
     needs: [plan]
-    if: needs.plan.outputs.run_code == 'true' && needs.plan.outputs.run_oci != 'true'
+    if: needs.plan.outputs.run_code == 'true' && needs.plan.outputs.run_oci != 'true' && !inputs.image_build_follows
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -234,7 +248,7 @@ jobs:
 
   oci-smoke:
     needs: [plan]
-    if: github.event_name == 'pull_request' && needs.plan.outputs.run_oci == 'true'
+    if: needs.plan.outputs.run_oci == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -253,9 +267,10 @@ jobs:
         run: bash scripts/ci/test-ops-update.sh
       - name: Build candidate image
         run: |
-          docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
+          bash scripts/ci/build-oci-image.sh \
+            --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
             --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" \
-            -t "$RIVALHUB_IMAGE" .
+            -t "$RIVALHUB_IMAGE"
       - name: Smoke self-hosted install, backup and restore
         run: bash scripts/ci/oci-smoke.sh
 
@@ -332,6 +347,7 @@ jobs:
           UNIT_RESULT: ${{ needs.unit.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           OCI_RESULT: ${{ needs.oci-smoke.result }}
+          IMAGE_BUILD_FOLLOWS: ${{ inputs.image_build_follows || false }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
         run: |
@@ -358,6 +374,7 @@ jobs:
           require_boolean "$RUN_CODE" run_code
           require_boolean "$RUN_PG" run_pg
           require_boolean "$RUN_OCI" run_oci
+          require_boolean "$IMAGE_BUILD_FOLLOWS" image_build_follows
           require_boolean "$LINT_FULL" lint_full
 
           require_success "$PLAN_RESULT" plan
@@ -366,10 +383,10 @@ jobs:
             require_success "$CHECKS_RESULT" checks
             require_success "$UNIT_RESULT" unit
           fi
-          if [[ "$RUN_CODE" == true && "$RUN_OCI" != true ]]; then
+          if [[ "$RUN_CODE" == true && "$RUN_OCI" != true && "$IMAGE_BUILD_FOLLOWS" != true ]]; then
             require_success "$BUILD_RESULT" build
           fi
-          if [[ "$EVENT_NAME" == pull_request && "$RUN_OCI" == true ]]; then
+          if [[ "$RUN_OCI" == true ]]; then
             require_success "$OCI_RESULT" oci-smoke
           fi
           if [[ "$RUN_PG" == true ]]; then

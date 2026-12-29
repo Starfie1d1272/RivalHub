@@ -82,11 +82,13 @@ RIVALHUB_PULL_POLICY=never
 
 ```sh
 docker compose pull --ignore-buildable &&
-  docker compose build rivalhub &&
+  docker compose build --build-arg NODE_VERSION="$(cat .nvmrc)" rivalhub &&
   docker compose up -d --pull never --wait postgres &&
   docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
   docker compose up -d --no-build --pull never --wait
 ```
+
+如不使用 Compose，可在同一完整源码目录运行 `bash scripts/ci/build-oci-image.sh -t rivalhub:local`；它和正式发版使用同一构建入口，从当前提交的 `.nvmrc` 读取 Node 精确版本。
 
 ## 日常升级
 
