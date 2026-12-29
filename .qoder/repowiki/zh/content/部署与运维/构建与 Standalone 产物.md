@@ -326,7 +326,7 @@ flowchart TD
 
 ### 前置条件
 
-- Node 版本需符合 `.nvmrc` 声明，或通过环境变量覆盖 `NODE_VERSION`。
+- 构建入口从当前完整源码目录的 `.nvmrc` 读取 Node 版本，并校验镜像内的运行时版本。
 - 若需下载 CS2 雷达素材，构建机必须可以访问 `@cs2-toolkit/assets` 对应的远程资源。
 - 网络不可用时仍可构建应用主体，但 `public/vendor/cs2-assets` 可能为空，相关功能将无法显示正确图标。
 
@@ -362,11 +362,10 @@ pnpm build:migrate
 ### 步骤四：构建镜像
 
 ```shell
-docker build \
+bash scripts/ci/build-oci-image.sh \
   --build-arg RIVALHUB_RELEASE_TAG="" \
   --build-arg RIVALHUB_RELEASE_COMMIT="" \
-  -t rivalhub:local \
-  .
+  -t rivalhub:local
 ```
 
 `--build-arg` 会传进 `Dockerfile` 的对应 `ARG`，再由 Next.js 构建编码进运行期配置。即使留空也能正常构建，发布接口将返回空值。

@@ -58,7 +58,7 @@ jobs:
             echo "lint_full=$4" >> "$GITHUB_OUTPUT"
           }
 
-          oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/ci/test-ops-update\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|scripts/prepare-radar-assets\.mjs|\.env\.example|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
+          oci_exact='^(Dockerfile|compose\.yaml|compose\.host-caddy\.yaml|Caddyfile|\.dockerignore|scripts/ci/oci-smoke\.sh|scripts/ci/build-oci-image\.sh|scripts/ci/test-ops-update\.sh|scripts/db/canonical-migrate\.ts|scripts/db/self-hosted-migrate\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|scripts/prepare-radar-assets\.mjs|\.env\.example|\.github/workflows/ci\.yml|\.github/workflows/oci-release\.yml)$'
           oci_prefix='^(drizzle/migrations/|scripts/ops/|patches/)'
 
           # The release builds/smokes its exact image later. A main push keeps
@@ -267,10 +267,10 @@ jobs:
         run: bash scripts/ci/test-ops-update.sh
       - name: Build candidate image
         run: |
-          docker build --build-arg NODE_VERSION="$(cat .nvmrc)" \
+          bash scripts/ci/build-oci-image.sh \
             --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
             --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" \
-            -t "$RIVALHUB_IMAGE" .
+            -t "$RIVALHUB_IMAGE"
       - name: Smoke self-hosted install, backup and restore
         run: bash scripts/ci/oci-smoke.sh
 

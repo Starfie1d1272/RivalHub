@@ -65,13 +65,13 @@ jobs:
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           image="${repo}:${RELEASE_TAG}"
-          docker build --build-arg NODE_VERSION="$(cat .nvmrc)" \
+          bash scripts/ci/build-oci-image.sh \
             --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
             --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" \
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.revision="$RELEASE_SHA" \
             --label org.opencontainers.image.version="$RELEASE_TAG" \
-            -t "$image" .
+            -t "$image"
           echo "RIVALHUB_IMAGE_REPO=$repo" >> "$GITHUB_ENV"
           echo "RIVALHUB_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Smoke clean install and encrypted recovery

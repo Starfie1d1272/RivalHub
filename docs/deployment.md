@@ -88,6 +88,8 @@ docker compose pull --ignore-buildable &&
   docker compose up -d --no-build --pull never --wait
 ```
 
+如不使用 Compose，可在同一完整源码目录运行 `bash scripts/ci/build-oci-image.sh -t rivalhub:local`；它和正式发版使用同一构建入口，从当前提交的 `.nvmrc` 读取 Node 精确版本。
+
 ## 日常升级
 
 在实例目录运行宿主机升级脚本。目标版本从首个随 GitHub Release 附带 `release-manifest.json` 的正式版起支持自动升级。首次使用时，从该版本的源码取得 `scripts/ops/update.sh`。
