@@ -1,5 +1,5 @@
-# Keep the default in sync with .nvmrc.
-ARG NODE_VERSION=26.14.0
+# Callers must pass NODE_VERSION from the source commit's .nvmrc.
+ARG NODE_VERSION
 FROM node:${NODE_VERSION}-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 RIVALHUB_STANDALONE=1

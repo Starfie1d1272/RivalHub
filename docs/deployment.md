@@ -82,7 +82,7 @@ RIVALHUB_PULL_POLICY=never
 
 ```sh
 docker compose pull --ignore-buildable &&
-  docker compose build rivalhub &&
+  docker compose build --build-arg NODE_VERSION="$(cat .nvmrc)" rivalhub &&
   docker compose up -d --pull never --wait postgres &&
   docker compose run --rm --no-deps --pull never rivalhub node /app/migrate.cjs &&
   docker compose up -d --no-build --pull never --wait

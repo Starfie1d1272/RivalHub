@@ -45,6 +45,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.source.outputs.sha }}
+      image_build_follows: true
 
   publish:
     needs: [source, verify]
@@ -64,7 +65,8 @@ jobs:
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           image="${repo}:${RELEASE_TAG}"
-          docker build --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
+          docker build --build-arg NODE_VERSION="$(cat .nvmrc)" \
+            --build-arg RIVALHUB_RELEASE_TAG="$RELEASE_TAG" \
             --build-arg RIVALHUB_RELEASE_COMMIT="$RELEASE_SHA" \
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.revision="$RELEASE_SHA" \
