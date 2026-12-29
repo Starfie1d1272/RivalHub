@@ -28,7 +28,6 @@
     "postcss.config.mjs!",
     "eslint.config.mjs!",
     "scripts/ci/check-published-rules.mjs!",
-    "scripts/ci/validate-pr-title.mjs!",
     "scripts/architecture/check.ts!",
     "scripts/demo-evidence/generate-json-schema.ts!",
     "scripts/db/block-drizzle-push.ts!",
