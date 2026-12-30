@@ -159,9 +159,10 @@ export async function storeDemoArchive(
     throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
 
   const result = await db.transaction(async (tx) => {
-    // For guarded mutation, follow submit/review lock order. Never lock the import row
-    // before the identity and map-lineage fences.
-    if (precondition) await lockGameplayIdentityWriteInTx(tx);
+    // Both versions must use the same lock order. A legacy archive also
+    // takes a season FK key-share when writing its audit; locking an import first
+    // would deadlock against a guarded archive's season fence and import lock.
+    await lockGameplayIdentityWriteInTx(tx);
     const pairing = await requireCurrentDakPairingInTx(tx, pairingId);
     const query = tx
       .select({
@@ -173,17 +174,19 @@ export async function storeDemoArchive(
       })
       .from(matchDemoImports)
       .where(eq(matchDemoImports.id, importId));
-    const [row] = await (precondition ? query : query.for("no key update"));
-    if (!row) throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
-    assertEvidenceSeasonInPairingScope(pairing, row.seasonId);
-    if (row.demoSha256 !== archive.demoSha256)
+    const [candidate] = await query;
+    if (!candidate) throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
+    assertEvidenceSeasonInPairingScope(pairing, candidate.seasonId);
+    if (candidate.demoSha256 !== archive.demoSha256)
       throw new DemoArchiveError(400, "Research ZIP 对应的 Demo SHA-256 与导入记录不匹配。");
+    const conflict = () =>
+      new DemoArchiveError(409, "Research ZIP 的当前导入或比赛资料已变化，请重新读取赛事目录。");
+    if (precondition && candidate.matchMapId !== precondition.matchMapId) throw conflict();
+    await lockDemoImportLineageInTx(tx, candidate.matchMapId);
+    const [row] = await query.for("no key update");
+    if (!row) throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
 
     if (precondition) {
-      const conflict = () =>
-        new DemoArchiveError(409, "Research ZIP 的当前导入或比赛资料已变化，请重新读取赛事目录。");
-      if (row.matchMapId !== precondition.matchMapId) throw conflict();
-      await lockDemoImportLineageInTx(tx, row.matchMapId);
       const target = await loadCanonicalTarget(tx, row).catch((error: unknown) => {
         if (error instanceof CanonicalTargetUnavailableError) throw conflict();
         throw error;
