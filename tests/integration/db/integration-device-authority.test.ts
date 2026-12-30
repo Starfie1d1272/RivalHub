@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { POST as pollDakRoute } from "@/app/api/integrations/dak/pairing/poll/route";
+import { DELETE as revokeDakRoute } from "@/app/api/integrations/dak/pairings/[pairingId]/route";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { revokeUserAdminRole } from "@/actions/admin";
@@ -94,5 +97,66 @@ it("revokes the original wildcard DAK token with its admin while the event-owned
   ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   expect(await authenticateMizar(`Bearer ${mizarPoll.credential}`)).toMatchObject({
     competitionId: seasonId,
+  });
+});
+
+it("returns the active device ID only to opted-in authorized pollers and permits same-device revocation", async () => {
+  const owner = await addAdmin();
+  const intent = await startDakPairing(origin);
+  const another = await startDakPairing(origin);
+  const expired = await startDakPairing(origin);
+  await database
+    .update(schema.dakPairingIntents)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(schema.dakPairingIntents.id, expired.pairingId));
+  function poll(target = intent, optIn = true, token = target.pollToken) {
+    return pollDakRoute(
+      new Request(
+        `${origin}/api/integrations/dak/pairing/poll${optIn ? "?activePairingId=1" : ""}`,
+        {
+          method: "POST",
+          body: JSON.stringify({ pairingId: target.pairingId, pollToken: token }),
+        },
+      ),
+    );
+  }
+  expect(await (await poll()).json()).toEqual({ status: "pending", expiresAt: intent.expiresAt });
+  const expiredReply = await (await poll(expired)).json();
+  expect(expiredReply).toEqual({ status: "expired", expiresAt: expect.any(String) });
+  await authorizeDakPairing(intent.pairingId, owner);
+  await authorizeDakPairing(another.pairingId, owner);
+  const wrongProof = await poll(intent, true, another.pollToken);
+  expect(wrongProof.status).toBe(401);
+  const legacy = await (await poll(intent, false)).json();
+  expect(legacy).toEqual({
+    status: "authorized",
+    expiresAt: intent.expiresAt,
+    accessToken: expect.any(String),
+  });
+  const optedIn = await (await poll()).json();
+  const { pairing } = await authenticateDakRequest(dakRequest(legacy.accessToken), "event:read");
+  expect(pairing.id).not.toBe(intent.pairingId);
+  expect(optedIn).toEqual({ ...legacy, activePairingId: pairing.id });
+  expect(await (await poll()).json()).toEqual(optedIn);
+
+  const otherPairing = await (await poll(another)).json();
+  function revoke(id: string) {
+    return revokeDakRoute(
+      new Request(`${origin}/api/integrations/dak/pairings/${id}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${legacy.accessToken}` },
+      }),
+      { params: Promise.resolve({ pairingId: id }) },
+    );
+  }
+  expect((await revoke(intent.pairingId)).status).toBe(403);
+  expect((await revoke(otherPairing.activePairingId)).status).toBe(403);
+  expect(await (await revoke(optedIn.activePairingId)).json()).toEqual({ revoked: true });
+  expect((await poll()).status).toBe(403);
+  expect(await (await poll(another)).json()).toEqual(otherPairing);
+  await expect(
+    authenticateDakRequest(dakRequest(legacy.accessToken), "event:read"),
+  ).rejects.toMatchObject({
+    code: "UNAUTHORIZED",
   });
 });
