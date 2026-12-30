@@ -1,5 +1,6 @@
 import {
   DemoArchiveError,
+  readArchivePrecondition,
   readDemoArchive,
   storeDemoArchive,
 } from "@/lib/demo-integration/archive";
@@ -8,6 +9,7 @@ import {
   integrationOptions,
   withIntegrationRequest,
 } from "@/lib/demo-integration/http";
+import { DAK_ARCHIVE_PRECONDITION_VERSION } from "@/lib/demo-integration/contracts";
 import { authenticateDakRequest } from "@/lib/demo-integration/pairing";
 
 export async function OPTIONS(request: Request): Promise<Response> {
@@ -26,10 +28,15 @@ export async function PUT(
       const { pairing } = await authenticateDakRequest(request, "demo:submit");
       try {
         diagnostics.phase = "read";
+        const precondition = readArchivePrecondition(request);
         const archive = await readDemoArchive(request);
         const { importId } = await context.params;
         diagnostics.phase = "domain";
-        return integrationJson(request, await storeDemoArchive(importId, pairing.id, archive));
+        const receipt = await storeDemoArchive(importId, pairing.id, archive, precondition);
+        return integrationJson(request, {
+          ...receipt,
+          ...(precondition ? { precondition: DAK_ARCHIVE_PRECONDITION_VERSION } : {}),
+        });
       } catch (error) {
         if (!(error instanceof DemoArchiveError)) throw error;
         return integrationJson(

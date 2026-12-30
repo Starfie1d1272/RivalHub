@@ -3,6 +3,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { eq, inArray } from "drizzle-orm";
+import { lockGameplayIdentityWriteInTx } from "@/lib/identity/write-lock";
+import { canConfirmMapScoreboard } from "@/lib/matches/map-scoreboard";
 import { fromBufferPromise } from "yauzl";
 import { z } from "zod";
 import { researchZipVersion } from "@/lib/demo-evidence/archive-format";
@@ -16,6 +18,10 @@ import { AppError, ErrorCode } from "@/lib/errors";
 import { BoundedBodyError, readBoundedRequestBytes } from "@/lib/integrations/http-body";
 import { requireCurrentDakPairingInTx } from "./pairing";
 import { assertEvidenceSeasonInPairingScope } from "./submit";
+import { lockDemoImportLineageInTx, resolveDemoImportLineageInTx } from "./promotion";
+import { currentImportReceipt } from "./read";
+import { buildEvidenceRevisionForTarget } from "./revision";
+import { CanonicalTargetUnavailableError, loadCanonicalTarget } from "./validation";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 // Match the CS2DF reader's entry and expansion budgets; only inflate the root manifest here.
@@ -45,6 +51,21 @@ export class DemoArchiveError extends Error {
   ) {
     super(message);
   }
+}
+
+const currentArchivePrecondition = z.object({
+  matchMapId: z.guid().transform((id) => id.toLowerCase()),
+  evidenceRevision: sha256,
+});
+
+export function readArchivePrecondition(request: Request) {
+  const matchMapId = request.headers.get("x-archive-current-map");
+  const evidenceRevision = request.headers.get("x-archive-current-revision");
+  if (matchMapId === null && evidenceRevision === null) return undefined;
+  const parsed = currentArchivePrecondition.safeParse({ matchMapId, evidenceRevision });
+  if (!parsed.success)
+    throw new DemoArchiveError(400, "Research ZIP 当前目标校验请求头格式不合法。");
+  return parsed.data;
 }
 
 async function readArchiveManifest(bytes: Buffer) {
@@ -132,26 +153,51 @@ export async function storeDemoArchive(
   importId: string,
   pairingId: string,
   archive: Awaited<ReturnType<typeof readDemoArchive>>,
+  precondition?: z.infer<typeof currentArchivePrecondition>,
 ) {
   if (!z.guid().safeParse(importId).success)
     throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
 
   const result = await db.transaction(async (tx) => {
+    // For guarded mutation, follow submit/review lock order. Never lock the import row
+    // before the identity and map-lineage fences.
+    if (precondition) await lockGameplayIdentityWriteInTx(tx);
     const pairing = await requireCurrentDakPairingInTx(tx, pairingId);
-    const [row] = await tx
+    const query = tx
       .select({
         seasonId: matchDemoImports.seasonId,
         matchId: matchDemoImports.matchId,
         matchMapId: matchDemoImports.matchMapId,
         demoSha256: matchDemoImports.demoSha256,
+        payloadSha256: matchDemoImports.payloadSha256,
       })
       .from(matchDemoImports)
-      .where(eq(matchDemoImports.id, importId))
-      .for("no key update");
+      .where(eq(matchDemoImports.id, importId));
+    const [row] = await (precondition ? query : query.for("no key update"));
     if (!row) throw new AppError(ErrorCode.NOT_FOUND, "Demo 导入不存在。");
     assertEvidenceSeasonInPairingScope(pairing, row.seasonId);
     if (row.demoSha256 !== archive.demoSha256)
       throw new DemoArchiveError(400, "Research ZIP 对应的 Demo SHA-256 与导入记录不匹配。");
+
+    if (precondition) {
+      const conflict = () =>
+        new DemoArchiveError(409, "Research ZIP 的当前导入或比赛资料已变化，请重新读取赛事目录。");
+      if (row.matchMapId !== precondition.matchMapId) throw conflict();
+      await lockDemoImportLineageInTx(tx, row.matchMapId);
+      const target = await loadCanonicalTarget(tx, row).catch((error: unknown) => {
+        if (error instanceof CanonicalTargetUnavailableError) throw conflict();
+        throw error;
+      });
+      const revision = buildEvidenceRevisionForTarget(target);
+      if (
+        target.match.status === "cancelled" ||
+        !canConfirmMapScoreboard(target.map) ||
+        revision !== precondition.evidenceRevision
+      )
+        throw conflict();
+      const { current } = await resolveDemoImportLineageInTx(tx, row);
+      if (currentImportReceipt(current)?.id !== importId.toLowerCase()) throw conflict();
+    }
 
     const receipt = {
       importId: matchDemoArchives.importId,
