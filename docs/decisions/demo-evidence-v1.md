@@ -12,7 +12,7 @@ RivalHub 需要接收 DAK 对正式比赛 Demo 的赛后分析结果，用于比
 
 一份 `RivalHubDemoEvidenceV1` 固定对应一张 official `MatchMap`。原始 `.dem` 始终在 DAK Studio 本地解析，不上传 RivalHub；DAK Studio 通过可撤销的设备级配对读取赛事目录并提交 evidence，正常路径由 RivalHub 服务端自动校验、确认并投影，异常才进入轻量 needs-attention 状态。
 
-Research ZIP 与 Evidence 分开提交。归档入口先核对请求摘要和根目录唯一的 `manifest.json`，确保其中的 Demo SHA-256、schema 和 `exporter.name/exporter.version` 与请求头一致；再确认 Demo SHA-256 与目标导入匹配，才原样保存 ZIP。网络上限 10 MiB，只展开限额内的 manifest 核对身份。PRISM 是否能使用内部评分表独立判断，不影响基础 Evidence 或 OCR；确实更新投影后才刷新平台及对应赛事和比赛的统计缓存。
+Research ZIP 与 Evidence 分开提交。归档入口先核对请求摘要和根目录唯一的 `manifest.json`，确保其中的 Demo SHA-256、schema 和 `exporter.name/exporter.version` 与请求头一致；再确认 Demo SHA-256 与目标导入匹配，才原样保存 ZIP。网络上限 10 MiB，只展开限额内的 manifest 核对身份。PRISM 是否能使用内部评分表独立判断，不影响基础 Evidence 或 OCR；确实更新投影后才刷新平台及对应赛事和比赛的统计缓存。 支持安全恢复的客户端通过 `GET /api/integrations/dak/events?archivePrecondition=1` 协商 `archivePrecondition: "current/1"`，再用 `X-Archive-Current-Map`、`X-Archive-Current-Revision` 绑定 PUT 的当前图和目录 revision。服务端在现有事务锁下重验当前导入；变化返回 409，不保存归档。成功响应附带 `precondition: "current/1"`，未协商或无确认的客户端不能视为已验证的当前补档；旧请求按原合同处理。
 
 RivalHub 的远程赛事源复用 DAK Studio 现有的 `EventsView` 与 Event → Stage → Series → Map 目录。远程事件只以现有 Event/Series/Map record 的增量元数据缓存身份、revision、名单、目标与 Demo 同步状态；手工或 R2 赛事仍按原有本地路径工作。连接授权在系统浏览器完成，Studio 的长期 credential 由操作系统安全凭据存储（macOS Keychain / Windows Credential Manager）保存，浏览器开发环境只保存在进程内存。 配对请求的 `pairingId` 是短期请求 ID；新版客户端可在 `POST /api/integrations/dak/pairing/poll?activePairingId=1` 成功授权时取得实际设备 ID `activePairingId`，用于绑定本地作业和调用既有撤销接口。未选择扩展的客户端保持原响应，未授权或过期的请求不返回设备 ID。
 

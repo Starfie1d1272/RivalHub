@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Pool } from "pg";
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalPool } from "./harness/database";
 
@@ -39,7 +40,8 @@ vi.mock("@/lib/admin/matches/demo-review", () => ({
   })),
 }));
 
-import { db } from "@/db/client";
+import { db, type TxDb } from "@/db/client";
+import { GET as getEvents } from "@/app/api/integrations/dak/events/route";
 import { PUT as uploadArchive } from "@/app/api/integrations/dak/imports/[importId]/archive/route";
 import { hashOpaque } from "@/lib/integrations/pairing-security";
 import { requireSeasonAdmin } from "@/lib/auth/session";
@@ -50,7 +52,10 @@ import { loadAdminDemoReview } from "@/lib/admin/matches/demo-review";
 import { readAdminDemoReview } from "@/lib/admin/matches/demo-review-read";
 import { readAdminDemoQuality } from "@/lib/admin/matches/demo-quality-read";
 import { readRivalHubEvents } from "@/lib/demo-integration/read";
-import { resolveDemoImportLineageInTx } from "@/lib/demo-integration/promotion";
+import {
+  lockDemoImportLineageInTx,
+  resolveDemoImportLineageInTx,
+} from "@/lib/demo-integration/promotion";
 import {
   revalidateNeedsAttentionImportsForSteam64,
   revalidateSeasonNeedsAttentionImports,
@@ -260,12 +265,126 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
       expect(mismatch.status).toBe(400);
       expect(await mismatch.json()).toMatchObject({ error: { code: "VALIDATION_FAILED" } });
 
-      const uploads = await Promise.all([putArchive(bytes), putArchive(bytes)]);
+      // Use the actual authenticated catalog and completed-map guard. Restore the
+      // original scheduled fixture at the end to preserve this test's egress checks.
+      const mapId = ids.maps[0]!;
+      await pool.query(
+        "UPDATE match_maps SET score_a = 13, score_b = 9, completed_at = now() WHERE id = $1",
+        [mapId],
+      );
+      const catalog = async (optIn: boolean) =>
+        getEvents(
+          new Request(
+            `http://localhost/api/integrations/dak/events?archiveStatus=1${optIn ? "&archivePrecondition=1" : ""}`,
+            { headers: { Authorization: `Bearer ${pairingToken}` } },
+          ),
+        );
+      const legacyCatalog = await (await catalog(false)).json();
+      expect(legacyCatalog).not.toHaveProperty("archivePrecondition");
+      const currentCatalog = await (await catalog(true)).json();
+      expect(currentCatalog.archivePrecondition).toBe("current/1");
+      const delivered = currentCatalog.events[0].series[0].maps.find(
+        (map: { id: string }) => map.id === mapId,
+      );
+      expect(delivered).toMatchObject({ importId: confirmed, hasArchive: false });
+      const guarded = {
+        "X-Archive-Current-Map": mapId,
+        "X-Archive-Current-Revision": delivered.evidenceRevision as string,
+      };
+      await pool.query("UPDATE match_demo_imports SET validated_revision = $1 WHERE id = $2", [
+        guarded["X-Archive-Current-Revision"],
+        confirmed,
+      ]);
+      expect((await putArchive(bytes, confirmed, { "X-Archive-Current-Map": mapId })).status).toBe(
+        400,
+      );
+      expect(
+        (await putArchive(bytes, confirmed, { ...guarded, "X-Archive-Current-Map": ids.maps[1]! }))
+          .status,
+      ).toBe(409);
+
+      // Actual concurrent PostgreSQL transactions: the guarded PUT must wait
+      // behind the existing identity/lineage locks, then observe the committed
+      // change rather than attaching to the previously delivered snapshot.
+      async function raceGuardedWrite(change: (tx: TxDb) => Promise<unknown>) {
+        let pending: Promise<Response> | undefined;
+        await db.transaction(async (tx) => {
+          await lockDemoImportLineageInTx(tx, mapId);
+          await loadCanonicalTarget(tx, {
+            seasonId: ids.season,
+            matchId: ids.match,
+            matchMapId: mapId,
+          });
+          const writer = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+          pending = putArchive(bytes, confirmed, guarded);
+          const deadline = Date.now() + 3_000;
+          for (;;) {
+            const wait = await pool.query<{ waiting: boolean }>(
+              "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid))) AS waiting",
+              [writer.rows[0]!.pid],
+            );
+            if (wait.rows[0]?.waiting) break;
+            if (Date.now() >= deadline)
+              throw new Error("Guarded archive PUT did not wait for the canonical writer");
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+          await change(tx);
+        });
+        const response = await pending!;
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ error: { code: "CONTENT_CONFLICT" } });
+        const count = await pool.query(
+          "SELECT count(*)::int AS count FROM match_demo_archives WHERE match_map_id = $1",
+          [mapId],
+        );
+        expect(count.rows[0]?.count).toBe(0);
+      }
+
+      await raceGuardedWrite((tx) =>
+        tx.execute(sql`UPDATE match_maps SET score_b = 8 WHERE id = ${mapId}`),
+      );
+      await pool.query("UPDATE match_maps SET score_b = 9 WHERE id = $1", [mapId]);
+      const replacementImport = randomUUID();
+      await raceGuardedWrite(async (tx) => {
+        await tx.execute(
+          sql`UPDATE match_demo_imports SET status = 'superseded' WHERE id = ${confirmed}`,
+        );
+        await tx.execute(sql`
+          INSERT INTO match_demo_imports (
+            id, season_id, match_id, match_map_id, stage_key, demo_sha256, payload_sha256,
+            contract_version, semantic_profile, analysis_version, evidence_revision, status, payload,
+            submitted_by_pairing_id, created_at
+          ) SELECT ${replacementImport}, season_id, match_id, match_map_id, stage_key, demo_sha256,
+            ${sha256Json({ guardReplacement: true })}, contract_version, semantic_profile, analysis_version,
+            evidence_revision, 'needs_attention', '{"guardReplacement":true}'::jsonb, submitted_by_pairing_id, now()
+          FROM match_demo_imports WHERE id = ${confirmed}
+        `);
+      });
+      await pool.query("DELETE FROM match_demo_imports WHERE id = $1", [replacementImport]);
+      await pool.query("UPDATE match_demo_imports SET status = 'confirmed' WHERE id = $1", [
+        confirmed,
+      ]);
+
+      const uploads = await Promise.all([putArchive(bytes, confirmed, guarded), putArchive(bytes)]);
       expect(uploads.map((response) => response.status)).toEqual([200, 200]);
       const receipts = await Promise.all(uploads.map((response) => response.json()));
       expect(receipts.map((receipt) => receipt.status).sort()).toEqual([
         "already_stored",
         "stored",
+      ]);
+      expect(receipts[0].precondition).toBe("current/1");
+      expect(receipts[1]).not.toHaveProperty("precondition");
+      expect(await (await putArchive(bytes, confirmed, guarded)).json()).toMatchObject({
+        status: "already_stored",
+        precondition: "current/1",
+      });
+      await pool.query(
+        "UPDATE match_maps SET score_a = NULL, score_b = NULL, completed_at = NULL WHERE id = $1",
+        [mapId],
+      );
+      await pool.query("UPDATE match_demo_imports SET validated_revision = $1 WHERE id = $2", [
+        buildEvidenceRevisionForTarget(confirmedTarget),
+        confirmed,
       ]);
       // A legal ZIP comment changes the byte identity without changing the manifest.
       const different = new Uint8Array(bytes.length + 1);

@@ -25,6 +25,16 @@ const {
 }));
 
 vi.mock("@/lib/stats/prism-archive", () => ({ attachLatePrismArchive }));
+// The shared transaction locking owner is exercised against actual concurrent
+// PostgreSQL transactions in demo-import-egress.test.ts.
+vi.mock("@/lib/identity/write-lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/identity/write-lock")>()),
+  lockGameplayIdentityWriteInTx: vi.fn(),
+}));
+vi.mock("./promotion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./promotion")>()),
+  lockDemoImportLineageInTx: vi.fn(),
+}));
 vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/cache")>()),
   revalidateTag,
@@ -210,7 +220,10 @@ describe("Research ZIP storage", () => {
     ]);
     tx.select.mockImplementation((columns: object) => ({
       from: () => ({
-        where: () => ("seasonId" in columns ? { for: selectImport } : selectArchive()),
+        where: () =>
+          "seasonId" in columns
+            ? Object.assign(selectImport(), { for: selectImport })
+            : selectArchive(),
       }),
     }));
     tx.insert.mockReturnValue({

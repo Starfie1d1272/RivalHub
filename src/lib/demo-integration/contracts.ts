@@ -2,6 +2,7 @@ import { z } from "zod";
 import { rivalHubDemoEvidenceV1Schema } from "@/lib/demo-evidence/contract";
 
 export const DAK_INTEGRATION_VERSION = "rivalhub-dak-events/1" as const;
+export const DAK_ARCHIVE_PRECONDITION_VERSION = "current/1" as const;
 export const DAK_SCOPES = ["event:read", "demo:submit", "demo:status"] as const;
 export type DakScope = (typeof DAK_SCOPES)[number];
 
@@ -212,6 +213,7 @@ const remoteEventSchema = z
 export const rivalHubEventsResponseSchema = z
   .object({
     contractVersion: z.literal(DAK_INTEGRATION_VERSION),
+    archivePrecondition: z.literal(DAK_ARCHIVE_PRECONDITION_VERSION).optional(),
     generatedAt: z.string().datetime(),
     events: z.array(remoteEventSchema),
   })

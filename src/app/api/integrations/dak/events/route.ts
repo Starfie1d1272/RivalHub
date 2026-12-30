@@ -1,4 +1,5 @@
 import { authenticateDakRequest } from "@/lib/demo-integration/pairing";
+import { DAK_ARCHIVE_PRECONDITION_VERSION } from "@/lib/demo-integration/contracts";
 import { readRivalHubEvents } from "@/lib/demo-integration/read";
 import {
   withIntegrationRequest,
@@ -20,13 +21,16 @@ export async function GET(request: Request): Promise<Response> {
       diagnostics.phase = "read";
       // Published clients use strict schemas, so the default wire shape stays v1.
       const query = new URL(request.url).searchParams;
-      return integrationJson(
-        request,
-        await readRivalHubEvents(principal.pairing, {
-          includeSeriesDisposition: query.get("seriesDisposition") === "1",
-          includeArchiveStatus: query.get("archiveStatus") === "1",
-        }),
-      );
+      const events = await readRivalHubEvents(principal.pairing, {
+        includeSeriesDisposition: query.get("seriesDisposition") === "1",
+        includeArchiveStatus: query.get("archiveStatus") === "1",
+      });
+      return integrationJson(request, {
+        ...events,
+        ...(query.get("archivePrecondition") === "1"
+          ? { archivePrecondition: DAK_ARCHIVE_PRECONDITION_VERSION }
+          : {}),
+      });
     },
   );
 }
