@@ -27,7 +27,13 @@ export async function POST(request: Request): Promise<Response> {
       if (!pairingId || !pollToken)
         throw new AppError(ErrorCode.VALIDATION_FAILED, "连接请求参数不完整。");
       diagnostics.phase = "domain";
-      return integrationJson(request, await pollDakPairing(pairingId, pollToken));
+      // Published clients may parse strictly, so only opt-in callers receive the active row ID.
+      const includeActivePairingId =
+        new URL(request.url).searchParams.get("activePairingId") === "1";
+      return integrationJson(
+        request,
+        await pollDakPairing(pairingId, pollToken, includeActivePairingId),
+      );
     },
   );
 }

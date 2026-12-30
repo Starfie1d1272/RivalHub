@@ -26,7 +26,7 @@ export interface DakPairingStart {
 
 export type DakPairingPoll =
   | { status: "pending"; expiresAt: string }
-  | { status: "authorized"; expiresAt: string; accessToken: string }
+  | { status: "authorized"; expiresAt: string; accessToken: string; activePairingId?: string }
   | { status: "expired"; expiresAt: string };
 
 export interface DakIntegrationPrincipal {
@@ -221,6 +221,7 @@ export async function authorizeDakPairing(
 export async function pollDakPairing(
   pairingId: string,
   pollToken: string,
+  includeActivePairingId = false,
 ): Promise<DakPairingPoll> {
   const tokenHash = hashOpaque(pollToken);
   const [intent] = await db
@@ -269,6 +270,7 @@ export async function pollDakPairing(
     status: "authorized",
     expiresAt: intent.expiresAt.toISOString(),
     accessToken,
+    ...(includeActivePairingId ? { activePairingId: pairing.id } : {}),
   };
 }
 
