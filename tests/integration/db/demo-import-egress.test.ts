@@ -96,7 +96,7 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
     const unrelated = parseRivalHubDemoEvidenceV1(
       JSON.parse(JSON.stringify(fixture).replaceAll(steam64, "76561198999999999")),
     );
-    const demoHash = "a".repeat(64);
+    const demoHash = fixture.source.demoSha256;
     const pairingToken = randomUUID();
     async function addImport(
       mapIndex: number,
@@ -231,8 +231,14 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
         1,
       );
 
-      const bytes = Uint8Array.of(0x50, 0x4b, 0x03, 0x04, 1);
-      const putArchive = (body: Uint8Array<ArrayBuffer>, importId = confirmed) =>
+      const bytes = Uint8Array.from(
+        readFileSync("tests/fixtures/demo-evidence/prism-synthetic.zip"),
+      );
+      const putArchive = (
+        body: Uint8Array<ArrayBuffer>,
+        importId = confirmed,
+        headers: Record<string, string> = {},
+      ) =>
         uploadArchive(
           new Request(`http://localhost/api/integrations/dak/imports/${importId}/archive`, {
             method: "PUT",
@@ -243,11 +249,17 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
               "X-Demo-Sha256": demoHash,
               "X-Archive-Sha256": createHash("sha256").update(body).digest("hex"),
               "X-Schema-Version": "cs2-demo-format/3.2",
-              "X-Exporter-Version": "cs2df/6.1.0",
+              "X-Exporter-Version": "cs2df/6.2.0",
+              ...headers,
             },
           }),
           { params: Promise.resolve({ importId }) },
         );
+      // Both outer hashes identify this import and byte stream; the inner manifest still wins.
+      const mismatch = await putArchive(bytes, confirmed, { "X-Exporter-Version": "cs2df/6.1.0" });
+      expect(mismatch.status).toBe(400);
+      expect(await mismatch.json()).toMatchObject({ error: { code: "VALIDATION_FAILED" } });
+
       const uploads = await Promise.all([putArchive(bytes), putArchive(bytes)]);
       expect(uploads.map((response) => response.status)).toEqual([200, 200]);
       const receipts = await Promise.all(uploads.map((response) => response.json()));
@@ -255,8 +267,11 @@ describe("Demo metadata PostgreSQL egress boundary", () => {
         "already_stored",
         "stored",
       ]);
-      const different = bytes.slice();
-      different[4] = 2;
+      // A legal ZIP comment changes the byte identity without changing the manifest.
+      const different = new Uint8Array(bytes.length + 1);
+      different.set(bytes);
+      different[bytes.length - 2] = 1;
+      different[bytes.length] = 65;
       expect((await putArchive(different)).status).toBe(409);
 
       expect((await putArchive(bytes, related)).status).toBe(200);

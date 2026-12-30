@@ -131,7 +131,10 @@ export async function extractPrismZip(archive: PrismArchive) {
     throw new PrismArchiveError("Archive digest mismatch");
   const read = await readTables(archive.bytes);
   const manifest = read("manifest");
-  if (manifest.demo.hash !== archive.demoSha256 || manifest.schemaVersion !== archive.schemaVersion)
+  if (
+    manifest.demo.hash.toLowerCase() !== archive.demoSha256 ||
+    manifest.schemaVersion !== archive.schemaVersion
+  )
     throw new PrismArchiveError("Archive demo mismatch");
   const players = read("players");
   const rounds = read("rounds");

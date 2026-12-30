@@ -102,7 +102,7 @@ export function expirePublicTag(tag: string, mode: RevalidationMode, profile?: "
   else revalidateTag(tag, profile ?? { expire: 0 });
 }
 
-function expirePublicStatsTags(
+export function expirePublicStatsTags(
   scope: StatisticsScope,
   mode: RevalidationMode,
   reason: StatsInvalidationReason = "season_or_other",

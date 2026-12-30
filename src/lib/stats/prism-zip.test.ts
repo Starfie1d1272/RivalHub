@@ -12,7 +12,7 @@ const syntheticArchive = {
   bytes: syntheticZip,
   demoSha256: evidence.source.demoSha256,
   archiveSha256: createHash("sha256").update(syntheticZip).digest("hex"),
-  schemaVersion: "cs2-demo-format/3.1",
+  schemaVersion: "cs2-demo-format/3.2",
 };
 
 describe("extractPrismZip", () => {
