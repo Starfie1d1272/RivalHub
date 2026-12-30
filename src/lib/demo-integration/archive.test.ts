@@ -79,6 +79,27 @@ describe("Research ZIP request", () => {
     });
   });
 
+  it("still accepts a 3.1 archive with its original cs2df 5.x exporter identity", async () => {
+    const body = Uint8Array.from(
+      readFileSync("tests/fixtures/demo-evidence/research-ingress-synthetic-31.zip"),
+    );
+    const digest = createHash("sha256").update(body).digest("hex");
+    await expect(
+      readDemoArchive(
+        upload(body, {
+          "X-Schema-Version": "cs2-demo-format/3.1",
+          "X-Exporter-Version": "cs2df/5.0.1",
+          "X-Archive-Sha256": digest,
+        }),
+      ),
+    ).resolves.toMatchObject({
+      schemaVersion: "cs2-demo-format/3.1",
+      exporterVersion: "cs2df/5.0.1",
+      archiveSha256: digest,
+      bytes: Buffer.from(body),
+    });
+  });
+
   it.each([
     { "X-Demo-Sha256": "a".repeat(64) },
     { "X-Schema-Version": "cs2-demo-format/3.1" },
