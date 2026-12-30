@@ -629,8 +629,8 @@ describe("DAK evidence submit persistence", () => {
         byteSize: bytes.length,
         archiveSha256: createHash("sha256").update(bytes).digest("hex"),
         demoSha256: evidence.source.demoSha256,
-        schemaVersion: "cs2-demo-format/3.1",
-        exporterVersion: "cs2df/5.0.1",
+        schemaVersion: "cs2-demo-format/3.2",
+        exporterVersion: "cs2df/6.2.0",
       };
       await database.transaction(async (tx) => {
         await tx.insert(schema.matchDemoArchives).values(archive);

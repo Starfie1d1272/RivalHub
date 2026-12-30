@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PUBLIC_STATS_TAG } from "@/lib/cache/tags";
+import { eventStatsTag, matchStatsTag, PUBLIC_STATS_TAG } from "@/lib/cache/tags";
 import { readDemoArchive, storeDemoArchive } from "./archive";
 
 const {
@@ -11,7 +12,7 @@ const {
   audit,
   pairing,
   attachLatePrismArchive,
-  expirePublicTag,
+  revalidateTag,
 } = vi.hoisted(() => ({
   tx: { select: vi.fn(), insert: vi.fn() },
   selectImport: vi.fn(),
@@ -20,11 +21,14 @@ const {
   audit: vi.fn(),
   pairing: vi.fn(),
   attachLatePrismArchive: vi.fn(),
-  expirePublicTag: vi.fn(),
+  revalidateTag: vi.fn(),
 }));
 
 vi.mock("@/lib/stats/prism-archive", () => ({ attachLatePrismArchive }));
-vi.mock("@/lib/revalidation", () => ({ expirePublicTag }));
+vi.mock("next/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/cache")>()),
+  revalidateTag,
+}));
 vi.mock("@/db/client", () => ({
   db: { transaction: (run: (transaction: typeof tx) => unknown) => run(tx) },
 }));
@@ -35,8 +39,8 @@ vi.mock("./pairing", async (importOriginal) => ({
 }));
 
 const importId = "f0511971-0350-4fe8-b71a-c993c5bb65a0";
-const zip = Uint8Array.of(0x50, 0x4b, 0x03, 0x04, 1, 2, 3);
-const demoSha256 = "a".repeat(64);
+const zip = Uint8Array.from(readFileSync("tests/fixtures/demo-evidence/prism-synthetic.zip"));
+const demoSha256 = "8234ad42b78986af12ea2a8a72641b81dd3e85f5cfe0dab2d130f0cc0278c215";
 const archiveSha256 = createHash("sha256").update(zip).digest("hex");
 const receipt = { importId, archiveSha256, byteSize: zip.length };
 
@@ -49,36 +53,79 @@ function upload(body: Uint8Array<ArrayBuffer> | ReadableStream = zip, overrides 
       "Content-Type": "application/zip",
       "X-Demo-Sha256": demoSha256,
       "X-Archive-Sha256": archiveSha256,
-      "X-Schema-Version": "cs2-demo-format/3.1",
-      "X-Exporter-Version": "cs2df/5.0.1",
+      "X-Schema-Version": "cs2-demo-format/3.2",
+      "X-Exporter-Version": "cs2df/6.2.0",
       ...overrides,
     },
   } as RequestInit & { duplex: "half" });
 }
 
 describe("Research ZIP request", () => {
-  it.each(["cs2-demo-format/3.0", "cs2-demo-format/3.1", "cs2-demo-format/3.2"])(
-    "accepts %s with a matching ZIP body",
-    async (schemaVersion) => {
-      const body = new ReadableStream({
-        start(controller) {
-          controller.enqueue(zip.subarray(0, 2));
-          controller.enqueue(zip.subarray(2));
-          controller.close();
-        },
-      });
-      await expect(
-        readDemoArchive(upload(body, { "X-Schema-Version": schemaVersion })),
-      ).resolves.toEqual({
-        schemaVersion,
-        exporterVersion: "cs2df/5.0.1",
-        demoSha256,
-        archiveSha256,
-        byteSize: zip.length,
-        bytes: Buffer.from(zip),
-      });
-    },
-  );
+  it("accepts a matching 3.2 / cs2df 6.2 archive streamed in chunks", async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(zip.subarray(0, 2));
+        controller.enqueue(zip.subarray(2));
+        controller.close();
+      },
+    });
+    await expect(readDemoArchive(upload(body))).resolves.toEqual({
+      schemaVersion: "cs2-demo-format/3.2",
+      exporterVersion: "cs2df/6.2.0",
+      demoSha256,
+      archiveSha256,
+      byteSize: zip.length,
+      bytes: Buffer.from(zip),
+    });
+  });
+
+  it.each([
+    { "X-Demo-Sha256": "a".repeat(64) },
+    { "X-Schema-Version": "cs2-demo-format/3.1" },
+    { "X-Exporter-Version": "cs2df/6.1.0" },
+  ])("rejects manifest/header identity drift before persistence: %o", async (headers) => {
+    await expect(readDemoArchive(upload(zip, headers))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects truncated ZIP bytes even with valid magic and digest", async () => {
+    const body = zip.subarray(0, 6);
+    await expect(
+      readDemoArchive(
+        upload(body, { "X-Archive-Sha256": createHash("sha256").update(body).digest("hex") }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects a duplicate root manifest without announcing archive success", async () => {
+    const body = Buffer.from(zip);
+    // The equally long name appears in the local and central ZIP headers.
+    const name = "grenades.json";
+    const localName = body.indexOf(name);
+    const centralName = body.lastIndexOf(name);
+    body.write("manifest.json", localName);
+    body.write("manifest.json", centralName);
+    await expect(
+      readDemoArchive(
+        upload(Uint8Array.from(body), {
+          "X-Archive-Sha256": createHash("sha256").update(body).digest("hex"),
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("重复") });
+  });
+
+  it("rejects oversized manifest expansion before inflating it", async () => {
+    const body = Buffer.from(zip);
+    const centralName = body.lastIndexOf("manifest.json");
+    // Declared uncompressed size is 22 bytes before the name in a central-directory entry.
+    body.writeUInt32LE(256 * 1024 + 1, centralName - 22);
+    await expect(
+      readDemoArchive(
+        upload(Uint8Array.from(body), {
+          "X-Archive-Sha256": createHash("sha256").update(body).digest("hex"),
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 413 });
+  });
 
   it.each([
     { "Content-Type": "application/json" },
@@ -137,7 +184,9 @@ describe("Research ZIP storage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     pairing.mockResolvedValue({ id: "pairing", seasonIds: ["season"] });
-    selectImport.mockResolvedValue([{ seasonId: "season", matchMapId: "map", demoSha256 }]);
+    selectImport.mockResolvedValue([
+      { seasonId: "season", matchMapId: "map", matchId: "match", demoSha256 },
+    ]);
     tx.select.mockImplementation((columns: object) => ({
       from: () => ({
         where: () => ("seasonId" in columns ? { for: selectImport } : selectArchive()),
@@ -159,11 +208,15 @@ describe("Research ZIP storage", () => {
     await expect(store()).resolves.toEqual({ status: "stored", ...receipt });
     expect(audit).toHaveBeenCalledOnce();
     expect(attachLatePrismArchive).toHaveBeenCalledOnce();
-    expect(expirePublicTag).toHaveBeenCalledWith(PUBLIC_STATS_TAG, "route");
+    expect(revalidateTag.mock.calls).toEqual([
+      [PUBLIC_STATS_TAG, { expire: 0 }],
+      [eventStatsTag("season"), { expire: 0 }],
+      [matchStatsTag("match"), { expire: 0 }],
+    ]);
     expect(selectArchive).not.toHaveBeenCalled();
 
     await expect(store()).resolves.toEqual({ status: "stored", ...receipt });
-    expect(expirePublicTag).toHaveBeenCalledTimes(1);
+    expect(revalidateTag).toHaveBeenCalledTimes(3);
   });
 
   it.each([archiveSha256, "b".repeat(64)])(
@@ -178,7 +231,7 @@ describe("Research ZIP storage", () => {
       }
       expect(audit).not.toHaveBeenCalled();
       expect(attachLatePrismArchive).not.toHaveBeenCalled();
-      expect(expirePublicTag).not.toHaveBeenCalled();
+      expect(revalidateTag).not.toHaveBeenCalled();
     },
   );
 
@@ -189,7 +242,7 @@ describe("Research ZIP storage", () => {
     pairing.mockResolvedValueOnce({ id: "pairing", seasonIds: ["other-season"] });
     await expect(store()).rejects.toMatchObject({ code: "FORBIDDEN" });
     selectImport.mockResolvedValueOnce([
-      { seasonId: "season", matchMapId: "map", demoSha256: "c".repeat(64) },
+      { seasonId: "season", matchMapId: "map", matchId: "match", demoSha256: "c".repeat(64) },
     ]);
     await expect(store()).rejects.toMatchObject({ status: 400 });
     expect(tx.insert).not.toHaveBeenCalled();
